@@ -10,6 +10,5 @@ crate-type = ["cdylib"]
 
 [dependencies]
 faer = "0.23.2"
-polars = { version = "0.52.0", features = ["lazy"] }
 pyo3 = "0.27.0"
 rayon = "1.11.0"
