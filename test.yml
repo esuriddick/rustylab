@@ -7,5 +7,3 @@ pipeline:
       - pip install -r requirements.txt
       - pytest
       
-    volumes:
-      - /cache:/root/.cache/pip  # Cache pip downloads
