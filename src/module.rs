@@ -3,8 +3,8 @@ use pyo3::prelude::*;
 #[path = "stats.rs"]
 mod stats;
 
-#[path = "utils.rs"]
-mod utils;
+#[path = "special.rs"]
+mod special;
 
 pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
@@ -13,9 +13,9 @@ pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
     stats::init(&sub)?;
     m.add_submodule(&sub)?;
 
-    // Module utils
-    let sub = PyModule::new(m.py(), "utils")?;
-    utils::init(&sub)?;
+    // Module special
+    let sub = PyModule::new(m.py(), "special")?;
+    special::init(&sub)?;
     m.add_submodule(&sub)?;
 
     Ok(())

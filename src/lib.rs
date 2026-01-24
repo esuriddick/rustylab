@@ -1,8 +1,9 @@
 use pyo3::prelude::*;
 
-// Load Module(s)
+// Load crates(s)
 mod module;
-mod utils;
+mod special;
+mod constants;
 
 // Add Module
 #[pymodule]
