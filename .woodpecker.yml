@@ -1,0 +1,11 @@
+pipeline:
+  test:
+    image: python:3.12  # Python version
+    when:
+      branch: main  # Only run on the main branch
+    commands:
+      - pip install -r requirements.txt
+      - pytest
+      
+    volumes:
+      - /cache:/root/.cache/pip  # Cache pip downloads
