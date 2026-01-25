@@ -8,8 +8,6 @@ on:
 jobs:
   test:
     runs-on: codeberg-small
-    container:
-      image: ghcr.io/devcontainers/python:3.12-node
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
