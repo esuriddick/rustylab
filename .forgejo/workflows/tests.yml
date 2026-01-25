@@ -9,7 +9,7 @@ jobs:
   test:
     runs-on: codeberg-small
     container:
-      image: python:3.12  # Python version
+      image: ghcr.io/devcontainers/python:3.12-node
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
