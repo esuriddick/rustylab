@@ -1,5 +1,5 @@
 <p align="center">
-![RustyLab](./images/banner.jpg){width=100%}
+<img src="./images/banner.jpg" alt="RustyLab" width="100%">
 </p>
 
 <!--
