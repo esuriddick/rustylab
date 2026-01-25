@@ -86,13 +86,30 @@ All distributions have the following: probability density function (`pdf`), cumu
 
 ---
 
-## Installation
+## Numerical Accuracy Testing
+
+To ensure the highest level of numerical accuracy, all functions in RustyLab are rigorously tested using `pytest` with `pytest.approx`. The tests enforce strict tolerance thresholds:
+
+- Relative tolerance (`rel`): `1e-12`
+- Absolute tolerance (`abs`): `1e-15`
+
+These values are chosen to align with the precision limits of `f64` (double-precision) floating-point arithmetic, ensuring that:
+
+1. Rounding errors are accounted for while maintaining high accuracy.
+2. Edge cases (e.g., near-zero or very large values) are handled robustly.
+3. Consistency with scientific computing standards (e.g., SciPy/NumPy) is maintained.
+
+This approach guarantees that RustyLab’s algorithms deliver **reliable and reproducible results** across diverse applications, from general-purpose computations to high-precision scientific workloads.
+
+## Python
+
+### Installation
 
 ```bash
 pip install rustylab
 ```
 
-### Python Usage
+### Usage
 ```python
 import rustylab
 from rustylab import stats # Example of importing a module

@@ -1,4 +1,4 @@
-name: Results Review
+name: Numerical Accuracy Testing
 
 on:
   push:
@@ -27,8 +27,9 @@ jobs:
       - name: Activate virtual environment and install Python dependencies
         run: |
           source venv/bin/activate
-          pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install --upgrade pip
+          python -m pip install maturin
+          python -m pip install -r ./tests/requirements-testing.txt
 
       - name: Build and install Rust extension
         run: |
