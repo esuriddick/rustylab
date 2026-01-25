@@ -18,6 +18,9 @@ jobs:
           source $HOME/.cargo/env
           rustup default stable
 
+      - name: Add Rust to PATH
+        run: echo "PATH=$HOME/.cargo/bin:$PATH" >> $GITHUB_ENV
+
       - name: Create Python virtual environment
         run: python3 -m venv venv
 
