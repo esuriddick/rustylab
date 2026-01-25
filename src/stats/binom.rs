@@ -1,10 +1,14 @@
 use pyo3::prelude::*;
 
-// Crates
+//-----------------------------------------------------------------------------#
+// ---- CRATES
+//-----------------------------------------------------------------------------#
 use crate::special::factorial;
 use crate::special::lgamma;
 
-// Python Error Handling
+//-----------------------------------------------------------------------------#
+// ---- PYTHON ERROR HANDLING
+//-----------------------------------------------------------------------------#
 use pyo3::exceptions::PyValueError;
 use std::error::Error;
 use std::fmt;
@@ -26,7 +30,9 @@ impl From<PMFError> for PyErr {
     }
 }
 
-// Functions
+//-----------------------------------------------------------------------------#
+// ---- FUNCTIONS
+//-----------------------------------------------------------------------------#
 /// Computes the Probability Mass Function (PMF) of the Binomial distribution.
 ///
 /// The Binomial PMF gives the probability of observing exactly `k` successes in `n`
@@ -105,6 +111,9 @@ fn pmf(k: u128, n: u128, p: f64) -> PyResult<f64> {
     return Ok(result);
 }
 
+//-----------------------------------------------------------------------------#
+// ---- PYTHON INTEGRATION
+//-----------------------------------------------------------------------------#
 #[pyfunction]
 #[allow(dead_code)]
 fn cdf(k: i32, n: i32, p: f64) -> PyResult<f64> {
