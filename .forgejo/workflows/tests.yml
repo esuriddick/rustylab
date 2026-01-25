@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    runs-on: codeberg-small
+    runs-on: codeberg-small-lazy
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -17,11 +17,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install Rust
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          override: true
+      - name: Install Rust manually
+        run: |
+          curl https://sh.rustup.rs -sSf | sh -s -- -y
+          source $HOME/.cargo/env
+          rustup default stable
 
       - name: Install Python dependencies (including maturin)
         run: pip install -r requirements.txt

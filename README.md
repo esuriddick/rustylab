@@ -2,6 +2,9 @@
 <img src="./images/banner.jpg" alt="RustyLab" width="100%">
 </p>
 
+<p align="center">
+  <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/tests.yml/badge.svg" alt="Results Review">
+</p>
 <!--
 <p align="center">
 [![CI Status](https://codeberg.org/esuriddick/rustylab/badges/workflows/CI.yml/badge.svg)](https://codeberg.org/esuriddick/rustylab/actions)
