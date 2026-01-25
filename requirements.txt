@@ -1,13 +1,7 @@
 colorama==0.4.6
 iniconfig==2.3.0
 maturin==1.11.5
-numpy==2.4.1
 packaging==26.0
 pluggy==1.6.0
-polars==1.37.1
-polars-runtime-32==1.37.1
 pygments==2.19.2
 pytest==9.0.2
-scipy==1.17.0
--e file:./
-
