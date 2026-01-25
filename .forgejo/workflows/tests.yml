@@ -18,6 +18,16 @@ jobs:
           source $HOME/.cargo/env
           rustup default stable
 
+      - name: Create Python virtual environment
+        run: python3 -m venv venv
+
+      - name: Activate virtual environment and install dependencies
+        run: |
+          source venv/bin/activate
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+
       - name: Install Python dependencies (including maturin)
         run: pip install -r requirements.txt
 
@@ -25,4 +35,6 @@ jobs:
         run: maturin develop --release
 
       - name: Run tests
-        run: pytest
+        run: |
+          source venv/bin/activate
+          pytest
