@@ -3,11 +3,10 @@
 </p>
 
 <p align="center">
-  <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/tests.yml/badge.svg" alt="Results Review">
+  <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/num_acc_testing.yml/badge.svg" alt="Numerical Accuracy Testing">
 </p>
 <!--
 <p align="center">
-[![CI Status](https://codeberg.org/esuriddick/rustylab/badges/workflows/CI.yml/badge.svg)](https://codeberg.org/esuriddick/rustylab/actions)
 ![PyPI version](https://img.shields.io/pypi/v/polars)
 ![License](https://img.shields.io/pypi/l/polars)
 </p>
