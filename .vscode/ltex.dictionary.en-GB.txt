@@ -1,0 +1,3 @@
+RustyLab
+statsmodels
+maturin
