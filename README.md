@@ -1,2 +1,98 @@
-# rustylab
+<p align="center">
+![RustyLab](./images/banner.jpg){width=100%}
+</p>
+
+<!--
+<p align="center">
+[![CI Status](https://codeberg.org/esuriddick/rustylab/badges/workflows/CI.yml/badge.svg)](https://codeberg.org/esuriddick/rustylab/actions)
+![PyPI version](https://img.shields.io/pypi/v/polars)
+![License](https://img.shields.io/pypi/l/polars)
+</p>
+-->
+
+> 🚧 RustyLab is under active development and its functionality is subject to change.
+
+---
+
+**RustyLab** is a high-performance scientific computing and machine learning library for Python, written entirely in **Rust**.
+
+It aims to unify the core functionality of **SciPy**, **statsmodels**, and **scikit-learn** into a single, cohesive Python library with a strong focus on **speed**, **safety**, and **ergonomics**.
+
+RustyLab is built in Rust and exposed to Python using **PyO3** and **maturin**, combining Rust’s performance with Python’s ease of use.
+
+---
+
+## Why RustyLab?
+
+The Python scientific ecosystem is powerful, but fragmented:
+
+- Numerical routines live in **SciPy**;
+- Statistical modelling in **statsmodels**;
+- Machine learning in **scikit-learn**;
+- Performance is built on a long-evolving foundation of native implementations and Python APIs.
+
+RustyLab takes a different approach:
+
+- **Pure Rust core** - memory safe, fast, and modern;
+- **Polars-native data model** - designed for full compatibility with Polars;
+- **Unified API** - statistics, optimization, and ML under one roof;
+- **Python bindings** - no compromises in usability;
+- **Performance by default** - zero-cost abstractions and parallelism;
+- **Safe & predictable** - fewer runtime surprises.
+
+---
+
+## Planned features
+
+Strike through items have already been implemented, and the corresponding function or class is shown in brackets.
+
+### linear_models
+
+- Ordinary Least Squares (OLS)
+- Weighted Least Squares (WLS)
+- Generalized Linear Models (GLM)
+
+### stats
+
+**Discrete distributions**
+
+All distributions have the following: probability mass function (`pmf`), cumulative distribution function (`cdf`), inverse of the cumulative distribution function (`ppf`) and random variates (`rvs`).
+
+- Binomial (`binom`)
+- Poisson
+- Uniform
+
+**Continuous distributions**
+
+All distributions have the following: probability density function (`pdf`), cumulative distribution function (`cdf`), inverse of the cumulative distribution function (`ppf`) and random variates (`rvs`).
+
+- Beta
+- Chi-Squared
+- F
+- Normal
+- Student's T
+- Uniform
+
+### special
+- ~~Factorial~~ (`factorial`)
+- Gamma
+- ~~Natural logarithm of the Gamma function~~ (`lgamma`)
+- Regularized lower incomplete gamma, with possibility for non-regularized variant
+- Beta
+- Regularized incomplete beta
+
+---
+
+## Installation
+
+```bash
+pip install rustylab
+```
+
+### Python Usage
+```python
+import rustylab
+from rustylab import stats # Example of importing a module
+stats.binom.pmf(3, 20, 0.1) # Example of using a module's function
+```
 
