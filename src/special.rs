@@ -6,6 +6,7 @@ use pyo3::prelude::*;
 use crate::constants::LN_PI;
 use crate::constants::GAMMA_DK;
 use crate::constants::GAMMA_R;
+use crate::constants::TWO_SQRT_E_OVER_PI;
 use crate::constants::LN_2_SQRT_E_OVER_PI;
 
 //-----------------------------------------------------------------------------#
@@ -33,7 +34,78 @@ impl From<PMFError> for PyErr {
 }
 
 //-----------------------------------------------------------------------------#
-// ---- FUNCTIONS
+// ---- FUNCTIONS - GAMMA
+//-----------------------------------------------------------------------------#
+/// # gamma
+/// Computes the Gamma function (`Γ(x)`) for real-valued input `x`, with an approximate precision of 16 decimal digits.
+/// The implementation is derived from "An Analysis of the Lanczos Gamma Approximation", Glendon Ralph Pugh, 2004 p. 116
+///
+/// # Mathematical Definition
+/// The function `gamma(x)` is defined as equal to the Gamma function:
+/// 
+/// ```
+/// gamma(x) = Γ(x)
+/// ```
+///
+/// # Arguments
+/// * `x` - Input value of type `f64`.
+/// 
+/// # Returns
+/// The Gamma function at `x` as an `f64`.
+///
+/// # Examples
+/// ```
+/// from rustylab import special
+/// 
+/// special.gamma(0.2)
+/// 4.5908437119988035
+/// 
+/// special.gamma(20)
+/// 1.2164510040883152e+17
+/// 
+/// special.gamma(30)
+/// 8.841761993740075e+30
+/// ```
+/// 
+/// # References
+/// This implementation follows the structure and numerical approach used in the
+/// `statrs` crate, which is licensed under the MIT License.
+/// The full MIT License text is available at <https://opensource.org/license/MIT>.
+#[pyfunction]
+#[allow(dead_code)]
+pub fn gamma(x: f64) -> PyResult<f64> {
+    // Input(s)
+    if x < 0.0 {
+        let msg: &str = "Parameter 'x' must be >= 0.0.";
+        return Err(PMFError(format!("{}", msg)).into());
+    }
+    
+    // Engine & Output(s)
+    if x < 0.5 {
+        let s = GAMMA_DK
+            .iter()
+            .enumerate()
+            .skip(1)
+            .fold(GAMMA_DK[0], |s, t| s + t.1 / (t.0 as f64 - x));
+
+        return Ok(std::f64::consts::PI
+            / ((std::f64::consts::PI * x).sin()
+                * s
+                * TWO_SQRT_E_OVER_PI
+                * ((0.5 - x + GAMMA_R) / std::f64::consts::E).powf(0.5 - x)));
+    } else {
+        let s = GAMMA_DK
+            .iter()
+            .enumerate()
+            .skip(1)
+            .fold(GAMMA_DK[0], |s, t| s + t.1 / (x + t.0 as f64 - 1.0));
+
+        return Ok(s * TWO_SQRT_E_OVER_PI * ((x - 0.5 + GAMMA_R) / std::f64::consts::E).powf(x - 0.5));
+    }
+}
+
+//-----------------------------------------------------------------------------#
+// ---- FUNCTIONS - LGAMMA
 //-----------------------------------------------------------------------------#
 /// # lgamma
 /// Computes the natural logarithm of the Gamma function (`ln(Γ(x))`) for real-valued input `x`, with an approximate precision of 16 decimal digits.
@@ -75,7 +147,7 @@ impl From<PMFError> for PyErr {
 pub fn lgamma(x: f64) -> PyResult<f64> {
     // Input(s)
     if x < 0.0 {
-        let msg: &str = "Parameter 'x' has to be equal or greater than 0.";
+        let msg: &str = "Parameter 'x' must be >= 0.0.";
         return Err(PMFError(format!("{}", msg)).into());
     }
     
@@ -105,6 +177,9 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
     }
 }
 
+//-----------------------------------------------------------------------------#
+// ---- FUNCTIONS - FACTORIAL
+//-----------------------------------------------------------------------------#
 /// # factorial
 /// Computes the factorial of value `n`.
 ///
@@ -142,7 +217,7 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
 pub fn factorial(n: f64) -> PyResult<f64> {
     // Input(s)
     if n < 0.0 {
-        let msg: &str = "Parameter 'n' has to be equal or greater than 0.";
+        let msg: &str = "Parameter 'n' must be >= 0.0.";
         return Err(PMFError(format!("{}", msg)).into());
     }
     if n.fract() != 0.0 {
@@ -150,7 +225,7 @@ pub fn factorial(n: f64) -> PyResult<f64> {
         return Err(PMFError(format!("{}", msg)).into());
     }
     if n > 170.0 {
-        let msg: &str = "Parameter 'n' must be lower or equal to 170. Otherwise, the function overflows.";
+        let msg: &str = "Parameter 'n' must be <= 170. Otherwise, an overflow error occurs.";
         return Err(PMFError(format!("{}", msg)).into());
     }
 
@@ -172,8 +247,9 @@ pub fn factorial(n: f64) -> PyResult<f64> {
 //-----------------------------------------------------------------------------#
 #[allow(dead_code)]
 pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(wrap_pyfunction!(factorial, m)?)?;
+    m.add_function(wrap_pyfunction!(gamma, m)?)?;
     m.add_function(wrap_pyfunction!(lgamma, m)?)?;
+    m.add_function(wrap_pyfunction!(factorial, m)?)?;
 
     Ok(())
 }

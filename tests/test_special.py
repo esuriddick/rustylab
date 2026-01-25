@@ -10,6 +10,23 @@ from scipy import special as sc
 #-----------------------------------------------------------------------------#
 abs_thresh = 1e-15
 rel_thresh = 1e-12
+
+#-----------------------------------------------------------------------------#
+# ---- GAMMA(x)
+#-----------------------------------------------------------------------------#
+class Testgamma:
+    def test_one(self):
+        value = rl.gamma(0.2)
+        assert(value) == pytest.approx(sc.gamma(0.2), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_two(self):
+        value = rl.gamma(20)
+        assert(value) == pytest.approx(sc.gamma(20), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_three(self):
+        value = rl.gamma(30)
+        assert(value) == pytest.approx(sc.gamma(30), abs = abs_thresh, rel = rel_thresh)
+
 #-----------------------------------------------------------------------------#
 # ---- LGAMMA(x)
 #-----------------------------------------------------------------------------#
