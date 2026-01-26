@@ -1059,7 +1059,6 @@ version = "0.1.0"
 dependencies = [
  "faer",
  "pyo3",
- "rayon",
 ]
 
 [[package]]

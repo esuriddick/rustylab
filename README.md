@@ -77,10 +77,10 @@ All distributions have the following: probability density function (`pdf`), cumu
 
 ### special
 - ~~Factorial~~ (`factorial`)
-- Gamma
+- ~~Gamma~~ (`gamma`)
 - ~~Natural logarithm of the Gamma function~~ (`lgamma`)
 - Regularized lower incomplete gamma, with possibility for non-regularized variant
-- Beta
+- ~~Beta~~ (`beta`)
 - Regularized incomplete beta
 
 ---

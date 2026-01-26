@@ -44,6 +44,22 @@ class Testlgamma:
         assert(value) == pytest.approx(sc.gammaln(30), abs = abs_thresh, rel = rel_thresh)
 
 #-----------------------------------------------------------------------------#
+# ---- BETA(a, b)
+#-----------------------------------------------------------------------------#
+class Testbeta:
+    def test_one(self):
+        value = rl.beta(1, 20)
+        assert(value) == pytest.approx(sc.beta(1, 20), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_two(self):
+        value = rl.beta(175, 200)
+        assert(value) == pytest.approx(sc.beta(175, 200), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_three(self):
+        value = rl.beta(5, 3)
+        assert(value) == pytest.approx(sc.beta(35, 30), abs = abs_thresh, rel = rel_thresh)
+
+#-----------------------------------------------------------------------------#
 # ---- FACTORIAL(n)
 #-----------------------------------------------------------------------------#
 class Testfactorial:

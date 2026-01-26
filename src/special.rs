@@ -178,6 +178,69 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
 }
 
 //-----------------------------------------------------------------------------#
+// ---- FUNCTIONS - BETA
+//-----------------------------------------------------------------------------#
+/// # beta
+/// Computes the Beta function.
+///
+/// # Mathematical Definition
+/// The function `beta(a, b)` is defined as:
+/// 
+/// $B(a, b) = \int_{0}^{1} t^{a - 1}(1 - t)^{b - 1} \, dt = \frac{\Gamma(a)\Gamma(b)}{\Gamma(a + b)}$
+///
+/// # Arguments
+/// * `a` - Input value of type `f64`.
+/// * `b` - Input value of type `f64`.
+/// 
+/// # Returns
+/// The value of the Beta function given the parameters `a` and `b` as an `f64`.
+///
+/// # Examples
+/// ```
+/// from rustylab import special
+/// 
+/// special.beta(1, 20)
+/// 0.04999999999999968
+/// 
+/// special.beta(175, 200)
+/// 7.767746671883274e-114
+/// 
+/// special.beta(5, 3)
+/// 0.00952380952380989
+/// ```
+/// 
+/// # References
+/// [Beta Function](https://en.wikipedia.org/wiki/Beta_function)
+#[pyfunction]
+#[allow(dead_code)]
+pub fn beta(a: f64, b: f64) -> PyResult<f64> {
+    // Input(s)
+    if a < 0.0 {
+        let msg: &str = "Parameter 'a' must be >= 0.0.";
+        return Err(PMFError(format!("{}", msg)).into());
+    }
+
+    if b < 0.0 {
+        let msg: &str = "Parameter 'b' must be >= 0.0.";
+        return Err(PMFError(format!("{}", msg)).into());
+    }
+
+    // Engine
+    let result: f64;
+    if a == 0.0 && b == 0.0 {
+        result = f64::INFINITY;
+
+    } else{
+        let num: f64 = lgamma(a)? + lgamma(b)?;
+        let den: f64 = lgamma(a + b)?;
+        result = num - den;
+    }
+
+    // Output(s)
+    return Ok(result.exp());
+}
+
+//-----------------------------------------------------------------------------#
 // ---- FUNCTIONS - FACTORIAL
 //-----------------------------------------------------------------------------#
 /// # factorial
@@ -229,7 +292,7 @@ pub fn factorial(n: f64) -> PyResult<f64> {
         return Err(PMFError(format!("{}", msg)).into());
     }
 
-    // Engine & Output
+    // Engine & Output(s)
     match n {
         // n in {0; 1}
         0.0 | 1.0 => return Ok(1.0),
@@ -249,6 +312,7 @@ pub fn factorial(n: f64) -> PyResult<f64> {
 pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(gamma, m)?)?;
     m.add_function(wrap_pyfunction!(lgamma, m)?)?;
+    m.add_function(wrap_pyfunction!(beta, m)?)?;
     m.add_function(wrap_pyfunction!(factorial, m)?)?;
 
     Ok(())
