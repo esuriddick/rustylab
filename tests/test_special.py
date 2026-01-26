@@ -57,7 +57,7 @@ class Testbeta:
         
     def test_three(self):
         value = rl.beta(5, 3)
-        assert(value) == pytest.approx(sc.beta(35, 30), abs = abs_thresh, rel = rel_thresh)
+        assert(value) == pytest.approx(sc.beta(5, 3), abs = abs_thresh, rel = rel_thresh)
 
 #-----------------------------------------------------------------------------#
 # ---- FACTORIAL(n)
