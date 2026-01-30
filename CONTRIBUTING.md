@@ -46,14 +46,14 @@ Please be aware that you do not need to install the Testing virtual environment,
 If you have installed `uv` and your Terminal is already in your cloned repository, simply type the following to install the Development virtual environment:
 ```bash
 uv venv
-uv pip install requirements.txt 
+uv pip install -r requirements.txt 
 ```
 
 If you have installed `uv` and your Terminal is already in your cloned repository, simply type the following to install the Benchmarking virtual environment:
 ```bash
 cd benchmarks
 uv venv
-uv pip install requirements-benchmarking.txt
+uv pip install -r requirements-benchmarking.txt
 ```
 
 ### Development Workflow
