@@ -17,8 +17,6 @@
 
 > 🚧 RustyLab is under active development and its functionality is subject to change.
 
----
-
 **RustyLab** is a high-performance scientific computing and machine learning library for Python, written entirely in **Rust**.
 
 It aims to unify the core functionality of **SciPy**, **statsmodels**, and **scikit-learn** into a single, cohesive Python library with a strong focus on **speed**, **safety**, and **ergonomics**.
@@ -45,7 +43,17 @@ RustyLab takes a different approach:
 - **Performance by default** - zero-cost abstractions and parallelism;
 - **Safe & predictable** - fewer runtime surprises.
 
----
+## Features
+
+The list below includes all the currently implemented functions and classes per module.
+
+<details>
+  <summary><strong>special</strong></summary>
+  - Factorial (function `factorial`)
+  - Gamma (function `gamma`)
+  - Natural logarithm of the Gamma function (function `lgamma`)
+  - Beta (function `beta`)
+</details>
 
 ## Planned features
 
@@ -61,15 +69,15 @@ Strike through items have already been implemented, and the corresponding functi
 
 **Discrete distributions**
 
-All distributions have the following: probability mass function (`pmf`), cumulative distribution function (`cdf`), inverse of the cumulative distribution function (`ppf`) and random variates (`rvs`).
+All distributions will have the following: probability mass function (`pmf`), cumulative distribution function (`cdf`), inverse of the cumulative distribution function (`ppf`) and random variates (`rvs`).
 
-- Binomial (`binom`)
+- Binomial
 - Poisson
 - Uniform
 
 **Continuous distributions**
 
-All distributions have the following: probability density function (`pdf`), cumulative distribution function (`cdf`), inverse of the cumulative distribution function (`ppf`) and random variates (`rvs`).
+All distributions will have the following: probability density function (`pdf`), cumulative distribution function (`cdf`), inverse of the cumulative distribution function (`ppf`) and random variates (`rvs`).
 
 - Beta
 - Chi-Squared
@@ -79,14 +87,8 @@ All distributions have the following: probability density function (`pdf`), cumu
 - Uniform
 
 ### special
-- ~~Factorial~~ (`factorial`)
-- ~~Gamma~~ (`gamma`)
-- ~~Natural logarithm of the Gamma function~~ (`lgamma`)
 - Regularized lower incomplete gamma, with possibility for non-regularized variant
-- ~~Beta~~ (`beta`)
 - Regularized incomplete beta
-
----
 
 ## Numerical Accuracy Testing
 
@@ -114,7 +116,6 @@ pip install rustylab
 ### Usage
 ```python
 import rustylab
-from rustylab import stats # Example of importing a module
+from rustylab import stats # Example of importing the module "stats"
 stats.binom.pmf(3, 20, 0.1) # Example of using a module's function
 ```
-
