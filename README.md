@@ -49,6 +49,7 @@ The list below includes all the currently implemented functions and classes per 
 
 <details>
   <summary><strong>special</strong></summary>
+  
   - Factorial (function `factorial`)
   - Gamma (function `gamma`)
   - Natural logarithm of the Gamma function (function `lgamma`)
