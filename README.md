@@ -4,6 +4,9 @@
 
 <p align="center">
   <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/num_acc_testing.yml/badge.svg" alt="Numerical Accuracy Testing">
+  <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT">
+  </a>
 </p>
 <!--
 <p align="center">
