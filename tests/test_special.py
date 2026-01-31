@@ -44,6 +44,35 @@ class Testlgamma:
         assert(value) == pytest.approx(sc.gammaln(30), abs = abs_thresh, rel = rel_thresh)
 
 #-----------------------------------------------------------------------------#
+# ---- GAMMAINC(s, x, regularized)
+#-----------------------------------------------------------------------------#
+class Testgammainc_reg:
+    def test_one(self):
+        value = rl.gammainc(0.1, 0.5)
+        assert(value) == pytest.approx(sc.gammainc(0.1, 0.5), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_two(self):
+        value = rl.gammainc(5, 1000)
+        assert(value) == pytest.approx(sc.gammainc(5, 1000), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_three(self):
+        value = rl.gammainc(1.5, 2.5)
+        assert(value) == pytest.approx(sc.gammainc(1.5, 2.5), abs = abs_thresh, rel = rel_thresh)
+
+class Testgammainc_nonreg:
+    def test_one(self):
+        value = rl.gammainc(0.1, 0.5, False)
+        assert(value) == pytest.approx(sc.gammainc(0.1, 0.5) * sc.gamma(0.1), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_two(self):
+        value = rl.gammainc(5, 1000, False)
+        assert(value) == pytest.approx(sc.gammainc(5, 1000) * sc.gamma(5), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_three(self):
+        value = rl.gammainc(1.5, 2.5, False)
+        assert(value) == pytest.approx(sc.gammainc(1.5, 2.5) * sc.gamma(1.5), abs = abs_thresh, rel = rel_thresh)
+
+#-----------------------------------------------------------------------------#
 # ---- BETA(a, b)
 #-----------------------------------------------------------------------------#
 class Testbeta:

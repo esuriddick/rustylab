@@ -45,7 +45,7 @@ impl From<PMFError> for PyErr {
 /// ## Mathematical Definition
 /// The function `gamma(x)` is defined as equal to the Gamma function:
 /// 
-/// ![gamma(x)](https://latex.codecogs.com/svg.image?\text{gamma}(x)=\Gamma(x))
+/// ![gamma(x)](https://latex.codecogs.com/svg.image?\text{gamma}(x)=\Gamma(x)=\int_0^\infty&space;t^{x-1}e^{-t}\,dt)
 ///
 /// ## Arguments
 /// * `x` - Input value of type `f64`.
@@ -177,6 +177,131 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
 }
 
 //-----------------------------------------------------------------------------#
+// ---- FUNCTIONS - LOWER INCOMPLETE GAMMA
+//-----------------------------------------------------------------------------#
+/// # gammainc
+/// Calculates the value of the (non-)regularized lower incomplete gamma function, which is a generalization of
+/// the Gamma function.
+///
+/// ## Mathematical Definition
+/// The function `gammainc(s, x)` is defined as:
+/// 
+/// ![gammainc(s, x, False)](https://latex.codecogs.com/svg.image?\text{gammainc}(s,x,\text{False})=\int_0^st^{x-1}e^{-t}\,dt)
+/// 
+/// ![gammainc(s, x, True)](https://latex.codecogs.com/svg.image?\text{gammainc}(s,x,\text{True})=\frac{1}{\Gamma(a)}\times\int_0^st^{x-1}e^{-t}\,dt)
+///
+/// ## Arguments
+/// * `s` - Input value of type `f64`.
+/// * `x` - Input value of type `f64`.
+/// * `regularized` - Input value of type `bool` (default: True).
+/// 
+/// ## Returns
+/// By default, it returns the value of the regularized lower incomplete Gamma function given the parameters `s` and `x` as an `f64`.
+/// If `regularized = False`, it returns the value of the non-regularized lower incomplete Gamma function given the parameters `s` and `x` as an `f64`.
+///
+/// ## Examples
+/// ```
+/// from rustylab import special
+/// 
+/// special.gammainc(0.1, 0.5)
+/// 0.9414024458901326
+///
+/// special.gammainc(5, 1000)
+/// 1.0
+///
+/// special.gammainc(1.5, 2.5)
+/// 0.8282028557032649
+/// ```
+/// 
+/// ## References
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+/// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.2)
+#[pyfunction]
+#[pyo3(signature = (s, x, regularized = true))]
+#[allow(dead_code)]
+pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
+    // Input(s)
+    if s <= 0.0 {
+        let msg: &str = "Parameter 's' must be > 0.0.";
+        return Err(PMFError(format!("{}", msg)).into());
+    }
+
+    if x < 0.0 {
+        let msg: &str = "Parameter 'x' must be >= 0.0.";
+        return Err(PMFError(format!("{}", msg)).into());
+    }
+
+    // Engine
+    let gamma_s: f64 = gamma(s)?;
+    let mut result: f64 = match x {
+        // x == 0
+        0.0 => 0.0,
+
+        // x > 0
+        _ => {
+            let lgamma_s:f64 = lgamma(s)?;
+
+            // Use series expansion if x < s + 1
+            if x <= s + 1.0 {
+                let mut sum: f64 = 1.0 / s;
+                let mut term: f64 = sum;
+                let mut k: f64 = 1.0;
+
+                loop {
+                    term *= x / (s + k);
+                    sum += term;
+                    if term.abs() < sum.abs() * 1e-15 {
+                        break;
+                    }
+                    k += 1.0;
+                }
+                sum * (-x + s * x.ln() - lgamma_s).exp()
+
+            } else {
+                // Continued fraction for the upper incomplete gamma
+                let a: f64 = 1.0 - s;
+                let mut b: f64 = a + x + 1.0;
+                let mut c: f64 = 1.0 / 1e-30;
+                let mut d: f64 = 1.0 / b;
+                let mut h: f64 = d;
+
+                for i in 1..=201 {
+                    let an = -i as f64 * (i as f64 - s);
+                    b += 2.0;
+                    d = an * d + b;
+                    if d.abs() < 1e-30 {
+                        d = 1e-30;
+                    }
+                    c = b + an / c;
+                    if c.abs() < 1e-30 {
+                        c = 1e-30;
+                    }
+                    d = 1.0 / d;
+                    let delta: f64 = d * c;
+                    h *= delta;
+                    if (delta - 1.0).abs() < 1e-15 {
+                        break;
+                    }
+                }
+
+                let upper = h * (-x + s * x.ln() - lgamma_s).exp();
+                1.0 - upper
+            }
+        }
+    };
+
+    // Regularized result or not
+    if regularized {
+        result = result;
+    } else {
+        result = result * gamma_s;
+    }
+
+    // Output(s)
+    return Ok(result);
+}
+
+//-----------------------------------------------------------------------------#
 // ---- FUNCTIONS - BETA
 //-----------------------------------------------------------------------------#
 /// # beta
@@ -185,7 +310,7 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
 /// ## Mathematical Definition
 /// The function `beta(a, b)` is defined as:
 /// 
-/// ![beta(a, b)](https://latex.codecogs.com/svg.image?\text{beta}(a,b)=\int_{0}^{1}t^{a-1}(1-t)^{b-1}\;dt=\frac{\Gamma(a)\Gamma(b)}{\Gamma(a&plus;b)})
+/// ![beta(a, b)](https://latex.codecogs.com/svg.image?\text{beta}(a,b)=\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt=\frac{\Gamma(a)\Gamma(b)}{\Gamma(a&plus;b)})
 ///
 /// ## Arguments
 /// * `a` - Input value of type `f64`.
@@ -244,14 +369,14 @@ pub fn beta(a: f64, b: f64) -> PyResult<f64> {
 //-----------------------------------------------------------------------------#
 /// # betainc
 /// Calculates the value of the (non-)regularized incomplete beta function, which is a generalization of
-/// the beta function.
+/// the Beta function.
 ///
 /// ## Mathematical Definition
 /// The function `betainc(a, b, x)` is defined as:
 /// 
-/// ![betainc(a, b, x, False)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{False})=B_x(a,b)=\int_{0}^{x}t^{a-1}(1-t)^{b-1}\;dt)
+/// ![betainc(a, b, x, False)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{False})=B_x(a,b)=\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt)
 /// 
-/// ![betainc(a, b, x, True)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{True})=\frac{B_x(a,b)}{B(a,b)}=\frac{1}{B(a,b)}\times\int_{0}^{x}t^{a-1}(1-t)^{b-1}\;dt)
+/// ![betainc(a, b, x, True)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{True})=\frac{B_x(a,b)}{B(a,b)}=\frac{1}{B(a,b)}\times\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt)
 ///
 /// ## Arguments
 /// * `a` - Input value of type `f64`.
@@ -324,7 +449,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PyResult<f64> {
                 let mut c:f64 = 1.0;
                 let mut d: f64 = 0.0;
 
-                for i in 0..=201 {
+                for i in 0..=200 {
                     let m = i / 2;
 
                     let numerator = if i == 0 {
@@ -441,6 +566,7 @@ pub fn factorial(n: f64) -> PyResult<f64> {
 pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(gamma, m)?)?;
     m.add_function(wrap_pyfunction!(lgamma, m)?)?;
+    m.add_function(wrap_pyfunction!(gammainc, m)?)?;
     m.add_function(wrap_pyfunction!(beta, m)?)?;
     m.add_function(wrap_pyfunction!(betainc, m)?)?;
     m.add_function(wrap_pyfunction!(factorial, m)?)?;

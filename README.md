@@ -52,6 +52,7 @@ The list below includes all the currently implemented functions and classes per 
   
   - Gamma (function `gamma`)
   - Natural logarithm of the Gamma function (function `lgamma`)
+  - Lower Incomplete Gamma (function `gammainc`)
   - Beta (function `beta`)
   - Incomplete Beta (function `betainc`)
   - Factorial (function `factorial`)
@@ -93,7 +94,7 @@ All distributions will have the following: probability density function (`pdf`),
 <details>
   <summary><strong>special</strong></summary>
 
-- Lower Incomplete Gamma
+- Upper Incomplete Gamma
 </details>
 
 ## Numerical Accuracy Testing
