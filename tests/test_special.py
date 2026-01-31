@@ -60,6 +60,35 @@ class Testbeta:
         assert(value) == pytest.approx(sc.beta(5, 3), abs = abs_thresh, rel = rel_thresh)
 
 #-----------------------------------------------------------------------------#
+# ---- BETAINC(a, b, x, regularized)
+#-----------------------------------------------------------------------------#
+class Testbetainc_reg:
+    def test_one(self):
+        value = rl.betainc(1, 20, 0.1)
+        assert(value) == pytest.approx(sc.betainc(1, 20, 0.1), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_two(self):
+        value = rl.betainc(1.5, 5, 0.765)
+        assert(value) == pytest.approx(sc.betainc(1.5, 5, 0.765), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_three(self):
+        value = rl.betainc(20, 1, 0.5)
+        assert(value) == pytest.approx(sc.betainc(20, 1, 0.5), abs = abs_thresh, rel = rel_thresh)
+
+class Testbetainc_nonreg:
+    def test_one(self):
+        value = rl.betainc(1, 20, 1, False)
+        assert(value) == pytest.approx(sc.beta(1, 20), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_two(self):
+        value = rl.betainc(1.5, 5, 1, False)
+        assert(value) == pytest.approx(sc.beta(1.5, 5), abs = abs_thresh, rel = rel_thresh)
+        
+    def test_three(self):
+        value = rl.betainc(20, 1, 1, False)
+        assert(value) == pytest.approx(sc.beta(20, 1), abs = abs_thresh, rel = rel_thresh)
+
+#-----------------------------------------------------------------------------#
 # ---- FACTORIAL(n)
 #-----------------------------------------------------------------------------#
 class Testfactorial:

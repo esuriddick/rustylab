@@ -3,6 +3,8 @@ use pyo3::prelude::*;
 //-----------------------------------------------------------------------------#
 // ---- CRATES
 //-----------------------------------------------------------------------------#
+use std::f64::consts::E;
+use std::f64::consts::PI;
 use crate::constants::LN_PI;
 use crate::constants::GAMMA_DK;
 use crate::constants::GAMMA_R;
@@ -40,20 +42,18 @@ impl From<PMFError> for PyErr {
 /// Computes the Gamma function (`Γ(x)`) for real-valued input `x`, with an approximate precision of 16 decimal digits.
 /// The implementation is derived from "An Analysis of the Lanczos Gamma Approximation", Glendon Ralph Pugh, 2004 p. 116
 ///
-/// # Mathematical Definition
+/// ## Mathematical Definition
 /// The function `gamma(x)` is defined as equal to the Gamma function:
 /// 
-/// ```
-/// gamma(x) = Γ(x)
-/// ```
+/// ![gamma(x)](https://latex.codecogs.com/svg.image?\text{gamma}(x)=\Gamma(x))
 ///
-/// # Arguments
+/// ## Arguments
 /// * `x` - Input value of type `f64`.
 /// 
-/// # Returns
+/// ## Returns
 /// The Gamma function at `x` as an `f64`.
 ///
-/// # Examples
+/// ## Examples
 /// ```
 /// from rustylab import special
 /// 
@@ -67,7 +67,7 @@ impl From<PMFError> for PyErr {
 /// 8.841761993740075e+30
 /// ```
 /// 
-/// # References
+/// ## References
 /// This implementation follows the structure and numerical approach used in the
 /// `statrs` crate, which is licensed under the MIT License.
 /// The full MIT License text is available at <https://opensource.org/license/MIT>.
@@ -88,11 +88,11 @@ pub fn gamma(x: f64) -> PyResult<f64> {
             .skip(1)
             .fold(GAMMA_DK[0], |s, t| s + t.1 / (t.0 as f64 - x));
 
-        return Ok(std::f64::consts::PI
-            / ((std::f64::consts::PI * x).sin()
+        return Ok(PI
+            / ((PI * x).sin()
                 * s
                 * TWO_SQRT_E_OVER_PI
-                * ((0.5 - x + GAMMA_R) / std::f64::consts::E).powf(0.5 - x)));
+                * ((0.5 - x + GAMMA_R) / E).powf(0.5 - x)));
     } else {
         let s = GAMMA_DK
             .iter()
@@ -100,7 +100,7 @@ pub fn gamma(x: f64) -> PyResult<f64> {
             .skip(1)
             .fold(GAMMA_DK[0], |s, t| s + t.1 / (x + t.0 as f64 - 1.0));
 
-        return Ok(s * TWO_SQRT_E_OVER_PI * ((x - 0.5 + GAMMA_R) / std::f64::consts::E).powf(x - 0.5));
+        return Ok(s * TWO_SQRT_E_OVER_PI * ((x - 0.5 + GAMMA_R) / E).powf(x - 0.5));
     }
 }
 
@@ -111,20 +111,18 @@ pub fn gamma(x: f64) -> PyResult<f64> {
 /// Computes the natural logarithm of the Gamma function (`ln(Γ(x))`) for real-valued input `x`, with an approximate precision of 16 decimal digits.
 /// The implementation is derived from "An Analysis of the Lanczos Gamma Approximation", Glendon Ralph Pugh, 2004 p. 116
 ///
-/// # Mathematical Definition
+/// ## Mathematical Definition
 /// The function `lgamma(x)` is defined as the natural logarithm of the Gamma function:
 /// 
-/// ```
-/// lgamma(x) = ln(Γ(x))
-/// ```
+/// ![lgamma(x)](https://latex.codecogs.com/svg.image?\text{lgamma}(x)=\ln\left(\Gamma(x)\right))
 ///
-/// # Arguments
+/// ## Arguments
 /// * `x` - Input value of type `f64`.
 /// 
-/// # Returns
+/// ## Returns
 /// The natural logarithm of the Gamma function at `x` as an `f64`.
 ///
-/// # Examples
+/// ## Examples
 /// ```
 /// from rustylab import special
 /// 
@@ -138,7 +136,8 @@ pub fn gamma(x: f64) -> PyResult<f64> {
 /// 71.25703896716804
 /// ```
 /// 
-/// # References
+/// References
+/// ----------
 /// This implementation follows the structure and numerical approach used in the
 /// `statrs` crate, which is licensed under the MIT License.
 /// The full MIT License text is available at <https://opensource.org/license/MIT>.
@@ -160,10 +159,10 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
             .fold(GAMMA_DK[0], |s, t| s + t.1 / (t.0 as f64 - x));
 
         return Ok(LN_PI
-            - (std::f64::consts::PI * x).sin().ln()
+            - (PI * x).sin().ln()
             - s.ln()
             - LN_2_SQRT_E_OVER_PI
-            - (0.5 - x) * ((0.5 - x + GAMMA_R) / std::f64::consts::E).ln());
+            - (0.5 - x) * ((0.5 - x + GAMMA_R) / E).ln());
     } else {
         let s = GAMMA_DK
             .iter()
@@ -173,7 +172,7 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
 
         return Ok(s.ln()
             + LN_2_SQRT_E_OVER_PI
-            + (x - 0.5) * ((x - 0.5 + GAMMA_R) / std::f64::consts::E).ln());
+            + (x - 0.5) * ((x - 0.5 + GAMMA_R) / E).ln());
     }
 }
 
@@ -183,19 +182,19 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
 /// # beta
 /// Computes the Beta function.
 ///
-/// # Mathematical Definition
+/// ## Mathematical Definition
 /// The function `beta(a, b)` is defined as:
 /// 
-/// $B(a, b) = \int_{0}^{1} t^{a - 1}(1 - t)^{b - 1} \, dt = \frac{\Gamma(a)\Gamma(b)}{\Gamma(a + b)}$
+/// ![beta(a, b)](https://latex.codecogs.com/svg.image?\text{beta}(a,b)=\int_{0}^{1}t^{a-1}(1-t)^{b-1}\;dt=\frac{\Gamma(a)\Gamma(b)}{\Gamma(a&plus;b)})
 ///
-/// # Arguments
+/// ## Arguments
 /// * `a` - Input value of type `f64`.
 /// * `b` - Input value of type `f64`.
 /// 
-/// # Returns
+/// ## Returns
 /// The value of the Beta function given the parameters `a` and `b` as an `f64`.
 ///
-/// # Examples
+/// ## Examples
 /// ```
 /// from rustylab import special
 /// 
@@ -209,8 +208,8 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
 /// 0.00952380952380989
 /// ```
 /// 
-/// # References
-/// [Beta Function](https://en.wikipedia.org/wiki/Beta_function)
+/// ## References
+/// * [Beta Function](https://en.wikipedia.org/wiki/Beta_function)
 #[pyfunction]
 #[allow(dead_code)]
 pub fn beta(a: f64, b: f64) -> PyResult<f64> {
@@ -241,25 +240,155 @@ pub fn beta(a: f64, b: f64) -> PyResult<f64> {
 }
 
 //-----------------------------------------------------------------------------#
+// ---- FUNCTIONS - INCOMPLETE BETA
+//-----------------------------------------------------------------------------#
+/// # betainc
+/// Calculates the value of the (non-)regularized incomplete beta function, which is a generalization of
+/// the beta function.
+///
+/// ## Mathematical Definition
+/// The function `betainc(a, b, x)` is defined as:
+/// 
+/// ![betainc(a, b, x, False)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{False})=B_x(a,b)=\int_{0}^{x}t^{a-1}(1-t)^{b-1}\;dt)
+/// 
+/// ![betainc(a, b, x, True)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{True})=\frac{B_x(a,b)}{B(a,b)}=\frac{1}{B(a,b)}\times\int_{0}^{x}t^{a-1}(1-t)^{b-1}\;dt)
+///
+/// ## Arguments
+/// * `a` - Input value of type `f64`.
+/// * `b` - Input value of type `f64`.
+/// * `x` - Input value of type `f64`.
+/// * `regularized` - Input value of type `bool` (default: True).
+/// 
+/// ## Returns
+/// By default, it returns the value of the regularized incomplete Beta function given the parameters `a`, `b` and `x` as an `f64`.
+/// If `regularized = False`, it returns the value of the non-regularized incomplete Beta function given the parameters `a`, `b` and `x` as an `f64`.
+///
+/// ## Examples
+/// ```
+/// from rustylab import special
+/// 
+/// special.betainc(1, 20, 0.1)
+/// 0.8784233454094299
+///
+/// special.betainc(1.5, 5, 0.765)
+/// 0.998260535091569
+///
+/// special.betainc(20, 1, 0.5)
+/// 9.536743164062568e-07
+/// ```
+/// 
+/// ## References
+/// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+/// * [CodePlea](https://codeplea.com/incomplete-beta-function-c)
+/// * [CodePlea - GitHub](https://github.com/codeplea/incbeta)
+/// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
+#[pyfunction]
+#[pyo3(signature = (a, b, x, regularized = true))]
+#[allow(dead_code)]
+pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PyResult<f64> {
+    // Input(s)
+    if a < 0.0 {
+        let msg: &str = "Parameter 'a' must be >= 0.0.";
+        return Err(PMFError(format!("{}", msg)).into());
+    }
+
+    if b < 0.0 {
+        let msg: &str = "Parameter 'b' must be >= 0.0.";
+        return Err(PMFError(format!("{}", msg)).into());
+    }
+
+    if x < 0.0 || x > 1.0 {
+        let msg: &str = "Parameter 'x' must be within [0; 1]";
+        return Err(PMFError(format!("{}", msg)).into());
+    }
+
+    // Engine
+    let mut result: f64 = match x {
+        // x == 0 or x == 1
+        0.0 | 1.0 => x,
+
+        // 0 < x < 1
+        _ => {
+            // Continued fraction converges nicely for x < (a + 1) / (a + b + 2)
+            if x > (a + 1.0) / (a + b + 2.0) {
+                1.0 - betainc(b, a, 1.0 - x, true)? // Use the fact that the beta is symmetrical
+            } else {
+                // Find the first part before the continued fraction
+                let lbeta_ab: f64 = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
+                let front: f64 = E.powf((x.ln() * a) + ((1.0 - x).ln() * b) - lbeta_ab) / a;
+
+                // Use Lentz's algorithm to evaluate the continued fraction
+                let tol:f64 = 1e-15;
+                let floor: f64 = 1e-30;
+                let mut f:f64 = 1.0;
+                let mut c:f64 = 1.0;
+                let mut d: f64 = 0.0;
+
+                for i in 0..=201 {
+                    let m = i / 2;
+
+                    let numerator = if i == 0 {
+                        1.0
+                    } else if i % 2 == 0 {
+                        (m as f64 * (b - m as f64) * x) / ((a + 2.0 * m as f64 - 1.0) * (a + 2.0 * m as f64))
+                    } else {
+                        -((a + m as f64) * (a + b + m as f64) * x) / ((a + 2.0 * m as f64) * (a + 2.0 * m as f64 + 1.0))
+                    };
+
+                    // Lentz's algorithm iteration
+                    d = 1.0 + numerator * d;
+                    if d.abs() < floor {
+                        d = floor;
+                    }
+                    d = 1.0 / d;
+
+                    c = 1.0 + numerator / c;
+                    if c.abs() < floor {
+                        c = floor;
+                    }
+
+                    let cd = c * d;
+                    f *= cd;
+
+                    // Check for convergence
+                    if (1.0 - cd).abs() < tol {
+                        break
+                    }
+                }
+                front * (f - 1.0)
+            }   
+        }
+    };
+
+    // Regularized result or not
+    if regularized {
+        result = result;
+    } else {
+        result = result * beta(a, b)?;
+    }
+
+    // Output(s)
+    return Ok(result);
+}
+
+//-----------------------------------------------------------------------------#
 // ---- FUNCTIONS - FACTORIAL
 //-----------------------------------------------------------------------------#
 /// # factorial
 /// Computes the factorial of value `n`.
 ///
-/// # Mathematical Definition
+/// ## Mathematical Definition
 /// The function `factorial(n)` is defined as the product of all integers from 1 until `n` :
 /// 
-/// ```
-/// factorial(n) = n! = 1 x 2 x ... x n
-/// ```
+/// ![factorial(n)](https://latex.codecogs.com/svg.image?\text{factorial}(n)=n!=1\times&space;2\times\dots\times&space;n)
 ///
-/// # Arguments
+/// ## Arguments
 /// * `n` - Input value of type `u64`.
 /// 
-/// # Returns
+/// ## Returns
 /// The factorial of `n` as an `f64`.
 ///
-/// # Examples
+/// ## Examples
 /// ```
 /// from rustylab import special
 /// 
@@ -273,8 +402,8 @@ pub fn beta(a: f64, b: f64) -> PyResult<f64> {
 /// 120
 /// ```
 /// 
-/// # References
-/// [Factorial](https://en.wikipedia.org/wiki/Factorial)
+/// ## References
+/// * [Factorial](https://en.wikipedia.org/wiki/Factorial)
 #[pyfunction]
 #[allow(dead_code)]
 pub fn factorial(n: f64) -> PyResult<f64> {
@@ -313,6 +442,7 @@ pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(gamma, m)?)?;
     m.add_function(wrap_pyfunction!(lgamma, m)?)?;
     m.add_function(wrap_pyfunction!(beta, m)?)?;
+    m.add_function(wrap_pyfunction!(betainc, m)?)?;
     m.add_function(wrap_pyfunction!(factorial, m)?)?;
 
     Ok(())

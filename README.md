@@ -50,23 +50,25 @@ The list below includes all the currently implemented functions and classes per 
 <details>
   <summary><strong>special</strong></summary>
   
-  - Factorial (function `factorial`)
   - Gamma (function `gamma`)
   - Natural logarithm of the Gamma function (function `lgamma`)
   - Beta (function `beta`)
+  - Incomplete Beta (function `betainc`)
+  - Factorial (function `factorial`)
 </details>
 
 ## Planned features
 
-Strike through items have already been implemented, and the corresponding function or class is shown in brackets.
-
-### linear_models
+<details>
+  <summary><strong>linear_models</strong></summary>
 
 - Ordinary Least Squares (OLS)
 - Weighted Least Squares (WLS)
 - Generalized Linear Models (GLM)
+</details>
 
-### stats
+<details>
+  <summary><strong>stats</strong></summary>
 
 **Discrete distributions**
 
@@ -86,10 +88,13 @@ All distributions will have the following: probability density function (`pdf`),
 - Normal
 - Student's T
 - Uniform
+</details>
 
-### special
-- Regularized lower incomplete gamma, with possibility for non-regularized variant
-- Regularized incomplete beta
+<details>
+  <summary><strong>special</strong></summary>
+
+- Lower Incomplete Gamma
+</details>
 
 ## Numerical Accuracy Testing
 
