@@ -71,10 +71,13 @@ maturin develop
 ## Commit Guidelines
 Commits are recommended to follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). Please consider the following examples:
 ```bash
-feat: whenever a new feature is introduced
-fix: whenever a bug is fixed
-docs: whenever new documentation is created, or an existing one is updated
-refactor: whenever code is re-written from scratch
+docs: documentation only changes
+feat: a new feature is introduced
+fix: a bug is fixed
+perf: code change that improves performance
+refactor: code change that neither fixes a bug nor adds a feature
+style: changes that do not affect the meaning of the code (whitespace, formatting, missing semi-colons, etc.)
+test: add missing tests or correcting existing tests
 ```
 
 ## Licence of contributions
