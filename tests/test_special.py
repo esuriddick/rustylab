@@ -59,6 +59,54 @@ class Testgammainc_reg:
         value = rl.gammainc(1.5, 2.5)
         assert(value) == pytest.approx(sc.gammainc(1.5, 2.5), abs = abs_thresh, rel = rel_thresh)
 
+    def test_four(self):
+        value = rl.gammainc(0.1, 1)
+        assert(value) == pytest.approx(sc.gammainc(0.1, 1), abs = abs_thresh, rel = rel_thresh)
+
+    def test_five(self):
+        value = rl.gammainc(0.1, 0)
+        assert(value) == pytest.approx(sc.gammainc(0.1, 0), abs = abs_thresh, rel = rel_thresh)
+
+    def test_six(self):
+        value = rl.gammainc(0.5, 0)
+        assert(value) == pytest.approx(sc.gammainc(0.5, 0), abs = abs_thresh, rel = rel_thresh)
+
+    def test_seven(self):
+        value = rl.gammainc(1.0, 0)
+        assert(value) == pytest.approx(sc.gammainc(1.0, 0), abs = abs_thresh, rel = rel_thresh)
+
+    def test_eight(self):
+        value = rl.gammainc(2.0, 1e-6)
+        assert(value) == pytest.approx(sc.gammainc(2.0, 1e-6), abs = abs_thresh, rel = rel_thresh)
+
+    def test_nine(self):
+        value = rl.gammainc(5.0, 1e-6)
+        assert(value) == pytest.approx(sc.gammainc(5.0, 1e-6), abs = abs_thresh, rel = rel_thresh)
+
+    def test_ten(self):
+        value = rl.gammainc(100, 100)
+        assert(value) == pytest.approx(sc.gammainc(100, 100), abs = abs_thresh, rel = rel_thresh)
+
+    def test_eleven(self):
+        value = rl.gammainc(1000, 1000)
+        assert(value) == pytest.approx(sc.gammainc(1000, 1000), abs = abs_thresh, rel = rel_thresh)
+
+    def test_twelve(self):
+        value = rl.gammainc(2.0, 1e6)
+        assert(value) == pytest.approx(sc.gammainc(2.0, 1e6), abs = abs_thresh, rel = rel_thresh)
+
+    def test_thirteen(self):
+        value = rl.gammainc(5.0, 1e6)
+        assert(value) == pytest.approx(sc.gammainc(5.0, 1e6), abs = abs_thresh, rel = rel_thresh)
+
+    def test_fourteen(self):
+        value = rl.gammainc(1.0, 1.0)
+        assert(value) == pytest.approx(sc.gammainc(1.0, 1.0), abs = abs_thresh, rel = rel_thresh)
+
+    def test_fifteen(self):
+        value = rl.gammainc(1.0, 10.0)
+        assert(value) == pytest.approx(sc.gammainc(1.0, 10.0), abs = abs_thresh, rel = rel_thresh)
+
 class Testgammainc_nonreg:
     def test_one(self):
         value = rl.gammainc(0.1, 0.5, False)
@@ -71,6 +119,54 @@ class Testgammainc_nonreg:
     def test_three(self):
         value = rl.gammainc(1.5, 2.5, False)
         assert(value) == pytest.approx(sc.gammainc(1.5, 2.5) * sc.gamma(1.5), abs = abs_thresh, rel = rel_thresh)
+
+    def test_four(self):
+        value = rl.gammainc(0.1, 1, False)
+        assert(value) == pytest.approx(sc.gammainc(0.1, 1)* sc.gamma(0.1), abs = abs_thresh, rel = rel_thresh)
+
+    def test_five(self):
+        value = rl.gammainc(0.1, 0, False)
+        assert(value) == pytest.approx(sc.gammainc(0.1, 0)* sc.gamma(0.1), abs = abs_thresh, rel = rel_thresh)
+
+    def test_six(self):
+        value = rl.gammainc(0.5, 0), False
+        assert(value) == pytest.approx(sc.gammainc(0.5, 0)* sc.gamma(0.5), abs = abs_thresh, rel = rel_thresh)
+
+    def test_seven(self):
+        value = rl.gammainc(1.0, 0, False)
+        assert(value) == pytest.approx(sc.gammainc(1.0, 0)* sc.gamma(1.0), abs = abs_thresh, rel = rel_thresh)
+
+    def test_eight(self):
+        value = rl.gammainc(2.0, 1e-6, False)
+        assert(value) == pytest.approx(sc.gammainc(2.0, 1e-6)* sc.gamma(2.0), abs = abs_thresh, rel = rel_thresh)
+
+    def test_nine(self):
+        value = rl.gammainc(5.0, 1e-6, False)
+        assert(value) == pytest.approx(sc.gammainc(5.0, 1e-6)* sc.gamma(5.0), abs = abs_thresh, rel = rel_thresh)
+
+    def test_ten(self):
+        value = rl.gammainc(100, 100, False)
+        assert(value) == pytest.approx(sc.gammainc(100, 100)* sc.gamma(100), abs = abs_thresh, rel = rel_thresh)
+
+    def test_eleven(self):
+        value = rl.gammainc(1000, 1000, False)
+        assert(value) == pytest.approx(sc.gammainc(1000, 1000)* sc.gamma(1000), abs = abs_thresh, rel = rel_thresh)
+
+    def test_twelve(self):
+        value = rl.gammainc(2.0, 1e6, False)
+        assert(value) == pytest.approx(sc.gammainc(2.0, 1e6)* sc.gamma(2.0), abs = abs_thresh, rel = rel_thresh)
+
+    def test_thirteen(self):
+        value = rl.gammainc(5.0, 1e6, False)
+        assert(value) == pytest.approx(sc.gammainc(5.0, 1e6)* sc.gamma(5.0), abs = abs_thresh, rel = rel_thresh)
+
+    def test_fourteen(self):
+        value = rl.gammainc(1.0, 1.0, False)
+        assert(value) == pytest.approx(sc.gammainc(1.0, 1.0)* sc.gamma(1.0), abs = abs_thresh, rel = rel_thresh)
+
+    def test_fifteen(self):
+        value = rl.gammainc(1.0, 10.0, False)
+        assert(value) == pytest.approx(sc.gammainc(1.0, 10.0)* sc.gamma(1.0), abs = abs_thresh, rel = rel_thresh)
 
 #-----------------------------------------------------------------------------#
 # ---- BETA(a, b)

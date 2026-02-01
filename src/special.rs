@@ -188,9 +188,9 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
 /// ## Mathematical Definition
 /// The function `gammainc(s, x)` is defined as:
 /// 
-/// ![gammainc(s, x, False)](https://latex.codecogs.com/svg.image?\text{gammainc}(s,x,\text{False})=\int_0^st^{x-1}e^{-t}\,dt)
+/// ![gammainc(s, x, False)](https://latex.codecogs.com/svg.image?\text{gammainc}(s,x,\text{False})=\int_0^st^{s-1}e^{-t}\,dt)
 /// 
-/// ![gammainc(s, x, True)](https://latex.codecogs.com/svg.image?\text{gammainc}(s,x,\text{True})=\frac{1}{\Gamma(a)}\times\int_0^st^{x-1}e^{-t}\,dt)
+/// ![gammainc(s, x, True)](https://latex.codecogs.com/svg.image?\text{gammainc}(s,x,\text{True})=\frac{1}{\Gamma(a)}\times\int_0^st^{s-1}e^{-t}\,dt)
 ///
 /// ## Arguments
 /// * `s` - Input value of type `f64`.
@@ -295,6 +295,125 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
 
                 let upper = h * (-x + s * x.ln() - lgamma_s).exp();
                 1.0 - upper // Convert to lower incomplete gamma
+            }
+        }
+    };
+
+    // Regularized result or not
+    if regularized {
+        result = result;
+    } else {
+        result = result * lgamma_s.exp();
+    }
+
+    // Output(s)
+    return Ok(result);
+}
+
+//-----------------------------------------------------------------------------#
+// ---- FUNCTIONS - UPPER INCOMPLETE GAMMA
+//-----------------------------------------------------------------------------#
+/// # gammaincc
+/// Calculates the value of the (non-)regularized upper incomplete gamma function, which is a generalization of
+/// the Gamma function.
+///
+/// ## Mathematical Definition
+/// The function `gammaincc(s, x)` is defined as:
+/// 
+/// ![gammaincc(s, x, False)](https://latex.codecogs.com/svg.image?\text{gammaincc}(s,x,\text{False})=\int_x^{\infty}t^{s-1}e^{-t}\,dt)
+/// 
+/// ![gammaincc(s, x, True)](https://latex.codecogs.com/svg.image?\text{gammaincc}(s,x,\text{True})=\frac{1}{\Gamma(a)}\times\int_x^{\infty}t^{s-1}e^{-t}\,dt)
+///
+/// ## Arguments
+/// * `s` - Input value of type `f64`.
+/// * `x` - Input value of type `f64`.
+/// * `regularized` - Input value of type `bool` (default: True).
+/// 
+/// ## Returns
+/// By default, it returns the value of the regularized upper incomplete Gamma function given the parameters `s` and `x` as an `f64`.
+/// If `regularized = False`, it returns the value of the non-regularized upper incomplete Gamma function given the parameters `s` and `x` as an `f64`.
+///
+/// ## Examples
+/// ```
+/// from rustylab import special as sp
+/// 
+/// sp.gammaincc(0.1, 0.5)
+/// xxx
+///
+/// sp.gammaincc(5, 1000)
+/// xxx
+///
+/// sp.gammaincc(1.5, 2.5)
+/// xxx
+/// ```
+/// 
+/// ## References
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+/// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.2)
+/// * [Series Expansion](https://en.wikipedia.org/wiki/Series_expansion)
+/// * [Continued Fraction](https://en.wikipedia.org/wiki/Continued_fraction)
+/// * [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
+#[pyfunction]
+#[pyo3(signature = (s, x, regularized = true))]
+#[allow(dead_code)]
+pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
+    // Input(s)
+    if s <= 0.0 {
+        let msg: &str = "Parameter 's' must be > 0.0.";
+        return Err(PMFError(format!("{}", msg)).into());
+    }
+
+    if x < 0.0 {
+        let msg: &str = "Parameter 'x' must be >= 0.0.";
+        return Err(PMFError(format!("{}", msg)).into());
+    }
+
+    // Engine
+    let lgamma_s:f64 = if x > s + 1.0 || !regularized {lgamma(s)?} else {std::f64::NAN};
+    let mut result: f64 = match x {
+        // x == 0
+        0.0 => 1.0,
+
+        // x > 0
+        _ => {
+            // Series Expansion (x <= s + 1)
+            if x <= s + 1.0 {
+                1.0 - gammainc(s, x, true)?
+
+            } else {
+                // Continued Fraction (Lentz's Algorithm) for the upper incomplete gamma (x > s + 1)
+                let a: f64 = 1.0 - s;
+                let mut b: f64 = a + x + 1.0;
+                let mut c: f64 = 1.0 / MIN_POSITIVE;
+                let mut d: f64 = 1.0 / b;
+                let mut h: f64 = d;
+                let mut converged: bool = false;
+
+                for i in 1..=201 {
+                    let an: f64 = -i as f64 * (i as f64 - s);
+                    b += 2.0;
+                    d = an * d + b;
+                    if d.abs() < MIN_POSITIVE {
+                        d = MIN_POSITIVE;
+                    }
+                    c = b + an / c;
+                    if c.abs() < MIN_POSITIVE {
+                        c = MIN_POSITIVE;
+                    }
+                    d = 1.0 / d;
+                    let delta: f64 = d * c;
+                    h *= delta;
+                    if (delta - 1.0).abs() < EPSILON * (1.0 + delta.abs()) {
+                        converged = true;
+                        break;
+                    }
+                }
+                if !converged {
+                    let msg: &str = "Function gammainc failed to converge.";
+                    return Err(PMFError(format!("{}", msg)).into());
+                }
+
+                h * (-x + s * x.ln() - lgamma_s).exp()
             }
         }
     };
@@ -581,6 +700,7 @@ pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(gamma, m)?)?;
     m.add_function(wrap_pyfunction!(lgamma, m)?)?;
     m.add_function(wrap_pyfunction!(gammainc, m)?)?;
+    m.add_function(wrap_pyfunction!(gammaincc, m)?)?;
     m.add_function(wrap_pyfunction!(beta, m)?)?;
     m.add_function(wrap_pyfunction!(betainc, m)?)?;
     m.add_function(wrap_pyfunction!(factorial, m)?)?;
