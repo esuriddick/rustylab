@@ -113,7 +113,7 @@ The functions/classes presented below considered lower relative and absolute tol
   <summary><strong>special</strong></summary>
   
   - Upper Incomplete Gamma (function `gammaincc`): 1 out of 30 tests.
-  - Incomplete Beta (function `betainc`): 1 out of 30 tests. 
+  - Incomplete Beta (function `betainc`): 1 out of 30 tests.
 </details>
 
 ## Python

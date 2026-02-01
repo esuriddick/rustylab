@@ -258,19 +258,19 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                     }
                     k += 1.0;
                 }
-                sum * (-x + s * x.ln() - lgamma_s).exp()
+                let exponent: f64 = -x + s * x.ln() - lgamma_s;
+                sum * exponent.exp()
 
             } else {
                 // Continued Fraction (Lentz's Algorithm) for the upper incomplete gamma (x > s + 1)
-                let a: f64 = 1.0 - s;
-                let mut b: f64 = a + x + 1.0;
+                let mut b: f64 = x + 1.0 - s;
                 let mut c: f64 = 1.0 / MIN_POSITIVE;
                 let mut d: f64 = 1.0 / b;
                 let mut h: f64 = d;
                 let mut converged: bool = false;
 
                 for i in 1..=10000 {
-                    let an: f64 = -i as f64 * (i as f64 - s);
+                    let an: f64 = i as f64 * (s - i as f64);
                     b += 2.0;
                     d = an * d + b;
                     if d.abs() < MIN_POSITIVE {
@@ -283,7 +283,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                     d = 1.0 / d;
                     let delta: f64 = d * c;
                     h *= delta;
-                    if (delta - 1.0).abs() < EPSILON * (1.0 + delta.abs()) {
+                    if (1.0 - delta).abs() < EPSILON * delta.abs().max(1.0) {
                         converged = true;
                         break;
                     }
@@ -293,8 +293,12 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                     return Err(PMFError(format!("{}", msg)).into());
                 }
 
-                let upper = h * (-x + s * x.ln() - lgamma_s).exp();
-                1.0 - upper // Convert to lower incomplete gamma
+                // Calculate upper incomplete gamma
+                let exponent: f64 = -x + s * x.ln() - lgamma_s;
+                let upper: f64 = h * exponent.exp();
+
+                // Convert to lower incomplete gamma
+                1.0 - upper
             }
         }
     };
@@ -338,13 +342,13 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
 /// from rustylab import special as sp
 /// 
 /// sp.gammaincc(0.1, 0.5)
-/// xxx
+/// 0.058597554109867445
 ///
 /// sp.gammaincc(5, 1000)
-/// xxx
+/// 0.0
 ///
 /// sp.gammaincc(1.5, 2.5)
-/// xxx
+/// 0.1717971442967351
 /// ```
 /// 
 /// ## References
@@ -375,47 +379,7 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
         0.0 => 1.0,
 
         // x > 0
-        _ => {
-            // Series Expansion (x <= s + 1)
-            if x <= s + 1.0 {
-                1.0 - gammainc(s, x, true)?
-
-            } else {
-                // Continued Fraction (Lentz's Algorithm) for the upper incomplete gamma (x > s + 1)
-                let a: f64 = 1.0 - s;
-                let mut b: f64 = a + x + 1.0;
-                let mut c: f64 = 1.0 / MIN_POSITIVE;
-                let mut d: f64 = 1.0 / b;
-                let mut h: f64 = d;
-                let mut converged: bool = false;
-
-                for i in 1..=10000 {
-                    let an: f64 = -i as f64 * (i as f64 - s);
-                    b += 2.0;
-                    d = an * d + b;
-                    if d.abs() < MIN_POSITIVE {
-                        d = MIN_POSITIVE;
-                    }
-                    c = b + an / c;
-                    if c.abs() < MIN_POSITIVE {
-                        c = MIN_POSITIVE;
-                    }
-                    d = 1.0 / d;
-                    let delta: f64 = d * c;
-                    h *= delta;
-                    if (delta - 1.0).abs() < EPSILON * (1.0 + delta.abs()) {
-                        converged = true;
-                        break;
-                    }
-                }
-                if !converged {
-                    let msg: &str = "Function gammainc failed to converge.";
-                    return Err(PMFError(format!("{}", msg)).into());
-                }
-
-                h * (-x + s * x.ln() - lgamma_s).exp()
-            }
-        }
+        _ => 1.0 - gammainc(s, x, true)?
     };
 
     // Regularized result or not
