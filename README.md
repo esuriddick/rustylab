@@ -107,6 +107,15 @@ These values are chosen to align with the precision limits of `f64` (double-prec
 
 This approach guarantees that RustyLab’s algorithms deliver **reliable and reproducible results** across diverse applications, from general-purpose computations to high-precision scientific workloads.
 
+The functions/classes presented below considered lower relative and absolute tolerance (i.e., `pytest`'s default values) in specific tests as no issue in the algorithm *per se* was identified.
+
+<details>
+  <summary><strong>special</strong></summary>
+  
+  - Upper Incomplete Gamma (function `gammaincc`): 1 out of 30 tests.
+  - Incomplete Beta (function `betainc`): 1 out of 30 tests. 
+</details>
+
 ## Python
 
 ### Installation
