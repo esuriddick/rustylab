@@ -51,7 +51,7 @@ The list below includes all the currently implemented functions and classes per 
   <summary><strong>special</strong></summary>
   
   - Gamma (function `gamma`)
-  - Natural logarithm of the Gamma function (function `lgamma`)
+  - Natural logarithm of Gamma (function `lgamma`)
   - Lower Incomplete Gamma (function `gammainc`)
   - Beta (function `beta`)
   - Incomplete Beta (function `betainc`)
