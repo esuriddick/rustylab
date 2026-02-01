@@ -3,9 +3,11 @@ use pyo3::prelude::*;
 //-----------------------------------------------------------------------------#
 // ---- CRATES
 //-----------------------------------------------------------------------------#
-use std::f64::consts::E;
-use std::f64::consts::PI;
-use crate::constants::LN_PI;
+use std::f64::consts::E; // Euler number
+use std::f64::consts::PI; // π number
+use std::f64::MIN_POSITIVE; // Smallest safe positive f64 (to avoid divide by zero errors or underflow)
+use std::f64::EPSILON; // Smallest relative increment (for convergence tests)
+use crate::constants::LN_PI; // Natural logarithm of π
 use crate::constants::GAMMA_DK;
 use crate::constants::GAMMA_R;
 use crate::constants::TWO_SQRT_E_OVER_PI;
@@ -55,15 +57,15 @@ impl From<PMFError> for PyErr {
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special
+/// from rustylab import special as sp
 /// 
-/// special.gamma(0.2)
+/// sp.gamma(0.2)
 /// 4.5908437119988035
 /// 
-/// special.gamma(20)
+/// sp.gamma(20)
 /// 1.2164510040883152e+17
 /// 
-/// special.gamma(30)
+/// sp.gamma(30)
 /// 8.841761993740075e+30
 /// ```
 /// 
@@ -82,11 +84,11 @@ pub fn gamma(x: f64) -> PyResult<f64> {
     
     // Engine & Output(s)
     if x < 0.5 {
-        let s = GAMMA_DK
+        let s: f64 = GAMMA_DK
             .iter()
             .enumerate()
             .skip(1)
-            .fold(GAMMA_DK[0], |s, t| s + t.1 / (t.0 as f64 - x));
+            .fold(GAMMA_DK[0], |s: f64, t: (usize, &f64)| s + t.1 / (t.0 as f64 - x));
 
         return Ok(PI
             / ((PI * x).sin()
@@ -94,11 +96,11 @@ pub fn gamma(x: f64) -> PyResult<f64> {
                 * TWO_SQRT_E_OVER_PI
                 * ((0.5 - x + GAMMA_R) / E).powf(0.5 - x)));
     } else {
-        let s = GAMMA_DK
+        let s: f64 = GAMMA_DK
             .iter()
             .enumerate()
             .skip(1)
-            .fold(GAMMA_DK[0], |s, t| s + t.1 / (x + t.0 as f64 - 1.0));
+            .fold(GAMMA_DK[0], |s: f64, t: (usize, &f64)| s + t.1 / (x + t.0 as f64 - 1.0));
 
         return Ok(s * TWO_SQRT_E_OVER_PI * ((x - 0.5 + GAMMA_R) / E).powf(x - 0.5));
     }
@@ -124,15 +126,15 @@ pub fn gamma(x: f64) -> PyResult<f64> {
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special
+/// from rustylab import special as sp
 /// 
-/// special.lgamma(0.2)
+/// sp.lgamma(0.2)
 /// 1.5240638224307845
 /// 
-/// special.lgamma(20)
+/// sp.lgamma(20)
 /// 39.33988418719949
 /// 
-/// special.lgamma(30)
+/// sp.lgamma(30)
 /// 71.25703896716804
 /// ```
 /// 
@@ -152,11 +154,11 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
     
     // Engine & Output(s)
     if x < 0.5 {
-        let s = GAMMA_DK
+        let s: f64 = GAMMA_DK
             .iter()
             .enumerate()
             .skip(1)
-            .fold(GAMMA_DK[0], |s, t| s + t.1 / (t.0 as f64 - x));
+            .fold(GAMMA_DK[0], |s: f64, t: (usize, &f64)| s + t.1 / (t.0 as f64 - x));
 
         return Ok(LN_PI
             - (PI * x).sin().ln()
@@ -164,11 +166,11 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
             - LN_2_SQRT_E_OVER_PI
             - (0.5 - x) * ((0.5 - x + GAMMA_R) / E).ln());
     } else {
-        let s = GAMMA_DK
+        let s: f64 = GAMMA_DK
             .iter()
             .enumerate()
             .skip(1)
-            .fold(GAMMA_DK[0], |s, t| s + t.1 / (x + t.0 as f64 - 1.0));
+            .fold(GAMMA_DK[0], |s: f64, t: (usize, &f64)| s + t.1 / (x + t.0 as f64 - 1.0));
 
         return Ok(s.ln()
             + LN_2_SQRT_E_OVER_PI
@@ -201,21 +203,24 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special
+/// from rustylab import special as sp
 /// 
-/// special.gammainc(0.1, 0.5)
+/// sp.gammainc(0.1, 0.5)
 /// 0.9414024458901326
 ///
-/// special.gammainc(5, 1000)
+/// sp.gammainc(5, 1000)
 /// 1.0
 ///
-/// special.gammainc(1.5, 2.5)
+/// sp.gammainc(1.5, 2.5)
 /// 0.8282028557032649
 /// ```
 /// 
 /// ## References
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.2)
+/// * [Series Expansion](https://en.wikipedia.org/wiki/Series_expansion)
+/// * [Continued Fraction](https://en.wikipedia.org/wiki/Continued_fraction)
+/// * [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
 #[pyfunction]
 #[pyo3(signature = (s, x, regularized = true))]
 #[allow(dead_code)]
@@ -232,16 +237,14 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
     }
 
     // Engine
-    let gamma_s: f64 = gamma(s)?;
+    let lgamma_s:f64 = lgamma(s)?;
     let mut result: f64 = match x {
         // x == 0
         0.0 => 0.0,
 
         // x > 0
         _ => {
-            let lgamma_s:f64 = lgamma(s)?;
-
-            // Use series expansion if x < s + 1
+            // Series Expansion (x <= s + 1)
             if x <= s + 1.0 {
                 let mut sum: f64 = 1.0 / s;
                 let mut term: f64 = sum;
@@ -250,7 +253,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                 loop {
                     term *= x / (s + k);
                     sum += term;
-                    if term.abs() < sum.abs() * 1e-15 {
+                    if term.abs() < EPSILON * (1.0 + sum.abs()) {
                         break;
                     }
                     k += 1.0;
@@ -258,34 +261,40 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                 sum * (-x + s * x.ln() - lgamma_s).exp()
 
             } else {
-                // Continued fraction for the upper incomplete gamma
+                // Continued Fraction (Lentz's Algorithm) for the upper incomplete gamma (x > s + 1)
                 let a: f64 = 1.0 - s;
                 let mut b: f64 = a + x + 1.0;
-                let mut c: f64 = 1.0 / 1e-30;
+                let mut c: f64 = 1.0 / MIN_POSITIVE;
                 let mut d: f64 = 1.0 / b;
                 let mut h: f64 = d;
+                let mut converged: bool = false;
 
                 for i in 1..=201 {
-                    let an = -i as f64 * (i as f64 - s);
+                    let an: f64 = -i as f64 * (i as f64 - s);
                     b += 2.0;
                     d = an * d + b;
-                    if d.abs() < 1e-30 {
-                        d = 1e-30;
+                    if d.abs() < MIN_POSITIVE {
+                        d = MIN_POSITIVE;
                     }
                     c = b + an / c;
-                    if c.abs() < 1e-30 {
-                        c = 1e-30;
+                    if c.abs() < MIN_POSITIVE {
+                        c = MIN_POSITIVE;
                     }
                     d = 1.0 / d;
                     let delta: f64 = d * c;
                     h *= delta;
-                    if (delta - 1.0).abs() < 1e-15 {
+                    if (delta - 1.0).abs() < EPSILON * (1.0 + delta.abs()) {
+                        converged = true;
                         break;
                     }
                 }
+                if !converged {
+                    let msg: &str = "Function gammainc failed to converge.";
+                    return Err(PMFError(format!("{}", msg)).into());
+                }
 
                 let upper = h * (-x + s * x.ln() - lgamma_s).exp();
-                1.0 - upper
+                1.0 - upper // Convert to lower incomplete gamma
             }
         }
     };
@@ -294,7 +303,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
     if regularized {
         result = result;
     } else {
-        result = result * gamma_s;
+        result = result * lgamma_s.exp();
     }
 
     // Output(s)
@@ -321,15 +330,15 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special
+/// from rustylab import special as sp
 /// 
-/// special.beta(1, 20)
+/// sp.beta(1, 20)
 /// 0.04999999999999968
 /// 
-/// special.beta(175, 200)
+/// sp.beta(175, 200)
 /// 7.767746671883274e-114
 /// 
-/// special.beta(5, 3)
+/// sp.beta(5, 3)
 /// 0.00952380952380989
 /// ```
 /// 
@@ -339,26 +348,21 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
 #[allow(dead_code)]
 pub fn beta(a: f64, b: f64) -> PyResult<f64> {
     // Input(s)
-    if a < 0.0 {
-        let msg: &str = "Parameter 'a' must be >= 0.0.";
+    if a <= 0.0 {
+        let msg: &str = "Parameter 'a' must be > 0.0.";
         return Err(PMFError(format!("{}", msg)).into());
     }
 
-    if b < 0.0 {
-        let msg: &str = "Parameter 'b' must be >= 0.0.";
+    if b <= 0.0 {
+        let msg: &str = "Parameter 'b' must be > 0.0.";
         return Err(PMFError(format!("{}", msg)).into());
     }
 
     // Engine
     let result: f64;
-    if a == 0.0 && b == 0.0 {
-        result = f64::INFINITY;
-
-    } else{
-        let num: f64 = lgamma(a)? + lgamma(b)?;
-        let den: f64 = lgamma(a + b)?;
-        result = num - den;
-    }
+    let num: f64 = lgamma(a)? + lgamma(b)?;
+    let den: f64 = lgamma(a + b)?;
+    result = num - den;
 
     // Output(s)
     return Ok(result.exp());
@@ -390,35 +394,38 @@ pub fn beta(a: f64, b: f64) -> PyResult<f64> {
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special
+/// from rustylab import special as sp
 /// 
-/// special.betainc(1, 20, 0.1)
+/// sp.betainc(1, 20, 0.1)
 /// 0.8784233454094299
 ///
-/// special.betainc(1.5, 5, 0.765)
+/// sp.betainc(1.5, 5, 0.765)
 /// 0.998260535091569
 ///
-/// special.betainc(20, 1, 0.5)
+/// sp.betainc(20, 1, 0.5)
 /// 9.536743164062568e-07
 /// ```
 /// 
 /// ## References
 /// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
-/// * [CodePlea](https://codeplea.com/incomplete-beta-function-c)
-/// * [CodePlea - GitHub](https://github.com/codeplea/incbeta)
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
+/// * [Continued Fraction](https://en.wikipedia.org/wiki/Continued_fraction)
+/// * [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
+/// * [CodePlea - Article](https://codeplea.com/incomplete-beta-function-c)
+/// * [CodePlea - GitHub](https://github.com/codeplea/incbeta)
+/// * [CodePlea - License](https://opensource.org/license/zlib)
 #[pyfunction]
 #[pyo3(signature = (a, b, x, regularized = true))]
 #[allow(dead_code)]
 pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PyResult<f64> {
     // Input(s)
-    if a < 0.0 {
-        let msg: &str = "Parameter 'a' must be >= 0.0.";
+    if a <= 0.0 {
+        let msg: &str = "Parameter 'a' must be > 0.0.";
         return Err(PMFError(format!("{}", msg)).into());
     }
 
-    if b < 0.0 {
-        let msg: &str = "Parameter 'b' must be >= 0.0.";
+    if b <= 0.0 {
+        let msg: &str = "Parameter 'b' must be > 0.0.";
         return Err(PMFError(format!("{}", msg)).into());
     }
 
@@ -434,25 +441,27 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PyResult<f64> {
 
         // 0 < x < 1
         _ => {
-            // Continued fraction converges nicely for x < (a + 1) / (a + b + 2)
+            // Continued Fraction
+            // Converges nicely for x < (a + 1) / (a + b + 2) and the beta is symmetrical
             if x > (a + 1.0) / (a + b + 2.0) {
                 1.0 - betainc(b, a, 1.0 - x, true)? // Use the fact that the beta is symmetrical
+
+            // Continued Fraction
             } else {
                 // Find the first part before the continued fraction
                 let lbeta_ab: f64 = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
                 let front: f64 = E.powf((x.ln() * a) + ((1.0 - x).ln() * b) - lbeta_ab) / a;
 
-                // Use Lentz's algorithm to evaluate the continued fraction
-                let tol:f64 = 1e-15;
-                let floor: f64 = 1e-30;
+                // Lentz's Algorithm
                 let mut f:f64 = 1.0;
                 let mut c:f64 = 1.0;
                 let mut d: f64 = 0.0;
+                let mut converged: bool = false;
 
                 for i in 0..=200 {
-                    let m = i / 2;
+                    let m: i32 = i / 2;
 
-                    let numerator = if i == 0 {
+                    let numerator: f64 = if i == 0 {
                         1.0
                     } else if i % 2 == 0 {
                         (m as f64 * (b - m as f64) * x) / ((a + 2.0 * m as f64 - 1.0) * (a + 2.0 * m as f64))
@@ -460,28 +469,33 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PyResult<f64> {
                         -((a + m as f64) * (a + b + m as f64) * x) / ((a + 2.0 * m as f64) * (a + 2.0 * m as f64 + 1.0))
                     };
 
-                    // Lentz's algorithm iteration
+                    // Lentz's algorithm's iteration
                     d = 1.0 + numerator * d;
-                    if d.abs() < floor {
-                        d = floor;
+                    if d.abs() < MIN_POSITIVE {
+                        d = MIN_POSITIVE;
                     }
                     d = 1.0 / d;
 
                     c = 1.0 + numerator / c;
-                    if c.abs() < floor {
-                        c = floor;
+                    if c.abs() < MIN_POSITIVE {
+                        c = MIN_POSITIVE;
                     }
 
                     let cd = c * d;
                     f *= cd;
 
                     // Check for convergence
-                    if (1.0 - cd).abs() < tol {
+                    if (1.0 - cd).abs() < EPSILON * cd.abs().max(1.0) {
+                        converged = true;
                         break
                     }
                 }
+                if !converged {
+                    let msg: &str = "Function betainc failed to converge.";
+                    return Err(PMFError(format!("{}", msg)).into());
+                }
                 front * (f - 1.0)
-            }   
+            }
         }
     };
 
@@ -515,15 +529,15 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PyResult<f64> {
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special
+/// from rustylab import special as sp
 /// 
-/// int(special.factorial(10))
+/// int(sp.factorial(10))
 /// 3628800
 /// 
-/// int(special.factorial(30))
+/// int(sp.factorial(30))
 /// 265252859812191032188804700045312
 ///
-/// int(special.factorial(5))
+/// int(sp.factorial(5))
 /// 120
 /// ```
 /// 
@@ -553,7 +567,7 @@ pub fn factorial(n: f64) -> PyResult<f64> {
 
         // Exact factorial
         _ => {
-            let result: f64 = (2..=n as u128).map(|x| x as f64).product();
+            let result: f64 = (2..=n as u128).map(|x: u128| x as f64).product();
             return Ok(result);
         }
     }
