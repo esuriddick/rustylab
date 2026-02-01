@@ -269,7 +269,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                 let mut h: f64 = d;
                 let mut converged: bool = false;
 
-                for i in 1..=2000 {
+                for i in 1..=10000 {
                     let an: f64 = -i as f64 * (i as f64 - s);
                     b += 2.0;
                     d = an * d + b;
@@ -389,7 +389,7 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                 let mut h: f64 = d;
                 let mut converged: bool = false;
 
-                for i in 1..=2000 {
+                for i in 1..=10000 {
                     let an: f64 = -i as f64 * (i as f64 - s);
                     b += 2.0;
                     d = an * d + b;
@@ -577,7 +577,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PyResult<f64> {
                 let mut d: f64 = 0.0;
                 let mut converged: bool = false;
 
-                for i in 0..=2000 {
+                for i in 0..=10000 {
                     let m: i32 = i / 2;
 
                     let numerator: f64 = if i == 0 {
