@@ -328,7 +328,7 @@ class Testgammaincc_reg:
 
     def test_eleven(self):
         value = rl.gammaincc(1000, 1000)
-        assert(value) == pytest.approx(sc.gammaincc(1000, 1000), abs = looser_abs_thresh, rel = looser_rel_thresh)
+        assert(value) == pytest.approx(sc.gammaincc(1000, 1000), abs = abs_thresh, rel = rel_thresh)
 
     def test_twelve(self):
         value = rl.gammaincc(2.0, 1e6)

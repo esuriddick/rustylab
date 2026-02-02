@@ -12,6 +12,7 @@ use crate::constants::GAMMA_DK;
 use crate::constants::GAMMA_R;
 use crate::constants::TWO_SQRT_E_OVER_PI;
 use crate::constants::LN_2_SQRT_E_OVER_PI;
+use crate::constants::LN_2PI;
 
 //-----------------------------------------------------------------------------#
 // ---- PYTHON ERROR HANDLING
@@ -219,6 +220,8 @@ pub fn lgamma(x: f64) -> PyResult<f64> {
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.2)
 /// * [Series Expansion](https://en.wikipedia.org/wiki/Series_expansion)
+/// * [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
+/// * [Stirling's approximation](https://en.wikipedia.org/wiki/Stirling%27s_approximation)
 /// * [Continued Fraction](https://en.wikipedia.org/wiki/Continued_fraction)
 /// * [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
 #[pyfunction]
@@ -244,22 +247,49 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
 
         // x > 0
         _ => {
-            // Series Expansion (x <= s + 1)
+            // Series Expansion (x <= s + 1) - Improved Kahan–Babuška algorithm
             if x <= s + 1.0 {
                 let mut sum: f64 = 1.0 / s;
+                let mut c: f64 = 0.0; // Compensation
                 let mut term: f64 = sum;
-                let mut k: f64 = 1.0;
+                let mut i: u64 = 1; // Counter
 
                 loop {
-                    term *= x / (s + k);
-                    sum += term;
-                    if term.abs() < EPSILON * (1.0 + sum.abs()) {
-                        break;
+                    term *= x / (s + i as f64);
+
+                    let t: f64 = sum + term;
+                    if sum.abs() >= term.abs() {
+                        c += (sum - t) + term;
+                    } else {
+                        c += (term - t) + sum;
                     }
-                    k += 1.0;
+                    sum = t;
+                    if term.abs() < EPSILON * (1.0 + (sum + c).abs()) {
+                        break
+                    }
+                    i += 1;
                 }
-                let exponent: f64 = -x + s * x.ln() - lgamma_s;
-                sum * exponent.exp()
+                let sum_compensated: f64 = sum + c;
+                let exponent: f64 = {
+
+                    // For moderate sizes of s and x, direct approach is OK
+                    if s < 64.0 || x < 64.0 {
+                        -x + s * x.ln() - lgamma_s
+                    } else {
+
+                        // Stable when x ≈ s
+                        let t: f64 = (x - s) / s;
+                        let log_x_over_s: f64 = t.ln_1p();
+
+                        // Stirling's approximation for s * ln(s) - ln(Γ(s)) (very accurate for large s)
+                        let inv_s: f64 = 1.0 / s;
+                        let inv_s3: f64 = inv_s * inv_s * inv_s;
+                        let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0;
+
+                        s_ln_s_minus_lgamma - x + s * log_x_over_s
+                    }
+                };
+                sum_compensated * exponent.exp()
 
             } else {
                 // Continued Fraction (Lentz's Algorithm) for the upper incomplete gamma (x > s + 1)
@@ -294,7 +324,25 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                 }
 
                 // Calculate upper incomplete gamma
-                let exponent: f64 = -x + s * x.ln() - lgamma_s;
+                let exponent: f64 = {
+
+                    // For moderate sizes of s and x, direct approach is OK as lgamma_s is generally more accurate
+                    if s < 64.0 || x < 64.0 {
+                        -x + s * x.ln() - lgamma_s
+                    } else {
+
+                        // Stable when x ≈ s
+                        let t: f64 = (x - s) / s;
+                        let log_x_over_s: f64 = t.ln_1p();
+
+                        // Stirling's approximation for s * ln(s) - ln(Γ(s)) (very accurate for large s)
+                        let inv_s: f64 = 1.0 / s;
+                        let inv_s3: f64 = inv_s * inv_s * inv_s;
+                        let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0;
+
+                        s_ln_s_minus_lgamma - x + s * log_x_over_s
+                    }
+                };
                 let upper: f64 = h * exponent.exp();
 
                 // Convert to lower incomplete gamma
@@ -307,7 +355,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
     if regularized {
         result = result;
     } else {
-        result = result * lgamma_s.exp();
+        result *= lgamma_s.exp();
     }
 
     // Output(s)
@@ -355,6 +403,8 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.2)
 /// * [Series Expansion](https://en.wikipedia.org/wiki/Series_expansion)
+/// * [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
+/// * [Stirling's approximation](https://en.wikipedia.org/wiki/Stirling%27s_approximation)
 /// * [Continued Fraction](https://en.wikipedia.org/wiki/Continued_fraction)
 /// * [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
 #[pyfunction]
