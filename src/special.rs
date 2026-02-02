@@ -572,30 +572,34 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PyResult<f64> {
         _ => {
             // Continued Fraction
             // Converges nicely for x < (a + 1) / (a + b + 2) and the beta is symmetrical
-            if x > (a + 1.0) / (a + b + 2.0) {
+            if x == 0.5 && a == b {
+                0.5
+            }
+            else if x > (a + 1.0) / (a + b + 2.0) {
                 1.0 - betainc(b, a, 1.0 - x, true)? // Use the fact that the beta is symmetrical
 
             // Continued Fraction
             } else {
                 // Find the first part before the continued fraction
                 let lbeta_ab: f64 = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
-                let front: f64 = E.powf((x.ln() * a) + ((1.0 - x).ln() * b) - lbeta_ab) / a;
+                let log_front: f64 = a * x.ln() + b * (-x).ln_1p() - lbeta_ab - a.ln();
+                let front: f64 = log_front.exp();
 
                 // Lentz's Algorithm
                 let mut f:f64 = 1.0;
                 let mut c:f64 = 1.0;
                 let mut d: f64 = 0.0;
-                let mut converged: bool = false;
+                let mut i: u64 = 0;
 
-                for i in 0..=10000 {
-                    let m: i32 = i / 2;
+                loop {
+                    let m: f64 = (i / 2) as f64;
 
                     let numerator: f64 = if i == 0 {
                         1.0
-                    } else if i % 2 == 0 {
-                        (m as f64 * (b - m as f64) * x) / ((a + 2.0 * m as f64 - 1.0) * (a + 2.0 * m as f64))
-                    } else {
-                        -((a + m as f64) * (a + b + m as f64) * x) / ((a + 2.0 * m as f64) * (a + 2.0 * m as f64 + 1.0))
+                    } else if i % 2 == 0 { // Even number
+                        (m  * (b - m) * x) / ((a + 2.0 * m - 1.0) * (a + 2.0 * m))
+                    } else { // Odd number
+                        -((a + m ) * (a + b + m ) * x) / ((a + 2.0 * m ) * (a + 2.0 * m + 1.0))
                     };
 
                     // Lentz's algorithm's iteration
@@ -610,18 +614,14 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PyResult<f64> {
                         c = MIN_POSITIVE;
                     }
 
-                    let cd = c * d;
-                    f *= cd;
+                    let delta: f64 = c * d;
+                    f *= delta;
 
                     // Check for convergence
-                    if (1.0 - cd).abs() < EPSILON * cd.abs().max(1.0) {
-                        converged = true;
+                    if (1.0 - delta).abs() < EPSILON * delta.abs().max(1.0) {
                         break
                     }
-                }
-                if !converged {
-                    let msg: &str = "Function betainc failed to converge.";
-                    return Err(PMFError(format!("{}", msg)).into());
+                    i += 1;
                 }
                 front * (f - 1.0)
             }
