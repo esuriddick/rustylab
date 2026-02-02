@@ -297,9 +297,9 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                 let mut c: f64 = 1.0 / MIN_POSITIVE;
                 let mut d: f64 = 1.0 / b;
                 let mut h: f64 = d;
-                let mut converged: bool = false;
+                let mut i: u64 = 1; // Counter
 
-                for i in 1..=10000 {
+                loop {
                     let an: f64 = i as f64 * (s - i as f64);
                     b += 2.0;
                     d = an * d + b;
@@ -314,13 +314,9 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                     let delta: f64 = d * c;
                     h *= delta;
                     if (1.0 - delta).abs() < EPSILON * delta.abs().max(1.0) {
-                        converged = true;
                         break;
                     }
-                }
-                if !converged {
-                    let msg: &str = "Function gammainc failed to converge.";
-                    return Err(PMFError(format!("{}", msg)).into());
+                    i += 1;
                 }
 
                 // Calculate upper incomplete gamma
