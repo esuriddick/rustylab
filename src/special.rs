@@ -284,7 +284,9 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                         // Stirling's approximation for s * ln(s) - ln(Γ(s)) (very accurate for large s)
                         let inv_s: f64 = 1.0 / s;
                         let inv_s3: f64 = inv_s * inv_s * inv_s;
-                        let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0;
+                        let inv_s5: f64 = inv_s3 * inv_s * inv_s;
+                        let inv_s7: f64 = inv_s5 * inv_s * inv_s;
+                        let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0 - inv_s5 / 1260.0 + inv_s7 / 1680.0;
 
                         s_ln_s_minus_lgamma - x + s * log_x_over_s
                     }
@@ -334,7 +336,9 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PyResult<f64> {
                         // Stirling's approximation for s * ln(s) - ln(Γ(s)) (very accurate for large s)
                         let inv_s: f64 = 1.0 / s;
                         let inv_s3: f64 = inv_s * inv_s * inv_s;
-                        let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0;
+                        let inv_s5: f64 = inv_s3 * inv_s * inv_s;
+                        let inv_s7: f64 = inv_s5 * inv_s * inv_s;
+                        let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0 - inv_s5 / 1260.0 + inv_s7 / 1680.0;
 
                         s_ln_s_minus_lgamma - x + s * log_x_over_s
                     }
@@ -571,48 +575,87 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PyResult<f64> {
         // 0 < x < 1
         _ => {
             // Continued Fraction
-            // Converges nicely for x < (a + 1) / (a + b + 2) and the beta is symmetrical
+            // Special case
             if x == 0.5 && a == b {
                 0.5
             }
+
+            // Converges nicely for x < (a + 1) / (a + b + 2) and the beta is symmetrical
             else if x > (a + 1.0) / (a + b + 2.0) {
                 1.0 - betainc(b, a, 1.0 - x, true)? // Use the fact that the beta is symmetrical
 
             // Continued Fraction
             } else {
                 // Find the first part before the continued fraction
-                let lbeta_ab: f64 = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
+                //let lbeta_ab: f64 = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
+                let lbeta_ab: f64 = {
+
+                    // For moderate sizes of a and b, direct approach is OK as lgamma is generally more accurate
+                    if a < 100.0 || b < 100.0 {
+                        lgamma(a)? + lgamma(b)? - lgamma(a + b)?
+
+                    // Stirling's approximation for ln(Γ(x)) (very accurate for large x)
+                    } else {
+                        let inv_a: f64 = 1.0 / a;
+                        let inv_a3: f64 = inv_a * inv_a * inv_a;
+                        let inv_a5: f64 = inv_a3 * inv_a * inv_a;
+                        let inv_a7: f64 = inv_a5 * inv_a * inv_a;
+                        let corrections_a: f64 = inv_a / 12.0 - inv_a3 / 360.0 + inv_a5 / 1260.0 - inv_a7 / 1680.0;
+                        let lgamma_a: f64 = a * a.ln() - a + 0.5 * (2.0 * PI / a).ln() + corrections_a;
+
+
+                        let inv_b: f64 = 1.0 / b;
+                        let inv_b3: f64 = inv_b * inv_b * inv_b;
+                        let inv_b5: f64 = inv_b3 * inv_b * inv_b;
+                        let inv_b7: f64 = inv_b5 * inv_b * inv_b;
+                        let corrections_b: f64 = inv_b / 12.0 - inv_b3 / 360.0 + inv_b5 / 1260.0 - inv_b7 / 1680.0;
+                        let lgamma_b: f64 = b * b.ln() - b + 0.5 * (2.0 * PI / b).ln() + corrections_b;
+
+                        let ab: f64 = a + b;
+                        let inv_ab: f64 = 1.0 / ab;
+                        let inv_ab3: f64 = inv_ab * inv_ab * inv_ab;
+                        let inv_ab5: f64 = inv_ab3 * inv_ab * inv_ab;
+                        let inv_ab7: f64 = inv_ab5 * inv_ab * inv_ab;
+                        let corrections_ab: f64 = inv_ab / 12.0 - inv_ab3 / 360.0 + inv_ab5 / 1260.0 - inv_ab7 / 1680.0;
+                        let lgamma_ab: f64 = ab * ab.ln() - ab + 0.5 * (2.0 * PI / ab).ln() + corrections_ab;
+
+                        lgamma_a + lgamma_b - lgamma_ab
+                    }
+                };
+
                 let log_front: f64 = a * x.ln() + b * (-x).ln_1p() - lbeta_ab - a.ln();
                 let front: f64 = log_front.exp();
 
                 // Lentz's Algorithm
-                let mut f:f64 = 1.0;
-                let mut c:f64 = 1.0;
+                let mut f: f64 = 1.0;
+                let mut c: f64 = 1.0;
                 let mut d: f64 = 0.0;
                 let mut i: u64 = 0;
 
                 loop {
                     let m: f64 = (i / 2) as f64;
 
-                    let numerator: f64 = if i == 0 {
-                        1.0
-                    } else if i % 2 == 0 { // Even number
-                        (m  * (b - m) * x) / ((a + 2.0 * m - 1.0) * (a + 2.0 * m))
-                    } else { // Odd number
-                        -((a + m ) * (a + b + m ) * x) / ((a + 2.0 * m ) * (a + 2.0 * m + 1.0))
+                    let numerator: f64 = {
+                        if i == 0 {
+                            1.0
+                        } else if i % 2 == 0 { // Even term
+                            (m  * (b - m) * x) / ((a + 2.0 * m - 1.0) * (a + 2.0 * m))
+                        } else { // Odd term
+                            -((a + m ) * (a + b + m ) * x) / ((a + 2.0 * m ) * (a + 2.0 * m + 1.0))
+                        }
                     };
 
                     // Lentz's algorithm's iteration
                     d = 1.0 + numerator * d;
                     if d.abs() < MIN_POSITIVE {
                         d = MIN_POSITIVE;
-                    }
+                    };
                     d = 1.0 / d;
 
                     c = 1.0 + numerator / c;
                     if c.abs() < MIN_POSITIVE {
                         c = MIN_POSITIVE;
-                    }
+                    };
 
                     let delta: f64 = c * d;
                     f *= delta;
