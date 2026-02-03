@@ -111,6 +111,7 @@ The functions/classes presented below considered lower relative and absolute tol
 
 <details>
   <summary><strong>special</strong></summary>
+  
   - Incomplete Beta (function `betainc`): 1 out of 30 tests.
 </details>
 
