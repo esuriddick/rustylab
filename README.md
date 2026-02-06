@@ -114,7 +114,7 @@ The functions/classes presented below considered lower relative and absolute tol
 <details>
   <summary><strong>special</strong></summary>
   
-  - Incomplete Beta (function `betainc`): 3 out of 46 tests (≈6.5%). The implementation of this function makes use of the Soper reduction, which is inherently unstable for large parameters (i.e., it accumulates rounding error, and it is sensitive to cancellation). In order to improve the function's accuracy, a normal-approximation is made for large values of `a` and `b`, but the improvement in accuracy is still insufficient to meet the abovementioned stricter thresholds.
+  - Incomplete Beta (function `betainc`): 3 out of 50 tests (=6%). The implementation of this function makes use of the Soper reduction, which is inherently unstable for large parameters (i.e., it accumulates rounding error, and it is sensitive to cancellation). In order to improve the function's accuracy, a normal-approximation is made for large values of `a` and `b`, but the improvement in accuracy is still insufficient to meet the abovementioned stricter thresholds.
 </details>
 
 ## Python

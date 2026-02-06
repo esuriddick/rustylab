@@ -1,0 +1,92 @@
+use pyo3::exceptions::{PyValueError, PyOverflowError, PyRuntimeError};
+use pyo3::PyErr;
+use std::{error::Error, fmt};
+
+/// Maps to Python exceptions:
+/// - Value(...)       -> ValueError
+/// - Overflow(...)    -> OverflowError
+/// - Convergence(...) -> RuntimeError
+#[derive(Debug, Clone)]
+pub enum PMFError {
+    // Invalid input domain, parameter constraints
+    Value(String),
+
+    // Floating overflow / result too large
+    Overflow(String),
+
+    // Iterative algorithm did not converge within limits
+    Convergence {
+        msg: String,
+        iters: Option<usize>,
+        last: Option<f64>
+    }
+}
+
+impl PMFError {
+    // Example: return Err(PMFError::value("Parameter 'x' must be >= 0.0."));
+    pub fn value(msg: impl Into<String>) -> Self {
+        Self::Value(msg.into())
+    }
+
+    // Example: return Err(PMFError::overflow("An overflow error was encountered."));
+    pub fn overflow(msg: impl Into<String>) -> Self {
+        Self::Overflow(msg.into())
+    }
+
+    // Example: return Err(PMFError::convergence("Convergence was not achieved.", Some(1), None));
+    pub fn convergence(
+        msg: impl Into<String>,
+        iters: Option<usize>,
+        last: Option<f64>
+    ) -> Self {
+        Self::Convergence {
+            msg: msg.into(),
+            iters,
+            last
+        }
+    }
+}
+
+impl fmt::Display for PMFError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            PMFError::Value(msg) => write!(f, "{msg}")
+            ,PMFError::Overflow(msg) => write!(f, "{msg}")
+            ,PMFError::Convergence {msg, iters, last} => {
+                write!(f, "{msg}")?;
+                if let Some(i) = iters {
+                    write!(f, " (iters={i})")?;
+                }
+                if let Some(v) = last {
+                    write!(f, " (last={v})")?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+impl Error for PMFError {}
+
+/// Enables '?' to auto-convert PMFError into Python exceptions in #[pyfunction] wrappers
+impl From<PMFError> for PyErr {
+    fn from(err: PMFError) -> PyErr {
+        match err {
+            PMFError::Value(msg) => PyValueError::new_err(msg)
+            ,PMFError::Overflow(msg) => PyOverflowError::new_err(msg)
+            ,PMFError::Convergence{msg, iters, last} => {
+                let mut full = msg;
+                if let Some(i) = iters {
+                    full.push_str(&format!(" (iters={i})"));
+                }
+                if let Some(v) = last {
+                    full.push_str(&format!(" (last={v})"));
+                }
+                PyRuntimeError::new_err(full)
+            }
+        }
+    }
+}
+
+// Alias
+pub type PMFResult<T> = Result<T, PMFError>;

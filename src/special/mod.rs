@@ -1,0 +1,34 @@
+//-----------------------------------------------------------------------------#
+// ---- CRATES (PYTHON)
+//-----------------------------------------------------------------------------#
+use pyo3::prelude::*;
+
+//-----------------------------------------------------------------------------#
+// ---- MODULE SPECIAL - FUNCTIONS
+//-----------------------------------------------------------------------------#
+pub mod gamma;
+pub mod lgamma;
+pub mod gammainc;
+pub mod gammaincc;
+pub mod beta;
+pub mod betainc;
+pub mod factorial;
+pub mod erf;
+pub mod erfc;
+
+//-----------------------------------------------------------------------------#
+// ---- PYTHON INTEGRATION
+//-----------------------------------------------------------------------------#
+#[allow(dead_code)]
+pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(gamma::gamma_py, m)?)?;
+    m.add_function(wrap_pyfunction!(lgamma::lgamma_py, m)?)?;
+    m.add_function(wrap_pyfunction!(gammainc::gammainc_py, m)?)?;
+    m.add_function(wrap_pyfunction!(gammaincc::gammaincc_py, m)?)?;
+    m.add_function(wrap_pyfunction!(beta::beta_py, m)?)?;
+    m.add_function(wrap_pyfunction!(betainc::betainc_py, m)?)?;
+    m.add_function(wrap_pyfunction!(factorial::factorial_py, m)?)?;
+    m.add_function(wrap_pyfunction!(erf::erf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(erfc::erfc_py, m)?)?;
+    Ok(())
+}
