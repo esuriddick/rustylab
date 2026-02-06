@@ -57,6 +57,8 @@ The list below includes all the currently implemented functions and classes per 
   - Beta (function `beta`)
   - Incomplete Beta (function `betainc`)
   - Factorial (function `factorial`)
+  - Error Function (function `erf`)
+  - Complementary Error Function (function `erfc`)
 </details>
 
 ## Planned features
@@ -107,12 +109,12 @@ These values are chosen to align with the precision limits of `f64` (double-prec
 
 This approach guarantees that RustyLab’s algorithms deliver **reliable and reproducible results** across diverse applications, from general-purpose computations to high-precision scientific workloads.
 
-The functions/classes presented below considered lower relative and absolute tolerance (i.e., `pytest`'s default values) in specific tests as no issue in the algorithm *per se* was identified.
+The functions/classes presented below considered lower relative and absolute tolerance (i.e., `pytest`'s default values) in specific tests as no issue in the algorithm *per se* was identified, or it was not possible to further improve the accuracy of the results.
 
 <details>
   <summary><strong>special</strong></summary>
   
-  - Incomplete Beta (function `betainc`): 1 out of 30 tests.
+  - Incomplete Beta (function `betainc`): 3 out of 46 tests (≈6.5%). The implementation of this function makes use of the Soper reduction, which is inherently unstable for large parameters (i.e., it accumulates rounding error, and it is sensitive to cancellation). In order to improve the function's accuracy, a normal-approximation is made for large values of `a` and `b`, but the improvement in accuracy is still insufficient to meet the abovementioned stricter thresholds.
 </details>
 
 ## Python
