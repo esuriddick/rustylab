@@ -4,14 +4,16 @@
 use pyo3::prelude::*;
 use crate::pyerr::{PMFError, PMFResult};
 
+use core::f64;
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
-use std::f64::consts::SQRT_2;
-use crate::special::lgamma::lgamma;
+use std::f64::consts::{PI, LN_2};
+use std::f64::{NAN, MIN_POSITIVE, MAX, EPSILON, NEG_INFINITY};
+use crate::constants::{LN_SQRT_2PI, LOG10_2, SQRT_PI};
 use crate::special::beta::beta;
-use crate::special::erfc::erfc;
+use crate::special::lbeta::lbeta;
+use crate::special::erf::erf;
 
 //-----------------------------------------------------------------------------#
 // ---- INCOMPLETE BETA FUNCTION
@@ -19,112 +21,1930 @@ use crate::special::erfc::erfc;
 
 // RUST
 //-----------------------------------------------------------------------------#
+const ML_NEGINF: f64 = NEG_INFINITY;
+const M_LN_SQRT_2PI: f64 = LN_SQRT_2PI;
+const M_LOG10_2: f64 = LOG10_2;
+const M_SQRT_PI: f64 = SQRT_PI;
+
+fn min(a: f64, b: f64) -> f64 {
+    if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+fn max(a: f64, b: f64) -> f64 {
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
+
+fn r_log1_exp(x: f64) -> f64 {
+    if x > -LN_2 {
+        (-rexpm1(x)).ln()
+    } else {
+        (1.0 - x.exp()).ln_1p()
+    }
+}
+
+fn d1mach(i: i32) -> f64 {
+    match i {
+        1 => MIN_POSITIVE,
+        2 => MAX,
+        3 => 0.5 * EPSILON,
+        4 => EPSILON,
+        5 => M_LOG10_2,
+        _ => 0.0,
+    }
+}
+
+fn i1mach(i: i32) -> f64 {
+    match i {
+        1 => 5.0,
+        2 => 6.0,
+        3 => 0.0,
+        4 => 0.0,
+        5 => (std::mem::size_of::<i32>() * 8) as f64,
+        6 => (std::mem::size_of::<i32>() / std::mem::size_of::<u8>()) as f64,
+        7 => 2.0,
+        8 => (std::mem::size_of::<i32>() * 8 - 1) as f64,
+        9 => i32::MAX as f64,
+        10 => f32::RADIX as f64,
+        11 => f32::MANTISSA_DIGITS as f64,
+        12 => f32::MIN_EXP as f64,
+        13 => f32::MAX_EXP as f64,
+        14 => f64::MANTISSA_DIGITS as f64,
+        15 => f64::MIN_EXP as f64,
+        16 => f64::MAX_EXP as f64,
+        _ => 0.0,
+    }
+}
+
+fn r_d_0(log_p: bool) -> f64 {
+    if log_p {
+        ML_NEGINF
+    } else {
+        0.0
+    }
+}
+
+fn r_d_1(log_p: bool) -> f64 {
+    if log_p {
+        0.0
+    } else {
+        1.0
+    }
+}
+
+fn r_d_exp(log_p: bool, x: f64) -> f64 {
+    if log_p {
+        x
+    } else {
+        x.exp()
+    }
+}
+
+fn fmax2(x: f64, y: f64) -> f64 {
+    if x.is_nan() || y.is_nan() {
+        x + y
+    } else if x < y {
+        y
+    } else {
+        x
+    }
+}
+
+fn logspace_add(logx: f64, logy: f64) -> f64 {
+    return fmax2(logx, logy) + (- (logx - logy).abs()).exp().ln_1p();
+}
+
+fn l_end(w: &mut f64, w1: &mut f64, do_swap: bool) {
+    if do_swap {
+        let t: f64 = *w;
+        *w = *w1;
+        *w1 = t;
+    }
+}
+
+fn l_end_from_w(w: &mut f64, w1: &mut f64, do_swap: bool, log_p: bool) {
+    if log_p {
+        *w1 = (-*w).ln_1p();
+        *w = w.ln();
+    } else {
+        *w1 = 0.5 - *w + 0.5;
+    }
+    return l_end(w, w1, do_swap);
+}
+
+fn l_end_from_w1(w: &mut f64, w1: &mut f64, do_swap: bool, log_p: bool) {
+    if log_p {
+        *w = (-*w1).ln_1p();
+        *w1 = w1.ln();
+    } else {
+        *w = 0.5 - *w1 + 0.5;
+    }
+    return l_end(w, w1, do_swap);
+}
+
+fn l_end_from_w1_log(w: &mut f64, w1: &mut f64, do_swap: bool, log_p: bool) {
+    if log_p {
+        *w = r_log1_exp(*w1);
+    } else {
+        *w = -(*w1).exp_m1(); // 1 - exp(*w1)
+        *w1 = w1.exp();
+    }
+    return l_end(w, w1, do_swap);
+}
+
+fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
+    if x == 0.0 {
+        return r_d_0(log_p);
+    }
+
+    let mut ans: f64;
+    let a0: f64 = a.min(b);
+
+    // a0 >= 1
+    if a0 >= 1.0 {
+        let z: f64 = a * x.ln() - lbeta(a, b).unwrap();
+        ans = if log_p { z - a.ln() } else { (z.exp()) / a };
+
+    // a0 <=1
+    } else {
+        let mut b0: f64 = a.max(b);
+
+        // a0 <= 1 and b0 < 8
+        if b0 < 8.0 {
+            if b0 <= 1.0 {
+                if log_p {
+                    ans = a * x.ln();
+                } else {
+                    ans = x.powf(a);
+                    if ans == 0.0 {
+                        return ans;
+                    }
+                }
+                let apb: f64 = a + b;
+                let z: f64 = if apb > 1.0 {
+                    let u: f64 = a + b - 1.0;
+                    (gam1(u) + 1.0) / apb
+                } else {
+                    gam1(apb) + 1.0
+                };
+                let c: f64 = (gam1(a) + 1.0) * (gam1(b) + 1.0) / z;
+                if log_p {
+                    ans += (c * (b / apb)).ln();
+                } else {
+                    ans *= c * (b / apb);
+                }
+            } else {
+                let mut u: f64 = gamln1(a0);
+                let m: i32 = (b0 - 1.0) as i32;
+                if m >= 1 {
+                    let mut c: f64 = 1.0;
+                    for _ in 1..=m {
+                        b0 -= 1.0;
+                        c *= b0 / (a0 + b0);
+                    }
+                    u += c.ln();
+                }
+                let z: f64 = a * x.ln() - u;
+                b0 -= 1.0;
+                let apb: f64 = a0 + b0;
+                let t: f64 = if apb > 1.0 {
+                    let u: f64 = a0 + b0 - 1.0;
+                    (gam1(u) + 1.0) / apb
+                } else {
+                    gam1(apb) + 1.0
+                };
+                if log_p {
+                    ans = z + (a0 / a).ln() + gam1(b0).ln_1p() - t.ln();
+                } else {
+                    ans = z.exp() * (a0 / a) * (gam1(b0) + 1.0) / t;
+                }
+            }
+
+        // a0 <= 1 and b0 >= 8
+        } else {
+            let u: f64 = gamln1(a0) + algdiv(a0, b0);
+            let z: f64 = a * x.ln() - u;
+            if log_p {
+                ans = z + (a0 / a).ln();
+            } else {
+                ans = a0 / a * z.exp();
+            }
+        }
+    }
+
+    if ans == r_d_0(log_p) || (!log_p && a <= eps * 0.1) {
+        return ans;
+    }
+
+    // Compute the series
+    let tol: f64 = eps / a;
+    let mut n: f64 = 0.0;
+    let mut sum: f64 = 0.0;
+    let mut c: f64 = 1.0;
+    let mut w: f64;
+    loop {
+        n += 1.0;
+        c *= (0.5 - b / n + 0.5) * x;
+        w = c / (a + n);
+        sum += w;
+        if !(n < 1e7 && w.abs() > tol) {
+            break;
+        }
+    }
+
+    if log_p {
+        if a * sum > -1.0 {
+            ans += (a * sum).ln_1p();
+        } else {
+            ans = ML_NEGINF;
+        }
+    } else if a * sum > -1.0 {
+        ans *= a * sum + 1.0;
+    } else {
+        ans = 0.0;
+    }
+    return ans;
+}
+
+fn l_w_bpser(
+    a0: f64,
+    b0: f64,
+    x0: f64,
+    w: &mut f64,
+    w1: &mut f64,
+    eps: f64,
+    do_swap: bool,
+    log_p: bool,
+) {
+    *w = bpser(a0, b0, x0, eps, log_p);
+    *w1 = if log_p {
+        r_log1_exp(*w)
+    } else {
+        0.5 - *w + 0.5 
+    };
+    return l_end(w, w1, do_swap);
+}
+
+fn l_w1_bpser(
+    a0: f64,
+    b0: f64,
+    y0: f64,
+    w: &mut f64,
+    w1: &mut f64,
+    eps: f64,
+    do_swap: bool,
+    log_p: bool,
+) {
+    *w1 = bpser(b0, a0, y0, eps, log_p);
+    *w = if log_p {
+        r_log1_exp(*w1)
+    } else {
+        0.5 - *w1 + 0.5
+    };
+    return l_end(w, w1, do_swap);
+}
+
+fn l_bfrac(
+    a0: f64,
+    b0: f64,
+    x0: f64,
+    y0: f64,
+    lambda: f64,
+    eps: f64,
+    w: &mut f64,
+    w1: &mut f64,
+    do_swap: bool,
+    log_p: bool,
+) {
+    *w = bfrac(a0, b0, x0, y0, lambda, eps * 15.0, log_p);
+    *w1 = if log_p {
+        r_log1_exp(*w)
+    } else {
+        0.5 - *w + 0.5
+    };
+    return l_end(w, w1, do_swap);
+}
+
+fn l140(
+    mut a0: f64,
+    mut b0: f64,
+    x0: f64,
+    y0: f64,
+    eps: f64,
+    w: &mut f64,
+    w1: &mut f64,
+    do_swap: bool,
+    ierr: &mut i32,
+    mut ierr1: i32,
+    log_p: bool,
+) {
+    // b0 := fractional_part( b0 ) in (0, 1]
+    let mut n: i32 = b0 as i32;
+    b0 -= n as f64;
+    if b0 == 0.0 {
+        n -= 1;
+        b0 = 1.0;
+    }
+
+    *w = bup(b0, a0, y0, x0, n, eps, false);
+    if *w < MIN_POSITIVE && log_p {
+        b0 += n as f64;
+        l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
+        return;
+    }
+
+    if x0 <= 0.7 {
+        *w += bpser(a0, b0, x0, eps, false);
+        l_end_from_w(w, w1, do_swap, log_p);
+        return;
+    }
+
+    if a0 <= 15.0 {
+        n = 20;
+        *w += bup(a0, b0, x0, y0, n, eps, false);
+        a0 += n as f64;
+    }
+
+    bgrat(a0, b0, x0, y0, w, 15.0 * eps, &mut ierr1, false);
+    if ierr1 != 0 {
+        *ierr = 10 + ierr1;
+    }
+    l_end_from_w(w, w1, do_swap, log_p);
+}
+
+fn l131(
+    a: f64,
+    b: f64,
+    x: f64,
+    n: i32,
+    a0: f64,
+    b0: f64,
+    x0: f64,
+    y0: f64,
+    w: &mut f64,
+    w1: &mut f64,
+    eps: f64,
+    ierr: &mut i32,
+    mut ierr1: i32,
+    did_bup: bool,
+    do_swap: bool,
+    log_p: bool,
+) {
+    bgrat(b0, a0, y0, x0, w1, 15.0 * eps, &mut ierr1, false);
+    if *w1 == 0.0 || (0.0 < *w1 && *w1 < MIN_POSITIVE) {
+        if did_bup {
+            *w1 = bup(b0 - n as f64, a0, y0, x0, n, eps, true);
+        } else {
+            *w1 = ML_NEGINF;
+        }
+        bgrat(b0, a0, y0, x0, w1, 15.0 * eps, &mut ierr1, true);
+        if ierr1 != 0 {
+            *ierr = 10 + ierr1;
+        }
+        l_end_from_w1_log(w, w1, do_swap, log_p);
+        return;
+    }
+    if ierr1 != 0 {
+        *ierr = 10 + ierr1;
+    }
+    if *w1 < 0.0 {
+        eprintln!("bratio(a={}, b={}, x={}): bgrat() -> w1 = {}", a, b, x, *w1);
+    }
+    l_end_from_w1(w, w1, do_swap, log_p);
+}
+
+fn bratio_final_else(
+    a: f64,
+    b: f64,
+    x: f64,
+    y: f64,
+    eps: f64,
+    w: &mut f64,
+    w1: &mut f64,
+    ierr: &mut i32,
+    ierr1: i32,
+    log_p: bool,
+) {
+    let mut lambda: f64 = if (a + b).is_finite() {
+        if a > b {
+            (a + b) * y - b
+        } else {
+            a - (a + b) * x
+        }
+    } else {
+        a * y - b * x
+    };
+
+    let do_swap: bool = lambda < 0.0;
+    let a0: f64;
+    let b0: f64;
+    let x0: f64;
+    let y0: f64;
+    if do_swap {
+        lambda = -lambda;
+        a0 = b;
+        x0 = y;
+        b0 = a;
+        y0 = x;
+    } else {
+        a0 = a;
+        x0 = x;
+        b0 = b;
+        y0 = y;
+    }
+
+    if b0 < 40.0 {
+        if b0 * x0 <= 0.7 || (log_p && lambda > 650.0) {
+            l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
+            return;
+        } else {
+            l140(a0, b0, x0, y0, eps, w, w1, do_swap, ierr, ierr1, log_p);
+            return;
+        }
+    } else if a0 > b0 {
+        if b0 <= 100.0 || lambda > b0 * 0.03 {
+            l_bfrac(a0, b0, x0, y0, lambda, eps, w, w1, do_swap, log_p);
+            return;
+        }
+    } else if a0 <= 100.0 {
+        l_bfrac(a0, b0, x0, y0, lambda, eps, w, w1, do_swap, log_p);
+        return;
+    } else if lambda > a0 * 0.03 {
+        l_bfrac(a0, b0, x0, y0, lambda, eps, w, w1, do_swap, log_p);
+        return;
+    }
+
+    *w = basym(a0, b0, lambda, eps * 100.0, log_p);
+    *w1 = if log_p {
+        r_log1_exp(*w)
+    } else {
+        0.5 - *w + 0.5
+    };
+    return l_end(w, w1, do_swap);
+}
+
+pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &mut i32, log_p: bool) {
+    let mut n: i32 = 0;
+    let ierr1: i32 = 0;
+    let z: f64;
+    let a0: f64;
+    let mut b0: f64;
+    let x0: f64;
+    let y0: f64;
+
+    let mut eps: f64 = 2.0 * d1mach(3);
+
+    *w = r_d_0(log_p);
+    *w1 = r_d_0(log_p);
+
+    if x.is_nan() || y.is_nan() || a.is_nan() || b.is_nan() {
+        *ierr = 9;
+        return;
+    }
+
+    if a < 0.0 || b < 0.0 {
+        *ierr = 1;
+        return;
+    }
+    if a == 0.0 && b == 0.0 {
+        *ierr = 2;
+        return;
+    }
+    if x < 0.0 || x > 1.0 {
+        *ierr = 3;
+        return;
+    }
+    if y < 0.0 || y > 1.0 {
+        *ierr = 4;
+        return;
+    }
+
+    z = x + y - 1.0;
+    if z.abs() > eps * 3.0 {
+        *ierr = 5;
+        return;
+    }
+
+    *ierr = 0;
+    if x == 0.0 {
+        if a == 0.0 {
+            *ierr = 6;
+            return;
+        } else {
+            *w = r_d_0(log_p);
+            *w1 = r_d_1(log_p);
+            return;
+        }
+    }
+
+    if y == 0.0 {
+        if b == 0.0 {
+            *ierr = 7;
+            return;
+        } else {
+            *w = r_d_1(log_p);
+            *w1 = r_d_0(log_p);
+            return;
+        }
+    }
+
+    if a == 0.0 {
+        *w = r_d_1(log_p);
+        *w1 = r_d_0(log_p);
+        return;
+    }
+    if b == 0.0 {
+        *w = r_d_0(log_p);
+        *w1 = r_d_1(log_p);
+        return;
+    }
+
+    eps = max(eps, 1e-15);
+    let a_lt_b: bool = a < b;
+    if (if a_lt_b { b } else { a }) < eps * 0.001 {
+        if log_p {
+            if a_lt_b {
+                *w = (-a / (a + b)).ln_1p();
+                *w1 = (a / (a + b)).ln();
+            } else {
+                *w = (b / (a + b)).ln();
+                *w1 = (-b / (a + b)).ln_1p();
+            }
+        } else {
+            *w = b / (a + b);
+            *w1 = a / (a + b);
+        }
+        return;
+    }
+
+    if a.min(b) <= 1.0 {
+        let do_swap: bool = x > 0.5;
+        if do_swap {
+            a0 = b;
+            x0 = y;
+            b0 = a;
+            y0 = x;
+        } else {
+            a0 = a;
+            x0 = x;
+            b0 = b;
+            y0 = y;
+        }
+
+        if b0 < eps.min(eps * a0) {
+            *w = fpser(a0, b0, x0, eps, log_p);
+            *w1 = if log_p { r_log1_exp(*w) } else { 0.5 - *w + 0.5 };
+            return l_end(w, w1, do_swap);
+        }
+
+        if a0 < eps.min(eps * b0) && b0 * x0 <= 1.0 {
+            *w1 = apser(a0, b0, x0, eps);
+            return l_end_from_w1(w, w1, do_swap, log_p);
+        }
+
+        let mut did_bup: bool = false;
+        if a0.max(b0) > 1.0 {
+            if b0 <= 1.0 {
+                l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
+                return;
+            }
+            if x0 >= 0.29 {
+                l_w1_bpser(a0, b0, y0, w, w1, eps, do_swap, log_p);
+                return;
+            }
+            if x0 < 0.1 && (x0 * b0).powf(a0) <= 0.7 {
+                l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
+                return;
+            }
+            if b0 > 15.0 {
+                *w1 = 0.0;
+                return l131(
+                    a, b, x, n, a0, b0, x0, y0, w, w1, eps, ierr, ierr1, did_bup, do_swap, log_p,
+                );
+            }
+        } else {
+            if a0 >= b0.min(0.2) {
+                return l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
+            }
+            if x0.powf(a0) <= 0.9 {
+                return l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
+            }
+            if x0 >= 0.3 {
+                return l_w1_bpser(a0, b0, y0, w, w1, eps, do_swap, log_p);
+            }
+        }
+        n = 20;
+        *w1 = bup(b0, a0, y0, x0, n, eps, false);
+        did_bup = true;
+        b0 += n as f64;
+        return l131(
+            a, b, x, n, a0, b0, x0, y0, w, w1, eps, ierr, ierr1, did_bup, do_swap, log_p,
+        );
+    } else {
+        bratio_final_else(a, b, x, y, eps, w, w1, ierr, ierr1, log_p);
+    }
+}
+
+fn fpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
+    let mut ans: f64;
+    if log_p {
+        ans = a * x.ln();
+    } else if a > eps * 0.001 {
+        let t: f64 = a * x.ln();
+        if t < exparg(1) {
+            return 0.0;
+        }
+        ans = t.exp();
+    } else {
+        ans = 1.0;
+    }
+
+    if log_p {
+        ans += b.ln() - a.ln();
+    } else {
+        ans *= b / a;
+    }
+
+    let tol: f64 = eps / a;
+    let mut an: f64 = a + 1.0;
+    let mut t: f64 = x;
+    let mut s: f64 = t / an;
+    loop {
+        an += 1.0;
+        t *= x;
+        let c: f64 = t / an;
+        s += c;
+        if c.abs() <= tol {
+            break;
+        }
+    }
+
+    if log_p {
+        ans += (a * s).ln_1p();
+    } else {
+        ans *= a * s + 1.0;
+    }
+    ans
+}
+
+fn apser(a: f64, b: f64, x: f64, eps: f64) -> f64 {
+    const G: f64 = 0.577215664901533;
+    let bx: f64 = b * x;
+    let mut t: f64 = x - bx;
+    let c: f64 = if b * eps <= 0.02 {
+        x.ln() + psi(b) + G + t
+    } else {
+        (bx).ln() + G + t
+    };
+    let tol: f64 = eps * 5.0 * c.abs();
+    let mut j: f64 = 1.0;
+    let mut s: f64 = 0.0;
+    loop {
+        j += 1.0;
+        t *= x - bx / j;
+        let aj: f64 = t / j;
+        s += aj;
+        if aj.abs() <= tol {
+            break;
+        }
+    }
+    return -a * (c + s);
+}
+
+fn bup(a: f64, b: f64, x: f64, y: f64, n: i32, eps: f64, give_log: bool) -> f64 {
+    let mut ret_val: f64;
+    let mut i: i32;
+    let k: i32;
+    let mut mu: i32;
+    let mut d: f64;
+    let mut l: f64;
+
+    let apb: f64 = a + b;
+    let ap1: f64 = a + 1.0;
+    
+    if n > 1 && a >= 1.0 && apb >= ap1 * 1.1 {
+        mu = exparg(1).abs() as i32;
+        k  = exparg(0) as i32;
+        if mu > k {
+            mu = k;
+        }
+        d = (-(mu as f64)).exp();
+    } else {
+        mu = 0;
+        d = 1.0;
+    }
+
+    ret_val = if give_log {
+        brcmp1(mu, a, b, x, y, true) - a.ln()
+    } else {
+        brcmp1(mu, a, b, x, y, false) / a
+    };
+
+    if n == 1 || (give_log && ret_val == ML_NEGINF) || (!give_log && ret_val == 0.0) {
+        return ret_val;
+    }
+
+    let nm1: i32 = n - 1;
+    let mut w: f64 = d;
+    let mut k: i32 = 0;
+
+    if b > 1.0 {
+        if y > 1e-4 {
+            let r: f64 = (b - 1.0) * x / y - a;
+            if r >= 1.0 {
+                k = if r < nm1 as f64 { r as i32 } else { nm1 };
+            }
+        } else {
+            k = nm1;
+        }
+
+        for i in 0..k {
+            l = i as f64;
+            d *= (apb + l) / (ap1 + l) * x;
+            w += d;
+        }
+    }
+
+    i = k;
+    while i < nm1 {
+        l = i as f64;
+        d *= (apb + l) / (ap1 + l) * x;
+        w += d;
+        if d <= eps * w {
+            break;
+        }
+        i += 1;
+    }
+
+    if give_log {
+        ret_val += w.ln();
+    } else {
+        ret_val *= w;
+    }
+    ret_val
+}
+
+fn bfrac(a: f64, b: f64, x: f64, y: f64, lambda: f64, eps: f64, log_p: bool) -> f64 {
+    if !lambda.is_finite() {
+        return NAN;
+    }
+    let brc: f64 = brcomp(a, b, x, y, log_p);
+    if brc.is_nan() {
+        return NAN;
+    }
+    if !log_p && brc == 0.0 {
+        return 0.0;
+    }
+
+    let c: f64 = lambda + 1.0;
+    let c0: f64 = b / a;
+    let c1: f64 = 1.0 / a + 1.0;
+    let yp1: f64 = y + 1.0;
+
+    let mut n: f64 = 0.0;
+    let mut p: f64 = 1.0;
+    let mut s: f64 = a + 1.0;
+    let mut an: f64 = 0.0;
+    let mut bn: f64 = 1.0;
+    let mut anp1: f64 = 1.0;
+    let mut bnp1: f64 = c / c1;
+    let mut r: f64 = c1 / c;
+    let mut r0: f64;
+
+    loop {
+        n += 1.0;
+        let mut t: f64 = n / a;
+        let w: f64 = n * (b - n) * x;
+        let mut e: f64 = a / s;
+        let alpha: f64 = p * (p + c0) * e * e * (w * x);
+        e = (t + 1.0) / (c1 + t + t);
+        let beta: f64 = n + w / s + e * (c + n * yp1);
+        p = t + 1.0;
+        s += 2.0;
+
+        t = alpha * an + beta * anp1;
+        an = anp1;
+        anp1 = t;
+        t = alpha * bn + beta * bnp1;
+        bn = bnp1;
+        bnp1 = t;
+        r0 = r;
+        r = anp1 / bnp1;
+
+        if (r - r0).abs() <= eps * r {
+            break;
+        }
+
+        an /= bnp1;
+        bn /= bnp1;
+        anp1 = r;
+        bnp1 = 1.0;
+
+        if n >= 10000.0 {
+            break;
+        }
+    }
+
+    if n >= 10000.0 && (r - r0).abs() > eps * r {
+        eprintln!(
+            "bfrac(a={}, b={}, x={}, y={}, lambda={}) did *not* converge (in 10000 steps)",
+            a, b, x, y, lambda
+        );
+    }
+
+    if log_p {
+        brc + r.ln()
+    } else {
+        brc * r
+    }
+}
+
+fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
+    const CONST__: f64 = 0.398942280401433;
+    if x == 0.0 || y == 0.0 {
+        return r_d_0(log_p);
+    }
+
+    let a0: f64 = a.min(b);
+    if a0 < 8.0 {
+        let (lnx, lny) = if x <= 0.375 {
+            (x.ln(), (-x).ln_1p())
+        } else if y > 0.375 {
+            (x.ln(), y.ln())
+        } else {
+            ((-y).ln_1p(), y.ln())
+        };
+
+        let mut z: f64 = a * lnx + b * lny;
+        if a0 >= 1.0 {
+            z -= lbeta(a, b).unwrap();
+            return r_d_exp(log_p, z);
+        }
+
+        let mut b0: f64 = a.max(b);
+        if b0 >= 8.0 {
+            let u: f64 = gamln1(a0) + algdiv(a0, b0);
+            return if log_p {
+                (a0).ln() + (z - u)
+            } else {
+                a0 * (z - u).exp()
+            };
+        }
+
+        if b0 <= 1.0 {
+            let e_z: f64 = r_d_exp(log_p, z);
+            if !log_p && e_z == 0.0 {
+                return 0.0;
+            }
+            let apb: f64 = a + b;
+            if apb > 1.0 {
+                let u: f64 = a + b - 1.0;
+                z = (gam1(u) + 1.0) / apb
+            } else {
+                z = gam1(apb) + 1.0;
+            }
+            let c: f64 = (gam1(a) + 1.0) * (gam1(b) + 1.0) / z;
+            return if log_p {
+                e_z + (a0 * c).ln() - (a0 / b0).ln_1p()
+            } else {
+                e_z * (a0 * c) / (a0 / b0 + 1.0)
+            };
+        }
+
+        let mut u: f64 = gamln1(a0);
+        let n: i32 = (b0 - 1.0) as i32;
+        if n >= 1 {
+            let mut c: f64 = 1.0;
+            for _ in 1..=n {
+                b0 -= 1.0;
+                c *= b0 / (a0 + b0); 
+            }
+            u = c.ln() + u;
+        }
+        z -= u;
+        b0 -= 1.0;
+        let apb: f64 = a0 + b0;
+        let t: f64;
+        if apb > 1.0 {
+            let u: f64 = a0 + b0 - 1.0;
+            t = (gam1(u) + 1.0) / apb;
+        } else {
+            t = gam1(apb) + 1.0;
+        }
+        return if log_p {
+            (a0).ln() + z + (gam1(b0)).ln_1p() - t.ln()
+        } else {
+            a0 * z.exp() * (gam1(b0) + 1.0) / t
+        };
+    } else {
+        let h: f64;
+        let x0: f64;
+        let y0: f64;
+        let lambda: f64;
+        if a <= b {
+            h = a / b;
+            x0 = h / (h + 1.0);
+            y0 = 1. / (h + 1.0);
+            lambda = a - (a + b) * x;
+        } else {
+            h = b / a;
+            x0 = 1.0 / (h + 1.0);
+            y0 = h / (h + 1.0);
+            lambda = (a + b) * y - b;
+        }
+
+        let mut e: f64 = -lambda / a;
+        let u: f64 = if e.abs() > 0.6 {
+            e - (x / x0).ln()
+        } else {
+            rlog1(e)
+        };
+
+        e = lambda / b;
+        let v: f64 = if e.abs() <= 0.6 {
+            rlog1(e)
+        } else {
+            e - (y / y0).ln()
+        };
+
+        let z: f64 = if log_p {
+            -(a * u + b * v)
+        } else {
+            (-(a * u + b * v)).exp()
+        };
+
+        if log_p {
+            -M_LN_SQRT_2PI + 0.5 * (b * x0).ln() + z - bcorr(a, b)
+        } else {
+            CONST__ * (b * x0).sqrt() * z * (-bcorr(a, b)).exp()
+        }
+    }
+}
+
+fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
+    // -----------------------------------------------------------------------
+    //          Evaluation of    exp(mu) * x^a * y^b / beta(a,b)
+    // -----------------------------------------------------------------------
+
+    const CONST__: f64 = 0.398_942_280_401_433; // == 1/sqrt(2*pi)
+
+    let mut c: f64;
+    let t: f64;
+    let mut u: f64;
+    let v: f64;
+    let mut z: f64;
+    let a0: f64;
+    let mut b0: f64;
+    let apb: f64;
+
+    a0 = a.min(b);
+    if a0 < 8.0 {
+        let lnx: f64;
+        let lny: f64;
+
+        if x <= 0.375 {
+            lnx = x.ln();
+            lny = (-x).ln_1p();
+        } else if y > 0.375 {
+            // L11:
+            lnx = x.ln();
+            lny = y.ln();
+        } else {
+            lnx = (-y).ln_1p();
+            lny = y.ln();
+        }
+
+        // L20:
+        z = a * lnx + b * lny;
+        if a0 >= 1.0 {
+            z -= lbeta(a, b).unwrap();
+            return esum(mu, z, give_log);
+        }
+
+        // -------------------------------------------------------------------
+        //              PROCEDURE FOR A < 1 OR B < 1
+        // -------------------------------------------------------------------
+        // L30:
+        b0 = a.max(b);
+        if b0 >= 8.0 {
+            // L80:                  ALGORITHM FOR b0 >= 8
+            u = gamln1(a0) + algdiv(a0, b0);
+            // R_ifDEBUG_printf(" brcmp1(mu,a,b,*): a0 < 1, b0 >= 8;  z=%.15g\n", z);
+            return if give_log {
+                (a0.ln()) + esum(mu, z - u, true)
+            } else {
+                a0 * esum(mu, z - u, false)
+            };
+        } else if b0 <= 1.0 {
+            //                   a0 < 1, b0 <= 1
+            let ans: f64 = esum(mu, z, give_log);
+            if ans == (if give_log { ML_NEGINF } else { 0.0 }) {
+                return ans;
+            }
+
+            apb = a + b;
+            if apb > 1.0 {
+                // L40:
+                u = a + b - 1.0;
+                z = (gam1(u) + 1.0) / apb;
+            } else {
+                z = gam1(apb) + 1.0;
+            }
+
+            // L50:
+            c = if give_log {
+                (1.0 + gam1(a)).ln() + (1.0 + gam1(b)).ln() - z.ln()
+            } else {
+                (gam1(a) + 1.0) * (gam1(b) + 1.0) / z
+            };
+            // R_ifDEBUG_printf(" brcmp1(mu,a,b,*): a0 < 1, b0 <= 1;  c=%.15g\n", c);
+            return if give_log {
+                ans + a0.ln() + c - (1.0 + a0 / b0).ln()
+            } else {
+                ans * (a0 * c) / (a0 / b0 + 1.0)
+            };
+        }
+
+        // else:               algorithm for    a0 < 1 < b0 < 8
+        // L60:
+        u = gamln1(a0);
+        let n: i32 = (b0 - 1.0) as i32;
+        if n >= 1 {
+            c = 1.0;
+            let mut i: i32 = 1;
+            while i <= n {
+                b0 -= 1.0;
+                c *= b0 / (a0 + b0);
+                // L61:
+                i += 1;
+            }
+            u += c.ln();
+        }
+
+        // L70:
+        z -= u;
+        b0 -= 1.0;
+        apb = a0 + b0;
+        if apb > 1.0 {
+            // L71:
+            t = (gam1(apb - 1.0) + 1.0) / apb;
+        } else {
+            t = gam1(apb) + 1.0;
+        }
+        // R_ifDEBUG_printf(" brcmp1(mu,a,b,*): a0 < 1 < b0 < 8;  t=%.15g\n", t);
+        // L72:
+        return if give_log {
+            a0.ln() + esum(mu, z, true) + (1.0 + gam1(b0)).ln() - t.ln()
+        } else {
+            a0 * esum(mu, z, false) * (gam1(b0) + 1.0) / t
+        };
+    } else {
+        // -------------------------------------------------------------------
+        //              PROCEDURE FOR A >= 8 AND B >= 8
+        // -------------------------------------------------------------------
+        // L100:
+        let h: f64;
+        let x0: f64;
+        let y0: f64;
+        let lambda: f64;
+
+        if a > b {
+            // L101:
+            h = b / a;
+            x0 = 1.0 / (h + 1.0); // => lx0 := log(x0) = 0 - log1p(h)
+            y0 = h / (h + 1.0);
+            lambda = (a + b) * y - b;
+        } else {
+            h = a / b;
+            x0 = h / (h + 1.0); // => lx0 := log(x0) = - log1p(1/h)
+            y0 = 1.0 / (h + 1.0);
+            lambda = a - (a + b) * x;
+        }
+        let lx0 = -(1.0 + b / a).ln(); // in both cases
+
+        // R_ifDEBUG_printf(
+        //   " brcmp1(mu,a,b,*): a,b >= 8;  x0=%.15g, lx0=log(x0)=%.15g\n", x0, lx0);
+
+        // L110:
+        let mut e: f64 = -lambda / a;
+        if e.abs() > 0.6 {
+            // L111:
+            u = e - (x / x0).ln();
+        } else {
+            u = rlog1(e);
+        }
+
+        // L120:
+        e = lambda / b;
+        if e.abs() > 0.6 {
+            // L121:
+            v = e - (y / y0).ln();
+        } else {
+            v = rlog1(e);
+        }
+
+        // L130:
+        z = esum(mu, -(a * u + b * v), give_log);
+        return if give_log {
+            CONST__.ln() + (b.ln() + lx0) / 2.0 - bcorr(a, b) + z
+        } else {
+            CONST__ * (b * x0).sqrt() * z * (-bcorr(a, b)).exp()
+        };
+    }
+}
+
+fn bgrat(a: f64, b: f64, x: f64, y: f64, w: &mut f64, eps: f64, ierr: &mut i32, log_w: bool) {
+    let n_terms_bgrat: usize = 30;
+    let mut c: Vec<f64> = vec![0.0f64; n_terms_bgrat];
+    let mut d: Vec<f64> = vec![0.0f64; n_terms_bgrat];
+
+    let bm1: f64 = b - 1.0;
+    let nu: f64 = a + bm1 * 0.5;
+    let lnx: f64 = if y > 0.375 { x.ln() } else { (-y).ln_1p() };
+    let z: f64 = -nu * lnx;
+
+    if b * z == 0.0 {
+        eprintln!(
+            "bgrat(a={}, b={}, x={}, y={}): z={}, b*z == 0 underflow, hence inaccurate pbeta()",
+            a, b, x, y, z
+        );
+        *ierr = 1;
+        return;
+    }
+
+    let log_r: f64 = b.ln() + gam1(b).ln_1p() + b * z.ln() + nu * lnx;
+    let log_u: f64 = log_r - (algdiv(b, a) + b * nu.ln());
+    let u: f64 = log_u.exp();
+
+    if log_u == ML_NEGINF {
+        *ierr = 2;
+        return;
+    }
+
+    let u_0: bool = u == 0.0;
+    let l: f64 = if log_w {
+        if *w == ML_NEGINF {
+            0.0
+        } else {
+            (*w - log_u).exp()
+        }
+    } else if *w == 0.0 {
+        0.0
+    } else {
+        ((*w).ln() - log_u).exp()
+    };
+
+    let q_r: f64 = grat_r(b, z, log_r, eps);
+    let v: f64 = 0.25 / (nu * nu);
+    let t2: f64 = lnx * 0.25 * lnx;
+    let mut j: f64 = q_r;
+    let mut sum: f64 = j;
+    let mut t: f64 = 1.0;
+    let mut cn: f64 = 1.0;
+    let mut n2: f64 = 0.0;
+
+    for n in 1..=n_terms_bgrat {
+        let bp2n: f64 = b + n2;
+        j = (bp2n * (bp2n + 1.0) * j + (z + bp2n + 1.0) * t) * v;
+        n2 += 2.0;
+        t *= t2;
+        cn /= n2 * (n2 + 1.0);
+        let nm1: usize = n - 1;
+        c[nm1] = cn;
+        let mut s: f64 = 0.0;
+        if n > 1 {
+            let mut coef: f64 = b - n as f64;
+            for i in 1..=nm1 {
+                s += coef * c[i - 1] * d[nm1 - i];
+                coef += b;
+            }
+        }
+        d[nm1] = bm1 * cn + s / (n as f64);
+        let dj: f64 = d[nm1] * j;
+        sum += dj;
+        if sum <= 0.0 {
+            *ierr = 3;
+            return;
+        }
+        if dj.abs() <= eps * (sum + l) {
+            *ierr = 0;
+            break;
+        } else if n == n_terms_bgrat {
+            *ierr = 4;
+            eprintln!(
+                "bgrat(a={}, b={}, x={}) *no* convergence: dj={}, rel.err={}",
+                a,
+                b,
+                x,
+                dj,
+                dj.abs() / (sum + l)
+            );
+        }
+    }
+
+    if log_w {
+        *w = logspace_add(*w, log_u + sum.ln());
+    } else {
+        *w += if u_0 { (log_u + sum.ln()).exp() } else { u * sum };
+    }
+}
+
+fn grat_r(a: f64, x: f64, log_r: f64, eps: f64) -> f64 {
+    if a * x == 0.0 {
+        if x <= a {
+            return (-log_r).exp();
+        } else {
+            return 0.0;
+        }
+    } else if a == 0.5 {
+        if x < 0.25 {
+            let p: f64 = erf(x.sqrt()).unwrap();
+            return (0.5 - p + 0.5) * (-log_r).exp();
+        } else {
+            let sx: f64 = x.sqrt();
+            let q_r: f64 = erfc1(1, sx) / sx * M_SQRT_PI;
+            return q_r;
+        }
+    } else if x < 1.1 {
+        let mut an: f64 = 3.0;
+        let mut c: f64 = x;
+        let mut sum: f64 = x / (a + 3.0);
+        let tol: f64 = eps * 0.1 / (a + 1.0);
+        loop {
+            an += 1.0;
+            c *= -(x / an);
+            let t: f64 = c / (a + an);
+            sum += t;
+            if t.abs() <= tol {
+                break;
+            }
+        }
+        let j: f64 = a * x * ((sum / 6.0 - 0.5 / (a + 2.0)) * x + 1.0 / (a + 1.0));
+        let z: f64 = a * x.ln();
+        let h: f64 = gam1(a);
+        let g: f64 = h + 1.0;
+
+        if (x >= 0.25 && (a < x / 2.59)) || (z > -0.13394) {
+            let l: f64 = rexpm1(z);
+            let q: f64 = ((l + 0.5 + 0.5) * j - l) * g - h;
+            if q <= 0.0 {
+                return 0.0;
+            } else {
+                return q * (-log_r).exp();
+            }
+        } else {
+            let p: f64 = z.exp() * g * (0.5 - j + 0.5);
+            return (0.5 - p + 0.5) * (-log_r).exp();
+        }
+    } else {
+        let mut a2n_1: f64 = 1.0;
+        let mut a2n: f64 = 1.0;
+        let mut b2n_1: f64 = x;
+        let mut b2n: f64 = x + (1.0 - a);
+        let mut c: f64 = 1.0;
+        let mut am0: f64;
+        let mut an0: f64;
+        loop {
+            a2n_1 = x * a2n + c * a2n_1;
+            b2n_1 = x * b2n + c * b2n_1;
+            am0 = a2n_1 / b2n_1;
+            c += 1.0;
+            let c_a: f64 = c - a;
+            a2n = a2n_1 + c_a * a2n;
+            b2n = b2n_1 + c_a * b2n;
+            an0 = a2n / b2n;
+            if (an0 - am0).abs() < eps * an0 {
+                break;
+            }
+        }
+        an0
+    }
+}
+
+fn basym(a: f64, b: f64, lambda: f64, eps: f64, log_p: bool) -> f64 {
+    let num_it: usize = 20;
+    const E0: f64 = 1.12837916709551;
+    const E1: f64 = 0.353553390593274;
+    const LN_E0: f64 = 0.120782237635245;
+
+    let mut a0: Vec<f64> = vec![0.0f64; num_it + 1];
+    let mut b0: Vec<f64> = vec![0.0f64; num_it + 1];
+    let mut c: Vec<f64> = vec![0.0f64; num_it + 1];
+    let mut d: Vec<f64> = vec![0.0f64; num_it + 1];
+
+    let f: f64 = a * rlog1(-lambda / a) + b * rlog1(lambda / b);
+    let t: f64 = if log_p { -f } else { (-f).exp() };
+    if !log_p && t == 0.0 {
+        return 0.0;
+    }
+
+    let z0: f64 = f.sqrt();
+    let z: f64 = z0 / E1 * 0.5;
+    let z2: f64 = f + f;
+    let h: f64;
+    let r0: f64;
+    let r1: f64;
+    let w0: f64;
+
+    if a < b {
+        h = a / b;
+        r0 = 1.0 / (h + 1.0);
+        r1 = (b - a) / b;
+        w0 = 1.0 / (a * (h + 1.0)).sqrt();
+    } else {
+        h = b / a;
+        r0 = 1.0 / (h + 1.0);
+        r1 = (b - a) / a;
+        w0 = 1.0 / (b * (h + 1.0)).sqrt();
+    }
+
+    a0[0] = r1 * 0.66666666666666663;
+    c[0] = -0.5 * a0[0];
+    d[0] = -c[0];
+    let mut j0: f64 = 0.5 / E0 * erfc1(1, z0);
+    let mut j1: f64 = E1;
+    let mut sum: f64 = j0 + d[0] * w0 * j1;
+
+    let mut s: f64 = 1.0;
+    let h2: f64 = h * h;
+    let mut hn: f64 = 1.0;
+    let mut w: f64 = w0;
+    let mut znm1: f64 = z;
+    let mut zn: f64 = z2;
+
+    for n in (2..=num_it).step_by(2) {
+        hn *= h2;
+        a0[n - 1] = r0 * 2.0 * (h * hn + 1.0) / (n as f64 + 2.0);
+        let np1: usize = n + 1;
+        s += hn;
+        a0[np1 - 1] = r1 * 2.0 * s / (n as f64 + 3.0);
+
+        for i in n..=np1 {
+            let r: f64 = (i as f64 + 1.0) * -0.5;
+            b0[0] = r * a0[0];
+            for m in 2..=i {
+                let mut bsum: f64 = 0.0;
+                for j in 1..=m - 1 {
+                    let mmj: usize = m - j;
+                    bsum += (j as f64 * r - mmj as f64) * a0[j - 1] * b0[mmj - 1];
+                }
+                b0[m - 1] = r * a0[m - 1] + bsum / (m as f64);
+            }
+            c[i - 1] = b0[i - 1] / (i as f64 + 1.0);
+
+            let mut dsum: f64 = 0.0;
+            for j in 1..=i - 1 {
+                dsum += d[i - j - 1] * c[j - 1];
+            }
+            d[i - 1] = -(dsum + c[i - 1]);
+        }
+
+        j0 = E1 * znm1 + (n as f64 - 1.0) * j0;
+        j1 = E1 * zn + n as f64 * j1;
+        znm1 *= z2;
+        zn *= z2;
+        w *= w0;
+        let t0: f64 = d[n - 1] * w * j0;
+        w *= w0;
+        let t1: f64 = d[np1 - 1] * w * j1;
+        sum += t0 + t1;
+        if t0.abs() + t1.abs() <= eps * sum {
+            break;
+        }
+    }
+
+    if log_p {
+        LN_E0 + t - bcorr(a, b) + sum.ln()
+    } else {
+        let u: f64 = (-bcorr(a, b)).exp();
+        E0 * t * u * sum
+    }
+}
+
+fn exparg(l: i32) -> f64 {
+    let lnb: f64 = 0.69314718055995;
+    let m: i32 = if l == 0 {
+        i1mach(16) as i32
+    } else {
+        i1mach(15) as i32 - 1
+    };
+    m as f64 * lnb * 0.99999
+}
+
+fn esum(mu: i32, x: f64, give_log: bool) -> f64 {
+    if give_log {
+        x + mu as f64
+    } else {
+        let w: f64;
+        if x > 0.0 {
+            if mu > 0 {
+                return (mu as f64).exp() * x.exp();
+            }
+            w = mu as f64 + x;
+            if w < 0.0 {
+                return (mu as f64).exp() * x.exp();
+            }
+        } else {
+            if mu < 0 {
+                return (mu as f64).exp() * x.exp();
+            }
+            w = mu as f64 + x;
+            if w > 0.0 {
+                return (mu as f64).exp() * x.exp();
+            }
+        }
+        w.exp()
+    }
+}
+
+fn rexpm1(x: f64) -> f64 {
+    const P1: f64 = 9.14041914819518e-10;
+    const P2: f64 = 0.0238082361044469;
+    const Q1: f64 = -0.499999999085958;
+    const Q2: f64 = 0.107141568980644;
+    const Q3: f64 = -0.0119041179760821;
+    const Q4: f64 = 5.95130811860248e-4;
+
+    if x.abs() <= 0.15 {
+        x * (((P2 * x + P1) * x + 1.0)
+            / ((((Q4 * x + Q3) * x + Q2) * x + Q1) * x + 1.0))
+    } else {
+        let w: f64 = x.exp();
+        if x > 0.0 {
+            w * (0.5 - 1.0 / w + 0.5)
+        } else {
+            w - 0.5 - 0.5
+        }
+    }
+}
+
+fn rlog1(x: f64) -> f64 {
+    const A: f64 = 0.0566749439387324;
+    const B: f64 = 0.0456512608815524;
+    const P0: f64 = 0.333333333333333;
+    const P1: f64 = -0.224696413112536;
+    const P2: f64 = 0.00620886815375787;
+    const Q1: f64 = -1.27408923933623;
+    const Q2: f64 = 0.354508718369557;
+
+    let mut h: f64;
+    let r: f64;
+    let t: f64;
+    let w: f64;
+    let w1: f64;
+
+    if x < -0.39 || x > 0.57 {
+        w = x + 0.5 + 0.5;
+        x - w.ln()
+    } else {
+        if x < -0.18 {
+            h = x + 0.3;
+            h /= 0.7;
+            w1 = A - h * 0.3;
+        } else if x > 0.18 { /* L20: */
+            h = x * 0.75 - 0.25;
+            w1 = B + h / 3.0;
+        } else { /*		Argument Reduction */
+            h = x;
+            w1 = 0.;
+        }
+
+        r = h / (h + 2.0);
+        t = r * r;
+        w = ((P2 * t + P1) * t + P0) / ((Q2 * t + Q1) * t + 1.0);
+        t * 2.0 * (1.0 / (1.0 - r) - r * w) + w1
+    }
+}
+
+fn erfc1(ind: i32, x: f64) -> f64 {
+    const C: f64 = 0.564189583547756;
+    const A: [f64; 5] = [
+        7.7105849500132e-5,
+        -0.00133733772997339,
+        0.0323076579225834,
+        0.0479137145607681,
+        0.128379167095513,
+    ];
+    const B: [f64; 3] = [0.00301048631703895, 0.0538971687740286, 0.375795757275549];
+    const P: [f64; 8] = [
+        -1.36864857382717e-7,
+        0.564195517478974,
+        7.21175825088309,
+        43.1622272220567,
+        152.98928504694,
+        339.320816734344,
+        451.918953711873,
+        300.459261020162,
+    ];
+    const Q: [f64; 8] = [
+        1.0,
+        12.7827273196294,
+        77.0001529352295,
+        277.585444743988,
+        638.980264465631,
+        931.35409485061,
+        790.950925327898,
+        300.459260956983,
+    ];
+    const R: [f64; 5] = [2.10144126479064, 26.2370141675169, 21.3688200555087, 4.6580782871847, 0.282094791773523];
+    const S: [f64; 4] = [94.153775055546, 187.11481179959, 99.0191814623914, 18.0124575948747];
+
+    let ax: f64 = x.abs();
+    let mut ret_val: f64;
+    if ax <= 0.5 {
+        let t: f64 = x * x;
+        let top: f64 = (((A[0] * t + A[1]) * t + A[2]) * t + A[3]) * t + A[4] + 1.0;
+        let bot: f64 = ((B[0] * t + B[1]) * t + B[2]) * t + 1.0;
+        ret_val = 0.5 - x * (top / bot) + 0.5;
+        if ind != 0 {
+            ret_val = t.exp() * ret_val;
+        }
+        return ret_val;
+    }
+    if ax <= 4.0 {
+        let top: f64 = P.iter().fold(0.0, |acc: f64, &coef| acc * ax + coef);
+        let bot: f64 = Q.iter().fold(0.0, |acc: f64, &coef| acc * ax + coef);
+        ret_val = top / bot;
+
+    } else {
+        if x <= -5.6 {
+            ret_val = 2.0;
+            if ind != 0 {
+                ret_val = (x * x).exp() * 2.0;
+            }
+            return ret_val;
+        }
+
+        if ind == 0 && (x > 100. || x * x > -exparg(1)){
+            return 0.0;
+        }
+
+        let t: f64 = 1.0 / (x * x);
+        let top: f64 = (((R[0] * t + R[1]) * t + R[2]) * t + R[3]) * t + R[4];
+        let bot: f64 = (((S[0] * t + S[1]) * t + S[2]) * t + S[3]) * t + 1.0;
+
+        ret_val = (C - t * top / bot) / ax;
+    }
+
+    if ind != 0 {
+        if x < 0.0 {
+            ret_val = (x * x).exp() * 2.0 - ret_val;
+        }
+    } else {
+        let w: f64 = x * x;
+        let t: f64 = w;
+        let e: f64 = w - t; // always zero in Rust, but kept for fidelity
+        ret_val = (0.5 - e + 0.5) * (-t).exp() * ret_val;
+        if x < 0.0 {
+            ret_val = 2.0 - ret_val;
+        }
+    }
+    ret_val
+}
+
+fn gam1(a: f64) -> f64 {
+    let mut t: f64 = a;
+    let d: f64 = a - 0.5;
+    if d > 0.0 {
+        t = d - 0.5;
+    }
+    if t < 0.0 {
+        const R: [f64; 9] = [
+            -0.422784335098468,
+            -0.771330383816272,
+            -0.244757765222226,
+            0.118378989872749,
+            9.30357293360349e-4,
+            -0.0118290993445146,
+            0.00223047661158249,
+            2.66505979058923e-4,
+            -1.32674909766242e-4,
+        ];
+        const S1: f64 = 0.273076135303957;
+        const S2: f64 = 0.0559398236957378;
+
+        let mut top: f64 = 0.0;
+        for &r in R.iter().rev() {
+            top = top * t + r;
+        }
+        let bot: f64 = (S2 * t + S1) * t + 1.0;
+        let w: f64 = top / bot;
+        if d > 0.0 {
+            t * w / a
+        } else {
+            a * (w + 0.5 + 0.5)
+        }
+    } else if t == 0.0 {
+        0.0
+    } else {
+        const P: [f64; 7] = [
+            0.577215664901533,
+            -0.409078193005776,
+            -0.230975380857675,
+            0.0597275330452234,
+            0.0076696818164949,
+            -0.00514889771323592,
+            5.89597428611429e-4,
+        ];
+        const Q: [f64; 5] = [
+            1.0,
+            0.427569613095214,
+            0.158451672430138,
+            0.0261132021441447,
+            0.00423244297896961,
+        ];
+
+        let mut top: f64 = 0.0;
+        for &p in P.iter().rev() {
+            top = top * t + p;
+        }
+        let mut bot: f64 = 0.0;
+        for &q in Q.iter().rev() {
+            bot = bot * t + q;
+        }
+        let w: f64 = top / bot;
+        if d > 0.0 {
+            t / a * (w - 0.5 - 0.5)
+        } else {
+            a * w
+        }
+    }
+}
+
+fn gamln1(a: f64) -> f64 {
+    if a < 0.6 {
+        const P0: f64 = 0.577215664901533;
+        const P1: f64 = 0.844203922187225;
+        const P2: f64 = -0.168860593646662;
+        const P3: f64 = -0.780427615533591;
+        const P4: f64 = -0.402055799310489;
+        const P5: f64 = -0.0673562214325671;
+        const P6: f64 = -0.00271935708322958;
+        const Q1: f64 = 2.88743195473681;
+        const Q2: f64 = 3.12755088914843;
+        const Q3: f64 = 1.56875193295039;
+        const Q4: f64 = 0.361951990101499;
+        const Q5: f64 = 0.0325038868253937;
+        const Q6: f64 = 6.67465618796164e-4;
+
+        let w = ((((((P6 * a + P5) * a + P4) * a + P3) * a + P2) * a + P1) * a + P0)
+            / ((((((Q6 * a + Q5) * a + Q4) * a + Q3) * a + Q2) * a + Q1) * a + 1.0);
+        -a * w
+    } else {
+        const R0: f64 = 0.422784335098467;
+        const R1: f64 = 0.848044614534529;
+        const R2: f64 = 0.565221050691933;
+        const R3: f64 = 0.156513060486551;
+        const R4: f64 = 0.017050248402265;
+        const R5: f64 = 4.97958207639485e-4;
+        const S1: f64 = 1.24313399877507;
+        const S2: f64 = 0.548042109832463;
+        const S3: f64 = 0.10155218743983;
+        const S4: f64 = 0.00713309612391;
+        const S5: f64 = 1.16165475989616e-4;
+
+        let x = a - 1.0;
+        let w = (((((R5 * x + R4) * x + R3) * x + R2) * x + R1) * x + R0)
+            / (((((S5 * x + S4) * x + S3) * x + S2) * x + S1) * x + 1.0);
+        x * w
+    }
+}
+
+fn psi(x: f64) -> f64 {
+    const L_ERR: f64 = 0.0;
+    const PIOV4: f64 = PI / 4.0;
+    const DX0: f64 = 1.461632144968362341262659542325721325;
+
+    const P1: [f64; 7] = [
+        0.0089538502298197,
+        4.77762828042627,
+        142.441585084029,
+        1186.45200713425,
+        3633.51846806499,
+        4138.10161269013,
+        1305.60269827897,
+    ];
+    const Q1: [f64; 6] = [
+        44.8452573429826,
+        520.752771467162,
+        2210.0079924783,
+        3641.27349079381,
+        1908.310765963,
+        6.91091682714533e-6,
+    ];
+    const P2: [f64; 4] = [-2.12940445131011, -7.01677227766759, -4.48616543918019, -0.648157123766197];
+    const Q2: [f64; 4] = [32.2703493791143, 89.2920700481861, 54.6117738103215, 7.77788548522962];
+
+    let mut xmax1 = i32::MAX as f64;
+    let d2 = 0.5 / d1mach(3);
+    if xmax1 > d2 {
+        xmax1 = d2;
+    }
+
+    let xsmall = 1e-9;
+    let mut aug = 0.0;
+    let mut x = x;
+
+    if x < 0.5 {
+        if x.abs() <= xsmall {
+            if x == 0.0 {
+                return L_ERR;
+            }
+            aug = -1.0 / x;
+        } else {
+            let mut w = -x;
+            let mut sgn = PIOV4;
+            if w <= 0.0 {
+                w = -w;
+                sgn = -sgn;
+            }
+            if w >= xmax1 {
+                return L_ERR;
+            }
+            let mut nq = w as i32;
+            w -= nq as f64;
+            nq = (w * 4.0) as i32;
+            w = (w - nq as f64 * 0.25) * 4.0;
+            let mut n = nq / 2;
+            if n + n != nq {
+                w = 1.0 - w;
+            }
+            let z = PIOV4 * w;
+            let mut m = n / 2;
+            if m + m != n {
+                sgn = -sgn;
+            }
+            n = (nq + 1) / 2;
+            m = n / 2;
+            m += m;
+            if m == n {
+                if z == 0.0 {
+                    return L_ERR;
+                }
+                aug = sgn * (z.cos() / z.sin() * 4.0);
+            } else {
+                aug = sgn * (z.sin() / z.cos() * 4.0);
+            }
+        }
+        x = 1.0 - x;
+    }
+
+    if x <= 3.0 {
+        let mut den = x;
+        let mut upper = P1[0] * x;
+        for i in 1..=5 {
+            den = (den + Q1[i - 1]) * x;
+            upper = (upper + P1[i]) * x;
+        }
+        den = (upper + P1[6]) / (den + Q1[5]);
+        let xmx0 = x - DX0;
+        den * xmx0 + aug
+    } else {
+        if x < xmax1 {
+            let w = 1.0 / (x * x);
+            let mut den = w;
+            let mut upper = P2[0] * w;
+            for i in 1..=3 {
+                den = (den + Q2[i - 1]) * w;
+                upper = (upper + P2[i]) * w;
+            }
+            aug = upper / (den + Q2[3]) - 0.5 / x + aug;
+        }
+        aug + x.ln()
+    }
+}
+
+fn bcorr(a0: f64, b0: f64) -> f64 {
+    const C0: f64 = 0.0833333333333333;
+    const C1: f64 = -0.00277777777760991;
+    const C2: f64 = 7.9365066682539e-4;
+    const C3: f64 = -5.9520293135187e-4;
+    const C4: f64 = 8.37308034031215e-4;
+    const C5: f64 = -0.00165322962780713;
+
+    let a = min(a0, b0);
+    let b = max(a0, b0);
+
+    let h = a / b;
+    let c = h / (h + 1.0);
+    let x = 1.0 / (h + 1.0);
+    let x2 = x * x;
+
+    let s3 = x + x2 + 1.0;
+    let s5 = x + x2 * s3 + 1.0;
+    let s7 = x + x2 * s5 + 1.0;
+    let s9 = x + x2 * s7 + 1.0;
+    let s11 = x + x2 * s9 + 1.0;
+
+    let t = 1.0 / (b * b);
+    let mut w = ((((C5 * s11 * t + C4 * s9) * t + C3 * s7) * t + C2 * s5) * t + C1 * s3) * t + C0;
+    w *= c / b;
+
+    let t2 = 1.0 / (a * a);
+    let ret_val =
+        (((((C5 * t2 + C4) * t2 + C3) * t2 + C2) * t2 + C1) * t2 + C0) / a + w;
+    ret_val
+}
+
+fn algdiv(a: f64, b: f64) -> f64 {
+    const C0: f64 = 0.0833333333333333;
+    const C1: f64 = -0.00277777777760991;
+    const C2: f64 = 7.9365066682539e-4;
+    const C3: f64 = -5.9520293135187e-4;
+    const C4: f64 = 8.37308034031215e-4;
+    const C5: f64 = -0.00165322962780713;
+
+    let (c, x, d) = if a > b {
+        let h: f64 = b / a;
+        let c = 1.0 / (h + 1.0);
+        let x = h / (h + 1.0);
+        let d = a + (b - 0.5);
+        (c, x, d)
+    } else {
+        let h = a / b;
+        let c = h / (h + 1.0);
+        let x = 1.0 / (h + 1.0);
+        let d = b + (a - 0.5);
+        (c, x, d)
+    };
+
+    let x2 = x * x;
+    let s3 = x + x2 + 1.0;
+    let s5 = x + x2 * s3 + 1.0;
+    let s7 = x + x2 * s5 + 1.0;
+    let s9 = x + x2 * s7 + 1.0;
+    let s11 = x + x2 * s9 + 1.0;
+
+    let t = 1.0 / (b * b);
+    let mut w = ((((C5 * s11 * t + C4 * s9) * t + C3 * s7) * t + C2 * s5) * t + C1 * s3) * t + C0;
+    w *= c / b;
+
+    let u = d * (a / b).ln_1p();
+    let v = a * (b.ln() - 1.0);
+    if u > v {
+        w - v - u
+    } else {
+        w - u - v
+    }
+}
+
+/// Regularized incomplete beta I_x(a,b)
 pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
-    // Input(s)
+    // -----------------------------
+    // Input validation
+    // -----------------------------
     if a <= 0.0 {
         return Err(PMFError::value("Parameter 'a' must be > 0.0."));
     }
-
     if b <= 0.0 {
         return Err(PMFError::value("Parameter 'b' must be > 0.0."));
     }
-
     if x < 0.0 || x > 1.0 {
         return Err(PMFError::value("Parameter 'x' must be within [0; 1]"));
     }
-
     if !(a.is_finite() && b.is_finite() && x.is_finite()) {
-        return Ok(NAN)
+        return Ok(NAN);
     }
 
-    // Engine
-    let precision: f64 = 1e-15;
-    let beta_val: f64 = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
+    // -----------------------------
+    // Handle trivial cases
+    // -----------------------------
+    if x == 0.0 {
+        return Ok(if regularized { 0.0 } else { 0.0 });
+    }
+    if x == 1.0 {
+        return Ok(if regularized { 1.0 } else { beta(a, b)? });
+    }
 
-    // Symmetry: compute smaller tail to reduce cancellation
-    let cx0: f64 = 1.0 - x;
-    let xt : f64 = a / (a + b);
-    let (aa, bb, xx, cx, swapped) = if x > xt {
-        (b, a, cx0, x, true)
+    // -----------------------------
+    // Call the translated TOMS 708 engine
+    // -----------------------------
+    let mut w: f64  = 0.0;   // I_x(a,b)
+    let mut w1: f64 = 0.0;   // 1 - I_x(a,b)
+    let mut ierr: i32 = 0;
+
+    // bratio computes both tails
+    bratio(a, b, x, 1.0 - x, &mut w, &mut w1, &mut ierr, false);
+
+    if ierr != 0 {
+        return Err(PMFError::value(&format!("bratio() error code {}", ierr)));
+    }
+
+    // -----------------------------
+    // Return regularized or unregularized
+    // -----------------------------
+    if regularized {
+        return Ok(w);
     } else {
-        (a, b, x, cx0, false)
-    };
-    let ln_x: f64 = xx.ln();
-    let ln_cx: f64 = cx.ln();
-
-    let mut result: f64 = match x {
-        // x == 0 or x == 1
-        0.0 | 1.0 => x,
-
-        // 0 < x < 1
-        _ => {
-
-            // Normal-approximation
-            let mut a_plus_b: f64 = a + b;
-            let a_over_a_plus_b: f64 = a / a_plus_b;
-            let b_over_a_plus_b: f64 = b / a_plus_b;
-            let beta_var: f64 = a_over_a_plus_b * b_over_a_plus_b / (a_plus_b + 1.0); // Beta variance
-            let sigma: f64 = beta_var.sqrt();
-            let z: f64 = (x - a_over_a_plus_b) / sigma;
-            if  a_plus_b >= 2.0e4                                  // Large total shape
-                && a_over_a_plus_b.min(b_over_a_plus_b) >= 1e-3    // Avoid extreme skew
-                && z.abs() <= 6.0                                  // Near the center
-                && sigma > 1e-12 {                                 // Avoid degeneracy
-                // Normal CDF via erfc
-                    let phi: f64 = 0.5 * erfc(-z / SQRT_2)?;
-
-                    // Clamp for safety
-                    phi.clamp(0.0, 1.0)
-            } else {
-                // Soper Reduction formula
-                let mut term: f64 = 1.0;
-                let mut iteration: f64 = 1.0;
-                let mut value: f64 = 1.0;
-                let mut ratio_x: f64 = xx / cx;
-                let mut delta: f64 = bb - iteration;
-                let mut n_steps: i32 = (bb + cx * a_plus_b) as i32;
-                if n_steps == 0 {
-                    ratio_x = xx;
-                }
-
-                loop {
-                    term = term * delta * ratio_x / (aa + iteration);
-                    value += term;
-                    delta = term.abs();
-
-                    if delta <= precision && delta <= precision * value {
-                        value = value * ((aa * ln_x) + ((bb - 1.0) * ln_cx) - beta_val).exp() / aa;
-                        break;
-                    }
-
-                    iteration += 1.0;
-                    n_steps -= 1;
-                    if n_steps >= 0 {
-                        delta = bb - iteration;
-                        if n_steps == 0 {
-                            ratio_x = xx;
-                        }
-                    } else {
-                        delta = a_plus_b;
-                        a_plus_b += 1.0;
-                    }
-                }
-                if swapped {
-                    1.0 - value
-                } else {
-                    value
-                }
-            }
-        }
-    };
-
-    // Regularized result or not
-    if !regularized {
-        result = result * beta(a, b)?;
+        return Ok(w * beta(a, b)?);
     }
-
-    // Output(s)
-    return Ok(result);
 }
 
 // PYTHON
@@ -162,7 +1982,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// from rustylab import special as sp
 /// 
 /// sp.betainc(1, 20, 0.1)
-/// 0.8784233454094299
+/// 0.8784233454094307
 ///
 /// sp.betainc(1.5, 5, 0.765)
 /// 0.998260535091569
@@ -174,10 +1994,11 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// ## References
 /// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
-/// * [Algorithm AS 63: The Incomplete Beta Integral](https://doi.org/10.2307/2346797)
-/// * [Fortran77 - ASA063](https://people.sc.fsu.edu/~jburkardt/f77_src/asa063/asa063.html)
-/// * [MIT License](https://opensource.org/license/MIT)
-/// * [The Numerical Evaluation of the Incomplete B-function](https://books.google.nl/books/about/The_numerical_evaluation_of_the_incomple.html?id=AvbuAAAAMAAJ)
+/// * [Algorithm 708: Significant Digit Computation of the Incomplete Beta Function Ratios](https://doi.org/10.1145/131766.131776)
+/// * [Fortran90 - TOMS708](https://people.sc.fsu.edu/~jburkardt/f_src/toms708/toms708.html)
+/// * [Fortran90 - License](https://opensource.org/license/MIT)
+/// * [Standalone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
+/// * [Standalone implementation of TOMS708 in C - License](https://opensource.org/license/MIT)
 #[pyfunction(name = "betainc")]
 #[pyo3(signature = (a, b, x, regularized = true))]
 pub fn betainc_py(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
