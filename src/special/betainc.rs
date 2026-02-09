@@ -8,12 +8,13 @@ use core::f64;
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::consts::{PI, LN_2};
-use std::f64::{NAN, MIN_POSITIVE, MAX, EPSILON, NEG_INFINITY};
-use crate::constants::{LN_SQRT_2PI, LOG10_2, SQRT_PI};
+use std::f64::consts::LN_2;
+use std::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY};
+use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, LOG10_2, PIOV4, TWO_POWER_MINUS_3_OVER_TWO};
 use crate::special::beta::beta;
 use crate::special::lbeta::lbeta;
 use crate::special::erf::erf;
+use crate::special::erfc::erfc;
 
 //-----------------------------------------------------------------------------#
 // ---- INCOMPLETE BETA FUNCTION
@@ -26,30 +27,16 @@ const M_LN_SQRT_2PI: f64 = LN_SQRT_2PI;
 const M_LOG10_2: f64 = LOG10_2;
 const M_SQRT_PI: f64 = SQRT_PI;
 
-fn min(a: f64, b: f64) -> f64 {
-    if a < b {
-        a
-    } else {
-        b
-    }
-}
-
-fn max(a: f64, b: f64) -> f64 {
-    if a > b {
-        a
-    } else {
-        b
-    }
-}
-
 fn r_log1_exp(x: f64) -> f64 {
     if x > -LN_2 {
-        (-rexpm1(x)).ln()
+        (-(x).exp_m1()).ln()
     } else {
         (1.0 - x.exp()).ln_1p()
     }
 }
 
+/// Based on d1mach.f90.
+/// https://github.com/certik/fortran-utils/blob/master/src/legacy/amos/d1mach.f90.
 fn d1mach(i: i32) -> f64 {
     match i {
         1 => MIN_POSITIVE,
@@ -150,6 +137,7 @@ fn l_end_from_w1(w: &mut f64, w1: &mut f64, do_swap: bool, log_p: bool) {
 }
 
 fn l_end_from_w1_log(w: &mut f64, w1: &mut f64, do_swap: bool, log_p: bool) {
+    // *w1 = log(w1) already; w = 1 - w1  ==> log(w) = log(1 - w1) = log(1 - exp(*w1))
     if log_p {
         *w = r_log1_exp(*w1);
     } else {
@@ -160,10 +148,19 @@ fn l_end_from_w1_log(w: &mut f64, w1: &mut f64, do_swap: bool, log_p: bool) {
 }
 
 fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
+    /* -----------------------------------------------------------------------
+   * Power Series expansion for evaluating I_x(a,b) when
+   *	       b <= 1 or b*x <= 0.7.   eps is the tolerance used.
+   * NB: if log_p is true, also use it if   (b < 40  & lambda > 650)
+   * ----------------------------------------------------------------------- */
+
     if x == 0.0 {
         return r_d_0(log_p);
     }
 
+    /* ----------------------------------------------------------------------- */
+    /*	      Compute the factor  x^a/(a*Beta(a,b)) */
+    /* ----------------------------------------------------------------------- */
     let mut ans: f64;
     let a0: f64 = a.min(b);
 
@@ -178,12 +175,12 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
 
         // a0 <= 1 and b0 < 8
         if b0 < 8.0 {
-            if b0 <= 1.0 {
+            if b0 <= 1.0 { /*	 ------	 a0 < 1	 and  b0 <= 1  ------ */
                 if log_p {
                     ans = a * x.ln();
                 } else {
                     ans = x.powf(a);
-                    if ans == 0.0 {
+                    if ans == 0.0 { /* once underflow, always underflow .. */
                         return ans;
                     }
                 }
@@ -195,12 +192,12 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
                     gam1(apb) + 1.0
                 };
                 let c: f64 = (gam1(a) + 1.0) * (gam1(b) + 1.0) / z;
-                if log_p {
+                if log_p { /* FIXME ? -- improve quite a bit for c ~= 1 */
                     ans += (c * (b / apb)).ln();
                 } else {
                     ans *= c * (b / apb);
                 }
-            } else {
+            } else { /* 	------	a0 < 1 < b0 < 8	 ------ */
                 let mut u: f64 = gamln1(a0);
                 let m: i32 = (b0 - 1.0) as i32;
                 if m >= 1 {
@@ -212,7 +209,7 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
                     u += c.ln();
                 }
                 let z: f64 = a * x.ln() - u;
-                b0 -= 1.0;
+                b0 -= 1.0; // => b0 in (0, 7)
                 let apb: f64 = a0 + b0;
                 let t: f64 = if apb > 1.0 {
                     let u: f64 = a0 + b0 - 1.0;
@@ -220,15 +217,14 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
                 } else {
                     gam1(apb) + 1.0
                 };
-                if log_p {
+                if log_p { /* FIXME? potential for improving log(t) */
                     ans = z + (a0 / a).ln() + gam1(b0).ln_1p() - t.ln();
                 } else {
                     ans = z.exp() * (a0 / a) * (gam1(b0) + 1.0) / t;
                 }
             }
 
-        // a0 <= 1 and b0 >= 8
-        } else {
+        } else { /* 		------  a0 < 1 < 8 <= b0  ------ */
             let u: f64 = gamln1(a0) + algdiv(a0, b0);
             let z: f64 = a * x.ln() - u;
             if log_p {
@@ -243,13 +239,15 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
         return ans;
     }
 
-    // Compute the series
+    /* ----------------------------------------------------------------------- */
+    /*		       COMPUTE THE SERIES */
+    /* ----------------------------------------------------------------------- */
     let tol: f64 = eps / a;
     let mut n: f64 = 0.0;
     let mut sum: f64 = 0.0;
     let mut c: f64 = 1.0;
     let mut w: f64;
-    loop {
+    loop { // sum is alternating as long as n < b (<==> 1 - b/n < 0)
         n += 1.0;
         c *= (0.5 - b / n + 0.5) * x;
         w = c / (a + n);
@@ -332,6 +330,7 @@ fn l_bfrac(
     return l_end(w, w1, do_swap);
 }
 
+// Evaluation of the appropriate algorithm.
 fn l140(
     mut a0: f64,
     mut b0: f64,
@@ -345,7 +344,7 @@ fn l140(
     mut ierr1: i32,
     log_p: bool,
 ) {
-    // b0 := fractional_part( b0 ) in (0, 1]
+    /* b0 := fractional_part( b0 )  in (0, 1]  */
     let mut n: i32 = b0 as i32;
     b0 -= n as f64;
     if b0 == 0.0 {
@@ -399,6 +398,10 @@ fn l131(
 ) {
     bgrat(b0, a0, y0, x0, w1, 15.0 * eps, &mut ierr1, false);
     if *w1 == 0.0 || (0.0 < *w1 && *w1 < MIN_POSITIVE) {
+        // w1=0 or very close:
+        // "almost surely" from underflow, try more: [2013-03-04]
+        // FIXME: it is even better to do this in bgrat *directly* at least for the case
+        //  !did_bup, i.e., where *w1 = (0 or -Inf) on entry
         if did_bup {
             *w1 = bup(b0 - n as f64, a0, y0, x0, n, eps, true);
         } else {
@@ -432,6 +435,9 @@ fn bratio_final_else(
     ierr1: i32,
     log_p: bool,
 ) {
+    /* L30: -------------------- both  a, b > 1  {a0 > 1  &  b0 > 1} ---*/
+    /* lambda := a y - b x  =  (a + b)y  =  a - (a+b)x    {using x + y == 1},
+        * ------ using the numerically best version : */
     let mut lambda: f64 = if (a + b).is_finite() {
         if a > b {
             (a + b) * y - b
@@ -461,14 +467,14 @@ fn bratio_final_else(
     }
 
     if b0 < 40.0 {
-        if b0 * x0 <= 0.7 || (log_p && lambda > 650.0) {
+        if b0 * x0 <= 0.7 || (log_p && lambda > 650.0) { // << added 2010-03; svn r51327
             l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
             return;
         } else {
             l140(a0, b0, x0, y0, eps, w, w1, do_swap, ierr, ierr1, log_p);
             return;
         }
-    } else if a0 > b0 {
+    } else if a0 > b0 { /* ----  a0 > b0 >= 40  ---- */
         if b0 <= 100.0 || lambda > b0 * 0.03 {
             l_bfrac(a0, b0, x0, y0, lambda, eps, w, w1, do_swap, log_p);
             return;
@@ -481,6 +487,7 @@ fn bratio_final_else(
         return;
     }
 
+    /* else if none of the above    L180: */
     *w = basym(a0, b0, lambda, eps * 100.0, log_p);
     *w1 = if log_p {
         r_log1_exp(*w)
@@ -491,6 +498,39 @@ fn bratio_final_else(
 }
 
 pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &mut i32, log_p: bool) {
+    /* -----------------------------------------------------------------------
+    *	      Evaluation of the Incomplete Beta function I_x(a,b)
+    *		       --------------------
+    *     It is assumed that a and b are nonnegative, and that x <= 1
+    *     and y = 1 - x.  Bratio assigns w and w1 the values
+    *			w  = I_x(a,b)
+    *			w1 = 1 - I_x(a,b)
+    *     ierr is a variable that reports the status of the results.
+    *     If no input errors are detected then ierr is set to 0 and
+    *     w and w1 are computed. otherwise, if an error is detected,
+    *     then w and w1 are assigned the value 0 and ierr is set to
+    *     one of the following values ...
+    *	  ierr = 1  if a or b is negative
+    *	  ierr = 2  if a = b = 0
+    *	  ierr = 3  if x < 0 or x > 1
+    *	  ierr = 4  if y < 0 or y > 1
+    *	  ierr = 5  if x + y != 1
+    *	  ierr = 6  if x = a = 0
+    *	  ierr = 7  if y = b = 0
+    *	  ierr = 8	(not used currently)
+    *	  ierr = 9  NaN in a, b, x, or y
+    *	  ierr = 10     (not used currently)
+    *	  ierr = 11  bgrat() error code 1 [+ warning in bgrat()]
+    *	  ierr = 12  bgrat() error code 2   (no warning here)
+    *	  ierr = 13  bgrat() error code 3   (no warning here)
+    *	  ierr = 14  bgrat() error code 4 [+ WARNING in bgrat()]
+    * --------------------
+    *     Written by Alfred H. Morris, Jr.
+    *	  Naval Surface Warfare Center
+    *	  Dahlgren, Virginia
+    *     Revised ... Nov 1991
+    * ----------------------------------------------------------------------- */
+
     let mut n: i32 = 0;
     let ierr1: i32 = 0;
     let z: f64;
@@ -499,11 +539,16 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
     let x0: f64;
     let y0: f64;
 
-    let mut eps: f64 = 2.0 * d1mach(3);
+    /*  eps is a machine dependent constant: the smallest
+    *      floating point number for which   1. + eps > 1.
+    * NOTE: for almost all purposes it is replaced by 1e-15 (~= 4.5 times larger)
+    * below */
+    let mut eps: f64 = 2.0 * d1mach(3); /* == DBL_EPSILON (in R, Rmath) */
 
     *w = r_d_0(log_p);
     *w1 = r_d_0(log_p);
 
+    // safeguard, preventing infinite loops further down
     if x.is_nan() || y.is_nan() || a.is_nan() || b.is_nan() {
         *ierr = 9;
         return;
@@ -526,6 +571,7 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
         return;
     }
 
+    /* check that  'y == 1 - x' : */
     z = x + y - 1.0;
     if z.abs() > eps * 3.0 {
         *ierr = 5;
@@ -566,14 +612,17 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
         return;
     }
 
-    eps = max(eps, 1e-15);
+    /* procedure for a and b < 0.001 * eps */
+    // L230:  -- result *independent* of x (!)
+    // *w  = a/(a+b)  and  w1 = b/(a+b) :
+    eps = eps.max(1e-15);
     let a_lt_b: bool = a < b;
     if (if a_lt_b { b } else { a }) < eps * 0.001 {
         if log_p {
-            if a_lt_b {
+            if a_lt_b { // a < b
                 *w = (-a / (a + b)).ln_1p();
                 *w1 = (a / (a + b)).ln();
-            } else {
+            } else { // b <= a
                 *w = (b / (a + b)).ln();
                 *w1 = (-b / (a + b)).ln_1p();
             }
@@ -584,6 +633,7 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
         return;
     }
 
+    /*------------------------ a <= 1  or  b <= 1 ---- */
     if a.min(b) <= 1.0 {
         let do_swap: bool = x > 0.5;
         if do_swap {
@@ -597,6 +647,7 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
             b0 = b;
             y0 = y;
         }
+        /* now have  x0 <= 1/2 <= y0  (still  x0+y0 == 1) */
 
         if b0 < eps.min(eps * a0) {
             *w = fpser(a0, b0, x0, eps, log_p);
@@ -610,12 +661,12 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
         }
 
         let mut did_bup: bool = false;
-        if a0.max(b0) > 1.0 {
+        if a0.max(b0) > 1.0 { // L20:  min(a,b) <= 1 < max(a,b)
             if b0 <= 1.0 {
                 l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
                 return;
             }
-            if x0 >= 0.29 {
+            if x0 >= 0.29 { /* was 0.3, PR#13786 */
                 l_w1_bpser(a0, b0, y0, w, w1, eps, do_swap, log_p);
                 return;
             }
@@ -629,7 +680,7 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
                     a, b, x, n, a0, b0, x0, y0, w, w1, eps, ierr, ierr1, did_bup, do_swap, log_p,
                 );
             }
-        } else {
+        } else { /*  a, b <= 1 */
             if a0 >= b0.min(0.2) {
                 return l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
             }
@@ -640,25 +691,37 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
                 return l_w1_bpser(a0, b0, y0, w, w1, eps, do_swap, log_p);
             }
         }
-        n = 20;
+        n = 20; /* goto L130; */
         *w1 = bup(b0, a0, y0, x0, n, eps, false);
         did_bup = true;
         b0 += n as f64;
         return l131(
             a, b, x, n, a0, b0, x0, y0, w, w1, eps, ierr, ierr1, did_bup, do_swap, log_p,
         );
+
+    /* else: a, b > 1 */
     } else {
+        /* L30: -------------------- both  a, b > 1  {a0 > 1  &  b0 > 1} ---*/
+        // Extracted this part into a separate function to reduce complexity.
         bratio_final_else(a, b, x, y, eps, w, w1, ierr, ierr1, log_p);
     }
 }
 
 fn fpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
+    /* ----------------------------------------------------------------------- *
+    *                 EVALUATION OF I (A,B)
+    *                                X
+    *          FOR B < MIN(EPS, EPS*A) AND X <= 0.5
+    * ----------------------------------------------------------------------- */
+
     let mut ans: f64;
+
+    /* SET  ans := x^a : */
     if log_p {
         ans = a * x.ln();
     } else if a > eps * 0.001 {
         let t: f64 = a * x.ln();
-        if t < exparg(1) {
+        if t < exparg(1) { /* exp(t) would underflow */
             return 0.0;
         }
         ans = t.exp();
@@ -666,6 +729,7 @@ fn fpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
         ans = 1.0;
     }
 
+    /* NOTE THAT 1/B(A,B) = B */
     if log_p {
         ans += b.ln() - a.ln();
     } else {
@@ -695,12 +759,18 @@ fn fpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
 }
 
 fn apser(a: f64, b: f64, x: f64, eps: f64) -> f64 {
+    /* -----------------------------------------------------------------------
+    *     apser() yields the incomplete beta ratio  I_{1-x}(b,a)  for
+    *     a <= min(eps,eps*b), b*x <= 1, and x <= 0.5,  i.e., a is very small.
+    *     Use only if above inequalities are satisfied.
+    * ----------------------------------------------------------------------- */
+
     const G: f64 = 0.577215664901533;
     let bx: f64 = b * x;
     let mut t: f64 = x - bx;
     let c: f64 = if b * eps <= 0.02 {
         x.ln() + psi(b) + G + t
-    } else {
+    } else { // b > 2e13 : psi(b) ~= log(b)
         (bx).ln() + G + t
     };
     let tol: f64 = eps * 5.0 * c.abs();
@@ -719,6 +789,11 @@ fn apser(a: f64, b: f64, x: f64, eps: f64) -> f64 {
 }
 
 fn bup(a: f64, b: f64, x: f64, y: f64, n: i32, eps: f64, give_log: bool) -> f64 {
+    /* ----------------------------------------------------------------------- */
+    /*     EVALUATION OF I_x(A,B) - I_x(A+N,B) WHERE N IS A POSITIVE INT. */
+    /*     EPS IS THE TOLERANCE USED. */
+    /* ----------------------------------------------------------------------- */
+
     let mut ret_val: f64;
     let mut i: i32;
     let k: i32;
@@ -726,9 +801,9 @@ fn bup(a: f64, b: f64, x: f64, y: f64, n: i32, eps: f64, give_log: bool) -> f64 
     let mut d: f64;
     let mut l: f64;
 
+    // Obtain the scaling factor exp(-mu) and exp(mu)*(x^a * y^b / beta(a,b))/a
     let apb: f64 = a + b;
     let ap1: f64 = a + 1.0;
-    
     if n > 1 && a >= 1.0 && apb >= ap1 * 1.1 {
         mu = exparg(1).abs() as i32;
         k  = exparg(0) as i32;
@@ -741,6 +816,7 @@ fn bup(a: f64, b: f64, x: f64, y: f64, n: i32, eps: f64, give_log: bool) -> f64 
         d = 1.0;
     }
 
+    /* L10: */
     ret_val = if give_log {
         brcmp1(mu, a, b, x, y, true) - a.ln()
     } else {
@@ -753,8 +829,9 @@ fn bup(a: f64, b: f64, x: f64, y: f64, n: i32, eps: f64, give_log: bool) -> f64 
 
     let nm1: i32 = n - 1;
     let mut w: f64 = d;
-    let mut k: i32 = 0;
 
+    /*          LET K BE THE INDEX OF THE MAXIMUM TERM */
+    let mut k: i32 = 0;
     if b > 1.0 {
         if y > 1e-4 {
             let r: f64 = (b - 1.0) * x / y - a;
@@ -765,6 +842,8 @@ fn bup(a: f64, b: f64, x: f64, y: f64, n: i32, eps: f64, give_log: bool) -> f64 
             k = nm1;
         }
 
+        //          ADD THE INCREASING TERMS OF THE SERIES - if k > 0
+        /* L30: */
         for i in 0..k {
             l = i as f64;
             d *= (apb + l) / (ap1 + l) * x;
@@ -772,17 +851,19 @@ fn bup(a: f64, b: f64, x: f64, y: f64, n: i32, eps: f64, give_log: bool) -> f64 
         }
     }
 
+    // L40:     ADD THE REMAINING TERMS OF THE SERIES
     i = k;
     while i < nm1 {
         l = i as f64;
         d *= (apb + l) / (ap1 + l) * x;
         w += d;
-        if d <= eps * w {
+        if d <= eps * w { /* relativ convergence (eps) */
             break;
         }
         i += 1;
     }
 
+    // L50: TERMINATE THE PROCEDURE
     if give_log {
         ret_val += w.ln();
     } else {
@@ -792,11 +873,16 @@ fn bup(a: f64, b: f64, x: f64, y: f64, n: i32, eps: f64, give_log: bool) -> f64 
 }
 
 fn bfrac(a: f64, b: f64, x: f64, y: f64, lambda: f64, eps: f64, log_p: bool) -> f64 {
+    /* -----------------------------------------------------------------------
+        Continued fraction expansion for I_x(a,b) when a, b > 1.
+        It is assumed that  lambda = (a + b)*y - b.
+    -----------------------------------------------------------------------*/
+
     if !lambda.is_finite() {
-        return NAN;
+        return NAN; // TODO: can return 0 or 1 (?)
     }
     let brc: f64 = brcomp(a, b, x, y, log_p);
-    if brc.is_nan() {
+    if brc.is_nan() { // e.g. from   L <- 1e308; pnbinom(L, L, mu = 5)
         return NAN;
     }
     if !log_p && brc == 0.0 {
@@ -818,6 +904,7 @@ fn bfrac(a: f64, b: f64, x: f64, y: f64, lambda: f64, eps: f64, log_p: bool) -> 
     let mut r: f64 = c1 / c;
     let mut r0: f64;
 
+    /*        CONTINUED FRACTION CALCULATION */
     loop {
         n += 1.0;
         let mut t: f64 = n / a;
@@ -829,6 +916,7 @@ fn bfrac(a: f64, b: f64, x: f64, y: f64, lambda: f64, eps: f64, log_p: bool) -> 
         p = t + 1.0;
         s += 2.0;
 
+        /* update an, bn, anp1, and bnp1 */
         t = alpha * an + beta * anp1;
         an = anp1;
         anp1 = t;
@@ -842,6 +930,8 @@ fn bfrac(a: f64, b: f64, x: f64, y: f64, lambda: f64, eps: f64, log_p: bool) -> 
             break;
         }
 
+        /* rescale an, bn, anp1, and bnp1 */
+
         an /= bnp1;
         bn /= bnp1;
         anp1 = r;
@@ -852,6 +942,7 @@ fn bfrac(a: f64, b: f64, x: f64, y: f64, lambda: f64, eps: f64, log_p: bool) -> 
         }
     }
 
+    // arbitrary; had '1' --> infinite loop for  lambda = Inf
     if n >= 10000.0 && (r - r0).abs() > eps * r {
         eprintln!(
             "bfrac(a={}, b={}, x={}, y={}, lambda={}) did *not* converge (in 10000 steps)",
@@ -867,7 +958,10 @@ fn bfrac(a: f64, b: f64, x: f64, y: f64, lambda: f64, eps: f64, log_p: bool) -> 
 }
 
 fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
-    const CONST__: f64 = 0.398942280401433;
+    /* -----------------------------------------------------------------------
+    *		 Evaluation of x^a * y^b / Beta(a,b)
+    * ----------------------------------------------------------------------- */
+
     if x == 0.0 || y == 0.0 {
         return r_d_0(log_p);
     }
@@ -888,8 +982,12 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
             return r_d_exp(log_p, z);
         }
 
+        /* -----------------------------------------------------------------------*/
+        /*		PROCEDURE FOR a < 1 OR b < 1 */
+        /* -----------------------------------------------------------------------*/
+
         let mut b0: f64 = a.max(b);
-        if b0 >= 8.0 {
+        if b0 >= 8.0 { /* L80: */
             let u: f64 = gamln1(a0) + algdiv(a0, b0);
             return if log_p {
                 (a0).ln() + (z - u)
@@ -898,9 +996,9 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
             };
         }
 
-        if b0 <= 1.0 {
+        if b0 <= 1.0 { /*		algorithm for max(a,b) = b0 <= 1 */
             let e_z: f64 = r_d_exp(log_p, z);
-            if !log_p && e_z == 0.0 {
+            if !log_p && e_z == 0.0 { /* exp() underflow */
                 return 0.0;
             }
             let apb: f64 = a + b;
@@ -911,6 +1009,7 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
                 z = gam1(apb) + 1.0;
             }
             let c: f64 = (gam1(a) + 1.0) * (gam1(b) + 1.0) / z;
+            /* FIXME? log(a0*c)= log(a0)+ log(c) and that is improvable */
             return if log_p {
                 e_z + (a0 * c).ln() - (a0 / b0).ln_1p()
             } else {
@@ -918,6 +1017,7 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
             };
         }
 
+        /* else : 		  ALGORITHM FOR 1 < b0 < 8 */
         let mut u: f64 = gamln1(a0);
         let n: i32 = (b0 - 1.0) as i32;
         if n >= 1 {
@@ -944,6 +1044,9 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
             a0 * z.exp() * (gam1(b0) + 1.0) / t
         };
     } else {
+        /* -----------------------------------------------------------------------*/
+        /*		PROCEDURE FOR A >= 8 AND B >= 8 */
+        /* -----------------------------------------------------------------------*/
         let h: f64;
         let x0: f64;
         let y0: f64;
@@ -951,7 +1054,7 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
         if a <= b {
             h = a / b;
             x0 = h / (h + 1.0);
-            y0 = 1. / (h + 1.0);
+            y0 = 1.0 / (h + 1.0);
             lambda = a - (a + b) * x;
         } else {
             h = b / a;
@@ -983,7 +1086,7 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
         if log_p {
             -M_LN_SQRT_2PI + 0.5 * (b * x0).ln() + z - bcorr(a, b)
         } else {
-            CONST__ * (b * x0).sqrt() * z * (-bcorr(a, b)).exp()
+            ONE_OVER_SQRT_2PI * (b * x0).sqrt() * z * (-bcorr(a, b)).exp()
         }
     }
 }
@@ -993,8 +1096,7 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
     //          Evaluation of    exp(mu) * x^a * y^b / beta(a,b)
     // -----------------------------------------------------------------------
 
-    const CONST__: f64 = 0.398_942_280_401_433; // == 1/sqrt(2*pi)
-
+    /* Local variables */
     let mut c: f64;
     let t: f64;
     let mut u: f64;
@@ -1028,6 +1130,7 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
             return esum(mu, z, give_log);
         }
 
+        // else :
         // -------------------------------------------------------------------
         //              PROCEDURE FOR A < 1 OR B < 1
         // -------------------------------------------------------------------
@@ -1036,7 +1139,6 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
         if b0 >= 8.0 {
             // L80:                  ALGORITHM FOR b0 >= 8
             u = gamln1(a0) + algdiv(a0, b0);
-            // R_ifDEBUG_printf(" brcmp1(mu,a,b,*): a0 < 1, b0 >= 8;  z=%.15g\n", z);
             return if give_log {
                 (a0.ln()) + esum(mu, z - u, true)
             } else {
@@ -1064,7 +1166,6 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
             } else {
                 (gam1(a) + 1.0) * (gam1(b) + 1.0) / z
             };
-            // R_ifDEBUG_printf(" brcmp1(mu,a,b,*): a0 < 1, b0 <= 1;  c=%.15g\n", c);
             return if give_log {
                 ans + a0.ln() + c - (1.0 + a0 / b0).ln()
             } else {
@@ -1085,7 +1186,7 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
                 // L61:
                 i += 1;
             }
-            u += c.ln();
+            u += c.ln(); // TODO?: log(c) = log( prod(...) ) =  sum( log(...) )
         }
 
         // L70:
@@ -1098,8 +1199,6 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
         } else {
             t = gam1(apb) + 1.0;
         }
-        // R_ifDEBUG_printf(" brcmp1(mu,a,b,*): a0 < 1 < b0 < 8;  t=%.15g\n", t);
-        // L72:
         return if give_log {
             a0.ln() + esum(mu, z, true) + (1.0 + gam1(b0)).ln() - t.ln()
         } else {
@@ -1127,10 +1226,7 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
             y0 = 1.0 / (h + 1.0);
             lambda = a - (a + b) * x;
         }
-        let lx0 = -(1.0 + b / a).ln(); // in both cases
-
-        // R_ifDEBUG_printf(
-        //   " brcmp1(mu,a,b,*): a,b >= 8;  x0=%.15g, lx0=log(x0)=%.15g\n", x0, lx0);
+        let lx0: f64 = -(1.0 + b / a).ln(); // in both cases
 
         // L110:
         let mut e: f64 = -lambda / a;
@@ -1153,43 +1249,79 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
         // L130:
         z = esum(mu, -(a * u + b * v), give_log);
         return if give_log {
-            CONST__.ln() + (b.ln() + lx0) / 2.0 - bcorr(a, b) + z
+            ONE_OVER_SQRT_2PI.ln() + (b.ln() + lx0) / 2.0 - bcorr(a, b) + z
         } else {
-            CONST__ * (b * x0).sqrt() * z * (-bcorr(a, b)).exp()
+            ONE_OVER_SQRT_2PI * (b * x0).sqrt() * z * (-bcorr(a, b)).exp()
         };
     }
 }
 
 fn bgrat(a: f64, b: f64, x: f64, y: f64, w: &mut f64, eps: f64, ierr: &mut i32, log_w: bool) {
+    /* -----------------------------------------------------------------------
+    *     Asymptotic Expansion for I_x(a,b)  when a is larger than b.
+    *     Compute   w := w + I_x(a,b)
+    *     It is assumed a >= 15 and b <= 1.
+    *     eps is the tolerance used.
+    *     ierr is a variable that reports the status of the results.
+    *
+    * if(log_w),  *w  itself must be in log-space;
+    *     compute   w := w + I_x(a,b)  but return *w = log(w):
+    *          *w := log(exp(*w) + I_x(a,b)) = logspace_add(*w, log( I_x(a,b) ))
+    * ----------------------------------------------------------------------- */
+
     let n_terms_bgrat: usize = 30;
     let mut c: Vec<f64> = vec![0.0f64; n_terms_bgrat];
     let mut d: Vec<f64> = vec![0.0f64; n_terms_bgrat];
 
     let bm1: f64 = b - 1.0;
-    let nu: f64 = a + bm1 * 0.5;
+    let nu: f64 = a + bm1 * 0.5;    /* nu = a + (b-1)/2 =: T, in (9.1) of
+                                    * Didonato & Morris(1992), p.362 */
     let lnx: f64 = if y > 0.375 { x.ln() } else { (-y).ln_1p() };
-    let z: f64 = -nu * lnx;
+    let z: f64 = -nu * lnx; // z =: u in (9.1) of D.&M.(1992)
 
-    if b * z == 0.0 {
+    if b * z == 0.0 { // should not happen, but does, e.g.,
+    // for  pbeta(1e-320, 1e-5, 0.5)  i.e., _subnormal_ x,
+    // Warning ... bgrat(a=20.5, b=1e-05, x=1, y=9.99989e-321): ..
         eprintln!(
             "bgrat(a={}, b={}, x={}, y={}): z={}, b*z == 0 underflow, hence inaccurate pbeta()",
             a, b, x, y, z
         );
+        /* L_Error:    THE EXPANSION CANNOT BE COMPUTED */
         *ierr = 1;
         return;
     }
 
+    /*                 COMPUTATION OF THE EXPANSION */
+    /* r1 = b * (gam1(b) + 1.) * exp(b * log(z)),// = b/gamma(b+1) z^b = z^b /
+       * gamma(b) set r := exp(-z) * z^b / gamma(b) ; gam1(b) = 1/gamma(b+1) - 1
+       * , b in [-1/2, 3/2] */
+    // exp(a*lnx) underflows for large (a * lnx); e.g. large a ==> using
+    // log_r := log(r): r = r1 * exp(a * lnx) * exp(bm1 * 0.5 * lnx);
+    // log(r)=log(b) + log1p(gam1(b)) + b * log(z) + (a * lnx) + (bm1 *
+    // 0.5 * lnx),
     let log_r: f64 = b.ln() + gam1(b).ln_1p() + b * z.ln() + nu * lnx;
+    // FIXME work with  log_u = log(u)  also when log_p=false  (??)
+    // u is 'factored out' from the expansion {and multiplied back, at
+    // the end}:
     let log_u: f64 = log_r - (algdiv(b, a) + b * nu.ln());
+    // algdiv(b,a) = log(gamma(a)/gamma(a+b))
+    /* u = (log_p) ? log_r - u : exp(log_r-u); // =: M  in (9.2) of {reference
+        above} */
+    /* u = algdiv(b, a) + b * log(nu);// algdiv(b,a) =
+        log(gamma(a)/gamma(a+b)) */
+    // u = (log_p) ? log_u : exp(log_u); // =: M  in (9.2) of {reference
+    // above}
     let u: f64 = log_u.exp();
 
     if log_u == ML_NEGINF {
+        /* L_Error:    THE EXPANSION CANNOT BE COMPUTED */
         *ierr = 2;
         return;
     }
 
-    let u_0: bool = u == 0.0;
-    let l: f64 = if log_w {
+    let u_0: bool = u == 0.0; // underflow --> do work with log(u) == log_u !
+    let l: f64 = if log_w { // := *w/u .. but with care: such that it also works when u
+                            // underflows to 0:
         if *w == ML_NEGINF {
             0.0
         } else {
@@ -1201,7 +1333,7 @@ fn bgrat(a: f64, b: f64, x: f64, y: f64, w: &mut f64, eps: f64, ierr: &mut i32, 
         ((*w).ln() - log_u).exp()
     };
 
-    let q_r: f64 = grat_r(b, z, log_r, eps);
+    let q_r: f64 = grat_r(b, z, log_r, eps); // = q/r of former grat1(b,z, r, &p, &q)
     let v: f64 = 0.25 / (nu * nu);
     let t2: f64 = lnx * 0.25 * lnx;
     let mut j: f64 = q_r;
@@ -1230,13 +1362,14 @@ fn bgrat(a: f64, b: f64, x: f64, y: f64, w: &mut f64, eps: f64, ierr: &mut i32, 
         let dj: f64 = d[nm1] * j;
         sum += dj;
         if sum <= 0.0 {
+            /* L_Error:    THE EXPANSION CANNOT BE COMPUTED */
             *ierr = 3;
             return;
         }
         if dj.abs() <= eps * (sum + l) {
             *ierr = 0;
             break;
-        } else if n == n_terms_bgrat {
+        } else if n == n_terms_bgrat { // never? ; please notify R-core if seen:
             *ierr = 4;
             eprintln!(
                 "bgrat(a={}, b={}, x={}) *no* convergence: dj={}, rel.err={}",
@@ -1249,6 +1382,7 @@ fn bgrat(a: f64, b: f64, x: f64, y: f64, w: &mut f64, eps: f64, ierr: &mut i32, 
         }
     }
 
+    /*                    ADD THE RESULTS TO W */
     if log_w {
         *w = logspace_add(*w, log_u + sum.ln());
     } else {
@@ -1257,22 +1391,34 @@ fn bgrat(a: f64, b: f64, x: f64, y: f64, w: &mut f64, eps: f64, ierr: &mut i32, 
 }
 
 fn grat_r(a: f64, x: f64, log_r: f64, eps: f64) -> f64 {
-    if a * x == 0.0 {
+    /* -----------------------------------------------------------------------
+    *        Scaled complement of incomplete gamma ratio function
+    *                   grat_r(a,x,r) :=  Q(a,x) / r
+    * where
+    *               Q(a,x) = pgamma(x,a, lower.tail=false)
+    *     and            r = e^(-x)* x^a / Gamma(a) ==  exp(log_r)
+    *
+    *     It is assumed that a <= 1.  eps is the tolerance to be used.
+    * ----------------------------------------------------------------------- */
+
+    if a * x == 0.0 { /* L130: */
         if x <= a {
-            return (-log_r).exp();
+            /* L100: */ return (-log_r).exp();
         } else {
-            return 0.0;
+            /* L110:*/ return 0.0;
         }
-    } else if a == 0.5 {
+    } else if a == 0.5 { // e.g. when called from pt()
+        /* L120: */
         if x < 0.25 {
             let p: f64 = erf(x.sqrt()).unwrap();
             return (0.5 - p + 0.5) * (-log_r).exp();
-        } else {
+        } else { // 2013-02-27: improvement for "large" x: direct computation of
+             // q/r:
             let sx: f64 = x.sqrt();
             let q_r: f64 = erfc1(1, sx) / sx * M_SQRT_PI;
             return q_r;
         }
-    } else if x < 1.1 {
+    } else if x < 1.1 { /* L10:  Taylor series for  P(a,x)/x^a */
         let mut an: f64 = 3.0;
         let mut c: f64 = x;
         let mut sum: f64 = x / (a + 3.0);
@@ -1292,18 +1438,20 @@ fn grat_r(a: f64, x: f64, log_r: f64, eps: f64) -> f64 {
         let g: f64 = h + 1.0;
 
         if (x >= 0.25 && (a < x / 2.59)) || (z > -0.13394) {
-            let l: f64 = rexpm1(z);
+            // L40:
+            let l: f64 = z.exp_m1();
             let q: f64 = ((l + 0.5 + 0.5) * j - l) * g - h;
             if q <= 0.0 {
-                return 0.0;
+                /* L110:*/ return 0.0;
             } else {
                 return q * (-log_r).exp();
             }
         } else {
             let p: f64 = z.exp() * g * (0.5 - j + 0.5);
-            return (0.5 - p + 0.5) * (-log_r).exp();
+            return /* q/r = */ (0.5 - p + 0.5) * (-log_r).exp();
         }
     } else {
+        /* L50: ----  (x >= 1.1)  ---- Continued Fraction Expansion */
         let mut a2n_1: f64 = 1.0;
         let mut a2n: f64 = 1.0;
         let mut b2n_1: f64 = x;
@@ -1329,10 +1477,22 @@ fn grat_r(a: f64, x: f64, log_r: f64, eps: f64) -> f64 {
 }
 
 fn basym(a: f64, b: f64, lambda: f64, eps: f64, log_p: bool) -> f64 {
+    /* ----------------------------------------------------------------------- */
+    /*     ASYMPTOTIC EXPANSION FOR I_x(A,B) FOR LARGE A AND B. */
+    /*     LAMBDA = (A + B)*Y - B  AND EPS IS THE TOLERANCE USED. */
+    /*     IT IS ASSUMED THAT LAMBDA IS NONNEGATIVE AND THAT */
+    /*     A AND B ARE GREATER THAN OR EQUAL TO 15. */
+    /* ----------------------------------------------------------------------- */
+
+    /* ------------------------ */
+    /*     ****** NUM IS THE MAXIMUM VALUE THAT N CAN TAKE IN THE DO LOOP */
+    /*            ENDING AT STATEMENT 50. IT IS REQUIRED THAT NUM BE EVEN. */
     let num_it: usize = 20;
-    const E0: f64 = 1.12837916709551;
-    const E1: f64 = 0.353553390593274;
-    const LN_E0: f64 = 0.120782237635245;
+
+    /*            THE ARRAYS A0, B0, C, D HAVE DIMENSION NUM + 1. */
+    const E0: f64 = TWO_OVER_SQRT_PI;           /* e0 == 2/sqrt(pi) */
+    const E1: f64 = TWO_POWER_MINUS_3_OVER_TWO; /* e1 == 2^(-3/2)   */
+    const LN_E0: f64 = LN_TWO_OVER_SQRT_PI;     /* == ln(e0) */
 
     let mut a0: Vec<f64> = vec![0.0f64; num_it + 1];
     let mut b0: Vec<f64> = vec![0.0f64; num_it + 1];
@@ -1342,7 +1502,7 @@ fn basym(a: f64, b: f64, lambda: f64, eps: f64, log_p: bool) -> f64 {
     let f: f64 = a * rlog1(-lambda / a) + b * rlog1(lambda / b);
     let t: f64 = if log_p { -f } else { (-f).exp() };
     if !log_p && t == 0.0 {
-        return 0.0;
+        return 0.0; /* once underflow, always underflow .. */
     }
 
     let z0: f64 = f.sqrt();
@@ -1429,6 +1589,19 @@ fn basym(a: f64, b: f64, lambda: f64, eps: f64, log_p: bool) -> f64 {
 }
 
 fn exparg(l: i32) -> f64 {
+    /* --------------------------------------------------------------------
+    *     If l = 0 then  exparg(l) = The largest positive W for which
+    *     exp(W) can be computed. With 0.99999 fuzz  ==> exparg(0) =   709.7756
+    nowadays
+
+    *     if l = 1 (nonzero) then  exparg(l) = the largest negative W for
+    *     which the computed value of exp(W) is nonzero.
+    *     With 0.99999 fuzz			  ==> exparg(1) =  -709.0825
+    nowadays
+
+    *     Note... only an approximate value for exparg(L) is needed.
+    * -------------------------------------------------------------------- */
+
     let lnb: f64 = 0.69314718055995;
     let m: i32 = if l == 0 {
         i1mach(16) as i32
@@ -1439,11 +1612,17 @@ fn exparg(l: i32) -> f64 {
 }
 
 fn esum(mu: i32, x: f64, give_log: bool) -> f64 {
+    /* ----------------------------------------------------------------------- */
+    /*                    EVALUATION OF EXP(MU + X) */
+    /* ----------------------------------------------------------------------- */
+
     if give_log {
         x + mu as f64
+
+    // else :
     } else {
         let w: f64;
-        if x > 0.0 {
+        if x > 0.0 { /* L10: */
             if mu > 0 {
                 return (mu as f64).exp() * x.exp();
             }
@@ -1451,7 +1630,7 @@ fn esum(mu: i32, x: f64, give_log: bool) -> f64 {
             if w < 0.0 {
                 return (mu as f64).exp() * x.exp();
             }
-        } else {
+        } else { /* x <= 0 */
             if mu < 0 {
                 return (mu as f64).exp() * x.exp();
             }
@@ -1464,28 +1643,10 @@ fn esum(mu: i32, x: f64, give_log: bool) -> f64 {
     }
 }
 
-fn rexpm1(x: f64) -> f64 {
-    const P1: f64 = 9.14041914819518e-10;
-    const P2: f64 = 0.0238082361044469;
-    const Q1: f64 = -0.499999999085958;
-    const Q2: f64 = 0.107141568980644;
-    const Q3: f64 = -0.0119041179760821;
-    const Q4: f64 = 5.95130811860248e-4;
-
-    if x.abs() <= 0.15 {
-        x * (((P2 * x + P1) * x + 1.0)
-            / ((((Q4 * x + Q3) * x + Q2) * x + Q1) * x + 1.0))
-    } else {
-        let w: f64 = x.exp();
-        if x > 0.0 {
-            w * (0.5 - 1.0 / w + 0.5)
-        } else {
-            w - 0.5 - 0.5
-        }
-    }
-}
-
 fn rlog1(x: f64) -> f64 {
+    /* -----------------------------------------------------------------------
+    *             Evaluation of the function  x - ln(1 + x)
+    * ----------------------------------------------------------------------- */
     const A: f64 = 0.0566749439387324;
     const B: f64 = 0.0456512608815524;
     const P0: f64 = 0.333333333333333;
@@ -1500,11 +1661,11 @@ fn rlog1(x: f64) -> f64 {
     let w: f64;
     let w1: f64;
 
-    if x < -0.39 || x > 0.57 {
+    if x < -0.39 || x > 0.57 { /* direct evaluation */
         w = x + 0.5 + 0.5;
         x - w.ln()
     } else {
-        if x < -0.18 {
+        if x < -0.18 { /* L10: */
             h = x + 0.3;
             h /= 0.7;
             w1 = A - h * 0.3;
@@ -1516,6 +1677,7 @@ fn rlog1(x: f64) -> f64 {
             w1 = 0.;
         }
 
+        /* L30:              	Series Expansion */
         r = h / (h + 2.0);
         t = r * r;
         w = ((P2 * t + P1) * t + P0) / ((Q2 * t + Q1) * t + 1.0);
@@ -1524,98 +1686,32 @@ fn rlog1(x: f64) -> f64 {
 }
 
 fn erfc1(ind: i32, x: f64) -> f64 {
-    const C: f64 = 0.564189583547756;
-    const A: [f64; 5] = [
-        7.7105849500132e-5,
-        -0.00133733772997339,
-        0.0323076579225834,
-        0.0479137145607681,
-        0.128379167095513,
-    ];
-    const B: [f64; 3] = [0.00301048631703895, 0.0538971687740286, 0.375795757275549];
-    const P: [f64; 8] = [
-        -1.36864857382717e-7,
-        0.564195517478974,
-        7.21175825088309,
-        43.1622272220567,
-        152.98928504694,
-        339.320816734344,
-        451.918953711873,
-        300.459261020162,
-    ];
-    const Q: [f64; 8] = [
-        1.0,
-        12.7827273196294,
-        77.0001529352295,
-        277.585444743988,
-        638.980264465631,
-        931.35409485061,
-        790.950925327898,
-        300.459260956983,
-    ];
-    const R: [f64; 5] = [2.10144126479064, 26.2370141675169, 21.3688200555087, 4.6580782871847, 0.282094791773523];
-    const S: [f64; 4] = [94.153775055546, 187.11481179959, 99.0191814623914, 18.0124575948747];
+    /* ----------------------------------------------------------------------- */
+    /*         EVALUATION OF THE COMPLEMENTARY ERROR FUNCTION */
 
-    let ax: f64 = x.abs();
-    let mut ret_val: f64;
-    if ax <= 0.5 {
-        let t: f64 = x * x;
-        let top: f64 = (((A[0] * t + A[1]) * t + A[2]) * t + A[3]) * t + A[4] + 1.0;
-        let bot: f64 = ((B[0] * t + B[1]) * t + B[2]) * t + 1.0;
-        ret_val = 0.5 - x * (top / bot) + 0.5;
-        if ind != 0 {
-            ret_val = t.exp() * ret_val;
-        }
-        return ret_val;
-    }
-    if ax <= 4.0 {
-        let top: f64 = P.iter().fold(0.0, |acc: f64, &coef| acc * ax + coef);
-        let bot: f64 = Q.iter().fold(0.0, |acc: f64, &coef| acc * ax + coef);
-        ret_val = top / bot;
+    /*          ERFC1(IND,X) = ERFC(X)            IF IND = 0 */
+    /*          ERFC1(IND,X) = EXP(X*X)*ERFC(X)   OTHERWISE */
+    /* ----------------------------------------------------------------------- */
 
+    if ind == 0 {
+        return erfc(x).unwrap();
     } else {
-        if x <= -5.6 {
-            ret_val = 2.0;
-            if ind != 0 {
-                ret_val = (x * x).exp() * 2.0;
-            }
-            return ret_val;
-        }
-
-        if ind == 0 && (x > 100. || x * x > -exparg(1)){
-            return 0.0;
-        }
-
-        let t: f64 = 1.0 / (x * x);
-        let top: f64 = (((R[0] * t + R[1]) * t + R[2]) * t + R[3]) * t + R[4];
-        let bot: f64 = (((S[0] * t + S[1]) * t + S[2]) * t + S[3]) * t + 1.0;
-
-        ret_val = (C - t * top / bot) / ax;
+        return (x * x).exp() * erfc(x).unwrap()
     }
-
-    if ind != 0 {
-        if x < 0.0 {
-            ret_val = (x * x).exp() * 2.0 - ret_val;
-        }
-    } else {
-        let w: f64 = x * x;
-        let t: f64 = w;
-        let e: f64 = w - t; // always zero in Rust, but kept for fidelity
-        ret_val = (0.5 - e + 0.5) * (-t).exp() * ret_val;
-        if x < 0.0 {
-            ret_val = 2.0 - ret_val;
-        }
-    }
-    ret_val
 }
 
 fn gam1(a: f64) -> f64 {
+    /*     ------------------------------------------------------------------ */
+    /*     COMPUTATION OF 1/GAMMA(A+1) - 1  FOR -0.5 <= A <= 1.5 */
+    /*     ------------------------------------------------------------------ */
+
     let mut t: f64 = a;
     let d: f64 = a - 0.5;
+    // t := if(a > 1/2)  a-1  else  a
     if d > 0.0 {
         t = d - 0.5;
     }
-    if t < 0.0 {
+    if t < 0.0 { /* L30: */
         const R: [f64; 9] = [
             -0.422784335098468,
             -0.771330383816272,
@@ -1630,10 +1726,17 @@ fn gam1(a: f64) -> f64 {
         const S1: f64 = 0.273076135303957;
         const S2: f64 = 0.0559398236957378;
 
-        let mut top: f64 = 0.0;
-        for &r in R.iter().rev() {
-            top = top * t + r;
-        }
+        // Horner evaluation
+        let mut top: f64 = R[8] * t;
+        top = (top + R[7]) * t;
+        top = (top + R[6]) * t;
+        top = (top + R[5]) * t;
+        top = (top + R[4]) * t;
+        top = (top + R[3]) * t;
+        top = (top + R[2]) * t;
+        top = (top + R[1]) * t;
+        top += R[0];
+
         let bot: f64 = (S2 * t + S1) * t + 1.0;
         let w: f64 = top / bot;
         if d > 0.0 {
@@ -1641,9 +1744,9 @@ fn gam1(a: f64) -> f64 {
         } else {
             a * (w + 0.5 + 0.5)
         }
-    } else if t == 0.0 {
+    } else if t == 0.0 { // L10: a in {0, 1}
         0.0
-    } else {
+    } else { /* t > 0;  L20: */
         const P: [f64; 7] = [
             0.577215664901533,
             -0.409078193005776,
@@ -1661,14 +1764,22 @@ fn gam1(a: f64) -> f64 {
             0.00423244297896961,
         ];
 
-        let mut top: f64 = 0.0;
-        for &p in P.iter().rev() {
-            top = top * t + p;
-        }
-        let mut bot: f64 = 0.0;
-        for &q in Q.iter().rev() {
-            bot = bot * t + q;
-        }
+        // Horner evaluation
+        let mut top: f64 = P[6] * t;
+        top = (top + P[5]) * t;
+        top = (top + P[4]) * t;
+        top = (top + P[3]) * t;
+        top = (top + P[2]) * t;
+        top = (top + P[1]) * t;
+        top += P[0];
+
+        // Horner evaluation
+        let mut bot: f64 = Q[4] * t;
+        bot = (bot + Q[3]) * t;
+        bot = (bot + Q[2]) * t;
+        bot = (bot + Q[1]) * t;
+        bot += Q[0];
+
         let w: f64 = top / bot;
         if d > 0.0 {
             t / a * (w - 0.5 - 0.5)
@@ -1679,6 +1790,10 @@ fn gam1(a: f64) -> f64 {
 }
 
 fn gamln1(a: f64) -> f64 {
+    /* ----------------------------------------------------------------------- */
+    /*     EVALUATION OF LN(GAMMA(1 + A)) FOR -0.2 <= A <= 1.25 */
+    /* ----------------------------------------------------------------------- */
+
     if a < 0.6 {
         const P0: f64 = 0.577215664901533;
         const P1: f64 = 0.844203922187225;
@@ -1694,10 +1809,26 @@ fn gamln1(a: f64) -> f64 {
         const Q5: f64 = 0.0325038868253937;
         const Q6: f64 = 6.67465618796164e-4;
 
-        let w = ((((((P6 * a + P5) * a + P4) * a + P3) * a + P2) * a + P1) * a + P0)
-            / ((((((Q6 * a + Q5) * a + Q4) * a + Q3) * a + Q2) * a + Q1) * a + 1.0);
+        // Horner evaluation
+        let mut w_top: f64 = P6 * a;
+        w_top = (w_top + P5) * a;
+        w_top = (w_top + P4) * a;
+        w_top = (w_top + P3) * a;
+        w_top = (w_top + P2) * a;
+        w_top = (w_top + P1) * a;
+        w_top += P0;
+
+        let mut w_bot: f64 = Q6 * a;
+        w_bot = (w_bot + Q5) * a;
+        w_bot = (w_bot + Q4) * a;
+        w_bot = (w_bot + Q3) * a;
+        w_bot = (w_bot + Q2) * a;
+        w_bot = (w_bot + Q1) * a;
+        w_bot += 1.0;
+
+        let w: f64 = w_top / w_bot;
         -a * w
-    } else {
+    } else { /* 0.6 <= a <= 1.25 */
         const R0: f64 = 0.422784335098467;
         const R1: f64 = 0.848044614534529;
         const R2: f64 = 0.565221050691933;
@@ -1710,18 +1841,57 @@ fn gamln1(a: f64) -> f64 {
         const S4: f64 = 0.00713309612391;
         const S5: f64 = 1.16165475989616e-4;
 
-        let x = a - 1.0;
-        let w = (((((R5 * x + R4) * x + R3) * x + R2) * x + R1) * x + R0)
-            / (((((S5 * x + S4) * x + S3) * x + S2) * x + S1) * x + 1.0);
+        let x: f64 = a - 1.0;
+
+        // Horner evaluation
+        let mut w_top: f64 = R5 * x;
+        w_top = (w_top + R4) * x;
+        w_top = (w_top + R3) * x;
+        w_top = (w_top + R2) * x;
+        w_top = (w_top + R1) * x;
+        w_top += R0;
+
+        let mut w_bot: f64 = S5 * x;
+        w_bot = (w_bot + S4) * x;
+        w_bot = (w_bot + S3) * x;
+        w_bot = (w_bot + S2) * x;
+        w_bot = (w_bot + S1) * x;
+        w_bot += 1.0;
+
+        let w: f64 = w_top / w_bot;
         x * w
     }
 }
 
 fn psi(x: f64) -> f64 {
+    /* ---------------------------------------------------------------------
+
+    *                 Evaluation of the Digamma function psi(x)
+
+    *                           -----------
+
+    *     Psi(xx) is assigned the value 0 when the digamma function cannot
+    *     be computed.
+
+    *     The main computation involves evaluation of rational Chebyshev
+    *     approximations published in Math. Comp. 27, 123-127(1973) by
+    *     Cody, Strecok and Thacher. */
+
+    /* --------------------------------------------------------------------- */
+    /*     Psi was written at Argonne National Laboratory for the FUNPACK */
+    /*     package of special function subroutines. Psi was modified by */
+    /*     A.H. Morris (NSWC). */
+    /* --------------------------------------------------------------------- */
+
+    /* Error return. */
     const L_ERR: f64 = 0.0;
-    const PIOV4: f64 = PI / 4.0;
+
+    /* dx0 = zero of psi() to extended precision */
     const DX0: f64 = 1.461632144968362341262659542325721325;
 
+    /* --------------------------------------------------------------------- */
+    /*     COEFFICIENTS FOR RATIONAL APPROXIMATION OF */
+    /*     PSI(X) / (X - X0),  0.5 <= X <= 3. */
     const P1: [f64; 7] = [
         0.0089538502298197,
         4.77762828042627,
@@ -1729,7 +1899,7 @@ fn psi(x: f64) -> f64 {
         1186.45200713425,
         3633.51846806499,
         4138.10161269013,
-        1305.60269827897,
+        1305.60269827897
     ];
     const Q1: [f64; 6] = [
         44.8452573429826,
@@ -1737,91 +1907,198 @@ fn psi(x: f64) -> f64 {
         2210.0079924783,
         3641.27349079381,
         1908.310765963,
-        6.91091682714533e-6,
+        6.91091682714533e-6
     ];
-    const P2: [f64; 4] = [-2.12940445131011, -7.01677227766759, -4.48616543918019, -0.648157123766197];
-    const Q2: [f64; 4] = [32.2703493791143, 89.2920700481861, 54.6117738103215, 7.77788548522962];
+    /* --------------------------------------------------------------------- */
 
-    let mut xmax1 = i32::MAX as f64;
-    let d2 = 0.5 / d1mach(3);
+    /* --------------------------------------------------------------------- */
+    /*     COEFFICIENTS FOR RATIONAL APPROXIMATION OF */
+    /*     PSI(X) - LN(X) + 1 / (2*X),  X > 3. */
+    const P2: [f64; 4] = [
+        -2.12940445131011,
+        -7.01677227766759,
+        -4.48616543918019,
+        -0.648157123766197
+    ];
+    const Q2: [f64; 4] = [
+        32.2703493791143,
+        89.2920700481861,
+        54.6117738103215,
+        7.77788548522962
+    ];
+    /* --------------------------------------------------------------------- */
+
+    let mut x: f64 = x;
+    let mut m: i32;
+    let mut n: i32;
+    let mut nq: i32;
+    let d2: f64;
+    let mut w: f64;
+    let z: f64;
+    let mut den: f64;
+    let mut aug: f64;
+    let mut sgn: f64;
+    let xmx0: f64;
+    let mut xmax1: f64;
+    let mut upper: f64;
+    let xsmall: f64;
+
+    /* --------------------------------------------------------------------- */
+    /*     MACHINE DEPENDENT CONSTANTS ... */
+    /* --------------------------------------------------------------------- */
+    /*	  XMAX1	 = THE SMALLEST POSITIVE FLOATING POINT CONSTANT
+                        WITH ENTIRELY INT REPRESENTATION.  ALSO USED
+                        AS NEGATIVE OF LOWER BOUND ON ACCEPTABLE NEGATIVE
+                        ARGUMENTS AND AS THE POSITIVE ARGUMENT BEYOND WHICH
+                        PSI MAY BE REPRESENTED AS LOG(X).
+    * Originally:  xmax1 = amin1(ipmpar(3), 1./spmpar(1))  */
+    xmax1 = i32::MAX as f64;
+    d2 = 0.5 / d1mach(3); /*= 0.5 / (0.5 * DBL_EPS) = 1/DBL_EPSILON = 2^52 */
     if xmax1 > d2 {
         xmax1 = d2;
     }
 
-    let xsmall = 1e-9;
-    let mut aug = 0.0;
-    let mut x = x;
+    /* --------------------------------------------------------------------- */
+    /*        XSMALL = ABSOLUTE ARGUMENT BELOW WHICH PI*COTAN(PI*X) */
+    /*                 MAY BE REPRESENTED BY 1/X. */
+    xsmall = 1e-9;
+    /* --------------------------------------------------------------------- */
+    aug = 0.0;
 
     if x < 0.5 {
+        /* --------------------------------------------------------------------- */
+        /*     X < 0.5,  USE REFLECTION FORMULA */
+        /*     PSI(1-X) = PSI(X) + PI * COTAN(PI*X) */
+        /* --------------------------------------------------------------------- */
         if x.abs() <= xsmall {
             if x == 0.0 {
                 return L_ERR;
             }
+            /* ---------------------------------------------------------------------
+            */
+            /*     0 < |X| <= XSMALL.  USE 1/X AS A SUBSTITUTE */
+            /*     FOR  PI*COTAN(PI*X) */
+            /* ---------------------------------------------------------------------
+            */
             aug = -1.0 / x;
-        } else {
-            let mut w = -x;
-            let mut sgn = PIOV4;
+        } else { /* |x| > xsmall */
+            /* ---------------------------------------------------------------------
+            */
+            /*     REDUCTION OF ARGUMENT FOR COTAN */
+            /* ---------------------------------------------------------------------
+            */
+            /* L100: */
+            w = -x;
+            sgn = PIOV4;
             if w <= 0.0 {
                 w = -w;
                 sgn = -sgn;
             }
+            /* ---------------------------------------------------------------------
+            */
+            /*     MAKE AN ERROR EXIT IF |X| >= XMAX1 */
+            /* ---------------------------------------------------------------------
+            */
             if w >= xmax1 {
                 return L_ERR;
             }
-            let mut nq = w as i32;
+            nq = w as i32;
             w -= nq as f64;
             nq = (w * 4.0) as i32;
             w = (w - nq as f64 * 0.25) * 4.0;
-            let mut n = nq / 2;
+            /* ---------------------------------------------------------------------
+            */
+            /*     W IS NOW RELATED TO THE FRACTIONAL PART OF  4. * X. */
+            /*     ADJUST ARGUMENT TO CORRESPOND TO VALUES IN FIRST */
+            /*     QUADRANT AND DETERMINE SIGN */
+            /* ---------------------------------------------------------------------
+            */
+            n = nq / 2;
             if n + n != nq {
-                w = 1.0 - w;
+                w = 1. - w;
             }
-            let z = PIOV4 * w;
-            let mut m = n / 2;
+            z = PIOV4 * w;
+            m = n / 2;
             if m + m != n {
                 sgn = -sgn;
             }
+            /* ---------------------------------------------------------------------
+            */
+            /*     DETERMINE FINAL VALUE FOR  -PI*COTAN(PI*X) */
+            /* ---------------------------------------------------------------------
+            */
             n = (nq + 1) / 2;
             m = n / 2;
             m += m;
             if m == n {
+                /* ---------------------------------------------------------------------
+                */
+                /*     CHECK FOR SINGULARITY */
+                /* ---------------------------------------------------------------------
+                */
                 if z == 0.0 {
                     return L_ERR;
                 }
+                /* ---------------------------------------------------------------------
+                */
+                /*     USE COS/SIN AS A SUBSTITUTE FOR COTAN, AND */
+                /*     SIN/COS AS A SUBSTITUTE FOR TAN */
+                /* ---------------------------------------------------------------------
+                */
                 aug = sgn * (z.cos() / z.sin() * 4.0);
-            } else {
+            } else { /* L140: */
                 aug = sgn * (z.sin() / z.cos() * 4.0);
             }
         }
         x = 1.0 - x;
     }
 
+    /* L200: */
     if x <= 3.0 {
-        let mut den = x;
-        let mut upper = P1[0] * x;
+        /* --------------------------------------------------------------------- */
+        /*     0.5 <= X <= 3. */
+        /* --------------------------------------------------------------------- */
+        den = x;
+        upper = P1[0] * x;
+
         for i in 1..=5 {
             den = (den + Q1[i - 1]) * x;
             upper = (upper + P1[i]) * x;
         }
+
         den = (upper + P1[6]) / (den + Q1[5]);
-        let xmx0 = x - DX0;
-        den * xmx0 + aug
-    } else {
-        if x < xmax1 {
-            let w = 1.0 / (x * x);
-            let mut den = w;
-            let mut upper = P2[0] * w;
-            for i in 1..=3 {
-                den = (den + Q2[i - 1]) * w;
-                upper = (upper + P2[i]) * w;
-            }
-            aug = upper / (den + Q2[3]) - 0.5 / x + aug;
-        }
-        aug + x.ln()
+        xmx0 = x - DX0;
+        return den * xmx0 + aug;
     }
+
+    /* --------------------------------------------------------------------- */
+    /*     IF X >= XMAX1, PSI = LN(X) */
+    /* --------------------------------------------------------------------- */
+    if x < xmax1 {
+        /* --------------------------------------------------------------------- */
+        /*     3. < X < XMAX1 */
+        /* --------------------------------------------------------------------- */
+        w = 1.0 / (x * x);
+        den = w;
+        upper = P2[0] * w;
+
+        for i in 1..=3 {
+            den = (den + Q2[i - 1]) * w;
+            upper = (upper + P2[i]) * w;
+        }
+        aug = upper / (den + Q2[3]) - 0.5 / x + aug;
+    }
+    return aug + x.ln();
 }
 
 fn bcorr(a0: f64, b0: f64) -> f64 {
+    /* ----------------------------------------------------------------------- */
+    /*     EVALUATION OF  DEL(A0) + DEL(B0) - DEL(A0 + B0)  WHERE */
+    /*     LN(GAMMA(A)) = (A - 0.5)*LN(A) - A + 0.5*LN(2*PI) + DEL(A). */
+    /*     IT IS ASSUMED THAT A0 >= 8 AND B0 >= 8. */
+
+    /* ----------------------------------------------------------------------- */
+    /* Initialized data */
     const C0: f64 = 0.0833333333333333;
     const C1: f64 = -0.00277777777760991;
     const C2: f64 = 7.9365066682539e-4;
@@ -1829,31 +2106,67 @@ fn bcorr(a0: f64, b0: f64) -> f64 {
     const C4: f64 = 8.37308034031215e-4;
     const C5: f64 = -0.00165322962780713;
 
-    let a = min(a0, b0);
-    let b = max(a0, b0);
+    /* System generated locals */
+    let ret_val: f64;
+    let mut r1: f64;
 
-    let h = a / b;
-    let c = h / (h + 1.0);
-    let x = 1.0 / (h + 1.0);
-    let x2 = x * x;
+    /* Local variables */
+    let a: f64;
+    let b: f64;
+    let c: f64;
+    let h: f64;
+    let mut t: f64;
+    let mut w: f64;
+    let x: f64;
+    let s3: f64;
+    let s5: f64;
+    let x2: f64;
+    let s7: f64;
+    let s9: f64;
+    let s11: f64;
+    /* ------------------------ */
+    a = a0.min(b0);
+    b = a0.max(b0);
 
-    let s3 = x + x2 + 1.0;
-    let s5 = x + x2 * s3 + 1.0;
-    let s7 = x + x2 * s5 + 1.0;
-    let s9 = x + x2 * s7 + 1.0;
-    let s11 = x + x2 * s9 + 1.0;
+    h = a / b;
+    c = h / (h + 1.0);
+    x = 1.0 / (h + 1.0);
+    x2 = x * x;
 
-    let t = 1.0 / (b * b);
-    let mut w = ((((C5 * s11 * t + C4 * s9) * t + C3 * s7) * t + C2 * s5) * t + C1 * s3) * t + C0;
+    /*                SET SN = (1 - X^N)/(1 - X) */
+    s3 = x + x2 + 1.0;
+    s5 = x + x2 * s3 + 1.0;
+    s7 = x + x2 * s5 + 1.0;
+    s9 = x + x2 * s7 + 1.0;
+    s11 = x + x2 * s9 + 1.0;
+
+    /*                SET W = DEL(B) - DEL(A + B) */
+
+    /* Computing 2nd power */
+    r1 = 1.0 / b;
+    t = r1 * r1;
+
+    w = ((((C5 * s11 * t + C4 * s9) * t + C3 * s7) * t + C2 * s5) * t + C1 * s3) * t + C0;
     w *= c / b;
 
-    let t2 = 1.0 / (a * a);
-    let ret_val =
-        (((((C5 * t2 + C4) * t2 + C3) * t2 + C2) * t2 + C1) * t2 + C0) / a + w;
-    ret_val
+    /*                   COMPUTE  DEL(A) + W */
+
+    /* Computing 2nd power */
+    r1 = 1.0 / a;
+    t = r1 * r1;
+    ret_val = (((((C5 * t + C4) * t + C3) * t + C2) * t + C1) * t + C0) / a + w;
+    return ret_val;
 }
 
 fn algdiv(a: f64, b: f64) -> f64 {
+    /* ----------------------------------------------------------------------- */
+    /*     COMPUTATION OF LN(GAMMA(B)/GAMMA(A+B)) WHEN B >= 8 */
+    /*                         -------- */
+    /*     IN THIS ALGORITHM, DEL(X) IS THE FUNCTION DEFINED BY */
+    /*     LN(GAMMA(X)) = (X - 0.5)*LN(X) - X + 0.5*LN(2*PI) + DEL(X). */
+    /* ----------------------------------------------------------------------- */
+
+    /* Initialized data */
     const C0: f64 = 0.0833333333333333;
     const C1: f64 = -0.00277777777760991;
     const C2: f64 = 7.9365066682539e-4;
@@ -1861,89 +2174,111 @@ fn algdiv(a: f64, b: f64) -> f64 {
     const C4: f64 = 8.37308034031215e-4;
     const C5: f64 = -0.00165322962780713;
 
-    let (c, x, d) = if a > b {
-        let h: f64 = b / a;
-        let c = 1.0 / (h + 1.0);
-        let x = h / (h + 1.0);
-        let d = a + (b - 0.5);
-        (c, x, d)
+    let c: f64;
+    let d: f64;
+    let h: f64;
+    let t: f64;
+    let u: f64;
+    let v: f64;
+    let mut w: f64;
+    let x: f64;
+    let x2: f64;
+    let s3: f64;
+    let s5: f64;
+    let s7: f64;
+    let s9: f64;
+    let s11: f64;
+
+    /* ------------------------ */
+    if a > b {
+        h = b / a;
+        c = 1.0 / (h + 1.0);
+        x = h / (h + 1.0);
+        d = a + (b - 0.5);
     } else {
-        let h = a / b;
-        let c = h / (h + 1.0);
-        let x = 1.0 / (h + 1.0);
-        let d = b + (a - 0.5);
-        (c, x, d)
-    };
+        h = a / b;
+        c = h / (h + 1.0);
+        x = 1.0 / (h + 1.0);
+        d = b + (a - 0.5);
+    }
 
-    let x2 = x * x;
-    let s3 = x + x2 + 1.0;
-    let s5 = x + x2 * s3 + 1.0;
-    let s7 = x + x2 * s5 + 1.0;
-    let s9 = x + x2 * s7 + 1.0;
-    let s11 = x + x2 * s9 + 1.0;
+    /* Set s<n> = (1 - x^n)/(1 - x) : */
 
-    let t = 1.0 / (b * b);
-    let mut w = ((((C5 * s11 * t + C4 * s9) * t + C3 * s7) * t + C2 * s5) * t + C1 * s3) * t + C0;
+    x2 = x * x;
+    s3 = x + x2 + 1.0;
+    s5 = x + x2 * s3 + 1.0;
+    s7 = x + x2 * s5 + 1.0;
+    s9 = x + x2 * s7 + 1.0;
+    s11 = x + x2 * s9 + 1.0;
+
+    /* w := Del(b) - Del(a + b) */
+
+    t = 1.0 / (b * b);
+    w = ((((C5 * s11 * t + C4 * s9) * t + C3 * s7) * t + C2 * s5) * t + C1 * s3) * t + C0;
     w *= c / b;
 
-    let u = d * (a / b).ln_1p();
-    let v = a * (b.ln() - 1.0);
+    /*                    COMBINE THE RESULTS */
+
+    u = d * (a / b).ln_1p();
+    v = a * (b.ln() - 1.0);
     if u > v {
-        w - v - u
+        return w - v - u;
     } else {
-        w - u - v
+        return w - u - v;
     }
 }
 
-/// Regularized incomplete beta I_x(a,b)
+/// Regularized incomplete beta - I_x(a,b)
 pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
-    // -----------------------------
-    // Input validation
-    // -----------------------------
+
+    // Input(s)
     if a <= 0.0 {
         return Err(PMFError::value("Parameter 'a' must be > 0.0."));
     }
+
     if b <= 0.0 {
         return Err(PMFError::value("Parameter 'b' must be > 0.0."));
     }
+
     if x < 0.0 || x > 1.0 {
         return Err(PMFError::value("Parameter 'x' must be within [0; 1]"));
     }
+
     if !(a.is_finite() && b.is_finite() && x.is_finite()) {
         return Ok(NAN);
     }
 
-    // -----------------------------
-    // Handle trivial cases
-    // -----------------------------
-    if x == 0.0 {
-        return Ok(if regularized { 0.0 } else { 0.0 });
-    }
-    if x == 1.0 {
-        return Ok(if regularized { 1.0 } else { beta(a, b)? });
-    }
+    // Engine
+    let result: f64 = match x {
+        // x == 0 or x == 1
+        0.0 | 1.0 => x,
 
-    // -----------------------------
-    // Call the translated TOMS 708 engine
-    // -----------------------------
-    let mut w: f64  = 0.0;   // I_x(a,b)
-    let mut w1: f64 = 0.0;   // 1 - I_x(a,b)
-    let mut ierr: i32 = 0;
+        // 0 < x < 1
+        _ => {
+            if a == b && x == 0.5 {
+                0.5
+            } else {
+                // Call the translated TOMS 708 engine
+                let mut w: f64  = 0.0;   // I_x(a,b)
+                let mut w1: f64 = 0.0;   // 1 - I_x(a,b)
+                let mut ierr: i32 = 0;
 
-    // bratio computes both tails
-    bratio(a, b, x, 1.0 - x, &mut w, &mut w1, &mut ierr, false);
+                bratio(a, b, x, 1.0 - x, &mut w, &mut w1, &mut ierr, false);
 
-    if ierr != 0 {
-        return Err(PMFError::value(&format!("bratio() error code {}", ierr)));
-    }
+                if ierr != 0 {
+                   return Err(PMFError::value(&format!("bratio() error code {}", ierr)));
+                }
 
-    // -----------------------------
-    // Return regularized or unregularized
-    // -----------------------------
+                w
+            }
+        }
+    };
+
+    // Output(s)
     if regularized {
-        return Ok(w);
+        return Ok(result);
     } else {
-        return Ok(w * beta(a, b)?);
+        return Ok(result * beta(a, b)?);
     }
 }
 
@@ -1951,14 +2286,15 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 //-----------------------------------------------------------------------------#
 /// # betainc
 /// Calculates the value of the (non-)regularized incomplete beta function, which is a generalization of
-/// the Beta function, using the algorithm described in *Algorithm AS 63: The Incomplete Beta Integral* by
-/// Majumder and Bhattacharjee (Applied Statistics, 1973).
+/// the Beta function, using the algorithm described in *Algorithm 708: Significant Digit Computation of
+/// the Incomplete Beta Function Ratios* by Armido R. Didonato and Alfred H. Morris, Jr.
 /// 
-/// AS 63 provides a numerically stable evaluation of the incomplete beta function by:
+/// The implemented incomplete beta function is a conversion to Rust of a stand-alone C implementation
+/// of the TOMS708 algorithm, which was originally a Fortran77 program by Armido Didonato and Alfred
+/// Morris, Jr. It was later updated by John Burkardt and converted to a C file for the R project.
 /// 
-/// * Applying a symmetry transformation to evaluate the smaller tail and reduce cancellation;
-/// * Using the Soper reduction series to compute the core integral, iterating until convergence;
-/// * Evaluating logarithmic forms of the beta function to avoid overflow/underflow.
+/// The stand-alone C implementation of the TOMS708 algorithm shared in [rikhuijzer's Github](https://github.com/rikhuijzer/toms708.c)
+/// is an updated version of R's C file that aims to be more readable.
 ///  
 /// ## Mathematical Definition
 /// The function `betainc(a, b, x)` is defined as:

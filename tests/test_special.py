@@ -612,6 +612,18 @@ class Testbetainc_reg:
         value = rl.betainc(101, 404, 0.1337)
         assert value == pytest.approx(sc.betainc(101, 404, 0.1337), abs=abs_thresh, rel=rel_thresh)
 
+    def test_31(self):
+        value = rl.betainc(1e8, 1e8+1, 0.5)
+        assert value == pytest.approx(sc.betainc(1e8, 1e8+1, 0.5), abs=abs_thresh, rel=rel_thresh)
+
+    def test_32(self):
+        value = rl.betainc(1e10, 1e10+1, 0.5)
+        assert value == pytest.approx(sc.betainc(1e10, 1e10+1, 0.5), abs=abs_thresh, rel=rel_thresh)
+        
+    def test_33(self):
+        value = rl.betainc(3e10, 3e10+1, 0.5)
+        assert value == pytest.approx(sc.betainc(3e10, 3e10+1, 0.5), abs=abs_thresh, rel=rel_thresh)
+
 class Testbetainc_nonreg:
     def test_01(self):
         value = rl.betainc(1.0, 1.0, 0.0, False)
@@ -732,6 +744,18 @@ class Testbetainc_nonreg:
     def test_30(self):
         value = rl.betainc(101, 404, 0.1337, False)
         assert value == pytest.approx(sc.betainc(101, 404, 0.1337) * sc.beta(101, 404), abs=abs_thresh, rel=rel_thresh)
+
+    def test_31(self):
+        value = rl.betainc(1e8, 1e8+1, 0.5, False)
+        assert value == pytest.approx(sc.betainc(1e8, 1e8+1, 0.5) * sc.beta(1e8, 1e8+1), abs=abs_thresh, rel=rel_thresh)
+
+    def test_32(self):
+        value = rl.betainc(1e10, 1e10+1, 0.5, False)
+        assert value == pytest.approx(sc.betainc(1e10, 1e10+1, 0.5) * sc.beta(1e10, 1e10+1), abs=abs_thresh, rel=rel_thresh)
+
+    def test_33(self):
+        value = rl.betainc(3e10, 3e10+1, 0.5, False)
+        assert value == pytest.approx(sc.betainc(3e10, 3e10+1, 0.5) * sc.beta(1e10, 1e10+1), abs=abs_thresh, rel=rel_thresh)
 
 #-----------------------------------------------------------------------------#
 # ---- FACTORIAL(n)
