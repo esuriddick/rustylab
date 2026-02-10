@@ -1,0 +1,17 @@
+RustyLab
+Lanczos
+lgamma
+gammainc
+gammaincc
+lbeta
+betainc
+erf
+erfc
+Kahan
+Babuška
+Lentz
+Armido
+Didonato
+Burkardt
+rikhuijzer
+Chebyshev

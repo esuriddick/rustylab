@@ -58,19 +58,19 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
 /// * `n` - Input value of type `u64`.
 /// 
 /// ## Returns
-/// The factorial of `n` as an `f64`.
+/// The factorial of `n` as a `f64`.
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special as sp
+/// >>> from rustylab import special as sp
 /// 
-/// int(sp.factorial(10))
+/// >>> int(sp.factorial(10))
 /// 3628800
 /// 
-/// int(sp.factorial(30))
+/// >>> int(sp.factorial(30))
 /// 265252859812191032188804700045312
 ///
-/// int(sp.factorial(5))
+/// >>> int(sp.factorial(5))
 /// 120
 /// ```
 /// 

@@ -2310,20 +2310,20 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * `regularized` - Input value of type `bool` (default: True).
 /// 
 /// ## Returns
-/// By default, it returns the value of the regularized incomplete Beta function given the parameters `a`, `b` and `x` as an `f64`.
-/// If `regularized = False`, it returns the value of the non-regularized incomplete Beta function given the parameters `a`, `b` and `x` as an `f64`.
+/// By default, it returns the value of the regularized incomplete Beta function given the parameters `a`, `b` and `x` as a `f64`.
+/// If `regularized = False`, it returns the value of the non-regularized incomplete Beta function given the parameters `a`, `b` and `x` as a `f64`.
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special as sp
+/// >>> from rustylab import special as sp
 /// 
-/// sp.betainc(1, 20, 0.1)
+/// >>> sp.betainc(1, 20, 0.1)
 /// 0.8784233454094307
 ///
-/// sp.betainc(1.5, 5, 0.765)
+/// >>> sp.betainc(1.5, 5, 0.765)
 /// 0.998260535091569
 ///
-/// sp.betainc(20, 1, 0.5)
+/// >>> sp.betainc(20, 1, 0.5)
 /// 9.536743164062564e-07
 /// ```
 /// 
@@ -2332,9 +2332,9 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
 /// * [Algorithm 708: Significant Digit Computation of the Incomplete Beta Function Ratios](https://doi.org/10.1145/131766.131776)
 /// * [Fortran90 - TOMS708](https://people.sc.fsu.edu/~jburkardt/f_src/toms708/toms708.html)
-/// * [Fortran90 - License](https://opensource.org/license/MIT)
-/// * [Standalone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
-/// * [Standalone implementation of TOMS708 in C - License](https://opensource.org/license/MIT)
+/// * [Fortran90 - Licence](https://opensource.org/license/MIT)
+/// * [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
+/// * [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
 #[pyfunction(name = "betainc")]
 #[pyo3(signature = (a, b, x, regularized = true))]
 pub fn betainc_py(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {

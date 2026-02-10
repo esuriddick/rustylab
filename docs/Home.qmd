@@ -1,0 +1,7 @@
+# Welcome to the RustyLab's Wiki
+
+In this wiki, you may find the list of all the modules and the corresponding functions and/or classes currently available in the `rustylab` library.
+
+## List of Modules
+
+- [special](./special.md)

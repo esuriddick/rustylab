@@ -33,19 +33,19 @@ pub fn erf(x: f64) -> PMFResult<f64> {
 /// * `x` - Input value of type `f64`.
 /// 
 /// ## Returns
-/// The value of the Error function given the parameter `x` as an `f64`.
+/// The value of the Error function given the parameter `x` as a `f64`.
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special as sp
+/// >>> from rustylab import special as sp
 /// 
-/// sp.erf(1)
+/// >>> sp.erf(1)
 /// 0.8427007929497148
 /// 
-/// sp.erf(-1)
+/// >>> sp.erf(-1)
 /// -0.8427007929497148
 /// 
-/// sp.erf(3)
+/// >>> sp.erf(3)
 /// 0.9999779095030014
 /// ```
 /// 

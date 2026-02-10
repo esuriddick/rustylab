@@ -68,20 +68,20 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * `regularized` - Input value of type `bool` (default: True).
 /// 
 /// ## Returns
-/// By default, it returns the value of the regularized upper incomplete Gamma function given the parameters `s` and `x` as an `f64`.
-/// If `regularized = False`, it returns the value of the non-regularized upper incomplete Gamma function given the parameters `s` and `x` as an `f64`.
+/// By default, it returns the value of the regularized upper incomplete Gamma function given the parameters `s` and `x` as a `f64`.
+/// If `regularized = False`, it returns the value of the non-regularized upper incomplete Gamma function given the parameters `s` and `x` as a `f64`.
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special as sp
+/// >>> from rustylab import special as sp
 /// 
-/// sp.gammaincc(0.1, 0.5)
+/// >>> sp.gammaincc(0.1, 0.5)
 /// 0.058597554109867445
 ///
-/// sp.gammaincc(5, 1000)
+/// >>> sp.gammaincc(5, 1000)
 /// 0.0
 ///
-/// sp.gammaincc(1.5, 2.5)
+/// >>> sp.gammaincc(1.5, 2.5)
 /// 0.17179714429673476
 /// ```
 /// 

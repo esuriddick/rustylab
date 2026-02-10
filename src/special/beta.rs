@@ -55,19 +55,19 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 /// * `b` - Input value of type `f64`.
 /// 
 /// ## Returns
-/// The value of the Beta function given the parameters `a` and `b` as an `f64`.
+/// The value of the Beta function given the parameters `a` and `b` as a `f64`.
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special as sp
+/// >>> from rustylab import special as sp
 /// 
-/// sp.beta(1, 20)
+/// >>> sp.beta(1, 20)
 /// 0.04999999999999968
 /// 
-/// sp.beta(175, 200)
+/// >>> sp.beta(175, 200)
 /// 7.767746671883274e-114
 /// 
-/// sp.beta(5, 3)
+/// >>> sp.beta(5, 3)
 /// 0.00952380952380989
 /// ```
 /// 

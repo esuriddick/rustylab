@@ -118,9 +118,9 @@ This approach guarantees that RustyLab’s algorithms deliver **reliable and rep
 pip install rustylab
 ```
 
-### Usage
+### Usage (example)
 ```python
-import rustylab
-from rustylab import stats # Example of importing the module "stats"
-stats.binom.pmf(3, 20, 0.1) # Example of using a module's function
+>>> import rustylab
+>>> from rustylab import special # Example of importing the module "special"
+>>> special.beta(0.5, 0.5) # Example of using a module's function
 ```

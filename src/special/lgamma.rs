@@ -88,27 +88,26 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 /// * `x` - Input value of type `f64`.
 /// 
 /// ## Returns
-/// The natural logarithm of the Gamma function at `x` as an `f64`.
+/// The natural logarithm of the Gamma function at `x` as a `f64`.
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special as sp
+/// >>> from rustylab import special as sp
 /// 
-/// sp.lgamma(0.2)
+/// >>> sp.lgamma(0.2)
 /// 1.5240638224307845
 /// 
-/// sp.lgamma(20)
+/// >>> sp.lgamma(20)
 /// 39.33988418719949
 /// 
-/// sp.lgamma(30)
+/// >>> sp.lgamma(30)
 /// 71.25703896716804
 /// ```
 /// 
-/// References
-/// ----------
+/// ## References
 /// This implementation follows the structure and numerical approach used in the
-/// `statrs` crate, which is licensed under the MIT License.
-/// The full MIT License text is available at <https://opensource.org/license/MIT>.
+/// `statrs` crate, which is licensed under the MIT Licence.
+/// The full MIT Licence text is available at <https://opensource.org/license/MIT>.
 #[pyfunction(name = "lgamma")]
 pub fn lgamma_py(x: f64) -> PMFResult<f64> {
     lgamma(x)

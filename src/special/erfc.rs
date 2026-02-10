@@ -205,19 +205,19 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
 /// * `x` - Input value of type `f64`.
 /// 
 /// ## Returns
-/// The value of the complementary Error function given the parameter `x` as an `f64`.
+/// The value of the complementary Error function given the parameter `x` as a `f64`.
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special as sp
+/// >>> from rustylab import special as sp
 /// 
-/// sp.erfc(1)
+/// >>> sp.erfc(1)
 /// 0.15729920705028516
 /// 
-/// sp.erfc(-1)
+/// >>> sp.erfc(-1)
 /// 1.8427007929497148
 /// 
-/// sp.erfc(3)
+/// >>> sp.erfc(3)
 /// 2.2090496998585438e-05
 /// ```
 /// 

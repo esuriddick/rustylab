@@ -85,26 +85,26 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 /// * `x` - Input value of type `f64`.
 /// 
 /// ## Returns
-/// The Gamma function at `x` as an `f64`.
+/// The Gamma function at `x` as a `f64`.
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special as sp
+/// >>> from rustylab import special as sp
 /// 
-/// sp.gamma(0.2)
+/// >>> sp.gamma(0.2)
 /// 4.5908437119988035
 /// 
-/// sp.gamma(20)
+/// >>> sp.gamma(20)
 /// 1.2164510040883152e+17
 /// 
-/// sp.gamma(30)
+/// >>> sp.gamma(30)
 /// 8.841761993740075e+30
 /// ```
 /// 
 /// ## References
 /// This implementation follows the structure and numerical approach used in the
-/// `statrs` crate, which is licensed under the MIT License.
-/// The full MIT License text is available at <https://opensource.org/license/MIT>.
+/// `statrs` crate, which is licensed under the MIT Licence.
+/// The full MIT Licence text is available at <https://opensource.org/license/MIT>.
 #[pyfunction(name = "gamma")]
 pub fn gamma_py(x: f64) -> PMFResult<f64> {
     gamma(x)

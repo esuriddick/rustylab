@@ -1,0 +1,5 @@
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QGamma gamma(x)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QBeta beta(a, b)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QFactorial factorial(n)\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Qgamma(x)(https://latex.codecogs.com/svg.image?\\bg_white \\text{gamma}(x)=\\Gamma(x)=\\int_0^\\infty t^{x-1}e^{-t}\\,dt)\\E$"}
+{"rule":"COMMA_PARENTHESIS_WHITESPACE","sentence":"^\\Qgamma(x)(https://latex.codecogs.com/svg.image?\\bg_white \\text{gamma}(x)=\\Gamma(x)=\\int_0^\\infty t^{x-1}e^{-t}\\,dt)\\E$"}

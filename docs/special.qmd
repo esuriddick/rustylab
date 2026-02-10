@@ -1,0 +1,467 @@
+# Module special
+
+## Gamma [gamma(x)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/gamma.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Computes the Gamma function (`Γ(x)`) for real-valued input `x`, with an approximate precision of 16 decimal digits. The implementation is derived from "*An Analysis of the Lanczos Gamma Approximation*", Glendon Ralph Pugh, 2004 p. 116.
+
+**Mathematical Definition**
+
+The function `gamma(x)` is defined as equal to the Gamma function:
+
+![gamma(x)](https://latex.codecogs.com/svg.image?\bg_white \text{gamma}(x)=\Gamma(x)=\int_0^\infty t^{x-1}e^{-t}\,dt)
+
+**Arguments**
+
+* `x` - Input value of type `f64`.
+
+
+The Gamma function at `x` as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+>>> sp.gamma(0.2)
+4.5908437119988035
+
+>>> sp.gamma(20)
+1.2164510040883152e+17
+
+>>> sp.gamma(30)
+8.841761993740075e+30
+```
+
+**References**
+
+This implementation follows the structure and numerical approach used in the `statrs` crate, which is licensed under the MIT Licence. The full MIT Licence text is available at <https://opensource.org/license/MIT>.
+
+## Natural Logarithm of Gamma [lgamma(x)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/lgamma.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Computes the natural logarithm of the Gamma function (`ln(Γ(x))`) for real-valued input `x`, with an approximate precision of 16 decimal digits. The implementation is derived from "*An Analysis of the Lanczos Gamma Approximation*", Glendon Ralph Pugh, 2004 p. 116.
+
+**Mathematical Definition**
+
+The function `lgamma(x)` is defined as the natural logarithm of the Gamma function:
+
+![lgamma(x)](https://latex.codecogs.com/svg.image?\text{lgamma}(x)=\ln\left(\Gamma(x)\right))
+
+**Arguments**
+
+* `x` - Input value of type `f64`.
+
+**Returns**
+
+The natural logarithm of the Gamma function at `x` as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.lgamma(0.2)
+1.5240638224307845
+
+>>> sp.lgamma(20)
+39.33988418719949
+
+>>> sp.lgamma(30)
+71.25703896716804
+```
+
+**References**
+
+This implementation follows the structure and numerical approach used in the `statrs` crate, which is licensed under the MIT Licence. The full MIT Licence text is available at <https://opensource.org/license/MIT>.
+
+## Lower Incomplete Gamma [gammainc(s, x, regularized)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/gammainc.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Calculates the value of the (non-)regularized lower incomplete gamma function, which is a generalization of
+the Gamma function.
+
+**Mathematical Definition**
+
+The function `gammainc(s, x)` is defined as:
+
+![gammainc(s, x, False)](https://latex.codecogs.com/svg.image?\text{gammainc}(s,x,\text{False})=\int_0^st^{s-1}e^{-t}\,dt)
+
+![gammainc(s, x, True)](https://latex.codecogs.com/svg.image?\text{gammainc}(s,x,\text{True})=\frac{1}{\Gamma(a)}\times\int_0^st^{s-1}e^{-t}\,dt)
+
+**Arguments**
+
+* `s` - Input value of type `f64`.
+* `x` - Input value of type `f64`.
+* `regularized` - Input value of type `bool` (default: True).
+
+**Returns**
+
+By default, it returns the value of the regularized lower incomplete Gamma function given the parameters `s` and `x` as a `f64`.
+
+If `regularized = False`, it returns the value of the non-regularized lower incomplete Gamma function given the parameters `s` and `x` as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.gammainc(0.1, 0.5)
+0.9414024458901326
+
+>>> sp.gammainc(5, 1000)
+1.0
+
+>>> sp.gammainc(1.5, 2.5)
+0.8282028557032652
+```
+
+**References**
+
+* [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+* [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.2)
+* [Series Expansion](https://en.wikipedia.org/wiki/Series_expansion)
+* [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
+* [Stirling's approximation](https://en.wikipedia.org/wiki/Stirling%27s_approximation)
+* [Continued Fraction](https://en.wikipedia.org/wiki/Continued_fraction)
+* [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
+
+## Upper Incomplete Gamma [gammaincc(s, x, regularized)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/gammaincc.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Calculates the value of the (non-)regularized upper incomplete gamma function, which is a generalization of the Gamma function.
+
+**Mathematical Definition**
+
+The function `gammaincc(s, x)` is defined as:
+
+![gammaincc(s, x, False)](https://latex.codecogs.com/svg.image?\text{gammaincc}(s,x,\text{False})=\int_x^{\infty}t^{s-1}e^{-t}\,dt)
+
+![gammaincc(s, x, True)](https://latex.codecogs.com/svg.image?\text{gammaincc}(s,x,\text{True})=\frac{1}{\Gamma(a)}\times\int_x^{\infty}t^{s-1}e^{-t}\,dt)
+
+**Arguments**
+
+* `s` - Input value of type `f64`.
+* `x` - Input value of type `f64`.
+* `regularized` - Input value of type `bool` (default: True).
+
+**Returns**
+
+By default, it returns the value of the regularized upper incomplete Gamma function given the parameters `s` and `x` as a `f64`.
+
+If `regularized = False`, it returns the value of the non-regularized upper incomplete Gamma function given the parameters `s` and `x` as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.gammaincc(0.1, 0.5)
+0.058597554109867445
+
+>>> sp.gammaincc(5, 1000)
+0.0
+
+>>> sp.gammaincc(1.5, 2.5)
+0.17179714429673476
+```
+
+**References**
+
+* [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+* [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.2)
+* [Series Expansion](https://en.wikipedia.org/wiki/Series_expansion)
+* [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
+* [Stirling's approximation](https://en.wikipedia.org/wiki/Stirling%27s_approximation)
+* [Continued Fraction](https://en.wikipedia.org/wiki/Continued_fraction)
+* [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
+
+## Beta [beta(a, b)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/beta.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Computes the Beta function.
+
+**Mathematical Definition**
+
+The function `beta(a, b)` is defined as:
+
+![beta(a, b)](https://latex.codecogs.com/svg.image?\text{beta}(a,b)=\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt=\frac{\Gamma(a)\Gamma(b)}{\Gamma(a&plus;b)})
+
+**Arguments**
+
+* `a` - Input value of type `f64`.
+* `b` - Input value of type `f64`.
+
+**Returns**
+
+The value of the Beta function given the parameters `a` and `b` as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.beta(1, 20)
+0.04999999999999968
+
+>>> sp.beta(175, 200)
+7.767746671883274e-114
+
+>>> sp.beta(5, 3)
+0.00952380952380989
+```
+
+**References**
+
+* [Beta Function](https://en.wikipedia.org/wiki/Beta_function)
+
+## Natural Logarithm of Beta [lbeta(a, b)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/lbeta.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Computes the natural logarithm of the Beta function.
+
+**Mathematical Definition**
+
+The function `lbeta(a, b)` is defined as:
+
+![lbeta(a, b)](https://latex.codecogs.com/svg.image?\text{betaln}(a,b)=\ln\!\left(\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt\right)=\ln\Gamma(a)&plus;\ln\Gamma(b)-\ln\Gamma(a&plus;b))
+
+**Arguments**
+
+* `a` - Input value of type `f64`.
+* `b` - Input value of type `f64`.
+
+**Returns**
+
+The value of the natural logarithm of the Beta function given the parameters `a` and `b` as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.lbeta(1, 20)
+-2.9957322735539975
+
+>>> sp.lbeta(175, 200)
+-260.44472048261946
+
+>>> sp.lbeta(5, 3)
+-4.653960350157485
+```
+
+**References**
+
+* [Beta Function](https://en.wikipedia.org/wiki/Beta_function)
+
+## Incomplete Beta [betainc(a, b, x, regularized)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/betainc.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Calculates the value of the (non-)regularized incomplete beta function, which is a generalization of the Beta function, using the algorithm described in "*Algorithm 708: Significant Digit Computation of the Incomplete Beta Function Ratios*" by Armido R. Didonato and Alfred H. Morris, Jr.
+
+The implemented incomplete beta function is a conversion to Rust of a stand-alone C implementation of the TOMS708 algorithm, which was originally a Fortran77 program by Armido Didonato and Alfred Morris, Jr. It was later updated by John Burkardt and converted to a C file for the R project.
+
+The stand-alone C implementation of the TOMS708 algorithm shared in [rikhuijzer's GitHub](https://github.com/rikhuijzer/toms708.c) is an updated version of R's C file that aims to be more readable.
+ 
+**Mathematical Definition**
+
+The function `betainc(a, b, x)` is defined as:
+
+![betainc(a, b, x, False)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{False})=B_x(a,b)=\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt)
+
+![betainc(a, b, x, True)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{True})=\frac{B_x(a,b)}{B(a,b)}=\frac{1}{B(a,b)}\times\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt)
+
+**Arguments**
+
+* `a` - Input value of type `f64`.
+* `b` - Input value of type `f64`.
+* `x` - Input value of type `f64`.
+* `regularized` - Input value of type `bool` (default: True).
+
+**Returns**
+
+By default, it returns the value of the regularized incomplete Beta function given the parameters `a`, `b` and `x` as a `f64`.
+
+If `regularized = False`, it returns the value of the non-regularized incomplete Beta function given the parameters `a`, `b` and `x` as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.betainc(1, 20, 0.1)
+0.8784233454094307
+
+>>> sp.betainc(1.5, 5, 0.765)
+0.998260535091569
+
+>>> sp.betainc(20, 1, 0.5)
+9.536743164062564e-07
+```
+
+**References**
+
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+* [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
+* [Algorithm 708: Significant Digit Computation of the Incomplete Beta Function Ratios](https://doi.org/10.1145/131766.131776)
+* [Fortran90 - TOMS708](https://people.sc.fsu.edu/~jburkardt/f_src/toms708/toms708.html)
+* [Fortran90 - Licence](https://opensource.org/license/MIT)
+* [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
+* [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
+
+## Factorial [factorial(n)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/factorial.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Computes the factorial of value `n`.
+
+**Mathematical Definition**
+
+The function `factorial(n)` is defined as the product of all integers from 1 until `n` :
+
+![factorial(n)](https://latex.codecogs.com/svg.image?\text{factorial}(n)=n!=1\times&space;2\times\dots\times&space;n)
+
+**Arguments**
+* `n` - Input value of type `u64`.
+
+**Returns**
+
+The factorial of `n` as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> int(sp.factorial(10))
+3628800
+
+>>> int(sp.factorial(30))
+265252859812191032188804700045312
+
+>>> int(sp.factorial(5))
+120
+```
+
+**References**
+
+* [Factorial](https://en.wikipedia.org/wiki/Factorial)
+
+## Error Function [erf(x)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/erf.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Computes the Error function (also called the Gauss error function).
+
+**Mathematical Definition**
+
+The function `erf(x)` is defined as:
+
+![erf(x)](https://latex.codecogs.com/svg.image?\text{erf}(x)=\frac{2}{\sqrt{\pi}}\int_{0}^{x}e^{-t^2}\,dt&space;)
+
+**Arguments**
+
+* `x` - Input value of type `f64`.
+
+**Returns**
+
+The value of the Error function given the parameter `x` as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.erf(1)
+0.8427007929497148
+
+>>> sp.erf(-1)
+-0.8427007929497148
+
+>>> sp.erf(3)
+0.9999779095030014
+```
+
+**References**
+
+* [Error Function](https://en.wikipedia.org/wiki/Error_function)
+* [Rational Chebyshev Approximations for the Error Function](https://www.ams.org/journals/mcom/1969-23-107/S0025-5718-1969-0247736-4/S0025-5718-1969-0247736-4.pdf)
+
+
+## Complementary Error Function [erfc(x)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/erfc.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Computes the complementary Error function.
+
+**Mathematical Definition**
+
+The function `erfc(x)` is defined as:
+
+![erfc(x)](https://latex.codecogs.com/svg.image?\text{erfc}(x)=1-\text{erf}(x)=\frac{2}{\sqrt{\pi}}\int_{x}^{\infty}e^{-t^2}\,dt)
+
+**Arguments**
+
+* `x` - Input value of type `f64`.
+
+**Returns**
+
+The value of the complementary Error function given the parameter `x` as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.erfc(1)
+0.15729920705028516
+
+>>> sp.erfc(-1)
+1.8427007929497148
+
+>>> sp.erfc(3)
+2.2090496998585438e-05
+```
+
+**References**
+
+* [Error Function](https://en.wikipedia.org/wiki/Error_function)
+* [Rational Chebyshev Approximations for the Error Function](https://www.ams.org/journals/mcom/1969-23-107/S0025-5718-1969-0247736-4/S0025-5718-1969-0247736-4.pdf)
+
+

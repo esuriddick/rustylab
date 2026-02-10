@@ -42,32 +42,32 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # beta
+/// # lbeta
 /// Computes the natural logarithm of the Beta function.
 ///
 /// ## Mathematical Definition
-/// The function `betaln(a, b)` is defined as:
+/// The function `lbeta(a, b)` is defined as:
 /// 
-/// ![betaln(a, b)](https://latex.codecogs.com/svg.image?\text{betaln}(a,b)=\ln\!\left(\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt\right)=\ln\Gamma(a)&plus;\ln\Gamma(b)-\ln\Gamma(a&plus;b))
+/// ![lbeta(a, b)](https://latex.codecogs.com/svg.image?\text{betaln}(a,b)=\ln\!\left(\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt\right)=\ln\Gamma(a)&plus;\ln\Gamma(b)-\ln\Gamma(a&plus;b))
 ///
 /// ## Arguments
 /// * `a` - Input value of type `f64`.
 /// * `b` - Input value of type `f64`.
 /// 
 /// ## Returns
-/// The value of the natural logarithm of the Beta function given the parameters `a` and `b` as an `f64`.
+/// The value of the natural logarithm of the Beta function given the parameters `a` and `b` as a `f64`.
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special as sp
+/// >>> from rustylab import special as sp
 /// 
-/// sp.betaln(1, 20)
+/// >>> sp.lbeta(1, 20)
 /// -2.9957322735539975
 /// 
-/// sp.betaln(175, 200)
+/// >>> sp.lbeta(175, 200)
 /// -260.44472048261946
 /// 
-/// sp.betaln(5, 3)
+/// >>> sp.lbeta(5, 3)
 /// -4.653960350157485
 /// ```
 /// 

@@ -1,5 +1,9 @@
 /target
 
+# Quarto
+**/.quarto/
+**/*.quarto_ipynb
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 .pytest_cache/

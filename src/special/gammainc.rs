@@ -172,20 +172,20 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * `regularized` - Input value of type `bool` (default: True).
 /// 
 /// ## Returns
-/// By default, it returns the value of the regularized lower incomplete Gamma function given the parameters `s` and `x` as an `f64`.
-/// If `regularized = False`, it returns the value of the non-regularized lower incomplete Gamma function given the parameters `s` and `x` as an `f64`.
+/// By default, it returns the value of the regularized lower incomplete Gamma function given the parameters `s` and `x` as a `f64`.
+/// If `regularized = False`, it returns the value of the non-regularized lower incomplete Gamma function given the parameters `s` and `x` as a `f64`.
 ///
 /// ## Examples
 /// ```
-/// from rustylab import special as sp
+/// >>> from rustylab import special as sp
 /// 
-/// sp.gammainc(0.1, 0.5)
+/// >>> sp.gammainc(0.1, 0.5)
 /// 0.9414024458901326
 ///
-/// sp.gammainc(5, 1000)
+/// >>> sp.gammainc(5, 1000)
 /// 1.0
 ///
-/// sp.gammainc(1.5, 2.5)
+/// >>> sp.gammainc(1.5, 2.5)
 /// 0.8282028557032652
 /// ```
 /// 
