@@ -25,7 +25,7 @@ RustyLab is built in Rust and exposed to Python using **PyO3** and **maturin**, 
 
 ---
 
-## Why RustyLab?
+## 🚀 Why RustyLab?
 
 The Python scientific ecosystem is powerful, but fragmented:
 
@@ -42,60 +42,16 @@ RustyLab takes a different approach:
 - **Python bindings** - no compromises in usability;
 - **Performance by default** - zero-cost abstractions and parallelism;
 - **Safe & predictable** - fewer runtime surprises.
+- **Auditable source** – all function implementations are readily accessible, with [Wiki](https://codeberg.org/esuriddick/rustylab/wiki) references pointing to the exact code locations.
 
-## Features
+## 📦 Installation
+The latest release of the Python client can be installed using `pip`.
 
-The list below includes all the currently implemented functions and classes per module.
+```bash
+pip install rustylab
+```
 
-<details>
-  <summary><strong>special</strong></summary>
-  
-  - Gamma (function `gamma`)
-  - Natural Logarithm of Gamma (function `lgamma`)
-  - Lower Incomplete Gamma (function `gammainc`)
-  - Upper Incomplete Gamma (function `gammaincc`)
-  - Beta (function `beta`)
-  - Natural Logarithm of Beta (function `lbeta`)
-  - Incomplete Beta (function `betainc`)
-  - Factorial (function `factorial`)
-  - Error Function (function `erf`)
-  - Complementary Error Function (function `erfc`)
-</details>
-
-## Planned features
-
-<details>
-  <summary><strong>linear_models</strong></summary>
-
-- Ordinary Least Squares (OLS)
-- Weighted Least Squares (WLS)
-- Generalized Linear Models (GLM)
-</details>
-
-<details>
-  <summary><strong>stats</strong></summary>
-
-**Discrete distributions**
-
-All distributions will have the following: probability mass function (`pmf`), cumulative distribution function (`cdf`), inverse of the cumulative distribution function (`ppf`) and random variates (`rvs`).
-
-- Binomial
-- Poisson
-- Uniform
-
-**Continuous distributions**
-
-All distributions will have the following: probability density function (`pdf`), cumulative distribution function (`cdf`), inverse of the cumulative distribution function (`ppf`) and random variates (`rvs`).
-
-- Beta
-- Chi-Squared
-- F
-- Normal
-- Student's T
-- Uniform
-</details>
-
-## Numerical Accuracy Testing
+## 📏 Numerical Accuracy Testing
 
 To ensure the highest level of numerical accuracy, all functions in RustyLab are rigorously tested using `pytest` with `pytest.approx`. The tests enforce strict tolerance thresholds:
 
@@ -110,17 +66,16 @@ These values are chosen to align with the precision limits of `f64` (double-prec
 
 This approach guarantees that RustyLab’s algorithms deliver **reliable and reproducible results** across diverse applications, from general-purpose computations to high-precision scientific workloads.
 
-## Python
+## 📚 Documentation & Module Reference
 
-### Installation
+RustyLab’s full API documentation is maintained in the project's **Wiki**, which includes:
 
-```bash
-pip install rustylab
-```
+- A structured overview of all available modules.
+- Documentation strings for every public function.
+- Direct links to the corresponding Rust source files.
+- Usage examples.
 
-### Usage (example)
-```python
->>> import rustylab
->>> from rustylab import special # Example of importing the module "special"
->>> special.beta(0.5, 0.5) # Example of using a module's function
-```
+Explore the documentation here:  
+👉 **RustyLab Wiki** — https://codeberg.org/esuriddick/rustylab/wiki
+
+The Wiki is continuously updated as new features are added, making it the best place to understand the library’s capabilities.

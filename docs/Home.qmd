@@ -1,7 +1,129 @@
-# Welcome to the RustyLab's Wiki
+<p align="center">
+<img src="https://codeberg.org/esuriddick/rustylab/src/branch/main/images/banner.jpg" alt="RustyLab" width="100%">
+</p>
 
-In this wiki, you may find the list of all the modules and the corresponding functions and/or classes currently available in the `rustylab` library.
+<p align="center">
+  <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/num_acc_testing.yml/badge.svg" alt="Numerical Accuracy Testing">
+  <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="Licence: MIT">
+  </a>
+</p>
+<!--
+<p align="center">
+![PyPI version](https://img.shields.io/pypi/v/polars)
+![License](https://img.shields.io/pypi/l/polars)
+</p>
+-->
+
+> 🚧 RustyLab is under active development and its functionality is subject to change.
+
+## Python
+
+### Installation
+The latest release of the Python client can be installed using `pip`.
+
+```bash
+pip install rustylab
+```
+
+### Usage
+You may import the `rustylab` library, one of its modules, or a module's function directly. Please see the example below
+
+```python
+>>> import rustylab                     # Example of importing the library
+>>> rustylab.special.beta(0.5, 0.5)
+
+>>> from rustylab import special        # Example of importing the module "special"
+>>> special.beta(0.5, 0.5)
+
+>>> from rustylab.special import beta   # Example of importing a module's function
+>>> beta(0.5, 0.5)
+```
 
 ## List of Modules
+The list below presents all the currently implemented modules in `rustylab` library.
 
 - [special](./special.md)
+
+## List of Functions/Classes
+The list below includes all the currently implemented functions and classes per module.
+
+<details>
+  <summary><strong>special</strong></summary>
+  
+  - [Gamma](./special.md#gamma-gamma-x) (function `gamma`)
+  - [Natural Logarithm of Gamma](./special.md#natural-logarithm-of-gamma-lgamma-x) (function `lgamma`)
+  - [Lower Incomplete Gamma](./special.md#lower-incomplete-gamma-gammainc-s-x-regularized) (function `gammainc`)
+  - [Upper Incomplete Gamma](./special.md#upper-incomplete-gamma-gammaincc-s-x-regularized) (function `gammaincc`)
+  - [Beta](./special.md#beta-beta-a-b) (function `beta`)
+  - [Natural Logarithm of Beta](./special.md#natural-logarithm-of-beta-lbeta-a-b) (function `lbeta`)
+  - [Incomplete Beta](./special.md#incomplete-beta-betainc-a-b-x-regularized) (function `betainc`)
+  - [Factorial](./special.md#factorial-factorial-n) (function `factorial`)
+  - [Error Function](./special.md#error-function-erf-x) (function `erf`)
+  - [Complementary Error Function](./special.md#complementary-error-function-erfc-x) (function `erfc`)
+</details>
+
+## Roadmap
+The list below reflects features that are planned to be developed, but it is worth noting that it is not exhaustive.
+
+<details>
+  <summary><strong>stats</strong></summary>
+
+**Discrete distributions**
+
+All distributions will have the following: probability mass function (`pmf`), cumulative distribution function (`cdf`), inverse of the cumulative distribution function (`ppf`) and random variates (`rvs`).
+
+- Binomial
+- Poisson
+- Uniform
+
+**Continuous distributions**
+
+All distributions will have the following: probability density function (`pdf`), cumulative distribution function (`cdf`), inverse of the cumulative distribution function (`ppf`) and random variates (`rvs`).
+
+- Beta
+- Chi-Squared
+- F
+- Normal
+- Student's T
+- Uniform
+</details>
+
+<details>
+  <summary><strong>datasets</strong></summary>
+
+  - [Titanic](https://www.kaggle.com/competitions/titanic/data)
+  - [Iris](https://archive.ics.uci.edu/dataset/53/iris)
+  - [California Housing (modified)](https://github.com/ageron/handson-ml2/blob/master/datasets%2Fhousing%2FREADME.md)
+</details>
+
+<details>
+  <summary><strong>linear_models</strong></summary>
+
+- Ordinary Least Squares (OLS)
+- Weighted Least Squares (WLS)
+- Generalized Linear Models (GLM)
+</details>
+
+## Contributing
+RustyLab welcomes contributions of all kinds — whether you want to report a bug, propose a new feature, improve documentation, or submit code.
+
+To keep the development process smooth and consistent, please refer to the project’s full contribution guidelines:
+
+👉 **[CONTRIBUTING.md](https://codeberg.org/esuriddick/rustylab/src/branch/main/CONTRIBUTING.md)**
+
+The guide covers:
+
+- How to request help or report issues.
+- How to propose new features.
+- Development prerequisites and environment setup.
+- The recommended workflow for adding new functions or modules.
+- Testing, benchmarking, and documentation expectations.
+- Commit message conventions.
+
+If you are unsure where to begin, the  
+👉 **[Issues Page](https://codeberg.org/esuriddick/rustylab/issues)**  
+is a great place to find open tasks or ask questions.
+
+## Licence
+{{< include ../LICENSE >}}
