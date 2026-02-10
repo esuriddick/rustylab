@@ -19,6 +19,7 @@ The function `gamma(x)` is defined as equal to the Gamma function:
 
 * `x` - Input value of type `f64`.
 
+**Returns**
 
 The Gamma function at `x` as a `f64`.
 
