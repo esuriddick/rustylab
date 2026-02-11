@@ -106,6 +106,13 @@ All distributions will have the following: probability density function (`pdf`),
 - Generalized Linear Models (GLM)
 </details>
 
+## Benchmarks
+RustyLab includes a growing suite of performance benchmarks designed to compare its implementations against established scientific‑computing libraries.
+
+All benchmark notebooks have been exported to HTML, so users can explore them in their browser — no local setup required.
+
+- [special](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_special.html)
+
 ## Contributing
 RustyLab welcomes contributions of all kinds — whether you want to report a bug, propose a new feature, improve documentation, or submit code.
 
