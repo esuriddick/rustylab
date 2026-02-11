@@ -51,16 +51,17 @@ The list below includes all the currently implemented functions and classes per 
 <details>
   <summary><strong>special</strong></summary>
   
-  - [Gamma](./special.md#gamma-gamma-x) (function `gamma`)
-  - [Natural Logarithm of Gamma](./special.md#natural-logarithm-of-gamma-lgamma-x) (function `lgamma`)
-  - [Lower Incomplete Gamma](./special.md#lower-incomplete-gamma-gammainc-s-x-regularized) (function `gammainc`)
-  - [Upper Incomplete Gamma](./special.md#upper-incomplete-gamma-gammaincc-s-x-regularized) (function `gammaincc`)
-  - [Beta](./special.md#beta-beta-a-b) (function `beta`)
-  - [Natural Logarithm of Beta](./special.md#natural-logarithm-of-beta-lbeta-a-b) (function `lbeta`)
-  - [Incomplete Beta](./special.md#incomplete-beta-betainc-a-b-x-regularized) (function `betainc`)
-  - [Factorial](./special.md#factorial-factorial-n) (function `factorial`)
-  - [Error Function](./special.md#error-function-erf-x) (function `erf`)
-  - [Complementary Error Function](./special.md#complementary-error-function-erfc-x) (function `erfc`)
+- [Gamma](./special.md#gamma-gamma-x) (function `gamma`)
+- [Natural Logarithm of Gamma](./special.md#natural-logarithm-of-gamma-lgamma-x) (function `lgamma`)
+- [Lower Incomplete Gamma](./special.md#lower-incomplete-gamma-gammainc-s-x-regularized) (function `gammainc`)
+- [Upper Incomplete Gamma](./special.md#upper-incomplete-gamma-gammaincc-s-x-regularized) (function `gammaincc`)
+- [Beta](./special.md#beta-beta-a-b) (function `beta`)
+- [Natural Logarithm of Beta](./special.md#natural-logarithm-of-beta-lbeta-a-b) (function `lbeta`)
+- [Incomplete Beta](./special.md#incomplete-beta-betainc-a-b-x-regularized) (function `betainc`)
+- [Factorial](./special.md#factorial-factorial-n) (function `factorial`)
+- [Error Function](./special.md#error-function-erf-x) (function `erf`)
+- [Complementary Error Function](./special.md#complementary-error-function-erfc-x) (function `erfc`)
+
 </details>
 
 ## Roadmap
@@ -121,9 +122,7 @@ The guide covers:
 - Testing, benchmarking, and documentation expectations.
 - Commit message conventions.
 
-If you are unsure where to begin, the  
-👉 **[Issues Page](https://codeberg.org/esuriddick/rustylab/issues)**  
-is a great place to find open tasks or ask questions.
+If you are unsure where to begin, the **[Issues Page](https://codeberg.org/esuriddick/rustylab/issues)** is a great place to find open tasks or ask questions.
 
 ## Licence
 {{< include ../LICENSE >}}
