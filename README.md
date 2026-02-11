@@ -51,7 +51,7 @@ The latest release of the Python client can be installed using `pip`.
 pip install rustylab
 ```
 
-## 📏 Numerical Accuracy Testing
+## 📏 Numerical Accuracy
 
 To ensure the highest level of numerical accuracy, all functions in RustyLab are rigorously tested using `pytest` with `pytest.approx`. The tests enforce strict tolerance thresholds:
 
