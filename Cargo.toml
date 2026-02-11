@@ -9,5 +9,4 @@ name = "rustylab"
 crate-type = ["cdylib"]
 
 [dependencies]
-faer = "0.23.2"
 pyo3 = "0.27.0"
