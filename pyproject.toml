@@ -4,13 +4,21 @@ build-backend = "maturin"
 
 [project]
 name = "rustylab"
-requires-python = ">=3.8"
+description = "RustyLab is a high‑performance scientific computing and machine learning library for Python, powered by a pure Rust core and exposed through PyO3."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "esuriddick", email = "77727062+esuriddick@users.noreply.github.com" }
+]
+keywords = ["rustylab", "rust", "statistic", "modeling", "scientific", "distribution", "data", "performance"]
 classifiers = [
     "Programming Language :: Rust",
     "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Python :: Implementation :: PyPy",
+    "License :: OSI Approved :: MIT License",
 ]
 dynamic = ["version"]
 
 [tool.maturin]
 module-name = "rustylab"
+bindings = "pyo3"
