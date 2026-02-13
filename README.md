@@ -11,10 +11,6 @@
     <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT">
   </a>
 </p>
-<p align="center">
-![PyPI version](https://img.shields.io/pypi/v/polars)
-</p>
--->
 
 > 🚧 RustyLab is under active development and its functionality is subject to change.
 
