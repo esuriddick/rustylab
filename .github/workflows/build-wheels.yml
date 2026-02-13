@@ -36,7 +36,6 @@ jobs:
           args: >
             --release
             --strip
-            --compatibility abi3
           manylinux: "2014"   # only used on Linux
 
       - name: Upload wheels
