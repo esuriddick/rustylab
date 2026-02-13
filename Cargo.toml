@@ -2,14 +2,14 @@
 name = "rustylab"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
 description = "RustyLab is a high‑performance scientific computing and machine learning library for Python, powered by a pure Rust core and exposed through PyO3."
+license = "MIT"
+readme = "README.md"
 repository = "https://codeberg.org/esuriddick/rustylab"
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 [lib]
 name = "rustylab"
 crate-type = ["cdylib"]
 
 [dependencies]
-pyo3 = { version = "0.27.0", features = ["abi3-py310"] }
+pyo3 = { version = "0.27.0", features = ["extension-module", "abi3-py310"] }

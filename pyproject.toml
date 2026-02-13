@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "rustylab"
 description = "RustyLab is a high‑performance scientific computing and machine learning library for Python, powered by a pure Rust core and exposed through PyO3."
-readme = "README.md"
+readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.10"
 authors = [
     { name = "esuriddick", email = "77727062+esuriddick@users.noreply.github.com" }
@@ -13,8 +13,14 @@ authors = [
 keywords = ["rustylab", "rust", "statistic", "modeling", "scientific", "distribution", "data", "performance"]
 classifiers = [
     "Programming Language :: Rust",
-    "Programming Language :: Python :: Implementation :: CPython",
-    "Programming Language :: Python :: Implementation :: PyPy",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: OS Independent",
     "License :: OSI Approved :: MIT License",
 ]
 dynamic = ["version"]
