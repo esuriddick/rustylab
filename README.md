@@ -1,17 +1,18 @@
 <p align="center">
-<img src="./images/banner.jpg" alt="RustyLab" width="100%">
+<img src="https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/banner.jpg" alt="RustyLab" width="100%">
 </p>
 
 <p align="center">
   <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/num_acc_testing.yml/badge.svg" alt="Numerical Accuracy Testing">
+  <a href="https://pypi.org/project/rustylab/">
+    <img src="https://img.shields.io/pypi/v/rustylab" alt="PyPI version">
+  </a>
   <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT">
   </a>
 </p>
-<!--
 <p align="center">
 ![PyPI version](https://img.shields.io/pypi/v/polars)
-![License](https://img.shields.io/pypi/l/polars)
 </p>
 -->
 

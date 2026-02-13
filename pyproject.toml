@@ -25,6 +25,10 @@ classifiers = [
 ]
 dynamic = ["version"]
 
+[project.urls]
+Homepage = "https://codeberg.org/esuriddick/rustylab"
+Issues = "https://codeberg.org/esuriddick/rustylab/issues"
+
 [tool.maturin]
 module-name = "rustylab"
 bindings = "pyo3"
