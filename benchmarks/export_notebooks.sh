@@ -16,4 +16,4 @@ else
 fi
 
 # Convert all Jupyter notebooks in this directory to HTML
-jupyter nbconvert --to html *.ipynb
+jupyter nbconvert --to markdown *.ipynb
