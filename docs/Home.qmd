@@ -47,6 +47,7 @@ You may import the `rustylab` library, one of its modules, or a module's functio
 The list below presents all the currently implemented modules in `rustylab` library.
 
 - [special](./special.md)
+- [stats](./stats.md)
 
 ## List of Functions/Classes
 The list below includes all the currently implemented functions and classes per module.
@@ -115,6 +116,7 @@ RustyLab includes a growing suite of performance benchmarks designed to compare 
 All benchmark notebooks have been exported to Markdown, so users can explore them in their browser — no local setup required.
 
 - [special](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_special.md)
+- [stats](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats.md)
 
 ## Contributing
 RustyLab welcomes contributions of all kinds — whether you want to report a bug, propose a new feature, improve documentation, or submit code.

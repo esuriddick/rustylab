@@ -1,0 +1,28 @@
+//-----------------------------------------------------------------------------#
+// ---- CRATES (PYTHON)
+//-----------------------------------------------------------------------------#
+use pyo3::prelude::*;
+use pyo3::types::PyDict;
+
+//-----------------------------------------------------------------------------#
+// ---- MODULE STATS - FUNCTIONS
+//-----------------------------------------------------------------------------#
+pub mod binom;
+
+//-----------------------------------------------------------------------------#
+// ---- PYTHON INTEGRATION
+//-----------------------------------------------------------------------------#
+#[allow(dead_code)]
+pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    let py = m.py();
+    let sys = py.import("sys")?;
+
+    // Submodule: binom
+    let binom_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "binom")?; // Create submodule
+    binom::register_py(&binom_mod)?; // Register functions in the submodule
+    m.add_submodule(&binom_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.stats.binom", &binom_mod)?; // Register as importable module name (2/2)
+
+    Ok(())
+}

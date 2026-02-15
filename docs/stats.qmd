@@ -1,0 +1,55 @@
+# Module stats
+
+## Discrete Distributions
+
+### Binomial (`binom`) 
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/binom.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+#### Probability Mass Function [pmf(k, n, p, loc = 0)]
+
+**Description**
+
+Computes the Probability Mass Function (PMF) of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+The Binomial PMF gives the probability of observing exactly `k` successes in `n` independent Bernoulli trials, each with success probability `p`. The optional `loc` parameter shifts the support of the distribution so that the random variable takes values in `{loc, loc+1, ..., loc+n}`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the PMF is:
+
+![binom.pmf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?P(X=k)=\binom{n}{k-loc}p^{\,k-loc}(1-p)^{\,n-(k-loc)},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
+
+**Arguments**
+
+* `k` - The number of successes. Must be in the range `[0, n]`.
+* `n` - The total number of independent trials (must be non-negative).
+* `p` - Probability of success in a single trial. Must be in the interval `[0, 1]`.
+* `loc` - Location shift applied to the support of the distribution. Defaults to `0`. When non‑zero, the PMF is evaluated at `k - loc`.
+
+**Returns**
+
+The probability of observing exactly `k` (shifted) successes in `n` trials, given the probability of success in a single trial `p`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+>>> binom.pmf(3, 20, 0.1)
+0.19011987137619907
+
+>>> binom.pmf(0, 20, 0)
+1.0
+
+>>> binom.pmf(300, 500, 0.5)
+1.544255011223486e-06
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
+## Continuous Distributions
+
+### TBD
