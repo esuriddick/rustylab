@@ -23,10 +23,10 @@ For a Binomial(`n`, `p`) distribution with location shift `loc`, the PMF is:
 
 **Arguments**
 
-* `k` - The number of successes. Must be in the range `[0, n]`.
-* `n` - The total number of independent trials (must be non-negative).
-* `p` - Probability of success in a single trial. Must be in the interval `[0, 1]`.
-* `loc` - Location shift applied to the support of the distribution. Defaults to `0`. When non‑zero, the PMF is evaluated at `k - loc`.
+* `k` - Number of successes.
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the PMF is evaluated at `k - loc`.
 
 **Returns**
 
@@ -45,6 +45,54 @@ The probability of observing exactly `k` (shifted) successes in `n` trials, give
 
 >>> binom.pmf(300, 500, 0.5)
 1.544255011223486e-06
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
+#### Cumulative Distribution Function [cdf(k, n, p, loc = 0)]
+
+**Description**
+
+Computes the Cumulative Distribution Function (CDF) of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+The Binomial CDF gives the probability of observing **at most** `k` successes in `n` independent Bernoulli trials, each with success probability `p`. The optional `loc` parameter shifts the support of the distribution so that the random variable takes values in `{loc, loc+1, ..., loc+n}`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the CDF is:
+
+![binom.cdf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?F(k)=P(X\le&space;k)=\sum_{i=0}^{k-loc}\binom{n}{i}p^{\,i}(1-p)^{\,n-i},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
+
+Equivalently, using the regularized incomplete beta function:
+
+![binom.cdf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?F(k)=I_{1-p}(n-(k-loc),\;k-loc+1))
+
+**Arguments**
+
+* `k` - Upper bound on the number of observed successes.
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the PMF is evaluated at `k - loc`.
+
+**Returns**
+
+The probability of observing **at most** `k` (shifted) successes in `n` trials, given the probability of success in a single trial `p`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.cdf(3, 20, 0.1)
+0.8670466765656641
+
+>>> binom.cdf(0, 20, 0)
+1.0
+
+>>> binom.cdf(300, 500, 0.5)
+0.9999970742217401
 ```
 
 **References**

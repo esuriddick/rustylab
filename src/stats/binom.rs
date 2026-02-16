@@ -8,6 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use std::f64::NAN;
+use crate::special::betainc::betainc;
 use crate::special::factorial::factorial;
 use crate::special::lgamma::lgamma;
 
@@ -20,7 +21,7 @@ use crate::special::lgamma::lgamma;
 fn pmf(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
     // Input(s)
     if k > loc + n {
-        return Err(PMFError::value("Parameter 'k' must be ≤ parameter 'loc + n'."));
+        return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
     }
 
     if p < 0.0 || p > 1.0 {
@@ -31,7 +32,7 @@ fn pmf(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
     }
 
     if k < loc {
-        return Err(PMFError::value("Parameter 'k' must be ≥ parameter 'loc'."));
+        return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
     // Engine
@@ -58,6 +59,32 @@ fn pmf(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
     return Ok(result);
 }
 
+fn cdf(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+    if !(p.is_finite()) {
+        return Ok(NAN)
+    }
+
+    if k < loc {
+        return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
+    }
+
+    // Engine
+    let k_shifted: u128 = k - loc;
+    if k_shifted >= n {
+        return Ok(1.0);
+    }
+
+    let result: f64;
+    result = betainc((n - k_shifted) as f64, (k_shifted + 1) as f64, 1.0 - p, true)?;
+
+    // Output
+    return Ok(result);
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # pmf
@@ -71,13 +98,14 @@ fn pmf(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
 ///
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the PMF is:
+/// 
 /// ![binom.pmf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?P(X=k)=\binom{n}{k-loc}p^{\,k-loc}(1-p)^{\,n-(k-loc)},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
 ///
 /// ## Arguments
-/// * `k` - The number of successes. Must be in the range `[0, n]`.
-/// * `n` - The total number of independent trials (must be non-negative).
-/// * `p` - Probability of success in a single trial. Must be in the interval `[0, 1]`.
-/// * `loc` - Location shift applied to the support of the distribution. Defaults to `0`.
+/// * `k` - Number of successes.
+/// * `n` - Total number of independent trials.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
 /// When non‑zero, the PMF is evaluated at `k - loc`.
 ///
 /// ## Returns
@@ -106,10 +134,62 @@ pub fn pmf_py(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
     pmf(k, n, p, loc)
 }
 
+/// # cdf
+/// Computes the Cumulative Distribution Function (CDF) of the Binomial distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Binomial CDF gives the probability of observing **at most** `k` successes in `n`
+/// independent Bernoulli trials, each with success probability `p`. The optional `loc`
+/// parameter shifts the support of the distribution so that the random variable takes
+/// values in `{loc, loc+1, ..., loc+n}`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the CDF is:
+/// 
+/// ![binom.cdf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?F(k)=P(X\le&space;k)=\sum_{i=0}^{k-loc}\binom{n}{i}p^{\,i}(1-p)^{\,n-i},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
+///
+/// Equivalently, using the regularized incomplete beta function:
+/// 
+/// ![binom.cdf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?F(k)=I_{1-p}(n-(k-loc),\;k-loc+1))
+/// 
+/// ## Arguments
+/// * `k` - Upper bound on the number of observed successes.
+/// * `n` - Total number of independent trials.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// When non‑zero, the PMF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The probability of observing **at most** `k` (shifted) successes in `n` trials, given
+/// the probability of success in a single trial `p`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+/// 
+/// >>> binom.cdf(3, 20, 0.1)
+/// 0.8670466765656641
+///
+/// >>> binom.cdf(0, 20, 0)
+/// 1.0
+///
+/// >>> binom.cdf(300, 500, 0.5)
+/// 0.9999970742217401
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "cdf")]
+#[pyo3(signature = (k, n, p, loc = 0))]
+pub fn cdf_py(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
+    cdf(k, n, p, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pmf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     Ok(())
 }
