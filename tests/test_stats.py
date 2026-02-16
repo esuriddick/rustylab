@@ -63,27 +63,33 @@ class TestBinomPMF:
         assert rl.binom.pmf(900, 1000, 0.9) == pytest.approx(sc.binom.pmf(900, 1000, 0.9))
 
     def test_16(self):
-        assert rl.binom.pmf(5, 10, 0.5, loc=2) == pytest.approx(sc.binom.pmf(3, 10, 0.5))
+        assert rl.binom.pmf(171, 200, 0.8) == pytest.approx(sc.binom.pmf(171, 200, 0.8))
 
     def test_17(self):
-        assert rl.binom.pmf(100, 200, 0.3, loc=50) == pytest.approx(sc.binom.pmf(50, 200, 0.3))
+        assert rl.binom.pmf(171, 200, 0.9) == pytest.approx(sc.binom.pmf(171, 200, 0.9))
 
     def test_18(self):
-        assert rl.binom.pmf(170, 300, 0.4, loc=100) == pytest.approx(sc.binom.pmf(70, 300, 0.4))
+        assert rl.binom.pmf(5, 10, 0.5, loc = 2) == pytest.approx(sc.binom.pmf(5, 10, 0.5, 2))
 
     def test_19(self):
-        with pytest.raises(Exception):
-            rl.binom.pmf(5, 10, -0.1)
+        assert rl.binom.pmf(100, 200, 0.3, loc = 50) == pytest.approx(sc.binom.pmf(100, 200, 0.3, 50))
 
     def test_20(self):
-        with pytest.raises(Exception):
-            rl.binom.pmf(5, 10, 1.1)
+        assert rl.binom.pmf(170, 300, 0.4, loc = 100) == pytest.approx(sc.binom.pmf(170, 300, 0.4, 100))
 
     def test_21(self):
         with pytest.raises(Exception):
-            rl.binom.pmf(0, 10, 0.5, loc = 1)
+            rl.binom.pmf(5, 10, -0.1)
 
     def test_22(self):
+        with pytest.raises(Exception):
+            rl.binom.pmf(5, 10, 1.1)
+
+    def test_23(self):
+        with pytest.raises(Exception):
+            rl.binom.pmf(0, 10, 0.5, loc = 1)
+
+    def test_24(self):
         with pytest.raises(Exception):
             rl.binom.pmf(20, 10, 0.5, loc = 5)
 
