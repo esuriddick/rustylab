@@ -46,7 +46,7 @@ fn pmf(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
     let result: f64;
     if k_shifted > 170 || n > 170 {
         let log_comb: f64 = lgamma((n + 1) as f64)? - lgamma((k_shifted + 1) as f64)? - lgamma((n - k_shifted + 1) as f64)?;
-        let log_pmf: f64 = log_comb + (k_shifted as f64) * p.ln() + ((n - k_shifted) as f64) * (1.0 - p).ln();
+        let log_pmf: f64 = log_comb + (k_shifted as f64) * p.ln() + ((n - k_shifted) as f64) * (-p).ln_1p();
         result = log_pmf.exp();
     } else {
         let num: f64 = factorial(n as f64)? * p.powi(k_shifted as i32) * (1.0 - p).powi((n - k_shifted) as i32);
