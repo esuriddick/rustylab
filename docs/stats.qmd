@@ -36,6 +36,7 @@ The probability of observing exactly `k` (shifted) successes in `n` trials, give
 
 ```python
 >>> from rustylab.stats import binom
+
 >>> binom.pmf(3, 20, 0.1)
 0.19011987137619907
 

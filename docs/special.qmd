@@ -27,6 +27,7 @@ The Gamma function at `x` as a `f64`.
 
 ```python
 >>> from rustylab import special as sp
+
 >>> sp.gamma(0.2)
 4.5908437119988035
 
