@@ -15,11 +15,9 @@ use crate::constants::TWO_SQRT_E_OVER_PI;
 // ---- GAMMA FUNCTION
 //-----------------------------------------------------------------------------#
 /// Paper "An Analysis of the Lanczos Gamma Approximation", Glendon Ralph Pugh, 2004 p. 116 (Table 8.5: Sample coefficients)
-#[allow(dead_code)]
 pub const GAMMA_R: f64 = 10.900511;
 
 /// Paper "An Analysis of the Lanczos Gamma Approximation", Glendon Ralph Pugh, 2004 p. 116 (Table 8.5: Sample coefficients)
-#[allow(dead_code)]
 pub const GAMMA_DK: &[f64] = &[
     2.48574089138753565546e-5,
     1.05142378581721974210,
