@@ -18,40 +18,39 @@ use crate::special::lgamma::lgamma;
 
 // RUST
 //-----------------------------------------------------------------------------#
-fn pmf(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
+fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
-    if k > loc + n {
+    if k as i64 > loc + n as i64 {
         return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
     }
-
-    if p < 0.0 || p > 1.0 {
-        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
-    }
-    if !(p.is_finite()) {
-        return Ok(NAN)
-    }
-
-    if k < loc {
+    if k < loc.abs() as u64 && loc > 0 {
         return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
+    if !(p.is_finite()) {
+        return Ok(NAN)
+    }
+    if p < 0.0 || p > 1.0 {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
     // Engine
-    let k_shifted: u128 = k - loc;
+    let k_shifted: i64 = k as i64 - loc;
     if p == 0.0 {
         return Ok(if k_shifted == 0 { 1.0 } else { 0.0 });
     }
     if p == 1.0 {
-        return Ok(if k_shifted == n { 1.0 } else { 0.0 });
+        return Ok(if k_shifted == n as i64 { 1.0 } else { 0.0 });
     }
 
     let result: f64;
     if k_shifted > 170 || n > 170 {
-        let log_comb: f64 = lgamma((n + 1) as f64)? - lgamma((k_shifted + 1) as f64)? - lgamma((n - k_shifted + 1) as f64)?;
-        let log_pmf: f64 = log_comb + (k_shifted as f64) * p.ln() + ((n - k_shifted) as f64) * (-p).ln_1p();
+        let log_comb: f64 = lgamma((n + 1) as f64)? - lgamma((k_shifted + 1) as f64)? - lgamma((n as i64 - k_shifted + 1) as f64)?;
+        let log_pmf: f64 = log_comb + (k_shifted as f64) * p.ln() + ((n as i64 - k_shifted) as f64) * (-p).ln_1p();
         result = log_pmf.exp();
     } else {
-        let num: f64 = factorial(n as f64)? * p.powi(k_shifted as i32) * (1.0 - p).powi((n - k_shifted) as i32);
-        let den: f64 = factorial(k_shifted as f64)? * factorial((n - k_shifted) as f64)?;
+        let num: f64 = factorial(n as f64)? * p.powi(k_shifted as i32) * (1.0 - p).powi((n as i64 - k_shifted) as i32);
+        let den: f64 = factorial(k_shifted as f64)? * factorial((n as i64 - k_shifted) as f64)?;
         result = num / den;
     }
 
@@ -59,27 +58,30 @@ fn pmf(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
     return Ok(result);
 }
 
-fn cdf(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
+fn cdf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
-    if p < 0.0 || p > 1.0 {
-        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    if k as i64 > loc + n as i64 {
+        return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
     }
-    if !(p.is_finite()) {
-        return Ok(NAN)
-    }
-
-    if k < loc {
+    if k < loc.abs() as u64 && loc > 0 {
         return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
+    if !(p.is_finite()) {
+        return Ok(NAN)
+    }
+    if p < 0.0 || p > 1.0 {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
     // Engine
-    let k_shifted: u128 = k - loc;
-    if k_shifted >= n {
+    let k_shifted: i64 = k as i64 - loc;
+    if k_shifted >= n as i64 {
         return Ok(1.0);
     }
 
     let result: f64;
-    result = betainc((n - k_shifted) as f64, (k_shifted + 1) as f64, 1.0 - p, true)?;
+    result = betainc((n as i64 - k_shifted) as f64, (k_shifted + 1) as f64, 1.0 - p, true)?;
 
     // Output
     return Ok(result);
@@ -130,7 +132,7 @@ fn cdf(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 #[pyfunction(name = "pmf")]
 #[pyo3(signature = (k, n, p, loc = 0))]
-pub fn pmf_py(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
+pub fn pmf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     pmf(k, n, p, loc)
 }
 
@@ -181,7 +183,7 @@ pub fn pmf_py(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 #[pyfunction(name = "cdf")]
 #[pyo3(signature = (k, n, p, loc = 0))]
-pub fn cdf_py(k: u128, n: u128, p: f64, loc: u128) -> PMFResult<f64> {
+pub fn cdf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     cdf(k, n, p, loc)
 }
 
