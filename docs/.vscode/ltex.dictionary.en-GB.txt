@@ -20,3 +20,4 @@ loc
 cdf
 rvs
 BTPE
+betaincc
