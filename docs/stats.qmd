@@ -7,6 +7,55 @@
     <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
 </a>
 
+#### Random Variates [rvs(n, p, loc = 0, size = 1, random_state = None)]
+
+**Description**
+
+Generates random variates from the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+This function implements two exact sampling algorithms:
+
+- **BTPE (Binomial, Triangle, Parallelogram, Exponential)** for efficient generation when `n * min(p, 1 - p) ≥ 10`.
+- **Inverse Transformation** for small means, where it is faster and more numerically stable.
+
+The Binomial distribution models the number of successes in `n` independent Bernoulli trials with success probability `p`. The optional `loc` parameter shifts the support so that returned values lie in:
+```text
+{ loc, loc + 1, ..., loc + n }
+```
+
+**Arguments**
+
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
+* `size` — Number of random variates to generate.
+* `random_state` — Seed for reproducible sampling.
+
+**Returns**
+
+A vector of length `size` containing independent Binomial(`n`, `p`) random variates, each shifted by `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.rvs(20, 0.1, 0, 3, 123)
+[3, 1, 3]
+
+>>> binom.rvs(20, 0, 0, 1)
+[0]
+
+>>> binom.rvs(500, 0.5, 0, 3, 123)
+[249, 257, 233]
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Binomial random variate generation](https://doi.org/10.1145/42372.42381)
+* [On the Average Runtime of an Open Source Binomial Random Variate Generation Algorithm](https://doi.org/10.48550/arXiv.2403.11018)
+
 #### Probability Mass Function [pmf(k, n, p, loc = 0)]
 
 **Description**

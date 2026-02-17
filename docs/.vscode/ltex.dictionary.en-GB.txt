@@ -18,3 +18,5 @@ Chebyshev
 pmf
 loc
 cdf
+rvs
+BTPE

@@ -5,3 +5,4 @@
 {"rule":"COMMA_PARENTHESIS_WHITESPACE","sentence":"^\\Qgamma(x)(https://latex.codecogs.com/svg.image?\\bg_white \\text{gamma}(x)=\\Gamma(x)=\\int_0^\\infty t^{x-1}e^{-t}\\,dt)\\E$"}
 {"rule":"UPPERCASE_SENTENCE_START","sentence":"^\\Qspecial\\E$"}
 {"rule":"LICENCE_LICENSE_NOUN_SINGULAR","sentence":"^\\QLicence\n{{< include ../LICENSE >}}\\E$"}
+{"rule":"UPPERCASE_SENTENCE_START","sentence":"^\\Qspecial\nstats\\E$"}

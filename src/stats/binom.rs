@@ -8,6 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use std::f64::NAN;
+use fastrand::Rng;
 use crate::special::betainc::betainc;
 use crate::special::factorial::factorial;
 use crate::special::lgamma::lgamma;
@@ -18,7 +19,265 @@ use crate::special::lgamma::lgamma;
 
 // RUST
 //-----------------------------------------------------------------------------#
-fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+fn rvs_inverse_transformation(n: u64, p: f64, rng: &mut Rng) -> u64 {
+    // Edge Cases
+    if n == 0 || p == 0.0 {
+        return 0;
+    }
+    if p == 1.0 {
+        return n;
+    }
+
+    // Step 0: Use symmetry to reduce expected iterations
+    let flip: bool = p > 0.5;
+    let p: f64 = if flip { 1.0 - p } else { p };
+
+    // Step 1: Set variables
+    let q: f64 = 1.0 - p;
+    let s: f64 = p / q;
+    let a: f64 = (n as f64 + 1.0) * s;
+    let mut r: f64 = q.powi(n as i32);
+
+    // Step 2: Draw uniform
+    let mut u: f64 = rng.f64();
+    let mut x: u64 = 0u64;
+
+    // Steps 3 and 4: Inverse transform loop
+    if u <= r {
+        return if flip { n - x } else { x };
+    }
+
+    loop {
+        u -= r;
+        x += 1;
+        r *= a / (x as f64) - s;
+
+        if u <= r {
+            return if flip { n - x } else { x };
+        }
+    }
+}
+
+fn rvs_btpe_step5(n: u64, r: f64, q: f64, m: f64, x_m: f64, y: i64, v: f64) -> bool {
+    let k: f64 = (y as f64 - m).abs();
+
+    // Step 5.1: Recursive evaluation of f(y) starting from mode
+    if k <= 20.0 || k >= (n as f64 * q * r) / 2.0 - 1.0 {
+        let s: f64 = r / q;
+        let a: f64 = s * (n as f64 + 1.0);
+        let mut f: f64 = 1.0;
+        if m < y as f64 {
+            let mut i: f64 = m;
+            while i < y as f64 {
+                i += 1.0;
+                f *= a / i - s;
+            };
+        } else if m > y as f64 {
+            let mut i: f64 = y as f64;
+            while i < m as f64 {
+                i += 1.0;
+                f /= a / i - s;
+            };
+        }
+
+        if v > f {
+            return false;
+        } else {
+            return true;
+        }
+    } else {
+        // Step 5.2: Squeezing
+        let rho: f64 = (k  / (n as f64 * q * r)) * ((k * (k / 3.0  + 0.625) + 1.0 / 6.0) / (n as f64 * q * r) + 0.5);
+        let t: f64 = (k * k) / (2.0 * (n as f64 * q * r));
+        let a: f64 = v.ln();
+        if a < t - rho {
+            return true;
+        } else if a > t + rho {
+            return false;
+        } else {
+            // Step 5.3: Final Acceptance/ Rejection Test
+            let x1: f64 = y as f64 + 1.0;
+            let f1: f64 = m + 1.0;
+            let z: f64 = n as f64 + 1.0 - m;
+            let w: f64 = n as f64 - y as f64 + 1.0;
+            let x2: f64 = x1 * x1;
+            let f2: f64 = f1 * f1;
+            let z2: f64 = z * z;
+            let w2: f64 = w * w;
+
+            if a > x_m * (f1 / x1).ln() + (n  as f64 - m + 0.5) * (z / w).ln()
+            + (y as f64 - m) * ((w * r) / (x1 * q)).ln()
+            + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / f2) / f2) / f2) / f2) / f1 / 166320.0
+            + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / z2) / z2) / z2) / z2) / z / 166320.0
+            + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / x2) / x2) / x2) / x2) / x1 / 166320.0
+            + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / w2) / w2) / w2) / w2) / w / 166320.0
+            {
+                return false;
+            } else {
+                return true;
+            }
+        }
+    }
+}
+
+fn rvs_btpe(n: u64, p: f64, rng: &mut Rng) -> u64 {
+
+    // Edge Cases
+    if n == 0 || p == 0.0 {
+        return 0;
+    }
+    if p == 1.0 {
+        return n;
+    }
+
+    // Step 0: Set-up constants as functions of n and p
+    let r: f64 = p.min(1.0 - p);
+    let q: f64 = 1.0 - r;
+    let nr: f64 = n as f64 * r;
+    let f_m: f64 = nr + r;
+    let m: f64 = f_m.floor();
+    let p1: f64 = (2.195 * ((nr * q).sqrt()) - 4.6 * q).floor() + 0.5;
+    let x_m: f64 = m + 0.5;
+    let x_l: f64 = x_m - p1;
+    let x_r: f64 = x_m + p1;
+    let c: f64 = 0.134 + 20.5 / (15.3 + m);
+    let a: f64 = (f_m - x_l) / (f_m - x_l * r);
+    let lambda_l: f64 = a * (1.0 + a / 2.0);
+    let a: f64 = (x_r - f_m) / (x_r * q);
+    let lambda_r: f64 = a * (1.0 + a / 2.0);
+    let p2: f64 = p1 * (1.0 + 2.0 * c);
+    let p3: f64 = p2 + c / lambda_l;
+    let p4: f64 = p3 + c / lambda_r;
+
+    loop {
+        // Step 1a: Generate u ~ U(0, p4) for selecting the region
+        let u: f64 = rng.f64() * p4;
+        let mut v: f64 = rng.f64();
+        let mut y: i64;
+        // Step 1b: Triangular region
+        if u <= p1 {
+            y = (x_m - p1 * v + u).floor() as i64;
+
+            // Go to Step 6
+            if p > 0.5 {
+                y = n as i64 - y;
+            }
+            return y as u64;
+        }
+
+        // Step 2: Parallelogram region
+        else if u <= p2 {
+            let x: f64 = x_l + (u - p1) / c;
+            v = v * c + 1.0 - (m - x + 0.5).abs() / p1;
+            if v <= 1.0 {
+                y = x.floor() as i64;
+                
+                // Go to Step 5
+                if rvs_btpe_step5(n, r, q, m, x_m, y, v) {
+
+                    // Go to Step 6
+                    if p > 0.5 {
+                        y = n as i64 - y;
+                    }
+                    return y as u64;
+                    
+                } else {
+                    continue;
+                }
+            }
+            
+            else {
+                continue;
+            }
+        }
+
+        // Step 3: Left exponential tail
+        else if u <= p3 {
+            y = (x_l + v.ln() / lambda_l).floor() as i64;
+            if y < 0 {
+                continue;
+            } else {
+                v *= (u - p2) * lambda_l;
+
+                // Go to Step 5
+                if rvs_btpe_step5(n, r, q, m, x_m, y, v) {
+
+                    // Go to Step 6
+                    if p > 0.5 {
+                        y = n as i64 - y;
+                        
+                    }
+                    return y as u64;
+
+                } else {
+                    continue;
+                }
+            }
+        }
+
+        // Step 4: Right exponential tail
+        else {
+            y = (x_r - v.ln() / lambda_r).floor() as i64;
+            if y > n as i64 {
+                continue;
+            } else {
+                v *= (u - p3) * lambda_r;
+
+                // Go to Step 5
+                if rvs_btpe_step5(n, r, q, m, x_m, y, v) {
+
+                    // Go to Step 6
+                    if p > 0.5 {
+                        y = n as i64 - y;
+                    }
+                    return y as u64;
+
+                } else {
+                    continue;
+                }
+            }
+        }
+    }
+}
+
+pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
+    // Input(s)
+    if !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+    if p < 0.0 || p > 1.0 {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let mut rng: Rng = match random_state {
+        Some(seed) => {
+            let mut r: Rng = Rng::new();
+            r.seed(seed);
+            r
+        }
+        None => Rng::new(),
+    };
+
+    let mut result: Vec<i64> = Vec::with_capacity(size);
+    if p.min(1.0 - p) >= 10.0 / n as f64  {
+        for _ in 0..size {
+            let k: i64 = rvs_btpe(n, p, &mut rng) as i64 + loc;
+            result.push(k);
+        }
+    } else {
+        for _ in 0..size {
+            let k: i64 = rvs_inverse_transformation(n, p, &mut rng) as i64 + loc;
+            result.push(k);
+        }
+    }
+    
+    // Output(s)
+    return Ok(result);
+
+}
+
+pub fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
     if k as i64 > loc + n as i64 {
         return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
@@ -58,7 +317,7 @@ fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     return Ok(result);
 }
 
-fn cdf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+pub fn cdf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
     if k as i64 > loc + n as i64 {
         return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
@@ -89,6 +348,59 @@ fn cdf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
+/// # rvs
+/// Generates random variates from the Binomial distribution, optionally shifted
+/// by a location parameter `loc`.
+/// 
+/// This function implements two exact sampling algorithms:
+/// - **BTPE (Binomial, Triangle, Parallelogram, Exponential)** for efficient
+///   generation when `n * min(p, 1 - p) ≥ 10`.
+/// - **Inverse Transformation** for small means, where it is faster and more
+///   numerically stable.
+/// 
+/// The Binomial distribution models the number of successes in `n` independent
+/// Bernoulli trials with success probability `p`. The optional `loc` parameter
+/// shifts the support so that returned values lie in:
+/// 
+/// ```text
+/// { loc, loc + 1, ..., loc + n }
+/// ```
+/// 
+/// ## Arguments
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// * `size` — Number of random variates to generate.
+/// * `random_state` — Seed for reproducible sampling.
+///
+/// ## Returns
+/// A vector of length `size` containing independent Binomial(`n`, `p`) random variates, each
+/// shifted by `loc`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+/// 
+/// >>> binom.rvs(20, 0.1, 0, 3, 123)
+/// [3, 1, 3]
+///
+/// >>> binom.rvs(20, 0, 0, 1)
+/// [0]
+///
+/// >>> binom.rvs(500, 0.5, 0, 3, 123)
+/// [249, 257, 233]
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Binomial random variate generation](https://doi.org/10.1145/42372.42381)
+/// * [On the Average Runtime of an Open Source Binomial Random Variate Generation Algorithm](https://doi.org/10.48550/arXiv.2403.11018)
+#[pyfunction(name = "rvs")]
+#[pyo3(signature = (n, p, loc = 0, size = 1, random_state = None))]
+pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
+    rvs(n, p, loc, size, random_state)
+}
+
 /// # pmf
 /// Computes the Probability Mass Function (PMF) of the Binomial distribution,
 /// optionally shifted by a location parameter `loc`.
@@ -191,6 +503,7 @@ pub fn cdf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
     m.add_function(wrap_pyfunction!(pmf_py, m)?)?;
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     Ok(())
