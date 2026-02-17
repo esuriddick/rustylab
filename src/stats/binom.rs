@@ -10,6 +10,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use std::f64::NAN;
 use fastrand::Rng;
 use crate::special::betainc::betainc;
+use crate::special::betaincc::betaincc;
 use crate::special::factorial::factorial;
 use crate::special::lgamma::lgamma;
 
@@ -339,8 +340,45 @@ pub fn cdf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
         return Ok(1.0);
     }
 
-    let result: f64;
-    result = betainc((n as i64 - k_shifted) as f64, (k_shifted + 1) as f64, 1.0 - p, true)?;
+    let result: f64 = betainc(
+        (n as i64 - k_shifted) as f64
+        ,(k_shifted + 1) as f64
+        ,1.0 - p
+        ,true
+    )?;
+
+    // Output
+    return Ok(result);
+}
+
+pub fn sf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if k as i64 > loc + n as i64 {
+        return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
+    }
+    if k < loc.abs() as u64 && loc > 0 {
+        return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
+    }
+
+    if !(p.is_finite()) {
+        return Ok(NAN)
+    }
+    if p < 0.0 || p > 1.0 {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let k_shifted: i64 = k as i64 - loc;
+    if k_shifted >= n as i64 {
+        return Ok(0.0);
+    }
+
+    let result: f64 = betaincc(
+        (n as i64 - k_shifted) as f64
+        ,(k_shifted + 1) as f64
+        ,1.0 - p
+        ,true
+    )?;
 
     // Output
     return Ok(result);
@@ -471,7 +509,7 @@ pub fn pmf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// * `n` - Total number of independent trials.
 /// * `p` - Probability of success in a single trial.
 /// * `loc` - Location shift applied to the support of the distribution (default: 0).
-/// When non‑zero, the PMF is evaluated at `k - loc`.
+/// When non‑zero, the CDF is evaluated at `k - loc`.
 ///
 /// ## Returns
 /// The probability of observing **at most** `k` (shifted) successes in `n` trials, given
@@ -499,6 +537,58 @@ pub fn cdf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     cdf(k, n, p, loc)
 }
 
+/// # sf
+/// Computes the Survival Function (SF) of the Binomial distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Binomial SF gives the probability of observing **at least**
+/// `k` successes in `n` independent Bernoulli trials, each with success probability `p`.
+/// The optional `loc` parameter shifts the support of the distribution so that the
+/// random variable takes values in `{loc, loc+1, ..., loc+n}`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the survival
+/// function is:
+/// 
+/// ![binom.sf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?S(k)=P(X\ge&space;k)=\sum_{i=k-loc}^{n}\binom{n}{i}p^{\,i}(1-p)^{\,n-i},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
+///
+/// Equivalently, using the regularized complemented incomplete beta function:
+/// 
+/// ![binom.sf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?S(k)=I_{p}(k-loc,\;n-(k-loc)+1))
+/// 
+/// ## Arguments
+/// * `k` - Upper bound on the number of observed successes.
+/// * `n` - Total number of independent trials.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// When non‑zero, the SF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The probability of observing **at least** `k` (shifted) successes in `n` trials,
+/// given the probability of success in a single trial `p`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+/// 
+/// >>> binom.sf(3, 20, 0.1)
+/// 0.1329533234343359
+///
+/// >>> binom.sf(0, 20, 0)
+/// 0.0
+///
+/// >>> binom.sf(300, 500, 0.5)
+/// 2.9257782599031375e-06
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "sf")]
+#[pyo3(signature = (k, n, p, loc = 0))]
+pub fn sf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    sf(k, n, p, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -506,5 +596,6 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
     m.add_function(wrap_pyfunction!(pmf_py, m)?)?;
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     Ok(())
 }

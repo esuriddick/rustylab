@@ -123,7 +123,7 @@ Equivalently, using the regularized incomplete beta function:
 * `k` - Upper bound on the number of observed successes.
 * `n` - Total number of independent trials.
 * `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the PMF is evaluated at `k - loc`.
+* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the CDF is evaluated at `k - loc`.
 
 **Returns**
 
@@ -142,6 +142,54 @@ The probability of observing **at most** `k` (shifted) successes in `n` trials, 
 
 >>> binom.cdf(300, 500, 0.5)
 0.9999970742217401
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
+#### Survival Function [sf(k, n, p, loc = 0)]
+
+**Description**
+
+Computes the Survival Function (SF) of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+The Binomial SF gives the probability of observing **at least** `k` successes in `n` independent Bernoulli trials, each with success probability `p`. The optional `loc` parameter shifts the support of the distribution so that the random variable takes values in `{loc, loc+1, ..., loc+n}`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the survival function is:
+
+![binom.sf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?S(k)=P(X\ge&space;k)=\sum_{i=k-loc}^{n}\binom{n}{i}p^{\,i}(1-p)^{\,n-i},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
+
+Equivalently, using the regularized complemented incomplete beta function:
+
+![binom.sf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?S(k)=I_{p}(k-loc,\;n-(k-loc)+1))
+
+**Arguments**
+
+* `k` - Upper bound on the number of observed successes.
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the SF is evaluated at `k - loc`.
+
+**Returns**
+
+The probability of observing **at least** `k` (shifted) successes in `n` trials, given the probability of success in a single trial `p`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.sf(3, 20, 0.1)
+0.1329533234343359
+
+>>> binom.sf(0, 20, 0)
+0.0
+
+>>> binom.sf(300, 500, 0.5)
+2.9257782599031375e-06
 ```
 
 **References**
