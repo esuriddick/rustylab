@@ -314,7 +314,7 @@ pub fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
         result = num / den;
     }
 
-    // Output
+    // Output(s)
     return Ok(result);
 }
 
@@ -347,7 +347,7 @@ pub fn cdf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
         ,true
     )?;
 
-    // Output
+    // Output(s)
     return Ok(result);
 }
 
@@ -380,7 +380,57 @@ pub fn sf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
         ,true
     )?;
 
-    // Output
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+    if !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if p < 0.0 || p > 1.0 {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+    if !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    // Edge Cases
+    if q == 0.0 {
+        return Ok(loc);
+    }
+    if q == 1.0 {
+        return Ok(loc + n as i64);
+    }
+    if p == 0.0 {
+        return Ok(loc as i64)
+    }
+    if p == 1.0 {
+        return Ok(loc + n as i64);
+    }
+
+    // Binary Search
+    const EPS: f64 = 1e-12;
+    let mut left: i64 = 0;
+    let mut right: i64 = n as i64;
+    while left < right {
+        let mid: i64 = left + (right - left) / 2;
+        let cur_cdf: f64 = cdf(mid as u64, n, p, 0)?;
+        if cur_cdf <= q - EPS {
+            left = mid + 1
+        } else {
+            right = mid
+        }
+    }
+    let result: i64 = left + loc;
+
+    // Output(s)
     return Ok(result);
 }
 
@@ -589,6 +639,55 @@ pub fn sf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     sf(k, n, p, loc)
 }
 
+/// # ppf
+/// Computes the Percent‑Point Function (PPF), also known as the quantile
+/// function or inverse Cumulative Distribution Function (CDF), of the Binomial distribution,
+/// optionally shifted by a location parameter `loc`.
+/// 
+/// The optional `loc` parameter shifts the support of the distribution so that
+/// the random variable takes values in `{loc, loc+1, ..., loc+n}`. The returned
+/// quantile is therefore `k + loc`, where `k` is the unshifted binomial
+/// quantile in `[0, n]`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the PPF is:
+/// 
+/// ![binom.ppf(q, n, p, loc = 0)](https://latex.codecogs.com/svg.image?Q(q)=\min\{k\in\{loc,\ldots,loc+n\}:P(X\le&space;k)\ge&space;q\})
+///
+/// ## Arguments
+/// * `q` - Target cumulative probability.
+/// * `n` - Total number of independent trials.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// The returned quantile is `loc + k`, where `k` is the unshifted quantile.
+///
+/// ## Returns
+/// The smallest integer `k + loc` such that the Binomial CDF evaluated at
+/// `k + loc` is greater than or equal to `q`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+/// 
+/// >>> binom.ppf(0.86704667656566, 20, 0.1)
+/// 3
+///
+/// >>> binom.ppf(0.75, 20, 0.75)
+/// 16
+///
+/// >>> binom.ppf(0.8125, 5, 0.5)
+/// 3
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "ppf")]
+#[pyo3(signature = (q, n, p, loc = 0))]
+pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
+    ppf(q, n, p, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -597,5 +696,6 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pmf_py, m)?)?;
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
     Ok(())
 }

@@ -15,7 +15,7 @@ looser_abs_thresh = 1e-12
 looser_rel_thresh = 1e-6
 
 #-----------------------------------------------------------------------------#
-# ---- BINOM.PMF(k, n, p, loc)
+# ---- BINOM.RVS(n, p, loc, size, random_state)
 #-----------------------------------------------------------------------------#
 class TestBinomRVS:
     def test_01(self):
@@ -92,6 +92,9 @@ class TestBinomRVS:
         with pytest.raises(Exception):
             rl.binom.rvs(10, 0.5, "abc", 5)
 
+#-----------------------------------------------------------------------------#
+# ---- BINOM.PMF(k, n, p, loc)
+#-----------------------------------------------------------------------------#
 class TestBinomPMF:
     def test_01(self):
         assert rl.binom.pmf(0, 0, 0.5) == pytest.approx(sc.binom.pmf(0, 0, 0.5), abs=abs_thresh, rel=rel_thresh)
@@ -154,21 +157,32 @@ class TestBinomPMF:
         assert rl.binom.pmf(170, 300, 0.4, loc = 100) == pytest.approx(sc.binom.pmf(170, 300, 0.4, 100), abs=abs_thresh, rel=rel_thresh)
 
     def test_21(self):
-        with pytest.raises(Exception):
-            rl.binom.pmf(5, 10, -0.1)
+        n = 200
+        p = 0.3
+        ks = np.random.RandomState(101).randint(0, n + 1, 200)
+        outs = np.array([rl.binom.pmf(int(k), n, p, 0) for k in ks])
+        refs = sc.binom.pmf(ks, n, p)
+        assert np.all(outs == pytest.approx(refs, rel=rel_thresh, abs=abs_thresh))
 
     def test_22(self):
         with pytest.raises(Exception):
-            rl.binom.pmf(5, 10, 1.1)
+            rl.binom.pmf(5, 10, -0.1)
 
     def test_23(self):
         with pytest.raises(Exception):
-            rl.binom.pmf(0, 10, 0.5, loc = 1)
+            rl.binom.pmf(5, 10, 1.1)
 
     def test_24(self):
         with pytest.raises(Exception):
+            rl.binom.pmf(0, 10, 0.5, loc = 1)
+
+    def test_25(self):
+        with pytest.raises(Exception):
             rl.binom.pmf(20, 10, 0.5, loc = 5)
 
+#-----------------------------------------------------------------------------#
+# ---- BINOM.CDF(k, n, p, loc)
+#-----------------------------------------------------------------------------#
 class TestBinomCDF:
     def test_01(self):
         assert rl.binom.cdf(0, 0, 0.5) == pytest.approx(sc.binom.cdf(0, 0, 0.5), abs=abs_thresh, rel=rel_thresh)
@@ -231,17 +245,28 @@ class TestBinomCDF:
         assert rl.binom.cdf(170, 300, 0.4, loc=100) == pytest.approx(sc.binom.cdf(170, 300, 0.4, 100), abs=abs_thresh, rel=rel_thresh)
 
     def test_21(self):
-        with pytest.raises(Exception):
-            rl.binom.cdf(5, 10, -0.1)
+        n = 200
+        p = 0.3
+        ks = np.random.RandomState(101).randint(0, n + 1, 200)
+        outs = np.array([rl.binom.cdf(int(k), n, p, 0) for k in ks])
+        refs = sc.binom.cdf(ks, n, p)
+        assert np.all(outs == pytest.approx(refs, rel=rel_thresh, abs=abs_thresh))
 
     def test_22(self):
         with pytest.raises(Exception):
-            rl.binom.cdf(5, 10, 1.1)
+            rl.binom.cdf(5, 10, -0.1)
 
     def test_23(self):
         with pytest.raises(Exception):
+            rl.binom.cdf(5, 10, 1.1)
+
+    def test_24(self):
+        with pytest.raises(Exception):
             rl.binom.cdf(0, 10, 0.5, loc = 1)
 
+#-----------------------------------------------------------------------------#
+# ---- BINOM.SF(k, n, p, loc)
+#-----------------------------------------------------------------------------#
 class TestBinomSF:
     def test_01(self):
         assert rl.binom.sf(0, 0, 0.5) == pytest.approx(sc.binom.sf(0, 0, 0.5), abs=abs_thresh, rel=rel_thresh)
@@ -304,13 +329,100 @@ class TestBinomSF:
         assert rl.binom.sf(170, 300, 0.4, loc=100) == pytest.approx(sc.binom.sf(170, 300, 0.4, 100), abs=abs_thresh, rel=rel_thresh)
 
     def test_21(self):
-        with pytest.raises(Exception):
-            rl.binom.sf(5, 10, -0.1)
+        n = 200
+        p = 0.3
+        ks = np.random.RandomState(101).randint(0, n + 1, 200)
+        outs = np.array([rl.binom.sf(int(k), n, p, 0) for k in ks])
+        refs = sc.binom.sf(ks, n, p)
+        assert np.all(outs == pytest.approx(refs, rel=rel_thresh, abs=abs_thresh))
 
     def test_22(self):
         with pytest.raises(Exception):
-            rl.binom.sf(5, 10, 1.1)
+            rl.binom.sf(5, 10, -0.1)
 
     def test_23(self):
         with pytest.raises(Exception):
+            rl.binom.sf(5, 10, 1.1)
+
+    def test_24(self):
+        with pytest.raises(Exception):
             rl.binom.sf(0, 10, 0.5, loc = 1)
+
+#-----------------------------------------------------------------------------#
+# ---- BINOM.PPF(q, n, p, loc)
+#-----------------------------------------------------------------------------#
+class TestBinomPPF:
+    def test_01(self):
+        assert rl.binom.ppf(0.8125, 5, 0.5, 0) == sc.binom.ppf(0.8125, 5, 0.5, 0)
+
+    def test_02(self):
+        assert rl.binom.ppf(0.8125, 5, 0.5, 1) == sc.binom.ppf(0.8125, 5, 0.5, 1)
+
+    def test_03(self):
+        assert rl.binom.ppf(0.0, 20, 0.3, 0) == 0
+
+    def test_04(self):
+        assert rl.binom.ppf(1.0, 20, 0.3, 0) == sc.binom.ppf(1.0, 20, 0.3, 0)
+
+    def test_05(self):
+        assert rl.binom.ppf(0.5, 20, 0.0, 0) == sc.binom.ppf(0.5, 20, 0.0, 0)
+
+    def test_06(self):
+        assert rl.binom.ppf(0.5, 20, 1.0, 0) == sc.binom.ppf(0.5, 20, 1.0, 0)
+
+    def test_07(self):
+        assert rl.binom.ppf(0.5, 20, 0.0, 5) == sc.binom.ppf(0.5, 20, 0.0, 5)
+
+    def test_08(self):
+        assert rl.binom.ppf(0.5, 20, 1.0, 5) == sc.binom.ppf(0.5, 20, 1.0, 5)
+
+    def test_09(self):
+        assert rl.binom.ppf(0.75, 20, 0.75) == sc.binom.ppf(0.75, 20, 0.75)
+
+    def test_10(self):
+        assert rl.binom.ppf(0.123456789, 50, 0.33) == sc.binom.ppf(0.123456789, 50, 0.33)
+
+    def test_11(self):
+        assert rl.binom.ppf(0.999999, 100, 0.2) == sc.binom.ppf(0.999999, 100, 0.2)
+
+    def test_12(self):
+        assert rl.binom.ppf(0.000001, 100, 0.2) == sc.binom.ppf(0.000001, 100, 0.2)
+
+    def test_13(self):
+        assert rl.binom.ppf(0.8125, 5, 0.5, 10) == sc.binom.ppf(0.8125, 5, 0.5, 10)
+
+    def test_14(self):
+        with pytest.raises(Exception):
+            rl.binom.ppf(-0.1, 10, 0.5, 0)
+
+    def test_15(self):
+        with pytest.raises(Exception):
+            rl.binom.ppf(1.1, 10, 0.5, 0)
+
+    def test_16(self):
+        with pytest.raises(Exception):
+            rl.binom.ppf(0.5, 10, -0.1, 0)
+
+    def test_17(self):
+        with pytest.raises(Exception):
+            rl.binom.ppf(0.5, 10, 1.1, 0)
+
+    def test_18(self):
+        with pytest.raises(Exception):
+            rl.binom.ppf(0.5, 10, 0.5, "abc")
+
+    def test_19(self):
+        qs = np.linspace(0, 1, 101)[1:] # Skip q = 0 due to SciPy's behaviour
+        n = 30
+        p = 0.4
+        outs = np.array([rl.binom.ppf(float(q), n, p, 0) for q in qs])
+        refs = sc.binom.ppf(qs, n, p)
+        assert np.all(outs == refs)
+
+    def test_20(self):
+        n = 200
+        p = 0.3
+        qs = np.random.RandomState(123).rand(200)
+        outs = np.array([rl.binom.ppf(float(q), n, p, 0) for q in qs])
+        refs = sc.binom.ppf(qs, n, p)
+        assert np.all(outs == refs)

@@ -196,6 +196,51 @@ The probability of observing **at least** `k` (shifted) successes in `n` trials,
 
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 
+#### Percent-Point Function [ppf(q, n, p, loc = 0)]
+
+**Description**
+
+Computes the Percent‑Point Function (PPF), also known as the quantile function or inverse Cumulative Distribution Function (CDF), of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+The optional `loc` parameter shifts the support of the distribution so that the random variable takes values in `{loc, loc+1, ..., loc+n}`. The returned quantile is therefore `k + loc`, where `k` is the unshifted binomial quantile in `[0, n]`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the PPF is:
+
+![binom.ppf(q, n, p, loc = 0)](https://latex.codecogs.com/svg.image?Q(q)=\min\{k\in\{loc,\ldots,loc+n\}:P(X\le&space;k)\ge&space;q\})
+
+**Arguments**
+
+* `q` - Target cumulative probability.
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0). The returned quantile is `loc + k`, where `k` is the unshifted quantile.
+
+**Returns**
+
+The smallest integer `k + loc` such that the Binomial CDF evaluated at `k + loc` is greater than or equal to `q`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.ppf(0.86704667656566, 20, 0.1)
+3
+
+>>> binom.ppf(0.75, 20, 0.75)
+16
+
+>>> binom.ppf(0.8125, 5, 0.5)
+3
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+
 ## Continuous Distributions
 
 ### TBD
