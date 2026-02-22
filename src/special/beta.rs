@@ -7,8 +7,10 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use crate::utils::smart_round;
 use std::f64::NAN;
 use crate::special::lgamma::lgamma;
+use crate::special::factorial::factorial;
 
 //-----------------------------------------------------------------------------#
 // ---- BETA FUNCTION
@@ -32,12 +34,20 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 
     // Engine
     let result: f64;
-    let num: f64 = lgamma(a)? + lgamma(b)?;
-    let den: f64 = lgamma(a + b)?;
-    result = num - den;
+    if a.fract() == 0.0 && b.fract() == 0.0 && (a + b - 1.0) <= 170.0  {
+       let num: f64 = factorial(a - 1.0)? * factorial(b - 1.0)?;
+        let den: f64 = factorial(a + b - 1.0)?;
+        result = num / den;
+    }
+
+    else {
+        let num: f64 = lgamma(a)? + lgamma(b)?;
+        let den: f64 = lgamma(a + b)?;
+        result = (num - den).exp();
+    }
 
     // Output(s)
-    return Ok(result.exp());
+    return Ok(smart_round(result));
 }
 
 // PYTHON
@@ -62,7 +72,7 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 /// 
 /// >>> sp.beta(1, 20)
-/// 0.04999999999999968
+/// 0.05
 /// 
 /// >>> sp.beta(175, 200)
 /// 7.767746671883274e-114
