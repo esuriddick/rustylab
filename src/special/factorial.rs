@@ -7,7 +7,8 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
+use std::f64::{NAN, INFINITY};
+use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
 // ---- FACTORIAL FUNCTION
@@ -24,7 +25,7 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'n' must be an integer."));
     }
     if n > 170.0 {
-        return Err(PMFError::overflow("Parameter 'n' must be <= 170."));
+        return Ok(INFINITY);
     }
 
     if !(n.is_finite()) {
@@ -39,7 +40,7 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
         // Exact factorial
         _ => {
             let result: f64 = (2..=n as u128).map(|x: u128| x as f64).product();
-            return Ok(result);
+            return Ok(smart_round(result));
         }
     }
 }
