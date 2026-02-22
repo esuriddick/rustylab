@@ -10,6 +10,8 @@ use crate::pyerr::{PMFError, PMFResult};
 use std::f64::NAN;
 use std::f64::consts::{E, PI};
 use crate::constants::TWO_SQRT_E_OVER_PI;
+use crate::utils::smart_round;
+use crate::special::factorial::factorial;
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA FUNCTION
@@ -44,28 +46,49 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
         return Ok(NAN)
     }
     
-    // Engine & Output(s)
-    if x < 0.5 {
-        let s: f64 = GAMMA_DK
-            .iter()
-            .enumerate()
-            .skip(1)
-            .fold(GAMMA_DK[0], |s: f64, t: (usize, &f64)| s + t.1 / (t.0 as f64 - x));
+    // Engine
+    let result: f64 = match x {
+        // Integer case
+        _ if x.fract() == 0.0 => {
+            factorial(x - 1.0)?
+        },
 
-        return Ok(PI
-            / ((PI * x).sin()
-                * s
-                * TWO_SQRT_E_OVER_PI
-                * ((0.5 - x + GAMMA_R) / E).powf(0.5 - x)));
-    } else {
-        let s: f64 = GAMMA_DK
-            .iter()
-            .enumerate()
-            .skip(1)
-            .fold(GAMMA_DK[0], |s: f64, t: (usize, &f64)| s + t.1 / (x + t.0 as f64 - 1.0));
 
-        return Ok(s * TWO_SQRT_E_OVER_PI * ((x - 0.5 + GAMMA_R) / E).powf(x - 0.5));
-    }
+        // Reflection branch
+        _ if x < 0.5 => {
+            // Kahan-compensated sum for s
+            let mut s: f64 = GAMMA_DK[0];
+            let mut c: f64 = 0.0;
+            for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
+                let term: f64 = dk / (i as f64 - x);
+                let y: f64 = term - c;
+                let t: f64 = s + y;
+                c = (t - s) - y;
+                s = t;
+            }
+
+            PI / ((PI * x).sin() * s * TWO_SQRT_E_OVER_PI * ((0.5 - x + GAMMA_R) / E).powf(0.5 - x))
+        },
+
+        // Direct branch
+        _ => {
+            // Kahan-compensated sum for s
+            let mut s: f64 = GAMMA_DK[0];
+            let mut c: f64 = 0.0;
+            for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
+                let term: f64 = dk / (x + i as f64 - 1.0);
+                let y: f64 = term - c;
+                let t: f64 = s + y;
+                c = (t - s) - y;
+                s = t;
+            }
+
+            TWO_SQRT_E_OVER_PI *  ((x - 0.5 + GAMMA_R) / E).powf(x - 0.5) * s
+        }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result))
 }
 
 // PYTHON
@@ -93,16 +116,18 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 /// 4.5908437119988035
 /// 
 /// >>> sp.gamma(20)
-/// 1.2164510040883152e+17
+/// 1.21645100408832e+17
 /// 
 /// >>> sp.gamma(30)
-/// 8.841761993740075e+30
+/// 8.841761993739701e+30
 /// ```
 /// 
 /// ## References
-/// This implementation follows the structure and numerical approach used in the
-/// `statrs` crate, which is licensed under the MIT Licence.
-/// The full MIT Licence text is available at <https://opensource.org/license/MIT>.
+/// * [Gamma Function](https://en.wikipedia.org/wiki/Gamma_function)
+/// * [Kahan summation algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm)
+/// * [An Analysis of the Lanczos Gamma Approximation](http://hdl.handle.net/2429/16989)
+/// * [statrs - Implementation](https://docs.rs/statrs/latest/statrs/function/gamma/)
+/// * [statrs - License](https://opensource.org/license/MIT)
 #[pyfunction(name = "gamma")]
 pub fn gamma_py(x: f64) -> PMFResult<f64> {
     gamma(x)

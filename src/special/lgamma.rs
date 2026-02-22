@@ -9,8 +9,8 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use std::f64::NAN;
 use std::f64::consts::{E, PI};
-use crate::constants::LN_PI;
-use crate::constants::LN_2_SQRT_E_OVER_PI;
+use crate::constants::{LN_PI, LN_2_SQRT_E_OVER_PI};
+use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
 // ---- LGAMMA FUNCTION
@@ -45,30 +45,49 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
         return Ok(NAN)
     }
     
-    // Engine & Output(s)
-    if x < 0.5 {
-        let s: f64 = GAMMA_DK
-            .iter()
-            .enumerate()
-            .skip(1)
-            .fold(GAMMA_DK[0], |s: f64, t: (usize, &f64)| s + t.1 / (t.0 as f64 - x));
+    // Engine
+    let result: f64 = match x {
+        // Integer case
+        _ if x.fract() == 0.0 && x <= 171.0 => {
+            let n: u64 = x as u64;
+            (1..n).map(|k: u64| (k as f64).ln()).sum()
+        }
 
-        return Ok(LN_PI
-            - (PI * x).sin().ln()
-            - s.ln()
-            - LN_2_SQRT_E_OVER_PI
-            - (0.5 - x) * ((0.5 - x + GAMMA_R) / E).ln());
-    } else {
-        let s: f64 = GAMMA_DK
-            .iter()
-            .enumerate()
-            .skip(1)
-            .fold(GAMMA_DK[0], |s: f64, t: (usize, &f64)| s + t.1 / (x + t.0 as f64 - 1.0));
+        // Reflection branch
+        _ if x < 0.5 => {
+            // Kahan-compensated sum for s
+            let mut s: f64 = GAMMA_DK[0];
+            let mut c: f64 = 0.0;
+            for (k, ck) in GAMMA_DK.iter().enumerate().skip(1) {
+                let term: f64 = *ck / (k as f64 - x);
+                let y: f64 = term - c;
+                let t: f64 = s + y;
+                c = (t - s) - y;
+                s = t;
+            }
 
-        return Ok(s.ln()
-            + LN_2_SQRT_E_OVER_PI
-            + (x - 0.5) * ((x - 0.5 + GAMMA_R) / E).ln());
-    }
+            LN_PI - (PI * x).sin().ln() - s.ln() - LN_2_SQRT_E_OVER_PI - (0.5 - x) * ((0.5 - x + GAMMA_R) / E).ln()
+        },
+
+        // Direct branch
+        _ => {
+            // Kahan-compensated sum for s
+            let mut s: f64 = GAMMA_DK[0];
+            let mut c: f64 = 0.0;
+            for (k, ck) in GAMMA_DK.iter().enumerate().skip(1) {
+                let term: f64 = *ck / (x + k as f64 - 1.0);
+                let y: f64 = term - c;
+                let t: f64 = s + y;
+                c = (t - s) - y;
+                s = t;
+            }
+
+            LN_2_SQRT_E_OVER_PI + (x - 0.5) * ((x - 0.5 + GAMMA_R) / E).ln() + s.ln()
+        }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result))
 }
 
 // PYTHON
@@ -96,16 +115,18 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 /// 1.5240638224307845
 /// 
 /// >>> sp.lgamma(20)
-/// 39.33988418719949
+/// 39.339884187199495
 /// 
 /// >>> sp.lgamma(30)
-/// 71.25703896716804
+/// 71.25703896716801
 /// ```
 /// 
 /// ## References
-/// This implementation follows the structure and numerical approach used in the
-/// `statrs` crate, which is licensed under the MIT Licence.
-/// The full MIT Licence text is available at <https://opensource.org/license/MIT>.
+/// * [Gamma Function](https://en.wikipedia.org/wiki/Gamma_function)
+/// * [Kahan summation algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm)
+/// * [An Analysis of the Lanczos Gamma Approximation](http://hdl.handle.net/2429/16989)
+/// * [statrs - Implementation](https://docs.rs/statrs/latest/statrs/function/gamma/)
+/// * [statrs - License](https://opensource.org/license/MIT)
 #[pyfunction(name = "lgamma")]
 pub fn lgamma_py(x: f64) -> PMFResult<f64> {
     lgamma(x)
