@@ -8,6 +8,7 @@ use crate::pyerr::PMFResult;
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use std::f64::NAN;
+use crate::utils::smart_round;
 use crate::special::erfc::erfc;
 
 //-----------------------------------------------------------------------------#
@@ -20,7 +21,7 @@ pub fn erf(x: f64) -> PMFResult<f64> {
     if !(x.is_finite()) {
         return Ok(NAN)
     } else {
-        return Ok(1.0 - erfc(x)?)
+        return Ok(smart_round(1.0 - erfc(x)?))
     }
 }
 

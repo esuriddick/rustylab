@@ -4,11 +4,12 @@
 use pyo3::prelude::*;
 use crate::pyerr::{PMFError, PMFResult};
 
-use core::f64;
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use core::f64;
 use std::f64::NAN;
+use crate::utils::smart_round;
 use crate::special::beta::beta;
 use crate::special::betainc::betainc;
 
@@ -50,9 +51,9 @@ pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
     // Output(s)
     if regularized {
-        return Ok(result);
+        return Ok(smart_round(result));
     } else {
-        return Ok(result * beta(a, b)?);
+        return Ok(smart_round(result) * beta(a, b)?);
     }
 }
 

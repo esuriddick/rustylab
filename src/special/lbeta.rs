@@ -8,6 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use std::f64::NAN;
+use crate::utils::smart_round;
 use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
@@ -37,7 +38,7 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
     result = num - den;
 
     // Output(s)
-    return Ok(result);
+    return Ok(smart_round(result));
 }
 
 // PYTHON

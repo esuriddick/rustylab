@@ -9,6 +9,7 @@ use crate::pyerr::PMFResult;
 //-----------------------------------------------------------------------------#
 use std::f64::NAN;
 use crate::constants::SQRT_PI;
+use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
 // ---- ERROR FUNCTIONS
@@ -184,9 +185,9 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
         let result: f64 = ((-y * y).exp() / y) * ((1.0 / SQRT_PI) + t * (xnum / xden));
 
         if x < 0.0 {
-            return Ok(2.0 - result)
+            return Ok(smart_round(2.0 - result))
         } else {
-            return Ok(result)
+            return Ok(smart_round(result))
         }
     }
 }

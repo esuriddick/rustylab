@@ -10,6 +10,8 @@ use crate::pyerr::{PMFError, PMFResult};
 use std::f64::NAN;
 use std::f64::{MIN_POSITIVE, EPSILON};
 use crate::constants::LN_2PI;
+use crate::utils::smart_round;
+use crate::special::gamma::gamma;
 use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
@@ -34,7 +36,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
     // Engine
     let lgamma_s:f64 = lgamma(s)?;
-    let mut result: f64 = match x {
+    let result: f64 = match x {
         // x == 0
         0.0 => 0.0,
 
@@ -144,13 +146,12 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
         }
     };
 
-    // Regularized result or not
-    if !regularized {
-        result *= lgamma_s.exp();
-    }
-
     // Output(s)
-    return Ok(result);
+    if regularized {
+        return Ok(smart_round(result));
+    } else {
+        return Ok(smart_round(result) * gamma(s)?);
+    }
 }
 
 // PYTHON

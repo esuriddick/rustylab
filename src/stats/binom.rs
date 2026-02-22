@@ -8,6 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use std::f64::NAN;
+use crate::utils::smart_round;
 use fastrand::Rng;
 use crate::special::betainc::betainc;
 use crate::special::betaincc::betaincc;
@@ -315,7 +316,7 @@ pub fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     }
 
     // Output(s)
-    return Ok(result);
+    return Ok(smart_round(result));
 }
 
 pub fn cdf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -348,7 +349,7 @@ pub fn cdf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     )?;
 
     // Output(s)
-    return Ok(result);
+    return Ok(smart_round(result));
 }
 
 pub fn sf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -381,7 +382,7 @@ pub fn sf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     )?;
 
     // Output(s)
-    return Ok(result);
+    return Ok(smart_round(result));
 }
 
 pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
@@ -416,13 +417,12 @@ pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     }
 
     // Binary Search
-    const EPS: f64 = 1e-12;
     let mut left: i64 = 0;
     let mut right: i64 = n as i64;
     while left < right {
         let mid: i64 = left + (right - left) / 2;
         let cur_cdf: f64 = cdf(mid as u64, n, p, 0)?;
-        if cur_cdf <= q - EPS {
+        if cur_cdf < q {
             left = mid + 1
         } else {
             right = mid
@@ -519,7 +519,7 @@ pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) 
 /// >>> from rustylab.stats import binom
 /// 
 /// >>> binom.pmf(3, 20, 0.1)
-/// 0.19011987137619907
+/// 0.190119871376199
 ///
 /// >>> binom.pmf(0, 20, 0)
 /// 1.0
@@ -570,7 +570,7 @@ pub fn pmf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// >>> from rustylab.stats import binom
 /// 
 /// >>> binom.cdf(3, 20, 0.1)
-/// 0.8670466765656641
+/// 0.867046676565665
 ///
 /// >>> binom.cdf(0, 20, 0)
 /// 1.0
@@ -622,7 +622,7 @@ pub fn cdf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// >>> from rustylab.stats import binom
 /// 
 /// >>> binom.sf(3, 20, 0.1)
-/// 0.1329533234343359
+/// 0.13295332343433497
 ///
 /// >>> binom.sf(0, 20, 0)
 /// 0.0

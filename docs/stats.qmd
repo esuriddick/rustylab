@@ -135,7 +135,7 @@ The probability of observing **at most** `k` (shifted) successes in `n` trials, 
 >>> from rustylab.stats import binom
 
 >>> binom.cdf(3, 20, 0.1)
-0.8670466765656641
+0.867046676565665
 
 >>> binom.cdf(0, 20, 0)
 1.0
@@ -183,7 +183,7 @@ The probability of observing **at least** `k` (shifted) successes in `n` trials,
 >>> from rustylab.stats import binom
 
 >>> binom.sf(3, 20, 0.1)
-0.1329533234343359
+0.13295332343433497
 
 >>> binom.sf(0, 20, 0)
 0.0

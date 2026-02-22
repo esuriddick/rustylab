@@ -8,7 +8,8 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use std::f64::NAN;
-use crate::special::lgamma::lgamma;
+use crate::utils::smart_round;
+use crate::special::gamma::gamma;
 use crate::special::gammainc::gammainc;
 
 //-----------------------------------------------------------------------------#
@@ -32,7 +33,7 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
     }
 
     // Engine
-    let mut result: f64 = match x {
+    let result: f64 = match x {
         // x == 0
         0.0 => 1.0,
 
@@ -40,13 +41,12 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
         _ => 1.0 - gammainc(s, x, true)?
     };
 
-    // Regularized result or not
-    if !regularized {
-        result = result * lgamma(s)?.exp();
-    }
-
     // Output(s)
-    return Ok(result);
+    if regularized {
+        return Ok(smart_round(result));
+    } else {
+        return Ok(smart_round(result) * gamma(s)?);
+    }
 }
 
 // PYTHON

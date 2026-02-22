@@ -4,13 +4,14 @@
 use pyo3::prelude::*;
 use crate::pyerr::{PMFError, PMFResult};
 
-use core::f64;
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use core::f64;
 use std::f64::consts::LN_2;
 use std::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY};
 use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, LOG10_2, PIOV4, TWO_POWER_MINUS_3_OVER_TWO};
+use crate::utils::smart_round;
 use crate::special::beta::beta;
 use crate::special::lbeta::lbeta;
 use crate::special::erf::erf;
@@ -2276,9 +2277,9 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
     // Output(s)
     if regularized {
-        return Ok(result);
+        return Ok(smart_round(result));
     } else {
-        return Ok(result * beta(a, b)?);
+        return Ok(smart_round(result) * beta(a, b)?);
     }
 }
 
