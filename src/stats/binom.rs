@@ -519,6 +519,31 @@ pub fn std(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
     return Ok(smart_round(result))
 }
 
+pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
+    // Input(s)
+    if confidence < 0.0 || confidence > 1.0 {
+        return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+    }
+
+    if p < 0.0 || p > 1.0 {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+    if !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let alpha: f64 = 1.0 - confidence;
+    let lower_q: f64 = alpha / 2.0;
+    let upper_q: f64 = 1.0 - alpha / 2.0;
+    let lower: i64 = ppf(lower_q, n, p, loc)?;
+    let upper: i64 = ppf(upper_q, n, p, loc)?;
+    let result: (i64, i64) = (lower, upper);
+    
+    // Output(s)
+    return Ok(result)
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -962,6 +987,58 @@ pub fn std_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     std(n, p, loc)
 }
 
+/// # interval
+/// Computes the central confidence interval for the Binomial distribution.
+///
+/// Given a confidence level `confidence`, total number of trials `n`,
+/// probability of success `p`, and an optional location shift `loc`,
+/// this function returns the smallest integer interval `[L, U]` such that:
+/// 
+/// ![Confidence interval](https://latex.codecogs.com/svg.image?P(L\leq&space;X\leq&space;U)\geq\text{confidence})
+/// 
+/// ## Mathematical Definition
+/// 
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the central confidence interval is:
+/// 
+/// ![interval(confidence, n, p, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+/// 
+/// Where `Q(q)` is the binomial quantile function (PPF).
+/// 
+/// ## Arguments
+/// * `confidence` — Desired confidence level in `[0, 1]`.
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution
+///   (default: 0).
+/// 
+/// ## Returns
+/// A tuple `(L, U)` representing the lower and upper bounds of the
+/// central confidence interval for the shifted Binomial distribution. 
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+///
+/// >>> binom.interval(0.95, 20, 0.1)
+/// (0, 5)
+///
+/// >>> binom.interval(0.90, 20, 0.75)
+/// (12, 18)
+///
+/// >>> binom.interval(0.80, 5, 0.5)
+/// (1, 4)
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "interval")]
+#[pyo3(signature = (confidence, n, p, loc = 0))]
+pub fn interval_py(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
+    interval(confidence, n, p, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -975,5 +1052,6 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(mean_py, m)?)?;
     m.add_function(wrap_pyfunction!(var_py, m)?)?;
     m.add_function(wrap_pyfunction!(std_py, m)?)?;
+    m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
 }

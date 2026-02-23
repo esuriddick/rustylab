@@ -738,3 +738,92 @@ class TestBinomStd:
             p = rng.rand()
             loc = rng.randint(-5, 5)
             assert rl.binom.std(n, p, loc) == pytest.approx(sc.binom.std(n, p, loc), rel=rel_thresh, abs=abs_thresh)
+
+#-----------------------------------------------------------------------------#
+# ---- BINOM.INTERVAL(confidence, n, p, loc)
+#-----------------------------------------------------------------------------#
+class TestBinomInterval:
+    def test_01(self):
+        assert rl.binom.interval(0.95, 20, 0.1, 0) == sc.binom.interval(0.95, 20, 0.1, 0)
+
+    def test_02(self):
+        assert rl.binom.interval(0.90, 20, 0.75, 0) == sc.binom.interval(0.90, 20, 0.75, 0)
+
+    def test_03(self):
+        assert rl.binom.interval(0.80, 5, 0.5, 0) == sc.binom.interval(0.80, 5, 0.5, 0)
+
+    def test_04(self):
+        assert rl.binom.interval(0.95, 20, 0.1, 5) == sc.binom.interval(0.95, 20, 0.1, 5)
+
+    def test_05(self):
+        assert rl.binom.interval(0.90, 20, 0.75, 10) == sc.binom.interval(0.90, 20, 0.75, 10)
+
+    def test_06(self):
+        assert rl.binom.interval(0.99, 20, 0.0, 0) == sc.binom.interval(0.99, 20, 0.0, 0)
+
+    def test_07(self):
+        assert rl.binom.interval(0.99, 20, 1.0, 0) == sc.binom.interval(0.99, 20, 1.0, 0)
+
+    def test_08(self):
+        assert rl.binom.interval(0.95, 20, 0.0, 5) == sc.binom.interval(0.95, 20, 0.0, 5)
+
+    def test_09(self):
+        assert rl.binom.interval(0.95, 20, 1.0, 5) == sc.binom.interval(0.95, 20, 1.0, 5)
+
+    def test_10(self):
+        assert rl.binom.interval(0.90, 20, 0.3, 0) == sc.binom.interval(0.90, 20, 0.3, 0)
+
+    def test_11(self):
+        assert rl.binom.interval(0.95, 50, 0.33, 0) == sc.binom.interval(0.95, 50, 0.33, 0)
+
+    def test_12(self):
+        assert rl.binom.interval(0.95, 100, 0.2, 0) == sc.binom.interval(0.95, 100, 0.2, 0)
+
+    def test_13(self):
+        assert rl.binom.interval(0.95, 5, 0.5, 10) == sc.binom.interval(0.95, 5, 0.5, 10)
+
+    def test_14(self):
+        with pytest.raises(Exception):
+            rl.binom.interval(-0.1, 10, 0.5, 0)
+
+    def test_15(self):
+        with pytest.raises(Exception):
+            rl.binom.interval(1.1, 10, 0.5, 0)
+
+    def test_16(self):
+        with pytest.raises(Exception):
+            rl.binom.interval(0.95, 10, -0.1, 0)
+
+    def test_17(self):
+        with pytest.raises(Exception):
+            rl.binom.interval(0.95, 10, 1.1, 0)
+
+    def test_18(self):
+        with pytest.raises(Exception):
+            rl.binom.interval(0.95, 10, float("inf"), 0)
+
+    def test_19(self):
+        with pytest.raises(Exception):
+            rl.binom.interval(0.95, 10, 0.5, "abc")
+
+    def test_20(self):
+        with pytest.raises(Exception):
+            rl.binom.interval(0.95, "abc", 0.5, 0)
+
+    def test_21(self):
+        ns = [5, 10, 20, 50]
+        ps = [0.1, 0.3, 0.5, 0.8]
+        confs = [0.80, 0.90, 0.95]
+        for n in ns:
+            for p in ps:
+                for c in confs:
+                    assert rl.binom.interval(c, n, p, 0) == sc.binom.interval(c, n, p, 0)
+
+    def test_22(self):
+        rng = np.random.RandomState(123)
+        for _ in range(200):
+            n = rng.randint(1, 200)
+            p = rng.rand()
+            loc = rng.randint(-5, 5)
+            conf = rng.uniform(0.5, 0.999)
+            assert rl.binom.interval(conf, n, p, loc) == sc.binom.interval(conf, n, p, loc)
