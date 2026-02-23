@@ -434,6 +434,43 @@ pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     return Ok(result);
 }
 
+pub fn median(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+    if !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: f64;
+    let t: f64 = (n as f64 + 1.0) * p;
+
+    // Case 01: Edge cases
+    if p == 0.0 || p == 1.0 {
+        result = n as f64 * p + loc as f64;
+    }
+
+    // Case 02: Distribution is symmetric
+    else if p == 0.5 {
+        result = ((n as f64) / 2.0).floor() + loc as f64;
+    }
+    
+    // Case 03: t is an integer
+    else if t.fract() == 0.0 {
+        result = (t as i64 - 1 + loc) as f64;   
+    }
+
+    // Case 04: Exact computation
+    else {
+        result = ppf(0.5, n, p, loc)? as f64;
+    }
+
+    // Output(s)
+    return Ok(smart_round(result))
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -688,6 +725,61 @@ pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     ppf(q, n, p, loc)
 }
 
+/// # median
+/// Computes the median of the Binomial distribution, optionally shifted by a location
+/// parameter `loc`.
+///
+/// The median of a discrete distribution is defined as the smallest integer `m` such
+/// that the cumulative distribution function (CDF) satisfies `P(X ≤ m) ≥ 0.5`. For the
+/// Binomial(`n`, `p`) distribution, the median may not be unique; when two medians exist,
+/// this function returns the **lower** one.
+///
+/// The optional `loc` parameter shifts the support of the distribution so that the random
+/// variable takes values in `{loc, loc+1, ..., loc+n}`. The returned median is therefore
+/// `m + loc`, where `m` is the unshifted median in `[0, n]`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the median is:
+///
+/// ![binom.median(n, p, loc = 0)](https://latex.codecogs.com/svg.image?m=\min\{k\in\{loc,\ldots,loc+n\}:P(X\le&space;k)\ge&space;1/2\})
+///
+/// Special cases handled explicitly:
+/// * If `p = 0.5`, the distribution is symmetric and the lower median is `floor(n/2) + loc`.
+/// * If `(n + 1) * p` is an integer, the Binomial distribution has two medians; this function
+/// returns the lower one, `(n + 1) * p - 1 + loc`.
+/// * Otherwise, the median is computed exactly via the Binomial PPF at `q = 0.5`.
+///
+/// ## Arguments
+/// * `n` - Total number of independent trials.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The smallest integer `m + loc` such that the Binomial CDF evaluated at `m + loc` is greater
+/// than or equal to `0.5`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+///
+/// >>> binom.median(20, 0.5)
+/// 10.0
+///
+/// >>> binom.median(20, 0.75)
+/// 15.0
+///
+/// >>> binom.median(20, 0.725)
+/// 15.0
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "median")]
+#[pyo3(signature = (n, p, loc = 0))]
+pub fn median_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    median(n, p, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -697,5 +789,6 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(median_py, m)?)?;
     Ok(())
 }
