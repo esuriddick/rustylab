@@ -293,6 +293,135 @@ The smallest integer `m + loc` such that the Binomial CDF evaluated at `m + loc`
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 
+#### Mean [mean(n, p, loc = 0)]
+
+**Description**
+
+Computes the mean of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+For a Binomial(`n`, `p`) distribution, the mean (expected value) is given by the well‑known closed‑form expression `n * p`. Because the distribution is defined on `{0, 1, ..., n}`, applying a location shift `loc` moves the support to `{loc, loc+1, ..., loc+n}`, and therefore the mean becomes `n * p + loc`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the mean is:
+
+![binom.mean(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\mathbb{E}[X]=n\times&space;p&plus;loc)
+
+**Arguments**
+
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+The expected value of the Binomial(`n`, `p`) distribution with the specified location shift `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.mean(20, 0.5)
+10.0
+
+>>> binom.mean(20, 0.75)
+15.0
+
+>>> binom.mean(20, 0.75, loc = 3)
+18.0
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
+#### Variance [var(n, p, loc = 0)]
+
+**Description**
+
+Computes the variance of the Binomial distribution.
+
+For a Binomial(`n`, `p`) distribution, the variance is given by the classical closed‑form expression `n * p * (1 - p)`. Because a location shift `loc` simply translates the support of the distribution without altering its spread, the variance is **independent** of `loc`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the variance is:
+
+![binom.var(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma^2(X)=n\times&space;p\times(1-p))
+
+**Arguments**
+
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+The variance of the Binomial(`n`, `p`) distribution. The result is unaffected by the location shift `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.var(20, 0.5)
+5.0
+
+>>> binom.var(20, 0.75)
+3.75
+
+>>> binom.var(20, 0.75, loc = 3)
+3.75
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
+#### Standard Deviation [std(n, p, loc = 0)]
+
+**Description**
+
+Computes the standard deviation of the Binomial distribution.
+
+For a Binomial(`n`, `p`) distribution, the standard deviation is given by the classical closed‑form expression `√(n * p * (1 - p))`. Because a location shift `loc` simply translates the support of the distribution without altering its spread, the standard deviation is **independent** of `loc`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the standard deviation is:
+
+![binom.std(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma(X)=\sqrt{n\times&space;p\times(1-p)})
+
+**Arguments**
+
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+The standard deviation of the Binomial(`n`, `p`) distribution. The result is unaffected by the location shift `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.std(100, 0.5)
+5.0
+
+>>> binom.std(100, 0.75)
+4.330127018922194
+
+>>> binom.std(100, 0.75, loc = 3)
+4.330127018922194
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
 ## Continuous Distributions
 
 ### TBD

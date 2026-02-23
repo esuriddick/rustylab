@@ -431,7 +431,6 @@ class TestBinomPPF:
 # ---- BINOM.MEDIAN(n, p, loc)
 #-----------------------------------------------------------------------------#
 class TestBinomMedian:
-
     def test_01(self):
         assert rl.binom.median(21, 0.5, 0) == sc.binom.median(21, 0.5, 0)
 
@@ -506,3 +505,236 @@ class TestBinomMedian:
             loc = rng.randint(-5, 5)
             assert rl.binom.median(n, p, loc) == sc.binom.median(n, p, loc)
 
+#-----------------------------------------------------------------------------#
+# ---- BINOM.MEAN(n, p, loc)
+#-----------------------------------------------------------------------------#
+class TestBinomMean:
+    def test_01(self):
+        assert rl.binom.mean(21, 0.5, 0) == sc.binom.mean(21, 0.5, 0)
+
+    def test_02(self):
+        assert rl.binom.mean(20, 0.5, 0) == sc.binom.mean(20, 0.5, 0)
+
+    def test_03(self):
+        assert rl.binom.mean(21, 0.5, 5) == sc.binom.mean(21, 0.5, 5)
+
+    def test_04(self):
+        assert rl.binom.mean(20, 0.25, 0) == sc.binom.mean(20, 0.25, 0)
+
+    def test_05(self):
+        assert rl.binom.mean(20, 0.25, 10) == sc.binom.mean(20, 0.25, 10)
+
+    def test_06(self):
+        assert rl.binom.mean(20, 0.0, 0) == sc.binom.mean(20, 0.0, 0)
+
+    def test_07(self):
+        assert rl.binom.mean(20, 1.0, 0) == sc.binom.mean(20, 1.0, 0)
+
+    def test_08(self):
+        assert rl.binom.mean(20, 0.0, 5) == sc.binom.mean(20, 0.0, 5)
+
+    def test_09(self):
+        assert rl.binom.mean(20, 1.0, 5) == sc.binom.mean(20, 1.0, 5)
+
+    def test_10(self):
+        assert rl.binom.mean(20, 0.3, 0) == sc.binom.mean(20, 0.3)
+
+    def test_11(self):
+        assert rl.binom.mean(50, 0.33, 0) == sc.binom.mean(50, 0.33)
+
+    def test_12(self):
+        assert rl.binom.mean(100, 0.2, 0) == sc.binom.mean(100, 0.2)
+
+    def test_13(self):
+        assert rl.binom.mean(5, 0.5, 10) == sc.binom.mean(5, 0.5) + 10
+
+    def test_14(self):
+        with pytest.raises(Exception):
+            rl.binom.mean(10, -0.1, 0)
+
+    def test_15(self):
+        with pytest.raises(Exception):
+            rl.binom.mean(10, 1.1, 0)
+
+    def test_16(self):
+        with pytest.raises(Exception):
+            rl.binom.mean(10, float("inf"), 0)
+
+    def test_17(self):
+        with pytest.raises(Exception):
+            rl.binom.mean(10, 0.5, "abc")
+
+    def test_18(self):
+        with pytest.raises(Exception):
+            rl.binom.mean("abc", 0.5, 0.0)
+
+    def test_19(self):
+        ns = [5, 10, 20, 50]
+        ps = [0.1, 0.3, 0.5, 0.8]
+        for n in ns:
+            for p in ps:
+                assert rl.binom.mean(n, p) == sc.binom.mean(n, p)
+
+    def test_20(self):
+        rng = np.random.RandomState(123)
+        for _ in range(200):
+            n = rng.randint(1, 200)
+            p = rng.rand()
+            loc = rng.randint(-5, 5)
+            assert rl.binom.mean(n, p, loc) == sc.binom.mean(n, p, loc)
+
+#-----------------------------------------------------------------------------#
+# ---- BINOM.VAR(n, p, loc)
+#-----------------------------------------------------------------------------#
+class TestBinomVar:
+    def test_01(self):
+        assert rl.binom.var(21, 0.5, 0) == sc.binom.var(21, 0.5, 0)
+
+    def test_02(self):
+        assert rl.binom.var(20, 0.5, 0) == sc.binom.var(20, 0.5, 0)
+
+    def test_03(self):
+        assert rl.binom.var(21, 0.5, 5) == sc.binom.var(21, 0.5, 5)
+
+    def test_04(self):
+        assert rl.binom.var(20, 0.25, 0) == sc.binom.var(20, 0.25, 0)
+
+    def test_05(self):
+        assert rl.binom.var(20, 0.25, 10) == sc.binom.var(20, 0.25, 10)
+
+    def test_06(self):
+        assert rl.binom.var(20, 0.0, 0) == sc.binom.var(20, 0.0, 0)
+
+    def test_07(self):
+        assert rl.binom.var(20, 1.0, 0) == sc.binom.var(20, 1.0, 0)
+
+    def test_08(self):
+        assert rl.binom.var(20, 0.0, 5) == sc.binom.var(20, 0.0, 5)
+
+    def test_09(self):
+        assert rl.binom.var(20, 1.0, 5) == sc.binom.var(20, 1.0, 5)
+
+    def test_10(self):
+        assert rl.binom.var(20, 0.3, 0) == sc.binom.var(20, 0.3)
+
+    def test_11(self):
+        assert rl.binom.var(50, 0.33, 0) == sc.binom.var(50, 0.33)
+
+    def test_12(self):
+        assert rl.binom.var(100, 0.2, 0) == sc.binom.var(100, 0.2)
+
+    def test_13(self):
+        assert rl.binom.var(5, 0.5, 10) == sc.binom.var(5, 0.5)
+
+    def test_14(self):
+        with pytest.raises(Exception):
+            rl.binom.var(10, -0.1, 0)
+
+    def test_15(self):
+        with pytest.raises(Exception):
+            rl.binom.var(10, 1.1, 0)
+
+    def test_16(self):
+        with pytest.raises(Exception):
+            rl.binom.var(10, float("inf"), 0)
+
+    def test_17(self):
+        with pytest.raises(Exception):
+            rl.binom.var(10, 0.5, "abc")
+
+    def test_18(self):
+        with pytest.raises(Exception):
+            rl.binom.var("abc", 0.5, 0.0)
+
+    def test_19(self):
+        ns = [5, 10, 20, 50]
+        ps = [0.1, 0.3, 0.5, 0.8]
+        for n in ns:
+            for p in ps:
+                assert rl.binom.var(n, p) == pytest.approx(sc.binom.var(n, p), rel=rel_thresh, abs=abs_thresh)
+
+    def test_20(self):
+        rng = np.random.RandomState(123)
+        for _ in range(200):
+            n = rng.randint(1, 200)
+            p = rng.rand()
+            loc = rng.randint(-5, 5)
+            assert rl.binom.var(n, p, loc) == pytest.approx(sc.binom.var(n, p, loc), rel=rel_thresh, abs=abs_thresh)
+
+#-----------------------------------------------------------------------------#
+# ---- BINOM.STD(n, p, loc)
+#-----------------------------------------------------------------------------#
+class TestBinomStd:
+    def test_01(self):
+        assert rl.binom.std(21, 0.5, 0) == sc.binom.std(21, 0.5, 0)
+
+    def test_02(self):
+        assert rl.binom.std(20, 0.5, 0) == sc.binom.std(20, 0.5, 0)
+
+    def test_03(self):
+        assert rl.binom.std(21, 0.5, 5) == sc.binom.std(21, 0.5, 5)
+
+    def test_04(self):
+        assert rl.binom.std(20, 0.25, 0) == sc.binom.std(20, 0.25, 0)
+
+    def test_05(self):
+        assert rl.binom.std(20, 0.25, 10) == sc.binom.std(20, 0.25, 10)
+
+    def test_06(self):
+        assert rl.binom.std(20, 0.0, 0) == sc.binom.std(20, 0.0, 0)
+
+    def test_07(self):
+        assert rl.binom.std(20, 1.0, 0) == sc.binom.std(20, 1.0, 0)
+
+    def test_08(self):
+        assert rl.binom.std(20, 0.0, 5) == sc.binom.std(20, 0.0, 5)
+
+    def test_09(self):
+        assert rl.binom.std(20, 1.0, 5) == sc.binom.std(20, 1.0, 5)
+
+    def test_10(self):
+        assert rl.binom.std(20, 0.3, 0) == pytest.approx(sc.binom.std(20, 0.3), rel=rel_thresh, abs=abs_thresh)
+
+    def test_11(self):
+        assert rl.binom.std(50, 0.33, 0) == sc.binom.std(50, 0.33)
+
+    def test_12(self):
+        assert rl.binom.std(100, 0.2, 0) == sc.binom.std(100, 0.2)
+
+    def test_13(self):
+        assert rl.binom.std(5, 0.5, 10) == sc.binom.std(5, 0.5)
+
+    def test_14(self):
+        with pytest.raises(Exception):
+            rl.binom.std(10, -0.1, 0)
+
+    def test_15(self):
+        with pytest.raises(Exception):
+            rl.binom.std(10, 1.1, 0)
+
+    def test_16(self):
+        with pytest.raises(Exception):
+            rl.binom.std(10, float("inf"), 0)
+
+    def test_17(self):
+        with pytest.raises(Exception):
+            rl.binom.std(10, 0.5, "abc")
+
+    def test_18(self):
+        with pytest.raises(Exception):
+            rl.binom.std("abc", 0.5, 0.0)
+
+    def test_19(self):
+        ns = [5, 10, 20, 50]
+        ps = [0.1, 0.3, 0.5, 0.8]
+        for n in ns:
+            for p in ps:
+                assert rl.binom.std(n, p) == pytest.approx(sc.binom.std(n, p), rel=rel_thresh, abs=abs_thresh)
+
+    def test_20(self):
+        rng = np.random.RandomState(123)
+        for _ in range(200):
+            n = rng.randint(1, 200)
+            p = rng.rand()
+            loc = rng.randint(-5, 5)
+            assert rl.binom.std(n, p, loc) == pytest.approx(sc.binom.std(n, p, loc), rel=rel_thresh, abs=abs_thresh)

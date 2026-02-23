@@ -471,6 +471,54 @@ pub fn median(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     return Ok(smart_round(result))
 }
 
+pub fn mean(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+    if !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: f64 = (n as f64) * p + (loc as f64);
+    
+    // Output(s)
+    return Ok(smart_round(result))
+}
+
+pub fn var(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+    if !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: f64 = (n as f64) * p * (1.0 - p);
+    
+    // Output(s)
+    return Ok(smart_round(result))
+}
+
+pub fn std(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+    if !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: f64 = ((n as f64) * p * (1.0 - p)).sqrt();
+    
+    // Output(s)
+    return Ok(smart_round(result))
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -780,6 +828,140 @@ pub fn median_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     median(n, p, loc)
 }
 
+/// # mean
+/// Computes the mean of the Binomial distribution, optionally shifted by a location
+/// parameter `loc`.
+///
+/// For a Binomial(`n`, `p`) distribution, the mean (expected value) is given by the
+/// well‑known closed‑form expression `n * p`. Because the distribution is defined on
+/// `{0, 1, ..., n}`, applying a location shift `loc` moves the support to
+/// `{loc, loc+1, ..., loc+n}`, and therefore the mean becomes `n * p + loc`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the mean is:
+///
+/// ![binom.mean(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\mathbb{E}[X]=n\times&space;p&plus;loc)
+///
+/// ## Arguments
+/// * `n` - Total number of independent trials.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The expected value of the Binomial(`n`, `p`) distribution with the specified location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+///
+/// >>> binom.mean(20, 0.5)
+/// 10.0
+///
+/// >>> binom.mean(20, 0.75)
+/// 15.0
+///
+/// >>> binom.mean(20, 0.75, loc = 3)
+/// 18.0
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "mean")]
+#[pyo3(signature = (n, p, loc = 0))]
+pub fn mean_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    mean(n, p, loc)
+}
+
+/// # var
+/// Computes the variance of the Binomial distribution.
+///
+/// For a Binomial(`n`, `p`) distribution, the variance is given by the classical
+/// closed‑form expression `n * p * (1 - p)`. Because a location shift `loc` simply
+/// translates the support of the distribution without altering its spread, the
+/// variance is **independent** of `loc`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the variance is:
+///
+/// ![binom.var(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma^2(X)=n\times&space;p\times(1-p))
+///
+/// ## Arguments
+/// * `n` - Total number of independent trials.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+///           This parameter does not affect the variance.
+///
+/// ## Returns
+/// The variance of the Binomial(`n`, `p`) distribution. The result is unaffected by
+/// the location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+///
+/// >>> binom.var(20, 0.5)
+/// 5.0
+///
+/// >>> binom.var(20, 0.75)
+/// 3.75
+///
+/// >>> binom.var(20, 0.75, loc = 3)
+/// 3.75
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "var")]
+#[pyo3(signature = (n, p, loc = 0))]
+pub fn var_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    var(n, p, loc)
+}
+
+/// # std
+/// Computes the standard deviation of the Binomial distribution.
+///
+/// For a Binomial(`n`, `p`) distribution, the standard deviation is given by the classical
+/// closed‑form expression `√(n * p * (1 - p))`. Because a location shift `loc` simply
+/// translates the support of the distribution without altering its spread, the
+/// standard deviation is **independent** of `loc`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the standard deviation is:
+///
+/// ![binom.std(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma(X)=\sqrt{n\times&space;p\times(1-p)})
+///
+/// ## Arguments
+/// * `n` - Total number of independent trials.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+///           This parameter does not affect the variance.
+///
+/// ## Returns
+/// The standard deviation of the Binomial(`n`, `p`) distribution. The result is unaffected by
+/// the location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+///
+/// >>> binom.std(100, 0.5)
+/// 5.0
+///
+/// >>> binom.std(100, 0.75)
+/// 4.330127018922194
+///
+/// >>> binom.std(100, 0.75, loc = 3)
+/// 4.330127018922194
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "std")]
+#[pyo3(signature = (n, p, loc = 0))]
+pub fn std_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    std(n, p, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -790,5 +972,8 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
     m.add_function(wrap_pyfunction!(median_py, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_py, m)?)?;
+    m.add_function(wrap_pyfunction!(var_py, m)?)?;
+    m.add_function(wrap_pyfunction!(std_py, m)?)?;
     Ok(())
 }
