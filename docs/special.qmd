@@ -438,14 +438,14 @@ The factorial of `n` as a `f64`.
 ```python
 >>> from rustylab import special as sp
 
->>> int(sp.factorial(10))
-3628800
+>>> sp.factorial(10)
+3628800.0
 
->>> int(sp.factorial(30))
-265252859812191032188804700045312
+>>> sp.factorial(30)
+2.6525285981219103e+32
 
->>> int(sp.factorial(5))
-120
+>>> sp.factorial(5)
+120.0
 ```
 
 **References**

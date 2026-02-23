@@ -33,16 +33,18 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
     }
 
     // Engine & Output(s)
-    match n {
+    let result: f64 = match n {
         // n in {0; 1}
-        0.0 | 1.0 => return Ok(1.0),
+        0.0 | 1.0 => 1.0,
 
         // Exact factorial
         _ => {
-            let result: f64 = (2..=n as u128).map(|x: u128| x as f64).product();
-            return Ok(smart_round(result));
+            (2..=n as u128).map(|x: u128| x as f64).product()
         }
-    }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
 }
 
 // PYTHON
@@ -65,14 +67,14 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
 /// ```
 /// >>> from rustylab import special as sp
 /// 
-/// >>> int(sp.factorial(10))
-/// 3628800
+/// >>> sp.factorial(10)
+/// 3628800.0
 /// 
-/// >>> int(sp.factorial(30))
-/// 265252859812191032188804700045312
+/// >>> sp.factorial(30)
+/// 2.6525285981219103e+32
 ///
-/// >>> int(sp.factorial(5))
-/// 120
+/// >>> sp.factorial(5)
+/// 120.0
 /// ```
 /// 
 /// ## References

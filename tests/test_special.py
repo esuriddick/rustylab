@@ -1032,23 +1032,23 @@ class Testbetaincc_nonreg:
 class Testfactorial:
     def test_01(self):
         value = rl.factorial(0)
-        assert(value) == pytest.approx(sc.factorial(0), abs=abs_thresh, rel=rel_thresh)
+        assert(value) == sc.factorial(0)
 
     def test_02(self):
         value = rl.factorial(1)
-        assert(value) == pytest.approx(sc.factorial(1), abs=abs_thresh, rel=rel_thresh)
+        assert(value) == sc.factorial(1)
 
     def test_03(self):
         value = rl.factorial(5)
-        assert(value) == pytest.approx(sc.factorial(5), abs=abs_thresh, rel=rel_thresh)
+        assert(value) == sc.factorial(5)
 
     def test_04(self):
         value = rl.factorial(10)
-        assert(value) == pytest.approx(sc.factorial(10), abs=abs_thresh, rel=rel_thresh)
+        assert(value) == sc.factorial(10)
 
     def test_05(self):
         value = rl.factorial(20)
-        assert(value) == pytest.approx(sc.factorial(20), abs=abs_thresh, rel=rel_thresh)
+        assert(value) == sc.factorial(20)
 
     def test_06(self):
         value = rl.factorial(50)
