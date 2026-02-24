@@ -7,7 +7,6 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
 use crate::utils::smart_round;
 use fastrand::Rng;
 use crate::special::betainc::betainc;
@@ -244,39 +243,25 @@ fn rvs_btpe(n: u64, p: f64, rng: &mut Rng) -> u64 {
 
 pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
     // Input(s)
-    if !(p.is_finite()) {
-        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
-    }
-    if p < 0.0 || p > 1.0 {
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
     // Engine
-    let mut rng: Rng = match random_state {
-        Some(seed) => {
-            let mut r: Rng = Rng::new();
-            r.seed(seed);
-            r
-        }
-        None => Rng::new(),
-    };
+    let mut rng: Rng = Rng::new();
+    if let Some(seed) = random_state {
+        rng.seed(seed);
+    }
 
     let mut result: Vec<i64> = Vec::with_capacity(size);
     if p.min(1.0 - p) >= 10.0 / n as f64  {
-        for _ in 0..size {
-            let k: i64 = rvs_btpe(n, p, &mut rng) as i64 + loc;
-            result.push(k);
-        }
+        result.extend((0..size).map(|_| rvs_btpe(n, p, &mut rng) as i64 + loc));
     } else {
-        for _ in 0..size {
-            let k: i64 = rvs_inverse_transformation(n, p, &mut rng) as i64 + loc;
-            result.push(k);
-        }
+        result.extend((0..size).map(|_| rvs_inverse_transformation(n, p, &mut rng) as i64 + loc));
     }
     
     // Output(s)
     return Ok(result);
-
 }
 
 pub fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -288,10 +273,7 @@ pub fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
-    if !(p.is_finite()) {
-        return Ok(NAN)
-    }
-    if p < 0.0 || p > 1.0 {
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
@@ -328,10 +310,7 @@ pub fn cdf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
-    if !(p.is_finite()) {
-        return Ok(NAN)
-    }
-    if p < 0.0 || p > 1.0 {
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
@@ -361,10 +340,7 @@ pub fn sf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
-    if !(p.is_finite()) {
-        return Ok(NAN)
-    }
-    if p < 0.0 || p > 1.0 {
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
@@ -387,17 +363,11 @@ pub fn sf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 
 pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     // Input(s)
-    if q < 0.0 || q > 1.0 {
-        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
-    }
-    if !(q.is_finite()) {
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
         return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
     }
 
-    if p < 0.0 || p > 1.0 {
-        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
-    }
-    if !(p.is_finite()) {
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
@@ -436,10 +406,7 @@ pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 
 pub fn median(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
-    if p < 0.0 || p > 1.0 {
-        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
-    }
-    if !(p.is_finite()) {
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
@@ -473,10 +440,7 @@ pub fn median(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 
 pub fn mean(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
-    if p < 0.0 || p > 1.0 {
-        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
-    }
-    if !(p.is_finite()) {
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
@@ -489,10 +453,7 @@ pub fn mean(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 
 pub fn var(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
     // Input(s)
-    if p < 0.0 || p > 1.0 {
-        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
-    }
-    if !(p.is_finite()) {
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
@@ -505,10 +466,7 @@ pub fn var(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
 
 pub fn std(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
     // Input(s)
-    if p < 0.0 || p > 1.0 {
-        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
-    }
-    if !(p.is_finite()) {
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
@@ -525,10 +483,7 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
         return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
     }
 
-    if p < 0.0 || p > 1.0 {
-        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
-    }
-    if !(p.is_finite()) {
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
