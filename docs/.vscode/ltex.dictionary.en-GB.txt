@@ -21,3 +21,5 @@ cdf
 rvs
 BTPE
 betaincc
+ppf
+std

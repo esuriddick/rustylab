@@ -1,0 +1,697 @@
+//-----------------------------------------------------------------------------#
+// ---- CRATES (PYTHON)
+//-----------------------------------------------------------------------------#
+use pyo3::prelude::*;
+use crate::pyerr::{PMFError, PMFResult};
+
+//-----------------------------------------------------------------------------#
+// ---- CRATES (RUST)
+//-----------------------------------------------------------------------------#
+use crate::utils::smart_round;
+use fastrand::Rng;
+
+//-----------------------------------------------------------------------------#
+// ---- PROBABILITY MASS FUNCTION
+//-----------------------------------------------------------------------------#
+
+// RUST
+//-----------------------------------------------------------------------------#
+pub fn rvs(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let mut rng: Rng = Rng::new();
+    if let Some(seed) = random_state {
+        rng.seed(seed);
+    }
+
+    let mut result: Vec<i64> = Vec::with_capacity(size);
+
+    // Edge Cases
+    if p == 0.0 {
+        result.extend((0..size).map(|_| loc));
+    } else if p == 1.0 {
+        result.extend((0..size).map(|_| loc + 1));
+    }
+    
+    // Normal
+    else {
+        result.extend((0..size).map(|_| (rng.f64() < p) as i64 + loc));
+    }
+    
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn pmf(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let k_shifted: i64 = k as i64 - loc;
+    let result: f64 = match k_shifted {
+        0 => 1.0 - p,
+
+        1 => p,
+
+        _ => 0.0
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn cdf(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let k_shifted: i64 = k - loc;
+    let result: f64 = match k_shifted {
+        _ if k_shifted < 0 => 0.0,
+
+        _ if k_shifted >= 0 && k_shifted < 1 => 1.0 - p,
+
+        _ => 1.0
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn sf(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let k_shifted: i64 = k - loc;
+    let result: f64 = match k_shifted {
+        _ if k_shifted < 0 => 1.0,
+
+        _ if k_shifted >= 0 && k_shifted < 1 => p,
+
+        _ => 0.0
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn ppf(q: f64, p: f64, loc: i64) -> PMFResult<i64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: i64 = match q {
+        _ if q < 1.0 - p => loc,
+
+        _ => loc + 1
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn median(p: f64, loc: i64) -> PMFResult<i64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: i64 = match p {
+        _ if p > 0.5 => loc + 1,
+
+        _ => loc
+    };
+
+    // Output(s)
+    return Ok(result)
+}
+
+pub fn mean(p: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: f64 = p + (loc as f64);
+    
+    // Output(s)
+    return Ok(smart_round(result))
+}
+
+pub fn var(p: f64, _loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: f64 = p * (1.0 - p);
+    
+    // Output(s)
+    return Ok(smart_round(result))
+}
+
+pub fn std(p: f64, _loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: f64 = (p * (1.0 - p)).sqrt();
+    
+    // Output(s)
+    return Ok(smart_round(result))
+}
+
+pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
+    // Input(s)
+    if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+        return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+    }
+
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let alpha: f64 = 1.0 - confidence;
+    let lower_q: f64 = alpha / 2.0;
+    let upper_q: f64 = 1.0 - alpha / 2.0;
+    let lower: i64 = ppf(lower_q, p, loc)?;
+    let upper: i64 = ppf(upper_q, p, loc)?;
+    let result: (i64, i64) = (lower, upper);
+    
+    // Output(s)
+    return Ok(result)
+}
+
+// PYTHON
+//-----------------------------------------------------------------------------#
+/// # rvs
+/// Generates random variates from the Bernoulli distribution, optionally shifted
+/// by a location parameter `loc`.
+/// 
+/// The Bernoulli distribution models a single trial with success probability `p`.
+/// The returned values are:
+///
+/// ```text
+/// loc       with probability 1 - p
+/// loc + 1   with probability p
+/// ```
+/// 
+/// ## Arguments
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// * `size` — Number of random variates to generate.
+/// * `random_state` — Seed for reproducible sampling.
+///
+/// ## Returns
+/// A vector of length `size` containing independent Bernoulli(`p`) random variates, each
+/// shifted by `loc`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import bernoulli
+/// 
+/// >>> bernoulli.rvs(0.3, 0, 5, 123)
+/// [0, 0, 0, 0, 0]
+///
+/// >>> bernoulli.rvs(1.0, 5, 3)
+/// [6, 6, 6]
+///
+/// >>> bernoulli.rvs(0.0, -2, 4)
+/// [-2, -2, -2, -2]
+/// ```
+///
+/// ## References
+/// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+#[pyfunction(name = "rvs")]
+#[pyo3(signature = (p, loc = 0, size = 1, random_state = None))]
+pub fn rvs_py(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
+    rvs(p, loc, size, random_state)
+}
+
+/// # pmf
+/// Computes the Probability Mass Function (PMF) of the Bernoulli distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// A Bernoulli random variable takes values in `{0, 1}` with:
+/// 
+/// - Probability `1 - p` of returning `0`;
+/// - Probability `p` of returning `1`.
+///
+/// ## Mathematical Definition
+/// For a Bernoulli(`p`) distribution with location shift `loc`, the PMF is:
+/// 
+/// ![bernoulli.pmf(k, p, loc=0)](https://latex.codecogs.com/svg.image?P(X=k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1-p,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=0,%5C%5Cp,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=1,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
+///
+/// ## Arguments
+/// * `k` - Evaluation point of the PMF.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// When non‑zero, the PMF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The probability of observing a `k` (shifted) success in a single trial, given the
+/// probability of success `p`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import bernoulli
+/// 
+/// >>> bernoulli.pmf(0, 0.3, 0)
+/// 0.7
+///
+/// >>> bernoulli.pmf(1, 0.3, 0)
+/// 0.3
+///
+/// >>> bernoulli.pmf(5, 0.8, 5)
+/// 0.2
+/// ```
+///
+/// ## References
+/// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+#[pyfunction(name = "pmf")]
+#[pyo3(signature = (k, p, loc = 0))]
+pub fn pmf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
+    pmf(k, p, loc)
+}
+
+/// # cdf
+/// Computes the Cumulative Distribution Function (CDF) of the Bernoulli distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// A Bernoulli random variable takes the value `1` with probability `p` and
+/// `0` with probability `1 - p`. The CDF therefore has only three possible
+/// values depending on the evaluation point `k`:
+///
+/// * `0` for all `k < loc`
+/// * `1 - p` for `loc ≤ k < loc + 1`
+/// * `1` for all `k ≥ loc + 1`
+///
+/// ## Mathematical Definition
+/// For a Bernoulli(`p`) distribution with location shift `loc`, the CDF is:
+/// 
+/// ![bernoulli.cdf(k, p, loc=0)](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D0,&%5Ctext%7Bif%7D%5C;k%3C%5Ctext%7Bloc%7D,%5C%5C1-p,&%5Ctext%7Bif%7D%5C;%5Ctext%7Bloc%7D%3Ck%3Cloc&plus;1,%5C%5C1,&%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
+///
+/// ## Arguments
+/// * `k` - Evaluation point of the CDF.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// When non‑zero, the CDF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The probability `P(X ≤ k)` for a Bernoulli random variable with success
+/// probability `p`, optionally shifted by `loc`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import bernoulli
+/// 
+/// >>> bernoulli.cdf(0, 0.3)
+/// 0.7
+///
+/// >>> bernoulli.cdf(-1, 0.3)
+/// 0.0
+/// 
+/// >>> bernoulli.cdf(5, 0.3, 5)
+/// 0.7
+/// ```
+///
+/// ## References
+/// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+#[pyfunction(name = "cdf")]
+#[pyo3(signature = (k, p, loc = 0))]
+pub fn cdf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
+    cdf(k, p, loc)
+}
+
+/// # sf
+/// Computes the Survival Function (SF) of the Bernoulli distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Bernoulli SF gives the probability that a Bernoulli‑distributed
+/// random variable exceeds a threshold `k`. Since a Bernoulli variable
+/// takes values only in `{0, 1}`, the survival function is piecewise
+/// constant and extremely simple.
+///
+/// ## Mathematical Definition
+/// For a Bernoulli(`p`) distribution with location shift `loc`, the survival
+/// function is:
+/// 
+/// ![bernoulli.sf(k, p, loc=0)](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1,&%5Ctext%7Bif%7D%5C;k%3C%5Ctext%7Bloc%7D,%5C%5Cp,&%5Ctext%7Bif%7D%5C;%5Ctext%7Bloc%7D%3Ck%3Cloc&plus;1,%5C%5C0,&%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
+/// 
+/// ## Arguments
+/// * `k` - Threshold value at which the survival probability is evaluated.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// When non‑zero, the SF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The probability that a Bernoulli(`p`) random variable (optionally shifted
+/// by `loc`) takes a value **strictly greater** than `k`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import bernoulli
+/// 
+/// >>> bernoulli.sf(-1, 0.3)
+/// 1.0
+///
+/// >>> bernoulli.sf(0, 0.3)
+/// 0.3
+///
+/// >>> bernoulli.sf(1, 0.3)
+/// 0.0
+/// ```
+///
+/// ## References
+/// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+#[pyfunction(name = "sf")]
+#[pyo3(signature = (k, p, loc = 0))]
+pub fn sf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
+    sf(k, p, loc)
+}
+
+/// # ppf
+/// Computes the Percent‑Point Function (PPF), also known as the quantile
+/// function or inverse Cumulative Distribution Function (CDF), of the Bernoulli distribution,
+/// optionally shifted by a location parameter `loc`.
+/// 
+/// A Bernoulli random variable takes values in `{0, 1}` with  
+/// `P(X = 1) = p` and `P(X = 0) = 1 - p`.  
+/// The optional `loc` parameter shifts the support to `{loc, loc + 1}`.
+/// Therefore, the returned quantile is either `loc` or `loc + 1`.
+///
+/// ## Mathematical Definition
+/// For a Bernoulli(`p`) distribution with location shift `loc`, the PPF is:
+/// 
+/// ![bernoulli.ppf(q, p, loc = 0))](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D%5Ctext%7Bloc%7D,&%5Ctext%7Bif%7D%5C;q%3C1-p,%5C%5C%5Ctext%7Bloc%7D&plus;1,&%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
+///
+/// ## Arguments
+/// * `q` - Target cumulative probability.
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// Returns either `loc` or `loc + 1`, depending on where the probability `q`
+/// falls relative to the Bernoulli distribution's jump point:
+///
+/// * If `q` is smaller than `1 - p`, the function returns `loc`.
+/// * Otherwise, it returns `loc + 1`.
+///
+/// In other words, the function tells you whether the quantile lies in the
+/// lower outcome (`loc`) or the upper outcome (`loc + 1`) of the Bernoulli
+/// distribution.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import bernoulli
+/// 
+/// >>> bernoulli.ppf(0.2, 0.3)
+/// 0
+///
+/// >>> bernoulli.ppf(0.8, 0.3)
+/// 1
+///
+/// >>> bernoulli.ppf(0.5, 0.7, loc=5)
+/// 6
+/// ```
+///
+/// ## References
+/// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "ppf")]
+#[pyo3(signature = (q, p, loc = 0))]
+pub fn ppf_py(q: f64, p: f64, loc: i64) -> PMFResult<i64> {
+    ppf(q, p, loc)
+}
+
+/// # median
+/// Computes the median of the Bernoulli distribution, optionally shifted by a
+/// location parameter `loc`.
+///
+/// The median of a discrete distribution is defined as the smallest integer `m` such
+/// that the cumulative distribution function (CDF) satisfies `P(X ≤ m) ≥ 0.5`.
+/// For a Bernoulli(`p`) distribution, the random variable takes values in
+/// `{loc, loc + 1}` with probabilities `1 - p` and `p`, respectively.
+///
+/// Because the Bernoulli distribution has only two support points, the median is
+/// determined entirely by comparing `p` to `0.5`:
+/// * If `p ≤ 0.5`, then `P(X ≤ loc) = 1 - p ≥ 0.5`, so the median is `loc`.
+/// * If `p > 0.5`, then `P(X ≤ loc) < 0.5`, so the median is `loc + 1`.
+///
+/// ## Mathematical Definition
+/// For a Bernoulli(`p`) distribution with location shift `loc`, the median is:
+///
+/// ![bernoulli.median(p, loc)](https://latex.codecogs.com/svg.image?m=\min\{k\in\{loc,loc+1\}:P(X\le&space;k)\ge&space;1/2\})
+///
+/// ## Arguments
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The smallest integer `m` in `{loc, loc + 1}` such that the Bernoulli CDF
+/// evaluated at `m` is at least `0.5`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import bernoulli
+///
+/// >>> bernoulli.median(0.25)
+/// 0
+///
+/// >>> bernoulli.median(0.75)
+/// 1
+///
+/// >>> bernoulli.median(0.75, 10)
+/// 11
+/// ```
+///
+/// ## References
+/// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+#[pyfunction(name = "median")]
+#[pyo3(signature = (p, loc = 0))]
+pub fn median_py(p: f64, loc: i64) -> PMFResult<i64> {
+    median(p, loc)
+}
+
+/// # mean
+/// Computes the mean of the Bernoulli distribution, optionally shifted by a
+/// location parameter `loc`.
+///
+/// A Bernoulli(`p`) distribution models a single binary trial taking values in
+/// `{0, 1}` with success probability `p`. Its mean (expected value) is the
+/// well‑known closed‑form expression `p`. When a location shift `loc` is applied,
+/// the support becomes `{loc, loc+1}`, and therefore the mean becomes `p + loc`.
+///
+/// ## Mathematical Definition
+/// For a Bernoulli(`p`) distribution with location shift `loc`, the mean is:
+///
+/// ![bernoulli.mean(p, loc = 0)](https://latex.codecogs.com/svg.image?\mathbb{E}[X]=p&plus;loc)
+///
+/// ## Arguments
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The expected value of the Bernoulli(`p`) distribution with the specified
+/// location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import bernoulli
+///
+/// >>> bernoulli.mean(0.0)
+/// 0.0
+///
+/// >>> bernoulli.mean(0.7)
+/// 0.7
+///
+/// >>> bernoulli.mean(0.7, loc = 2)
+/// 2.7
+/// ```
+///
+/// ## References
+/// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+#[pyfunction(name = "mean")]
+#[pyo3(signature = (p, loc = 0))]
+pub fn mean_py(p: f64, loc: i64) -> PMFResult<f64> {
+    mean(p, loc)
+}
+
+/// # var
+/// Computes the variance of the Bernoulli distribution.
+///
+/// For a Bernoulli(`p`) distribution, the variance is given by the classical
+/// closed‑form expression `p * (1 - p)`. Because a location shift `loc` simply
+/// translates the support of the distribution without altering its spread, the
+/// variance is **independent** of `loc`.
+///
+/// ## Mathematical Definition
+/// For a Bernoulli(`p`) distribution with location shift `loc`, the variance is:
+///
+/// ![bernoulli.var(p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma^2(X)=p(1-p))
+///
+/// ## Arguments
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+///           This parameter does not affect the variance.
+///
+/// ## Returns
+/// The variance of the Bernoulli(`p`) distribution. The result is unaffected by
+/// the location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import bernoulli
+///
+/// >>> bernoulli.var(0.5)
+/// 0.25
+///
+/// >>> bernoulli.var(0.8)
+/// 0.16
+///
+/// >>> bernoulli.var(0.8, loc = 3)
+/// 0.16
+/// ```
+///
+/// ## References
+/// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+#[pyfunction(name = "var")]
+#[pyo3(signature = (p, loc = 0))]
+pub fn var_py(p: f64, loc: i64) -> PMFResult<f64> {
+    var(p, loc)
+}
+
+/// # std
+/// Computes the standard deviation of the Bernoulli distribution.
+///
+/// For a Bernoulli(`p`) distribution, the standard deviation is given by the classical
+/// closed‑form expression `√(p * (1 - p))`. Because a location shift `loc` simply
+/// translates the support of the distribution without altering its spread, the
+/// standard deviation is **independent** of `loc`.
+///
+/// ## Mathematical Definition
+/// For a Bernoulli(`p`) distribution with location shift `loc`, the standard deviation is:
+///
+/// ![bernoulli.std(p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma(X)=\sqrt{p\times(1-p)})
+///
+/// ## Arguments
+/// * `p` - Probability of success in a single trial.
+/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+///            This parameter does not affect the standard deviation.
+///
+/// ## Returns
+/// The standard deviation of the Bernoulli(`p`) distribution. The result is unaffected by
+/// the location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import bernoulli
+///
+/// >>> bernoulli.std(0.5)
+/// 0.5
+///
+/// >>> bernoulli.std(0.75)
+/// 0.4330127018922193
+///
+/// >>> bernoulli.std(0.75, loc = 3)
+/// 0.4330127018922193
+/// ```
+///
+/// ## References
+/// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+#[pyfunction(name = "std")]
+#[pyo3(signature = (p, loc = 0))]
+pub fn std_py(p: f64, loc: i64) -> PMFResult<f64> {
+    std(p, loc)
+}
+
+/// # interval
+/// Computes the central confidence interval for a Bernoulli distribution.
+///
+/// Given a confidence level `confidence`, success probability `p`,
+/// and an optional location shift `loc`, this function returns the
+/// smallest integer interval `[L, U]` such that:
+///
+/// ![Confidence interval](https://latex.codecogs.com/svg.image?P(L\leq&space;X\leq&space;U)\geq\text{confidence})
+/// 
+/// ## Mathematical Definition
+/// 
+/// For a Bernoulli(`p`) distribution with optional location shift `loc`,
+/// the central confidence interval is defined as:
+///
+/// ![interval(confidence, p, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+///
+/// Where `Q(q)` is the Bernoulli quantile function (PPF).
+/// 
+/// ## Arguments
+/// * `confidence` — Desired confidence level in `[0, 1]`.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// 
+/// ## Returns
+/// A tuple `(L, U)` representing the lower and upper bounds of the
+/// central confidence interval for the shifted Bernoulli distribution.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import bernoulli
+///
+/// >>> bernoulli.interval(0.95, 0.1)
+/// (0, 1)
+///
+/// >>> bernoulli.interval(0.90, 0.75)
+/// (0, 1)
+///
+/// >>> bernoulli.interval(0.80, 0.5, 5)
+/// (5, 6)
+/// ```
+///
+/// ## References
+/// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+/// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "interval")]
+#[pyo3(signature = (confidence, p, loc = 0))]
+pub fn interval_py(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
+    interval(confidence, p, loc)
+}
+
+//-----------------------------------------------------------------------------#
+// ---- REGISTER FUNCTION(S)
+//-----------------------------------------------------------------------------#
+pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
+    m.add_function(wrap_pyfunction!(pmf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(median_py, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_py, m)?)?;
+    m.add_function(wrap_pyfunction!(var_py, m)?)?;
+    m.add_function(wrap_pyfunction!(std_py, m)?)?;
+    m.add_function(wrap_pyfunction!(interval_py, m)?)?;
+    Ok(())
+}

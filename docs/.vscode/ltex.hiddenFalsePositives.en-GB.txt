@@ -6,3 +6,9 @@
 {"rule":"UPPERCASE_SENTENCE_START","sentence":"^\\Qspecial\\E$"}
 {"rule":"LICENCE_LICENSE_NOUN_SINGULAR","sentence":"^\\QLicence\n{{< include ../LICENSE >}}\\E$"}
 {"rule":"UPPERCASE_SENTENCE_START","sentence":"^\\Qspecial\nstats\\E$"}
+{"rule":"EN_UNPAIRED_BRACKETS","sentence":"^\\Qbernoulli.ppf(q, p, loc = 0))\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(p, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(p, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, p, loc = 0)\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/bernoulli.qmd >}}\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/binom.qmd >}}\\E$"}
