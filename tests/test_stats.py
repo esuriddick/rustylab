@@ -468,7 +468,7 @@ class TestBinomMedian:
         assert rl.binom.median(100, 0.2, 0) == sc.binom.median(100, 0.2)
 
     def test_13(self):
-        assert rl.binom.median(5, 0.5, 10) == sc.binom.median(5, 0.5) + 10
+        assert rl.binom.median(5, 0.5, 10) == sc.binom.median(5, 0.5, 10)
 
     def test_14(self):
         with pytest.raises(Exception):

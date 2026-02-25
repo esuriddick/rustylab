@@ -404,38 +404,38 @@ pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     return Ok(result);
 }
 
-pub fn median(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+pub fn median(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     // Input(s)
     if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
     // Engine
-    let result: f64;
+    let result: i64;
     let t: f64 = (n as f64 + 1.0) * p;
 
     // Case 01: Edge cases
     if p == 0.0 || p == 1.0 {
-        result = n as f64 * p + loc as f64;
+        result = (n as f64 * p) as i64 + loc;
     }
 
     // Case 02: Distribution is symmetric
     else if p == 0.5 {
-        result = ((n as f64) / 2.0).floor() + loc as f64;
+        result = ((n as f64) / 2.0).floor() as i64 + loc;
     }
     
     // Case 03: t is an integer
     else if t.fract() == 0.0 {
-        result = (t as i64 - 1 + loc) as f64;   
+        result = t as i64 - 1 + loc;   
     }
 
     // Case 04: Exact computation
     else {
-        result = ppf(0.5, n, p, loc)? as f64;
+        result = ppf(0.5, n, p, loc)?;
     }
 
     // Output(s)
-    return Ok(smart_round(result))
+    return Ok(result)
 }
 
 pub fn mean(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -791,20 +791,20 @@ pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 /// >>> from rustylab.stats import binom
 ///
 /// >>> binom.median(20, 0.5)
-/// 10.0
+/// 10
 ///
 /// >>> binom.median(20, 0.75)
-/// 15.0
+/// 15
 ///
 /// >>> binom.median(20, 0.725)
-/// 15.0
+/// 15
 /// ```
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 #[pyfunction(name = "median")]
 #[pyo3(signature = (n, p, loc = 0))]
-pub fn median_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+pub fn median_py(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     median(n, p, loc)
 }
 

@@ -279,13 +279,13 @@ The smallest integer `m + loc` such that the Binomial CDF evaluated at `m + loc`
 >>> from rustylab.stats import binom
 
 >>> binom.median(20, 0.5)
-10.0
+10
 
 >>> binom.median(20, 0.75)
-15.0
+15
 
 >>> binom.median(20, 0.725)
-15.0
+15
 ```
 
 **References**
