@@ -479,7 +479,7 @@ pub fn std(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
 
 pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
     // Input(s)
-    if confidence < 0.0 || confidence > 1.0 {
+    if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
         return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
     }
 
