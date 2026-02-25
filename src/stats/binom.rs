@@ -914,7 +914,7 @@ pub fn var_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// * `n` - Total number of independent trials.
 /// * `p` - Probability of success in a single trial.
 /// * `loc` - Location shift applied to the support of the distribution (default: 0).
-///           This parameter does not affect the variance.
+///           This parameter does not affect the standard deviation.
 ///
 /// ## Returns
 /// The standard deviation of the Binomial(`n`, `p`) distribution. The result is unaffected by

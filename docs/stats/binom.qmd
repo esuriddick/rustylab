@@ -1,0 +1,469 @@
+### Binomial (`binom`) 
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/binom.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+#### Random Variates [rvs(n, p, loc = 0, size = 1, random_state = None)]
+
+**Description**
+
+Generates random variates from the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+This function implements two exact sampling algorithms:
+
+- **BTPE (Binomial, Triangle, Parallelogram, Exponential)** for efficient generation when `n * min(p, 1 - p) ≥ 10`.
+- **Inverse Transformation** for small means, where it is faster and more numerically stable.
+
+The Binomial distribution models the number of successes in `n` independent Bernoulli trials with success probability `p`. The optional `loc` parameter shifts the support so that returned values lie in:
+```text
+{ loc, loc + 1, ..., loc + n }
+```
+
+**Arguments**
+
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
+* `size` — Number of random variates to generate.
+* `random_state` — Seed for reproducible sampling.
+
+**Returns**
+
+A vector of length `size` containing independent Binomial(`n`, `p`) random variates, each shifted by `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.rvs(20, 0.1, 0, 3, 123)
+[3, 1, 3]
+
+>>> binom.rvs(20, 0, 0, 1)
+[0]
+
+>>> binom.rvs(500, 0.5, 0, 3, 123)
+[249, 257, 233]
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Binomial random variate generation](https://doi.org/10.1145/42372.42381)
+* [On the Average Runtime of an Open Source Binomial Random Variate Generation Algorithm](https://doi.org/10.48550/arXiv.2403.11018)
+
+#### Probability Mass Function [pmf(k, n, p, loc = 0)]
+
+**Description**
+
+Computes the Probability Mass Function (PMF) of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+The Binomial PMF gives the probability of observing exactly `k` successes in `n` independent Bernoulli trials, each with success probability `p`. The optional `loc` parameter shifts the support of the distribution so that the random variable takes values in `{loc, loc+1, ..., loc+n}`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the PMF is:
+
+![binom.pmf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?P(X=k)=\binom{n}{k-loc}p^{\,k-loc}(1-p)^{\,n-(k-loc)},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
+
+**Arguments**
+
+* `k` - Number of successes.
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the PMF is evaluated at `k - loc`.
+
+**Returns**
+
+The probability of observing exactly `k` (shifted) successes in `n` trials, given the probability of success in a single trial `p`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.pmf(3, 20, 0.1)
+0.19011987137619907
+
+>>> binom.pmf(0, 20, 0)
+1.0
+
+>>> binom.pmf(300, 500, 0.5)
+1.544255011223486e-06
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
+#### Cumulative Distribution Function [cdf(k, n, p, loc = 0)]
+
+**Description**
+
+Computes the Cumulative Distribution Function (CDF) of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+The Binomial CDF gives the probability of observing **at most** `k` successes in `n` independent Bernoulli trials, each with success probability `p`. The optional `loc` parameter shifts the support of the distribution so that the random variable takes values in `{loc, loc+1, ..., loc+n}`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the CDF is:
+
+![binom.cdf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?F(k)=P(X\le&space;k)=\sum_{i=0}^{k-loc}\binom{n}{i}p^{\,i}(1-p)^{\,n-i},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
+
+Equivalently, using the regularized incomplete beta function:
+
+![binom.cdf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?F(k)=I_{1-p}(n-(k-loc),\;k-loc+1))
+
+**Arguments**
+
+* `k` - Upper bound on the number of observed successes.
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the CDF is evaluated at `k - loc`.
+
+**Returns**
+
+The probability of observing **at most** `k` (shifted) successes in `n` trials, given the probability of success in a single trial `p`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.cdf(3, 20, 0.1)
+0.867046676565665
+
+>>> binom.cdf(0, 20, 0)
+1.0
+
+>>> binom.cdf(300, 500, 0.5)
+0.9999970742217401
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
+#### Survival Function [sf(k, n, p, loc = 0)]
+
+**Description**
+
+Computes the Survival Function (SF) of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+The Binomial SF gives the probability of observing **at least** `k` successes in `n` independent Bernoulli trials, each with success probability `p`. The optional `loc` parameter shifts the support of the distribution so that the random variable takes values in `{loc, loc+1, ..., loc+n}`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the survival function is:
+
+![binom.sf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?S(k)=P(X\ge&space;k)=\sum_{i=k-loc}^{n}\binom{n}{i}p^{\,i}(1-p)^{\,n-i},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
+
+Equivalently, using the regularized complemented incomplete beta function:
+
+![binom.sf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?S(k)=I_{p}(k-loc,\;n-(k-loc)+1))
+
+**Arguments**
+
+* `k` - Upper bound on the number of observed successes.
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the SF is evaluated at `k - loc`.
+
+**Returns**
+
+The probability of observing **at least** `k` (shifted) successes in `n` trials, given the probability of success in a single trial `p`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.sf(3, 20, 0.1)
+0.13295332343433497
+
+>>> binom.sf(0, 20, 0)
+0.0
+
+>>> binom.sf(300, 500, 0.5)
+2.9257782599031375e-06
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
+#### Percent-Point Function [ppf(q, n, p, loc = 0)]
+
+**Description**
+
+Computes the Percent‑Point Function (PPF), also known as the quantile function or inverse Cumulative Distribution Function (CDF), of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+The optional `loc` parameter shifts the support of the distribution so that the random variable takes values in `{loc, loc+1, ..., loc+n}`. The returned quantile is therefore `k + loc`, where `k` is the unshifted binomial quantile in `[0, n]`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the PPF is:
+
+![binom.ppf(q, n, p, loc = 0)](https://latex.codecogs.com/svg.image?Q(q)=\min\{k\in\{loc,\ldots,loc+n\}:P(X\le&space;k)\ge&space;q\})
+
+**Arguments**
+
+* `q` - Target cumulative probability.
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0). The returned quantile is `loc + k`, where `k` is the unshifted quantile.
+
+**Returns**
+
+The smallest integer `k + loc` such that the Binomial CDF evaluated at `k + loc` is greater than or equal to `q`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.ppf(0.86704667656566, 20, 0.1)
+3
+
+>>> binom.ppf(0.75, 20, 0.75)
+16
+
+>>> binom.ppf(0.8125, 5, 0.5)
+3
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+
+#### Median [median(n, p, loc = 0)]
+
+**Description**
+
+Computes the median of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+The median of a discrete distribution is defined as the smallest integer `m` such that the cumulative distribution function (CDF) satisfies `P(X ≤ m) ≥ 0.5`. For the Binomial(`n`, `p`) distribution, the median may not be unique; when two medians exist, this function returns the **lower** one.
+
+The optional `loc` parameter shifts the support of the distribution so that the random variable takes values in `{loc, loc+1, ..., loc+n}`. The returned median is therefore `m + loc`, where `m` is the unshifted median in `[0, n]`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the median is:
+
+![binom.median(n, p, loc = 0)](https://latex.codecogs.com/svg.image?m=\min\{k\in\{loc,\ldots,loc+n\}:P(X\le&space;k)\ge&space;1/2\})
+
+Special cases handled explicitly:
+
+* If `p = 0.5`, the distribution is symmetric and the lower median is `floor(n/2) + loc`.
+* If `(n + 1) * p` is an integer, the Binomial distribution has two medians; this function returns the lower one, `(n + 1) * p - 1 + loc`.
+* Otherwise, the median is computed exactly via the Binomial PPF at `q = 0.5`.
+
+**Arguments**
+
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+The smallest integer `m + loc` such that the Binomial CDF evaluated at `m + loc` is greater than or equal to `0.5`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.median(20, 0.5)
+10
+
+>>> binom.median(20, 0.75)
+15
+
+>>> binom.median(20, 0.725)
+15
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+
+#### Mean [mean(n, p, loc = 0)]
+
+**Description**
+
+Computes the mean of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+For a Binomial(`n`, `p`) distribution, the mean (expected value) is given by the well‑known closed‑form expression `n * p`. Because the distribution is defined on `{0, 1, ..., n}`, applying a location shift `loc` moves the support to `{loc, loc+1, ..., loc+n}`, and therefore the mean becomes `n * p + loc`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the mean is:
+
+![binom.mean(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\mathbb{E}[X]=n\times&space;p&plus;loc)
+
+**Arguments**
+
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+The expected value of the Binomial(`n`, `p`) distribution with the specified location shift `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.mean(20, 0.5)
+10.0
+
+>>> binom.mean(20, 0.75)
+15.0
+
+>>> binom.mean(20, 0.75, loc = 3)
+18.0
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
+#### Variance [var(n, p, loc = 0)]
+
+**Description**
+
+Computes the variance of the Binomial distribution.
+
+For a Binomial(`n`, `p`) distribution, the variance is given by the classical closed‑form expression `n * p * (1 - p)`. Because a location shift `loc` simply translates the support of the distribution without altering its spread, the variance is **independent** of `loc`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the variance is:
+
+![binom.var(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma^2(X)=n\times&space;p\times(1-p))
+
+**Arguments**
+
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+The variance of the Binomial(`n`, `p`) distribution. The result is unaffected by the location shift `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.var(20, 0.5)
+5.0
+
+>>> binom.var(20, 0.75)
+3.75
+
+>>> binom.var(20, 0.75, loc = 3)
+3.75
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
+#### Standard Deviation [std(n, p, loc = 0)]
+
+**Description**
+
+Computes the standard deviation of the Binomial distribution.
+
+For a Binomial(`n`, `p`) distribution, the standard deviation is given by the classical closed‑form expression `√(n * p * (1 - p))`. Because a location shift `loc` simply translates the support of the distribution without altering its spread, the standard deviation is **independent** of `loc`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the standard deviation is:
+
+![binom.std(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma(X)=\sqrt{n\times&space;p\times(1-p)})
+
+**Arguments**
+
+* `n` - Total number of independent trials.
+* `p` - Probability of success in a single trial.
+* `loc` - Location shift applied to the support of the distribution (default: 0). This parameter does not affect the standard deviation.
+
+**Returns**
+
+The standard deviation of the Binomial(`n`, `p`) distribution. The result is unaffected by the location shift `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.std(100, 0.5)
+5.0
+
+>>> binom.std(100, 0.75)
+4.330127018922194
+
+>>> binom.std(100, 0.75, loc = 3)
+4.330127018922194
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+
+#### Confidence Interval [interval(confidence, n, p, loc = 0)]
+
+**Description**
+
+Computes the central confidence interval for the Binomial distribution.
+
+Given a confidence level `confidence`, total number of trials `n`, probability of success `p`, and an optional location shift `loc`, this function returns the smallest integer interval `[L, U]` such that:
+
+![Confidence interval](https://latex.codecogs.com/svg.image?P(L\leq&space;X\leq&space;U)\geq\text{confidence})
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the central confidence interval is:
+
+![interval(confidence, n, p, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+
+Where `Q(q)` is the binomial quantile function (PPF).
+
+**Arguments**
+
+* `confidence` — Desired confidence level in `[0, 1]`.
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+A tuple `(L, U)` representing the lower and upper bounds of the central confidence interval for the Binomial(`n`, `p`) distribution with the specified location shift `loc`. 
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.interval(0.95, 20, 0.1)
+(0, 5)
+
+>>> binom.interval(0.90, 20, 0.75)
+(12, 18)
+
+>>> binom.interval(0.80, 5, 0.5)
+(1, 4)
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
