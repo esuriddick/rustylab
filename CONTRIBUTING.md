@@ -80,7 +80,7 @@ This allows you to import and test RustyLab directly from your local environment
 
 ### Commit Guidelines
 Commits should follow the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) specification. Examples:
-```bash
+```
 docs: documentation only changes
 feat: a new feature is introduced
 fix: a bug is fixed
