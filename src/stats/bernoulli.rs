@@ -53,7 +53,7 @@ pub fn pmf(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
     }
 
     // Engine
-    let k_shifted: i64 = k as i64 - loc;
+    let k_shifted: i64 = k - loc;
     let result: f64 = match k_shifted {
         0 => 1.0 - p,
 
