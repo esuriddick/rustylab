@@ -97,13 +97,13 @@ class TestBinomRVS:
 #-----------------------------------------------------------------------------#
 class TestBinomPMF:
     def test_01(self):
-        assert rl.binom.pmf(0, 0, 0.5) == pytest.approx(sc.binom.pmf(0, 0, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.pmf(0, 0, 0.5) == sc.binom.pmf(0, 0, 0.5)
 
     def test_02(self):
         assert rl.binom.pmf(0, 1, 0.5) == pytest.approx(sc.binom.pmf(0, 1, 0.5), abs=abs_thresh, rel=rel_thresh)
 
     def test_03(self):
-        assert rl.binom.pmf(1, 1, 0.5) == pytest.approx(sc.binom.pmf(1, 1, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.pmf(1, 1, 0.5) == sc.binom.pmf(1, 1, 0.5)
 
     def test_04(self):
         assert rl.binom.pmf(2, 5, 0.3) == pytest.approx(sc.binom.pmf(2, 5, 0.3), abs=abs_thresh, rel=rel_thresh)
@@ -112,7 +112,7 @@ class TestBinomPMF:
         assert rl.binom.pmf(3, 10, 0.1) == pytest.approx(sc.binom.pmf(3, 10, 0.1), abs=abs_thresh, rel=rel_thresh)
 
     def test_06(self):
-        assert rl.binom.pmf(170, 170, 0.5) == pytest.approx(sc.binom.pmf(170, 170, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.pmf(170, 170, 0.5) == sc.binom.pmf(170, 170, 0.5)
 
     def test_07(self):
         assert rl.binom.pmf(171, 200, 0.5) == pytest.approx(sc.binom.pmf(171, 200, 0.5), abs=abs_thresh, rel=rel_thresh)
@@ -121,10 +121,10 @@ class TestBinomPMF:
         assert rl.binom.pmf(50, 200, 0.2) == pytest.approx(sc.binom.pmf(50, 200, 0.2), abs=abs_thresh, rel=rel_thresh)
 
     def test_09(self):
-        assert rl.binom.pmf(0, 20, 0.0) == pytest.approx(sc.binom.pmf(0, 20, 0.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.pmf(0, 20, 0.0) == sc.binom.pmf(0, 20, 0.0)
 
     def test_10(self):
-        assert rl.binom.pmf(20, 20, 1.0) == pytest.approx(sc.binom.pmf(20, 20, 1.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.pmf(20, 20, 1.0) == sc.binom.pmf(20, 20, 1.0)
 
     def test_11(self):
         assert rl.binom.pmf(10, 20, 1e-12) == pytest.approx(sc.binom.pmf(10, 20, 1e-12), abs=abs_thresh, rel=rel_thresh)
@@ -148,7 +148,7 @@ class TestBinomPMF:
         assert rl.binom.pmf(171, 200, 0.9) == pytest.approx(sc.binom.pmf(171, 200, 0.9), abs=abs_thresh, rel=rel_thresh)
 
     def test_18(self):
-        assert rl.binom.pmf(5, 10, 0.5, loc = 2) == pytest.approx(sc.binom.pmf(5, 10, 0.5, 2), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.pmf(5, 10, 0.5, loc = 2) == sc.binom.pmf(5, 10, 0.5, 2)
 
     def test_19(self):
         assert rl.binom.pmf(100, 200, 0.3, loc = 50) == pytest.approx(sc.binom.pmf(100, 200, 0.3, 50), abs=abs_thresh, rel=rel_thresh)
@@ -162,7 +162,7 @@ class TestBinomPMF:
         ks = np.random.RandomState(101).randint(0, n + 1, 200)
         outs = np.array([rl.binom.pmf(int(k), n, p, 0) for k in ks])
         refs = sc.binom.pmf(ks, n, p)
-        assert np.all(outs == pytest.approx(refs, rel=rel_thresh, abs=abs_thresh))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_22(self):
         with pytest.raises(Exception):
@@ -185,43 +185,43 @@ class TestBinomPMF:
 #-----------------------------------------------------------------------------#
 class TestBinomCDF:
     def test_01(self):
-        assert rl.binom.cdf(0, 0, 0.5) == pytest.approx(sc.binom.cdf(0, 0, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(0, 0, 0.5) == sc.binom.cdf(0, 0, 0.5)
 
     def test_02(self):
-        assert rl.binom.cdf(0, 1, 0.5) == pytest.approx(sc.binom.cdf(0, 1, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(0, 1, 0.5) == sc.binom.cdf(0, 1, 0.5)
 
     def test_03(self):
-        assert rl.binom.cdf(1, 1, 0.5) == pytest.approx(sc.binom.cdf(1, 1, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(1, 1, 0.5) == sc.binom.cdf(1, 1, 0.5)
 
     def test_04(self):
-        assert rl.binom.cdf(2, 5, 0.3) == pytest.approx(sc.binom.cdf(2, 5, 0.3), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(2, 5, 0.3) == sc.binom.cdf(2, 5, 0.3)
 
     def test_05(self):
-        assert rl.binom.cdf(3, 10, 0.1) == pytest.approx(sc.binom.cdf(3, 10, 0.1), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(3, 10, 0.1) == sc.binom.cdf(3, 10, 0.1)
 
     def test_06(self):
-        assert rl.binom.cdf(170, 170, 0.5) == pytest.approx(sc.binom.cdf(170, 170, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(170, 170, 0.5) == sc.binom.cdf(170, 170, 0.5)
 
     def test_07(self):
-        assert rl.binom.cdf(171, 200, 0.5) == pytest.approx(sc.binom.cdf(171, 200, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(171, 200, 0.5) == sc.binom.cdf(171, 200, 0.5)
 
     def test_08(self):
         assert rl.binom.cdf(50, 200, 0.2) == pytest.approx(sc.binom.cdf(50, 200, 0.2), abs=abs_thresh, rel=rel_thresh)
 
     def test_09(self):
-        assert rl.binom.cdf(0, 20, 0.0) == pytest.approx(sc.binom.cdf(0, 20, 0.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(0, 20, 0.0) == sc.binom.cdf(0, 20, 0.0)
 
     def test_10(self):
-        assert rl.binom.cdf(20, 20, 1.0) == pytest.approx(sc.binom.cdf(20, 20, 1.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(20, 20, 1.0) == sc.binom.cdf(20, 20, 1.0)
 
     def test_11(self):
-        assert rl.binom.cdf(10, 20, 1e-12) == pytest.approx(sc.binom.cdf(10, 20, 1e-12), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(10, 20, 1e-12) == sc.binom.cdf(10, 20, 1e-12)
 
     def test_12(self):
         assert rl.binom.cdf(10, 20, 1 - 1e-12) == pytest.approx(sc.binom.cdf(10, 20, 1 - 1e-12), abs=abs_thresh, rel=rel_thresh)
 
     def test_13(self):
-        assert rl.binom.cdf(300, 500, 0.5) == pytest.approx(sc.binom.cdf(300, 500, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(300, 500, 0.5) == sc.binom.cdf(300, 500, 0.5)
 
     def test_14(self):
         assert rl.binom.cdf(5, 1000, 0.01) == pytest.approx(sc.binom.cdf(5, 1000, 0.01), abs=abs_thresh, rel=rel_thresh)
@@ -236,7 +236,7 @@ class TestBinomCDF:
         assert rl.binom.cdf(171, 200, 0.9) == pytest.approx(sc.binom.cdf(171, 200, 0.9), abs=abs_thresh, rel=rel_thresh)
 
     def test_18(self):
-        assert rl.binom.cdf(5, 10, 0.5, loc=2) == pytest.approx(sc.binom.cdf(5, 10, 0.5, 2), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(5, 10, 0.5, loc=2) == sc.binom.cdf(5, 10, 0.5, 2)
 
     def test_19(self):
         assert rl.binom.cdf(100, 200, 0.3, loc=50) == pytest.approx(sc.binom.cdf(100, 200, 0.3, 50), abs=abs_thresh, rel=rel_thresh)
@@ -269,40 +269,40 @@ class TestBinomCDF:
 #-----------------------------------------------------------------------------#
 class TestBinomSF:
     def test_01(self):
-        assert rl.binom.sf(0, 0, 0.5) == pytest.approx(sc.binom.sf(0, 0, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(0, 0, 0.5) == sc.binom.sf(0, 0, 0.5)
 
     def test_02(self):
-        assert rl.binom.sf(0, 1, 0.5) == pytest.approx(sc.binom.sf(0, 1, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(0, 1, 0.5) == sc.binom.sf(0, 1, 0.5)
 
     def test_03(self):
-        assert rl.binom.sf(1, 1, 0.5) == pytest.approx(sc.binom.sf(1, 1, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(1, 1, 0.5) == sc.binom.sf(1, 1, 0.5)
 
     def test_04(self):
-        assert rl.binom.sf(2, 5, 0.3) == pytest.approx(sc.binom.sf(2, 5, 0.3), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(2, 5, 0.3) == sc.binom.sf(2, 5, 0.3)
 
     def test_05(self):
-        assert rl.binom.sf(3, 10, 0.1) == pytest.approx(sc.binom.sf(3, 10, 0.1), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(3, 10, 0.1) == sc.binom.sf(3, 10, 0.1)
 
     def test_06(self):
-        assert rl.binom.sf(170, 170, 0.5) == pytest.approx(sc.binom.sf(170, 170, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(170, 170, 0.5) == sc.binom.sf(170, 170, 0.5)
 
     def test_07(self):
-        assert rl.binom.sf(171, 200, 0.5) == pytest.approx(sc.binom.sf(171, 200, 0.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(171, 200, 0.5) == pytest.approx(sc.binom.sf(171, 200, 0.5), rel=rel_thresh, abs=abs_thresh)
 
     def test_08(self):
-        assert rl.binom.sf(50, 200, 0.2) == pytest.approx(sc.binom.sf(50, 200, 0.2), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(50, 200, 0.2) == pytest.approx(sc.binom.sf(50, 200, 0.2), rel=rel_thresh, abs=abs_thresh)
 
     def test_09(self):
-        assert rl.binom.sf(0, 20, 0.0) == pytest.approx(sc.binom.sf(0, 20, 0.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(0, 20, 0.0) == sc.binom.sf(0, 20, 0.0)
 
     def test_10(self):
-        assert rl.binom.sf(20, 20, 1.0) == pytest.approx(sc.binom.sf(20, 20, 1.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(20, 20, 1.0) == sc.binom.sf(20, 20, 1.0)
 
     def test_11(self):
         assert rl.binom.sf(10, 20, 1e-12) == pytest.approx(sc.binom.sf(10, 20, 1e-12), abs=abs_thresh, rel=rel_thresh)
 
     def test_12(self):
-        assert rl.binom.sf(10, 20, 1 - 1e-12) == pytest.approx(sc.binom.sf(10, 20, 1 - 1e-12), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(10, 20, 1 - 1e-12) == sc.binom.sf(10, 20, 1 - 1e-12)
 
     def test_13(self):
         assert rl.binom.sf(300, 500, 0.5) == pytest.approx(sc.binom.sf(300, 500, 0.5), abs=abs_thresh, rel=rel_thresh)
@@ -317,16 +317,16 @@ class TestBinomSF:
         assert rl.binom.sf(171, 200, 0.8) == pytest.approx(sc.binom.sf(171, 200, 0.8), abs=abs_thresh, rel=rel_thresh)
 
     def test_17(self):
-        assert rl.binom.sf(171, 200, 0.9) == pytest.approx(sc.binom.sf(171, 200, 0.9), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(171, 200, 0.9) == sc.binom.sf(171, 200, 0.9)
 
     def test_18(self):
-        assert rl.binom.sf(5, 10, 0.5, loc=2) == pytest.approx(sc.binom.sf(5, 10, 0.5, 2), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(5, 10, 0.5, loc=2) == sc.binom.sf(5, 10, 0.5, 2)
 
     def test_19(self):
         assert rl.binom.sf(100, 200, 0.3, loc=50) == pytest.approx(sc.binom.sf(100, 200, 0.3, 50), abs=abs_thresh, rel=rel_thresh)
 
     def test_20(self):
-        assert rl.binom.sf(170, 300, 0.4, loc=100) == pytest.approx(sc.binom.sf(170, 300, 0.4, 100), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.sf(170, 300, 0.4, loc=100) == sc.binom.sf(170, 300, 0.4, 100)
 
     def test_21(self):
         n = 200
