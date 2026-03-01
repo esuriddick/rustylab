@@ -103,7 +103,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 /// ![gamma(x)](https://latex.codecogs.com/svg.image?\text{gamma}(x)=\Gamma(x)=\int_0^\infty&space;t^{x-1}e^{-t}\,dt)
 ///
 /// ## Arguments
-/// * `x` - Input value of type `f64`.
+/// * `x` — Input value of type `f64`.
 /// 
 /// ## Returns
 /// The Gamma function at `x` as a `f64`.

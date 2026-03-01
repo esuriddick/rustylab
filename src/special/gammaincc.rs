@@ -63,8 +63,8 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// ![gammaincc(s, x, True)](https://latex.codecogs.com/svg.image?\text{gammaincc}(s,x,\text{True})=\frac{1}{\Gamma(a)}\times\int_x^{\infty}t^{s-1}e^{-t}\,dt)
 ///
 /// ## Arguments
-/// * `s` - Input value of type `f64`.
-/// * `x` - Input value of type `f64`.
+/// * `s` — Input value of type `f64`.
+/// * `x` — Input value of type `f64`.
 /// * `regularized` - Input value of type `bool` (default: True).
 /// 
 /// ## Returns

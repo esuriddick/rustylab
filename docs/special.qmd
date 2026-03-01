@@ -17,7 +17,7 @@ The function `gamma(x)` is defined as equal to the Gamma function:
 
 **Arguments**
 
-* `x` - Input value of type `f64`.
+* `x` — Input value of type `f64`.
 
 **Returns**
 
@@ -63,7 +63,7 @@ The function `lgamma(x)` is defined as the natural logarithm of the Gamma functi
 
 **Arguments**
 
-* `x` - Input value of type `f64`.
+* `x` — Input value of type `f64`.
 
 **Returns**
 
@@ -112,9 +112,9 @@ The function `gammainc(s, x)` is defined as:
 
 **Arguments**
 
-* `s` - Input value of type `f64`.
-* `x` - Input value of type `f64`.
-* `regularized` - Input value of type `bool` (default: True).
+* `s` — Input value of type `f64`.
+* `x` — Input value of type `f64`.
+* `regularized` — Input value of type `bool` (default: True).
 
 **Returns**
 
@@ -166,8 +166,8 @@ The function `gammaincc(s, x)` is defined as:
 
 **Arguments**
 
-* `s` - Input value of type `f64`.
-* `x` - Input value of type `f64`.
+* `s` — Input value of type `f64`.
+* `x` — Input value of type `f64`.
 * `regularized` - Input value of type `bool` (default: True).
 
 **Returns**
@@ -218,8 +218,8 @@ The function `beta(a, b)` is defined as:
 
 **Arguments**
 
-* `a` - Input value of type `f64`.
-* `b` - Input value of type `f64`.
+* `a` — Input value of type `f64`.
+* `b` — Input value of type `f64`.
 
 **Returns**
 
@@ -261,8 +261,8 @@ The function `lbeta(a, b)` is defined as:
 
 **Arguments**
 
-* `a` - Input value of type `f64`.
-* `b` - Input value of type `f64`.
+* `a` — Input value of type `f64`.
+* `b` — Input value of type `f64`.
 
 **Returns**
 
@@ -310,10 +310,10 @@ The function `betainc(a, b, x)` is defined as:
 
 **Arguments**
 
-* `a` - Input value of type `f64`.
-* `b` - Input value of type `f64`.
-* `x` - Input value of type `f64`.
-* `regularized` - Input value of type `bool` (default: True).
+* `a` — Input value of type `f64`.
+* `b` — Input value of type `f64`.
+* `x` — Input value of type `f64`.
+* `regularized` — Input value of type `bool` (default: True).
 
 **Returns**
 
@@ -375,10 +375,10 @@ Using the symmetry identity:
 
 **Arguments**
 
-* `a` - Input value of type `f64`.
-* `b` - Input value of type `f64`.
-* `x` - Input value of type `f64`.
-* `regularized` - Input value of type `bool` (default: True).
+* `a` — Input value of type `f64`.
+* `b` — Input value of type `f64`.
+* `x` — Input value of type `f64`.
+* `regularized` — Input value of type `bool` (default: True).
 
 **Returns**
 
@@ -427,7 +427,8 @@ The function `factorial(n)` is defined as the product of all integers from 1 unt
 ![factorial(n)](https://latex.codecogs.com/svg.image?\text{factorial}(n)=n!=1\times&space;2\times\dots\times&space;n)
 
 **Arguments**
-* `n` - Input value of type `u64`.
+
+* `n` — Input value of type `u64`.
 
 **Returns**
 
@@ -469,7 +470,7 @@ The function `erf(x)` is defined as:
 
 **Arguments**
 
-* `x` - Input value of type `f64`.
+* `x` — Input value of type `f64`.
 
 **Returns**
 
@@ -513,7 +514,7 @@ The function `erfc(x)` is defined as:
 
 **Arguments**
 
-* `x` - Input value of type `f64`.
+* `x` — Input value of type `f64`.
 
 **Returns**
 

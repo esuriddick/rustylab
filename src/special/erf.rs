@@ -36,7 +36,7 @@ pub fn erf(x: f64) -> PMFResult<f64> {
 /// ![erf(x)](https://latex.codecogs.com/svg.image?\text{erf}(x)=\frac{2}{\sqrt{\pi}}\int_{0}^{x}e^{-t^2}\,dt&space;)
 ///
 /// ## Arguments
-/// * `x` - Input value of type `f64`.
+/// * `x` — Input value of type `f64`.
 /// 
 /// ## Returns
 /// The value of the Error function given the parameter `x` as a `f64`.

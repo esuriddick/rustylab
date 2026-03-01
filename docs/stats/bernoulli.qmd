@@ -67,9 +67,9 @@ For a Bernoulli(`p`) distribution with location shift `loc`, the PMF is:
 
 **Arguments**
 
-* `k` - Evaluation point of the PMF.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the PMF is evaluated at `k - loc`.
+* `k` — Evaluation point of the PMF.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0). When non‑zero, the PMF is evaluated at `k - loc`.
 
 **Returns**
 
@@ -114,9 +114,9 @@ For a Bernoulli(`p`) distribution with location shift `loc`, the CDF is:
 
 **Arguments**
 
-* `k` - Evaluation point of the CDF.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the CDF is evaluated at `k - loc`.
+* `k` — Evaluation point of the CDF.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0). When non‑zero, the CDF is evaluated at `k - loc`.
 
 **Returns**
 
@@ -157,9 +157,9 @@ For a Bernoulli(`p`) distribution with location shift `loc`, the survival functi
 
 **Arguments**
 
-* `k` - Threshold value at which the survival probability is evaluated.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the SF is evaluated at `k - loc`.
+* `k` — Threshold value at which the survival probability is evaluated.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0). When non‑zero, the SF is evaluated at `k - loc`.
 
 **Returns**
 
@@ -200,9 +200,9 @@ For a Bernoulli(`p`) distribution with location shift `loc`, the PPF is:
 
 **Arguments**
 
-* `q` - Target cumulative probability.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0).
+* `q` — Target cumulative probability.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
 
 **Returns**
 
@@ -254,8 +254,8 @@ For a Bernoulli(`p`) distribution with location shift `loc`, the median is:
 
 **Arguments**
 
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0).
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
 
 **Returns**
 
@@ -296,8 +296,8 @@ For a Bernoulli(`p`) distribution with location shift `loc`, the mean is:
 
 **Arguments**
 
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0).
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
 
 **Returns**
 
@@ -338,8 +338,8 @@ For a Bernoulli(`p`) distribution with location shift `loc`, the variance is:
 
 **Arguments**
 
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0). This parameter does not affect the variance.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0). This parameter does not affect the variance.
 
 **Returns**
 
@@ -380,8 +380,8 @@ For a Bernoulli(`p`) distribution with location shift `loc`, the standard deviat
 
 **Arguments**
 
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0). This parameter does not affect the standard deviation.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0). This parameter does not affect the standard deviation.
 
 **Returns**
 

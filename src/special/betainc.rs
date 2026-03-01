@@ -2305,9 +2305,9 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// ![betainc(a, b, x, True)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{True})=\frac{B_x(a,b)}{B(a,b)}=\frac{1}{B(a,b)}\times\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt)
 ///
 /// ## Arguments
-/// * `a` - Input value of type `f64`.
-/// * `b` - Input value of type `f64`.
-/// * `x` - Input value of type `f64`.
+/// * `a` — Input value of type `f64`.
+/// * `b` — Input value of type `f64`.
+/// * `x` — Input value of type `f64`.
 /// * `regularized` - Input value of type `bool` (default: True).
 /// 
 /// ## Returns

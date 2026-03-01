@@ -266,9 +266,9 @@ pub fn rvs_py(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFRe
 /// ![bernoulli.pmf(k, p, loc=0)](https://latex.codecogs.com/svg.image?P(X=k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1-p,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=0,%5C%5Cp,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=1,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
 ///
 /// ## Arguments
-/// * `k` - Evaluation point of the PMF.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `k` — Evaluation point of the PMF.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 /// When non‑zero, the PMF is evaluated at `k - loc`.
 ///
 /// ## Returns
@@ -315,9 +315,9 @@ pub fn pmf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ![bernoulli.cdf(k, p, loc=0)](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D0,&%5Ctext%7Bif%7D%5C;k%3C%5Ctext%7Bloc%7D,%5C%5C1-p,&%5Ctext%7Bif%7D%5C;%5Ctext%7Bloc%7D%3Ck%3Cloc&plus;1,%5C%5C1,&%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
 ///
 /// ## Arguments
-/// * `k` - Evaluation point of the CDF.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `k` — Evaluation point of the CDF.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 /// When non‑zero, the CDF is evaluated at `k - loc`.
 ///
 /// ## Returns
@@ -362,9 +362,9 @@ pub fn cdf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ![bernoulli.sf(k, p, loc=0)](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1,&%5Ctext%7Bif%7D%5C;k%3C%5Ctext%7Bloc%7D,%5C%5Cp,&%5Ctext%7Bif%7D%5C;%5Ctext%7Bloc%7D%3Ck%3Cloc&plus;1,%5C%5C0,&%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
 /// 
 /// ## Arguments
-/// * `k` - Threshold value at which the survival probability is evaluated.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `k` — Threshold value at which the survival probability is evaluated.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 /// When non‑zero, the SF is evaluated at `k - loc`.
 ///
 /// ## Returns
@@ -409,9 +409,9 @@ pub fn sf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ![bernoulli.ppf(q, p, loc = 0))](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D%5Ctext%7Bloc%7D,&%5Ctext%7Bif%7D%5C;q%3C1-p,%5C%5C%5Ctext%7Bloc%7D&plus;1,&%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
 ///
 /// ## Arguments
-/// * `q` - Target cumulative probability.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `q` — Target cumulative probability.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///
 /// ## Returns
 /// Returns either `loc` or `loc + 1`, depending on where the probability `q`
@@ -467,8 +467,8 @@ pub fn ppf_py(q: f64, p: f64, loc: i64) -> PMFResult<i64> {
 /// ![bernoulli.median(p, loc)](https://latex.codecogs.com/svg.image?m=\min\{k\in\{loc,loc+1\}:P(X\le&space;k)\ge&space;1/2\})
 ///
 /// ## Arguments
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///
 /// ## Returns
 /// The smallest integer `m` in `{loc, loc + 1}` such that the Bernoulli CDF
@@ -511,8 +511,8 @@ pub fn median_py(p: f64, loc: i64) -> PMFResult<i64> {
 /// ![bernoulli.mean(p, loc = 0)](https://latex.codecogs.com/svg.image?\mathbb{E}[X]=p&plus;loc)
 ///
 /// ## Arguments
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///
 /// ## Returns
 /// The expected value of the Bernoulli(`p`) distribution with the specified
@@ -554,8 +554,8 @@ pub fn mean_py(p: f64, loc: i64) -> PMFResult<f64> {
 /// ![bernoulli.var(p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma^2(X)=p(1-p))
 ///
 /// ## Arguments
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///           This parameter does not affect the variance.
 ///
 /// ## Returns
@@ -598,8 +598,8 @@ pub fn var_py(p: f64, loc: i64) -> PMFResult<f64> {
 /// ![bernoulli.std(p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma(X)=\sqrt{p\times(1-p)})
 ///
 /// ## Arguments
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///            This parameter does not affect the standard deviation.
 ///
 /// ## Returns

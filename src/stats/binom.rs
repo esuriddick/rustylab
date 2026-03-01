@@ -569,10 +569,10 @@ pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) 
 /// ![binom.pmf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?P(X=k)=\binom{n}{k-loc}p^{\,k-loc}(1-p)^{\,n-(k-loc)},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
 ///
 /// ## Arguments
-/// * `k` - Number of successes.
-/// * `n` - Total number of independent trials.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `k` — Number of successes.
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 /// When non‑zero, the PMF is evaluated at `k - loc`.
 ///
 /// ## Returns
@@ -620,10 +620,10 @@ pub fn pmf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ![binom.cdf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?F(k)=I_{1-p}(n-(k-loc),\;k-loc+1))
 /// 
 /// ## Arguments
-/// * `k` - Upper bound on the number of observed successes.
-/// * `n` - Total number of independent trials.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `k` — Upper bound on the number of observed successes.
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 /// When non‑zero, the CDF is evaluated at `k - loc`.
 ///
 /// ## Returns
@@ -672,10 +672,10 @@ pub fn cdf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ![binom.sf(n, k, p, loc=0)](https://latex.codecogs.com/svg.image?S(k)=I_{p}(k-loc,\;n-(k-loc)+1))
 /// 
 /// ## Arguments
-/// * `k` - Upper bound on the number of observed successes.
-/// * `n` - Total number of independent trials.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `k` — Upper bound on the number of observed successes.
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 /// When non‑zero, the SF is evaluated at `k - loc`.
 ///
 /// ## Returns
@@ -720,10 +720,10 @@ pub fn sf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ![binom.ppf(q, n, p, loc = 0)](https://latex.codecogs.com/svg.image?Q(q)=\min\{k\in\{loc,\ldots,loc+n\}:P(X\le&space;k)\ge&space;q\})
 ///
 /// ## Arguments
-/// * `q` - Target cumulative probability.
-/// * `n` - Total number of independent trials.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `q` — Target cumulative probability.
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 /// The returned quantile is `loc + k`, where `k` is the unshifted quantile.
 ///
 /// ## Returns
@@ -778,9 +778,9 @@ pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 /// * Otherwise, the median is computed exactly via the Binomial PPF at `q = 0.5`.
 ///
 /// ## Arguments
-/// * `n` - Total number of independent trials.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///
 /// ## Returns
 /// The smallest integer `m + loc` such that the Binomial CDF evaluated at `m + loc` is greater
@@ -823,9 +823,9 @@ pub fn median_py(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 /// ![binom.mean(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\mathbb{E}[X]=n\times&space;p&plus;loc)
 ///
 /// ## Arguments
-/// * `n` - Total number of independent trials.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///
 /// ## Returns
 /// The expected value of the Binomial(`n`, `p`) distribution with the specified location shift `loc`.
@@ -866,9 +866,9 @@ pub fn mean_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ![binom.var(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma^2(X)=n\times&space;p\times(1-p))
 ///
 /// ## Arguments
-/// * `n` - Total number of independent trials.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///           This parameter does not affect the variance.
 ///
 /// ## Returns
@@ -911,9 +911,9 @@ pub fn var_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ![binom.std(n, p, loc = 0)](https://latex.codecogs.com/svg.image?\sigma(X)=\sqrt{n\times&space;p\times(1-p)})
 ///
 /// ## Arguments
-/// * `n` - Total number of independent trials.
-/// * `p` - Probability of success in a single trial.
-/// * `loc` - Location shift applied to the support of the distribution (default: 0).
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///           This parameter does not affect the standard deviation.
 ///
 /// ## Returns

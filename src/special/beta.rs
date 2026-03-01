@@ -61,8 +61,8 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 /// ![beta(a, b)](https://latex.codecogs.com/svg.image?\text{beta}(a,b)=\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt=\frac{\Gamma(a)\Gamma(b)}{\Gamma(a&plus;b)})
 ///
 /// ## Arguments
-/// * `a` - Input value of type `f64`.
-/// * `b` - Input value of type `f64`.
+/// * `a` — Input value of type `f64`.
+/// * `b` — Input value of type `f64`.
 /// 
 /// ## Returns
 /// The value of the Beta function given the parameters `a` and `b` as a `f64`.

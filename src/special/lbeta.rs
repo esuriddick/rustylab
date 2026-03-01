@@ -52,8 +52,8 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
 /// ![lbeta(a, b)](https://latex.codecogs.com/svg.image?\text{betaln}(a,b)=\ln\!\left(\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt\right)=\ln\Gamma(a)&plus;\ln\Gamma(b)-\ln\Gamma(a&plus;b))
 ///
 /// ## Arguments
-/// * `a` - Input value of type `f64`.
-/// * `b` - Input value of type `f64`.
+/// * `a` — Input value of type `f64`.
+/// * `b` — Input value of type `f64`.
 /// 
 /// ## Returns
 /// The value of the natural logarithm of the Beta function given the parameters `a` and `b` as a `f64`.

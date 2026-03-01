@@ -68,10 +68,10 @@ For a Binomial(`n`, `p`) distribution with location shift `loc`, the PMF is:
 
 **Arguments**
 
-* `k` - Number of successes.
-* `n` - Total number of independent trials.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the PMF is evaluated at `k - loc`.
+* `k` — Number of successes.
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0). When non‑zero, the PMF is evaluated at `k - loc`.
 
 **Returns**
 
@@ -116,10 +116,10 @@ Equivalently, using the regularized incomplete beta function:
 
 **Arguments**
 
-* `k` - Upper bound on the number of observed successes.
-* `n` - Total number of independent trials.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the CDF is evaluated at `k - loc`.
+* `k` — Upper bound on the number of observed successes.
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0). When non‑zero, the CDF is evaluated at `k - loc`.
 
 **Returns**
 
@@ -164,10 +164,10 @@ Equivalently, using the regularized complemented incomplete beta function:
 
 **Arguments**
 
-* `k` - Upper bound on the number of observed successes.
-* `n` - Total number of independent trials.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0). When non‑zero, the SF is evaluated at `k - loc`.
+* `k` — Upper bound on the number of observed successes.
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0). When non‑zero, the SF is evaluated at `k - loc`.
 
 **Returns**
 
@@ -208,10 +208,10 @@ For a Binomial(`n`, `p`) distribution with location shift `loc`, the PPF is:
 
 **Arguments**
 
-* `q` - Target cumulative probability.
-* `n` - Total number of independent trials.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0). The returned quantile is `loc + k`, where `k` is the unshifted quantile.
+* `q` — Target cumulative probability.
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0). The returned quantile is `loc + k`, where `k` is the unshifted quantile.
 
 **Returns**
 
@@ -261,9 +261,9 @@ Special cases handled explicitly:
 
 **Arguments**
 
-* `n` - Total number of independent trials.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0).
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
 
 **Returns**
 
@@ -305,9 +305,9 @@ For a Binomial(`n`, `p`) distribution with location shift `loc`, the mean is:
 
 **Arguments**
 
-* `n` - Total number of independent trials.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0).
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
 
 **Returns**
 
@@ -348,9 +348,9 @@ For a Binomial(`n`, `p`) distribution with location shift `loc`, the variance is
 
 **Arguments**
 
-* `n` - Total number of independent trials.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0).
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
 
 **Returns**
 
@@ -391,9 +391,9 @@ For a Binomial(`n`, `p`) distribution with location shift `loc`, the standard de
 
 **Arguments**
 
-* `n` - Total number of independent trials.
-* `p` - Probability of success in a single trial.
-* `loc` - Location shift applied to the support of the distribution (default: 0). This parameter does not affect the standard deviation.
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0). This parameter does not affect the standard deviation.
 
 **Returns**
 

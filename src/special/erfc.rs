@@ -203,7 +203,7 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
 /// ![erfc(x)](https://latex.codecogs.com/svg.image?\text{erfc}(x)=1-\text{erf}(x)=\frac{2}{\sqrt{\pi}}\int_{x}^{\infty}e^{-t^2}\,dt)
 ///
 /// ## Arguments
-/// * `x` - Input value of type `f64`.
+/// * `x` — Input value of type `f64`.
 /// 
 /// ## Returns
 /// The value of the complementary Error function given the parameter `x` as a `f64`.

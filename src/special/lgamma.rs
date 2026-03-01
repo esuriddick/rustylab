@@ -102,7 +102,7 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 /// ![lgamma(x)](https://latex.codecogs.com/svg.image?\text{lgamma}(x)=\ln\left(\Gamma(x)\right))
 ///
 /// ## Arguments
-/// * `x` - Input value of type `f64`.
+/// * `x` — Input value of type `f64`.
 /// 
 /// ## Returns
 /// The natural logarithm of the Gamma function at `x` as a `f64`.

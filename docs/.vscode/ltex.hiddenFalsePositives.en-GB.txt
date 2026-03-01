@@ -12,3 +12,8 @@
 {"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, p, loc = 0)\\E$"}
 {"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/bernoulli.qmd >}}\\E$"}
 {"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/binom.qmd >}}\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(n, p, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(n, p, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, n, p, loc = 0)\\E$"}
+{"rule":"SPACE_BEFORE_PARENTHESIS","sentence":"^\\QConfidence Interval interval(confidence, n, p, loc = 0)\\E$"}
+{"rule":"SPACE_BEFORE_PARENTHESIS","sentence":"^\\Qinterval(confidence, n, p, loc = 0)\\E$"}

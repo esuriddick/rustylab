@@ -58,7 +58,7 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
 /// ![factorial(n)](https://latex.codecogs.com/svg.image?\text{factorial}(n)=n!=1\times&space;2\times\dots\times&space;n)
 ///
 /// ## Arguments
-/// * `n` - Input value of type `u64`.
+/// * `n` — Input value of type `u64`.
 /// 
 /// ## Returns
 /// The factorial of `n` as a `f64`.
