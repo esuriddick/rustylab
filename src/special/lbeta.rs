@@ -56,7 +56,8 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
 /// * `b` — Input value of type `f64`.
 /// 
 /// ## Returns
-/// The value of the natural logarithm of the Beta function given the parameters `a` and `b` as a `f64`.
+/// The value of the natural logarithm of the Beta function given the parameters `a` and `b`
+/// as a `f64`.
 ///
 /// ## Examples
 /// ```
