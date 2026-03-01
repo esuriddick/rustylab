@@ -7,8 +7,8 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use crate::utils::smart_round;
 use fastrand::Rng;
+use crate::utils::smart_round;
 use crate::special::betainc::betainc;
 use crate::special::betaincc::betaincc;
 use crate::special::factorial::factorial;
