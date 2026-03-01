@@ -11,8 +11,8 @@ from scipy import stats as sc
 #-----------------------------------------------------------------------------#
 abs_thresh = 1e-15
 rel_thresh = 1e-12
-looser_abs_thresh = 1e-12
-looser_rel_thresh = 1e-6
+default_abs_thresh = 1e-12
+default_rel_thresh = 1e-6
 
 # --------------------------------------------------------------------------- #
 # ---- BERNOULLI.RVS(p, loc, size, random_state)
