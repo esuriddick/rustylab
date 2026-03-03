@@ -717,7 +717,7 @@ pub fn sf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the PPF is:
 /// 
-/// ![binom.ppf(q, n, p, loc = 0)](https://latex.codecogs.com/svg.image?Q(q)=\min\{k\in\{loc,\ldots,loc+n\}:P(X\le&space;k)\ge&space;q\})
+/// ![binom.ppf(q, n, p, loc = 0)](https://latex.codecogs.com/svg.image?%5Cmin%5C,k%5Cin%5C%7B%5C,loc,%5C;loc&plus;1,%5C;%5Cldots,%5C;loc&plus;n%5C,%5C%7D:%5C;P(X%5Cle%20k)%5Cge%20q%20)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.

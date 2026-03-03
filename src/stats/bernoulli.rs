@@ -406,7 +406,7 @@ pub fn sf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the PPF is:
 /// 
-/// ![bernoulli.ppf(q, p, loc = 0)](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D%5Ctext%7Bloc%7D,&%5Ctext%7Bif%7D%5C;q%3C1-p,%5C%5C%5Ctext%7Bloc%7D&plus;1,&%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
+/// ![bernoulli.ppf(q, p, loc = 0)](https://latex.codecogs.com/svg.image?%5Cmin%5C,k%5Cin%5C%7B%5C,loc,%5C;loc&plus;1%5C,%5C%7D:P(X%5Cle%20k)%5Cge%20q%20)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -414,15 +414,8 @@ pub fn sf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///
 /// ## Returns
-/// Returns either `loc` or `loc + 1`, depending on where the probability `q`
-/// falls relative to the Bernoulli distribution's jump point:
-///
-/// * If `q` is smaller than `1 - p`, the function returns `loc`.
-/// * Otherwise, it returns `loc + 1`.
-///
-/// In other words, the function tells you whether the quantile lies in the
-/// lower outcome (`loc`) or the upper outcome (`loc + 1`) of the Bernoulli
-/// distribution.
+/// The smallest integer `k + loc` such that the Bernoulli CDF evaluated at
+/// `k + loc` is greater than or equal to `q`.
 /// 
 /// ## Examples
 /// ```
