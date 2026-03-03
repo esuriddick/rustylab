@@ -406,7 +406,7 @@ pub fn sf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the PPF is:
 /// 
-/// ![bernoulli.ppf(q, p, loc = 0))](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D%5Ctext%7Bloc%7D,&%5Ctext%7Bif%7D%5C;q%3C1-p,%5C%5C%5Ctext%7Bloc%7D&plus;1,&%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
+/// ![bernoulli.ppf(q, p, loc = 0)](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D%5Ctext%7Bloc%7D,&%5Ctext%7Bif%7D%5C;q%3C1-p,%5C%5C%5Ctext%7Bloc%7D&plus;1,&%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
