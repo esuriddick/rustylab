@@ -196,7 +196,7 @@ A Bernoulli random variable takes values in `{0, 1}` with `P(X = 1) = p` and `P(
 
 For a Bernoulli(`p`) distribution with location shift `loc`, the PPF is:
 
-![bernoulli.ppf(q, p, loc = 0))](https://latex.codecogs.com/svg.image?%5Cmin%5C,k%5Cin%5C%7B%5C,loc,%5C;loc&plus;1%5C,%5C%7D:P(X%5Cle%20k)%5Cge%20q%20)
+![bernoulli.ppf(q, p, loc = 0)](https://latex.codecogs.com/svg.image?%5Cmin%5C,k%5Cin%5C%7B%5C,loc,%5C;loc&plus;1%5C,%5C%7D:P(X%5Cle%20k)%5Cge%20q%20)
 
 **Arguments**
 
