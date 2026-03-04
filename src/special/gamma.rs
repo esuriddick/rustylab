@@ -49,7 +49,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
     // Engine
     let result: f64 = match x {
         // Integer case
-        _ if x.fract() == 0.0 => {
+        _ if x.fract() == 0.0 && (x - 1.0) <= 170.0  => {
             factorial(x - 1.0)?
         },
 

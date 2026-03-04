@@ -35,15 +35,11 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
     // Engine
     let result: f64;
     if a.fract() == 0.0 && b.fract() == 0.0 && (a + b - 1.0) <= 170.0  {
-       let num: f64 = factorial(a - 1.0)? * factorial(b - 1.0)?;
-        let den: f64 = factorial(a + b - 1.0)?;
-        result = num / den;
+        result = (factorial(a - 1.0)? * factorial(b - 1.0)?) / factorial(a + b - 1.0)?;
     }
 
     else {
-        let num: f64 = lgamma(a)? + lgamma(b)?;
-        let den: f64 = lgamma(a + b)?;
-        result = (num - den).exp();
+        result = (lgamma(a)? + lgamma(b)? - lgamma(a + b)?).exp();
     }
 
     // Output(s)

@@ -32,10 +32,7 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64;
-    let num: f64 = lgamma(a)? + lgamma(b)?;
-    let den: f64 = lgamma(a + b)?;
-    result = num - den;
+    let result: f64 = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
 
     // Output(s)
     return Ok(smart_round(result));
