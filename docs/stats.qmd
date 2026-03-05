@@ -6,6 +6,8 @@
 
 {{< include ./stats/binom.qmd >}}
 
+{{< include ./stats/randint.qmd >}}
+
 ## Continuous Distributions
 
 ### TBD

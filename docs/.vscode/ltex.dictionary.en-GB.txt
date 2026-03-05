@@ -24,3 +24,4 @@ betaincc
 ppf
 std
 statrs
+randint

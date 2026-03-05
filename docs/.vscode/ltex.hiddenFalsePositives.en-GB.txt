@@ -17,3 +17,7 @@
 {"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, n, p, loc = 0)\\E$"}
 {"rule":"SPACE_BEFORE_PARENTHESIS","sentence":"^\\QConfidence Interval interval(confidence, n, p, loc = 0)\\E$"}
 {"rule":"SPACE_BEFORE_PARENTHESIS","sentence":"^\\Qinterval(confidence, n, p, loc = 0)\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/randint.qmd >}}\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(low, high, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, low, high, loc = 0)\\E$"}
+{"rule":"SPACE_BEFORE_PARENTHESIS","sentence":"^\\QConfidence Interval interval(confidence, low, high, loc = 0)\\E$"}
