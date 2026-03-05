@@ -15,7 +15,7 @@ use crate::special::factorial::factorial;
 use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
-// ---- PROBABILITY MASS FUNCTION
+// ---- BINOMIAL DISTRIBUTION
 //-----------------------------------------------------------------------------#
 
 // RUST

@@ -12,7 +12,7 @@ use crate::constants::SQRT_PI;
 use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
-// ---- ERROR FUNCTIONS
+// ---- COMPLEMENTARY ERROR FUNCTION
 //-----------------------------------------------------------------------------#
 
 // RUST

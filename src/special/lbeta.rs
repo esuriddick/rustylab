@@ -12,7 +12,7 @@ use crate::utils::smart_round;
 use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
-// ---- BETA FUNCTION
+// ---- NATURAL LOGARITHM BETA FUNCTION
 //-----------------------------------------------------------------------------#
 
 // RUST

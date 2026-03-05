@@ -13,7 +13,7 @@ use crate::constants::{LN_PI, LN_2_SQRT_E_OVER_PI};
 use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
-// ---- LGAMMA FUNCTION
+// ---- NATURAL LOGARITHM GAMMA FUNCTION
 //-----------------------------------------------------------------------------#
 /// Paper "An Analysis of the Lanczos Gamma Approximation", Glendon Ralph Pugh, 2004 p. 116 (Table 8.5: Sample coefficients)
 pub const GAMMA_R: f64 = 10.900511;

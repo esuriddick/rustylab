@@ -11,7 +11,7 @@ use crate::utils::smart_round;
 use fastrand::Rng;
 
 //-----------------------------------------------------------------------------#
-// ---- PROBABILITY MASS FUNCTION
+// ---- DISCRETE UNIFORM DISTRIBUTION
 //-----------------------------------------------------------------------------#
 
 // RUST
