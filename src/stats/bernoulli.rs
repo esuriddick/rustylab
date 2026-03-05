@@ -141,7 +141,7 @@ pub fn median(p: f64, loc: i64) -> PMFResult<i64> {
     };
 
     // Output(s)
-    return Ok(result)
+    return Ok(result);
 }
 
 pub fn mean(p: f64, loc: i64) -> PMFResult<f64> {
@@ -154,7 +154,7 @@ pub fn mean(p: f64, loc: i64) -> PMFResult<f64> {
     let result: f64 = p + (loc as f64);
     
     // Output(s)
-    return Ok(smart_round(result))
+    return Ok(smart_round(result));
 }
 
 pub fn var(p: f64, _loc: i64) -> PMFResult<f64> {
@@ -167,7 +167,7 @@ pub fn var(p: f64, _loc: i64) -> PMFResult<f64> {
     let result: f64 = p * (1.0 - p);
     
     // Output(s)
-    return Ok(smart_round(result))
+    return Ok(smart_round(result));
 }
 
 pub fn std(p: f64, _loc: i64) -> PMFResult<f64> {
@@ -180,7 +180,7 @@ pub fn std(p: f64, _loc: i64) -> PMFResult<f64> {
     let result: f64 = (p * (1.0 - p)).sqrt();
     
     // Output(s)
-    return Ok(smart_round(result))
+    return Ok(smart_round(result));
 }
 
 pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
@@ -202,7 +202,7 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
     let result: (i64, i64) = (lower, upper);
     
     // Output(s)
-    return Ok(result)
+    return Ok(result);
 }
 
 // PYTHON
@@ -635,7 +635,7 @@ pub fn std_py(p: f64, loc: i64) -> PMFResult<f64> {
 /// For a Bernoulli(`p`) distribution with optional location shift `loc`,
 /// the central confidence interval is defined as:
 ///
-/// ![interval(confidence, p, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+/// ![bernoulli.interval(confidence, p, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
 ///
 /// Where `Q(q)` is the Bernoulli quantile function (PPF).
 /// 

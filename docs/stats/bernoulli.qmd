@@ -415,7 +415,7 @@ Given a confidence level `confidence`, success probability `p`, and an optional 
 
 For a Bernoulli(`p`) distribution with optional location shift `loc`, the central confidence interval is defined as:
 
-![interval(confidence, p, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+![bernoulli.interval(confidence, p, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
 
 Where `Q(q)` is the Bernoulli quantile function (PPF).
 

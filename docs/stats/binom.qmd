@@ -432,7 +432,7 @@ Given a confidence level `confidence`, total number of trials `n`, probability o
 
 For a Binomial(`n`, `p`) distribution with location shift `loc`, the central confidence interval is:
 
-![interval(confidence, n, p, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+![binom.interval(confidence, n, p, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
 
 Where `Q(q)` is the binomial quantile function (PPF).
 

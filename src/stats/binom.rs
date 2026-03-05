@@ -435,7 +435,7 @@ pub fn median(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     }
 
     // Output(s)
-    return Ok(result)
+    return Ok(result);
 }
 
 pub fn mean(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -448,7 +448,7 @@ pub fn mean(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     let result: f64 = (n as f64) * p + (loc as f64);
     
     // Output(s)
-    return Ok(smart_round(result))
+    return Ok(smart_round(result));
 }
 
 pub fn var(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
@@ -461,7 +461,7 @@ pub fn var(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
     let result: f64 = (n as f64) * p * (1.0 - p);
     
     // Output(s)
-    return Ok(smart_round(result))
+    return Ok(smart_round(result));
 }
 
 pub fn std(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
@@ -474,7 +474,7 @@ pub fn std(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
     let result: f64 = ((n as f64) * p * (1.0 - p)).sqrt();
     
     // Output(s)
-    return Ok(smart_round(result))
+    return Ok(smart_round(result));
 }
 
 pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
@@ -496,7 +496,7 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
     let result: (i64, i64) = (lower, upper);
     
     // Output(s)
-    return Ok(result)
+    return Ok(result);
 }
 
 // PYTHON
@@ -955,7 +955,7 @@ pub fn std_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// 
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the central confidence interval is:
 /// 
-/// ![interval(confidence, n, p, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+/// ![binom.interval(confidence, n, p, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
 /// 
 /// Where `Q(q)` is the binomial quantile function (PPF).
 /// 
