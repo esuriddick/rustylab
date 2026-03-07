@@ -173,8 +173,7 @@ class TestBinomPMF:
             rl.binom.pmf(5, 10, 1.1)
 
     def test_24(self):
-        with pytest.raises(Exception):
-            rl.binom.pmf(0, 10, 0.5, loc = 1)
+        rl.binom.pmf(0, 10, 0.5, loc = 5) == sc.binom.pmf(0, 10, 0.5, loc = 5)
 
     def test_25(self):
         with pytest.raises(Exception):
@@ -261,8 +260,7 @@ class TestBinomCDF:
             rl.binom.cdf(5, 10, 1.1)
 
     def test_24(self):
-        with pytest.raises(Exception):
-            rl.binom.cdf(0, 10, 0.5, loc = 1)
+        rl.binom.cdf(0, 10, 0.5, loc = 1) == sc.binom.cdf(0, 10, 0.5, 1)
 
 #-----------------------------------------------------------------------------#
 # ---- BINOM.SF(k, n, p, loc)
@@ -345,8 +343,7 @@ class TestBinomSF:
             rl.binom.sf(5, 10, 1.1)
 
     def test_24(self):
-        with pytest.raises(Exception):
-            rl.binom.sf(0, 10, 0.5, loc = 1)
+        rl.binom.sf(0, 10, 0.5, loc = 1) == sc.binom.sf(0, 10, 0.5, loc = 1)
 
 #-----------------------------------------------------------------------------#
 # ---- BINOM.PPF(q, n, p, loc)

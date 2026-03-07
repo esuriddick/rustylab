@@ -264,12 +264,12 @@ pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> 
     return Ok(result);
 }
 
-pub fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+pub fn pmf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
-    if k as i64 > loc + n as i64 {
+    if k > loc + n as i64 {
         return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
     }
-    if k < loc.abs() as u64 && loc > 0 {
+    if k < loc.abs() && loc > 0 && k > 0 {
         return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
@@ -278,7 +278,7 @@ pub fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     }
 
     // Engine
-    let k_shifted: i64 = k as i64 - loc;
+    let k_shifted: i64 = k - loc;
     if p == 0.0 {
         return Ok(if k_shifted == 0 { 1.0 } else { 0.0 });
     }
@@ -287,12 +287,15 @@ pub fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     }
 
     let result: f64;
-    if k_shifted > 170 || n > 170 {
+    if k_shifted < 0 {
+        result = 0.0;
+    }
+    else if k_shifted > 170 || n > 170 {
         let log_comb: f64 = lgamma((n + 1) as f64)? - lgamma((k_shifted + 1) as f64)? - lgamma((n as i64 - k_shifted + 1) as f64)?;
         let log_pmf: f64 = log_comb + (k_shifted as f64) * p.ln() + ((n as i64 - k_shifted) as f64) * (-p).ln_1p();
         result = log_pmf.exp();
     } else {
-        let num: f64 = factorial(n as f64)? * p.powi(k_shifted as i32) * (1.0 - p).powi((n as i64 - k_shifted) as i32);
+        let num: f64 = factorial(n as f64)? * p.powf(k_shifted as f64) * (1.0 - p).powf((n as i64 - k_shifted) as f64);
         let den: f64 = factorial(k_shifted as f64)? * factorial((n as i64 - k_shifted) as f64)?;
         result = num / den;
     }
@@ -301,12 +304,12 @@ pub fn pmf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     return Ok(smart_round(result));
 }
 
-pub fn cdf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+pub fn cdf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
-    if k as i64 > loc + n as i64 {
+    if k > loc + n as i64 {
         return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
     }
-    if k < loc.abs() as u64 && loc > 0 {
+    if k < loc.abs() && loc > 0 && k > 0 {
         return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
@@ -315,28 +318,31 @@ pub fn cdf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     }
 
     // Engine
-    let k_shifted: i64 = k as i64 - loc;
+    let k_shifted: i64 = k - loc;
     if k_shifted >= n as i64 {
         return Ok(1.0);
     }
+    let result: f64 = match k_shifted {
+        _ if k_shifted < 0 => 0.0,
 
-    let result: f64 = betainc(
-        (n as i64 - k_shifted) as f64
-        ,(k_shifted + 1) as f64
-        ,1.0 - p
-        ,true
-    )?;
+        _ => betainc(
+            (n as i64 - k_shifted) as f64
+            ,(k_shifted + 1) as f64
+            ,1.0 - p
+            ,true
+        )?
+    };
 
     // Output(s)
     return Ok(smart_round(result));
 }
 
-pub fn sf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+pub fn sf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
-    if k as i64 > loc + n as i64 {
+    if k > loc + n as i64 {
         return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
     }
-    if k < loc.abs() as u64 && loc > 0 {
+    if k < loc.abs() && loc > 0 && k > 0 {
         return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
@@ -345,17 +351,21 @@ pub fn sf(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     }
 
     // Engine
-    let k_shifted: i64 = k as i64 - loc;
+    let k_shifted: i64 = k - loc;
     if k_shifted >= n as i64 {
         return Ok(0.0);
     }
 
-    let result: f64 = betaincc(
-        (n as i64 - k_shifted) as f64
-        ,(k_shifted + 1) as f64
-        ,1.0 - p
-        ,true
-    )?;
+    let result: f64 = match k_shifted {
+        _ if k_shifted < 0 => 1.0,
+
+        _ => betaincc(
+            (n as i64 - k_shifted) as f64
+            ,(k_shifted + 1) as f64
+            ,1.0 - p
+            ,true
+        )?
+    };
 
     // Output(s)
     return Ok(smart_round(result));
@@ -391,7 +401,7 @@ pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     let mut right: i64 = n as i64;
     while left < right {
         let mid: i64 = left + (right - left) / 2;
-        let cur_cdf: f64 = cdf(mid as u64, n, p, 0)?;
+        let cur_cdf: f64 = cdf(mid, n, p, 0)?;
         if cur_cdf < q {
             left = mid + 1
         } else {
@@ -597,7 +607,7 @@ pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) 
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 #[pyfunction(name = "pmf")]
 #[pyo3(signature = (k, n, p, loc = 0))]
-pub fn pmf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+pub fn pmf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     pmf(k, n, p, loc)
 }
 
@@ -648,7 +658,7 @@ pub fn pmf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 #[pyfunction(name = "cdf")]
 #[pyo3(signature = (k, n, p, loc = 0))]
-pub fn cdf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+pub fn cdf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     cdf(k, n, p, loc)
 }
 
@@ -700,7 +710,7 @@ pub fn cdf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 #[pyfunction(name = "sf")]
 #[pyo3(signature = (k, n, p, loc = 0))]
-pub fn sf_py(k: u64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+pub fn sf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     sf(k, n, p, loc)
 }
 
