@@ -40,15 +40,15 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
             rng.seed(seed);
         }
 
-        // Table I (coefficients a_i)
-        let a0: f64 = -0.499_999_99;
-        let a1: f64 = 0.333_333_28;
-        let a2: f64 = -0.250_006_78;
-        let a3: f64 = 0.200_011_78;
-        let a4: f64 = -0.166_126_94;
-        let a5: f64 = 0.142_187_83;
-        let a6: f64 = -0.138_479_44;
-        let a7: f64 = 0.125_005_96;
+        // Table I (coefficients a_i) -> Paper: Fortran code ≠ Algorithm
+        let a0: f64 = -0.5;
+        let a1: f64 = 0.333_333_3;
+        let a2: f64 = -0.250_006_8;
+        let a3: f64 = 0.200_011_8;
+        let a4: f64 = -0.166_126_9;
+        let a5: f64 = 0.142_187_8;
+        let a6: f64 = -0.138_479_4;
+        let a7: f64 = 0.125_006_0;
 
         // Table of k!, where k = {0, 1, ..., 9}
         pub const FACT: &[f64] = &[
@@ -56,7 +56,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
             1.0,
             2.0,
             6.0,
-            24.0,
+            24.0, // Paper: It misses the digit '4' in the Fortran implementation shared
             120.0,
             720.0,
             5040.0,
@@ -68,6 +68,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
         for _ in 0..size {
             // Case A: mu ≥ 10
             if mu >= 10.0 {
+                // Initialization of main variables
                 let s: f64 = mu.sqrt();
                 let d: f64 = 6.0 * mu * mu;
                 let l: f64 = (mu - 1.1484).floor();
@@ -76,7 +77,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                 //Box-Muller Transform
                 let t: f64 = (-2.0 * rng.f64().ln()).sqrt() * (2.0 * PI * rng.f64()).cos();
                 let g: f64 = mu + s * t;
-                let mut u: f64 = 0.0; // Initialized
+                let mut u: f64 = 0.0;
                 if g >= 0.0 {
                     k = g.floor();
 
@@ -95,10 +96,11 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                 }
 
                 // Step P - Preparations for Q and H
+                // Initialization of main variables
                 let omega: f64 = ONE_OVER_SQRT_2PI / s;
                 let b1: f64 = 0.041666666666666667 / mu; // (1/24) = 0.041666666666666667
                 let b2: f64 = 0.3 * b1 * b1;
-                let c3: f64 = (1.0/7.0) * b1 * b2;
+                let c3: f64 = 0.14285714285714285 * b1 * b2; // (1/7) = 0.14285714285714285
                 let c2: f64 = b2 - 15.0 * c3;
                 let c1: f64 = b1 - 6.0 * b2 + 45.0 * c3;
                 let c0: f64 = 1.0 - b1 + 3.0 * b2 - 15.0 * c3;
@@ -107,15 +109,15 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                 if g >= 0.0 {
                     k = g.floor();
 
-                    // Step F
+                    // Procedure F
                     // 01 - Poisson Probabilities
-                    let px: f64; // Initialized
-                    let py: f64; // Initialized
+                    let px: f64;
+                    let py: f64;
                     if k < 10.0 {
                         px = -mu;
-                        py = mu.powi(k as i32) / FACT[k as usize];
+                        py = mu.powf(k) / FACT[k as usize];
                     } else {
-                        let mut delta: f64 = 1.0 / (12.0 * k);
+                        let mut delta: f64 = 0.08333333333333333 / k;
                         delta = delta - 4.8 * delta.powi(3);
                         let v: f64 = (mu - k) / k;
 
@@ -139,7 +141,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                     // 02 - Discrete normal probabilities
                     let x: f64 = (k - mu + 0.5) / s;
                     let xx: f64 = x * x;
-                    let fx: f64 = -0.5 * xx;
+                    let fx: f64 = -0.5 * xx; // Paper: Fortran code ≠ Algorithm
                     // Horner evaluation
                     let mut summation: f64 = c3 * xx;
                     summation = (summation + c2) * xx;
@@ -148,7 +150,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                     let fy: f64 = omega * summation;
 
                     // Step Q - Quotient acceptance
-                    if fy - u * fy <= py * (px - fx).exp() {
+                    if fy - u * fy <= py * (px - fx).exp() { // Paper: Fortran code ≠ Algorithm
                         result.push(k as i64 + loc);
                         continue
                     }
@@ -166,13 +168,13 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
 
                     let k: f64 = (mu + s * t).floor();
 
-                    // Step F
+                    // Procedure F
                     // 01 - Poisson Probabilities
-                    let px: f64; // Initialized
-                    let py: f64; // Initialized
+                    let px: f64;
+                    let py: f64;
                     if k < 10.0 {
                         px = -mu;
-                        py = mu.powi(k as i32) / FACT[k as usize];
+                        py = mu.powf(k) / FACT[k as usize];
                     } else {
                         let mut delta: f64 = 1.0 / (12.0 * k);
                         delta = delta - 4.8 * delta.powi(3);
@@ -198,7 +200,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                     // 02 - Discrete normal probabilities
                     let x: f64 = (k - mu + 0.5) / s;
                     let xx: f64 = x * x;
-                    let fx: f64 = -0.5 * xx;
+                    let fx: f64 = -0.5 * xx; // Paper: Fortran code ≠ Algorithm
                     // Horner evaluation
                     let mut summation: f64 = c3 * xx;
                     summation = (summation + c2) * xx;
@@ -207,9 +209,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                     let fy: f64 = omega * summation;
 
                     // Step H - Hat acceptance
-                    if c * u.abs() > py * (px + e).exp() - fy * (fx + e).exp() {
-                        continue
-                    } else {
+                    if c * u.abs() <= py * (px + e).exp() - fy * (fx + e).exp() {
                         result.push(k as i64 + loc);
                         break
                     }
@@ -253,54 +253,47 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
-/// Generates random variates from the Binomial distribution, optionally shifted
+/// Generates random variates from the Poisson distribution, optionally shifted
 /// by a location parameter `loc`.
 /// 
-/// This function implements two exact sampling algorithms:
-/// - **BTPE (Binomial, Triangle, Parallelogram, Exponential)** for efficient
-///   generation when `n * min(p, 1 - p) ≥ 10`.
-/// - **Inverse Transformation** for small means, where it is faster and more
-///   numerically stable.
-/// 
-/// The Binomial distribution models the number of successes in `n` independent
-/// Bernoulli trials with success probability `p`. The optional `loc` parameter
-/// shifts the support so that returned values lie in:
+/// The Poisson distribution models the number of events occurring in a fixed
+/// interval when events happen independently at a constant average rate `mu`.
+/// The optional `loc` parameter shifts the support so that returned values lie in:
 /// 
 /// ```text
-/// { loc, loc + 1, ..., loc + n }
+/// { loc, loc + 1, loc + 2, ... }
 /// ```
 /// 
 /// ## Arguments
-/// * `n` — Total number of independent trials.
-/// * `p` — Probability of success in a single trial.
+/// * `mu` — Mean (rate) parameter of the distribution.
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
 /// * `size` — Number of random variates to generate.
 /// * `random_state` — Seed for reproducible sampling.
 ///
 /// ## Returns
-/// A vector of length `size` containing independent Binomial(`n`, `p`) random variates, each
-/// shifted by `loc`.
+/// A vector of length `size` containing independent Poisson(`mu`) random variates,
+/// each shifted by `loc`
 /// 
 /// ## Examples
 /// ```
-/// >>> from rustylab.stats import binom
+/// >>> from rustylab.stats import poisson
 /// 
-/// >>> binom.rvs(20, 0.1, 0, 3, 123)
-/// [3, 1, 3]
+/// >>> poisson.rvs(3.5, 0, 5, 123)
+/// [5, 3, 5, 7, 5]
 ///
-/// >>> binom.rvs(20, 0, 0, 1)
-/// [0]
+/// >>> poisson.rvs(0, 10, 3)
+/// [10, 10, 10]
 ///
-/// >>> binom.rvs(500, 0.5, 0, 3, 123)
-/// [249, 257, 233]
+/// >>> poisson.rvs(25, 0, 3, 123)
+/// [22, 25, 20]
 /// ```
 ///
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
 /// * [Computer Generation of Poisson Deviates from Modified Normal Distributions](https://doi.org/10.1145/355993.355997)
 /// * [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
-/// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 /// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (mu, loc = 0, size = 1, random_state = None))]
 pub fn rvs_py(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
