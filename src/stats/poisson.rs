@@ -11,6 +11,7 @@ use core::f64::consts::PI;
 use fastrand::Rng;
 use crate::constants::ONE_OVER_SQRT_2PI;
 use crate::utils::smart_round;
+use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
 // ---- POISSON DISTRIBUTION
@@ -250,6 +251,28 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
     return Ok(result);
 }
 
+pub fn pmf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let k_shifted: f64 = (k - loc) as f64;
+    let result: f64 = match k_shifted {
+        0.0 if mu == 0.0 => 1.0,
+        
+        _ if mu == 0.0 || k_shifted < 0.0 => 0.0,
+
+        _ => {
+            (k_shifted * mu.ln() - mu - lgamma(k_shifted + 1.0)?).exp()
+        }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -300,10 +323,54 @@ pub fn rvs_py(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFR
     rvs(mu, loc, size, random_state)
 }
 
+/// # pmf
+/// Computes the Probability Mass Function (PMF) of the Poisson distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Poisson distribution models the number of events occurring in a fixed
+/// interval when events happen independently at a constant average rate `mu`.
+/// 
+/// ## Mathematical Definition
+/// For a Poisson(`μ`) distribution with location shift `loc`, the PMF is:
+/// 
+/// ![poisson.pmf(k, μ, loc=0)](https://latex.codecogs.com/svg.image?%20P(X=k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=0%5C;%5Ctext%7Band%7D%5C;%5Cmu=0,%5C%5C%5Cdfrac%7B%5Cmu%5E%7B%5C,k-%5Ctext%7Bloc%7D%7De%5E%7B-%5Cmu%7D%7D%7B(k-%5Ctext%7Bloc%7D)!%7D,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D%5Cge%200,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
+/// 
+/// ## Arguments
+/// * `k` — Evaluation point of the PMF.
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The probability of observing `k` events (after applying the location shift),
+/// given a Poisson process with rate `μ`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.pmf(3, 2, 0)
+/// 0.18044704431548356
+///
+/// >>> poisson.pmf(5, 4, 1)
+/// 0.19536681481316462
+///
+/// >>> poisson.pmf(0, 0, 0)
+/// 1.0
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+#[pyfunction(name = "pmf")]
+#[pyo3(signature = (k, mu, loc = 0))]
+pub fn pmf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    pmf(k, mu, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
+    m.add_function(wrap_pyfunction!(pmf_py, m)?)?;
     Ok(())
 }

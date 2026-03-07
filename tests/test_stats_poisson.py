@@ -15,7 +15,7 @@ default_abs_threshhresh = 1e-12
 default_rel_thresh = 1e-6
 
 #-----------------------------------------------------------------------------#
-# ---- BINOM.RVS(n, p, loc, size, random_state)
+# ---- POISSON.RVS(mu, loc, size, random_state)
 #-----------------------------------------------------------------------------#
 class TestPoissonRVS:
     def test_01(self):
@@ -92,3 +92,88 @@ class TestPoissonRVS:
     def test_17(self):
         with pytest.raises(Exception):
             rl.poisson.rvs(5.0, "abc", 5)
+
+#-----------------------------------------------------------------------------#
+# ---- POISSON.PMF(k, mu, loc)
+#-----------------------------------------------------------------------------#
+class TestPoissonPMF:
+    def test_01(self):
+        assert rl.poisson.pmf(0, 0.0) == sc.poisson.pmf(0, 0.0)
+
+    def test_02(self):
+        assert rl.poisson.pmf(1, 0.0) == sc.poisson.pmf(1, 0.0)
+
+    def test_03(self):
+        assert rl.poisson.pmf(0, 1.0) == sc.poisson.pmf(0, 1.0)
+
+    def test_04(self):
+        assert rl.poisson.pmf(3, 2.0) == sc.poisson.pmf(3, 2.0)
+
+    def test_05(self):
+        assert rl.poisson.pmf(10, 5.0) == pytest.approx(sc.poisson.pmf(10, 5.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_06(self):
+        assert rl.poisson.pmf(20, 20.0) == sc.poisson.pmf(20, 20.0)
+
+    def test_07(self):
+        assert rl.poisson.pmf(50, 30.0) == pytest.approx(sc.poisson.pmf(50, 30.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_08(self):
+        assert rl.poisson.pmf(100, 80.0) == pytest.approx(sc.poisson.pmf(100, 80.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_09(self):
+        assert rl.poisson.pmf(0, 0.0) == sc.poisson.pmf(0, 0.0)
+
+    def test_10(self):
+        assert rl.poisson.pmf(5, 1e-12) == sc.poisson.pmf(5, 1e-12)
+
+    def test_11(self):
+        assert rl.poisson.pmf(5, 1e6) == sc.poisson.pmf(5, 1e6)
+
+    def test_12(self):
+        assert rl.poisson.pmf(100, 1e-12) == sc.poisson.pmf(100, 1e-12)
+
+    def test_13(self):
+        assert rl.poisson.pmf(300, 250.0) == pytest.approx(sc.poisson.pmf(300, 250.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_14(self):
+        assert rl.poisson.pmf(5, 0.1) == sc.poisson.pmf(5, 0.1)
+
+    def test_15(self):
+        assert rl.poisson.pmf(900, 900.0) == sc.poisson.pmf(900, 900.0)
+
+    def test_16(self):
+        assert rl.poisson.pmf(171, 200.0) == pytest.approx(sc.poisson.pmf(171, 200.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_17(self):
+        assert rl.poisson.pmf(171, 300.0) == pytest.approx(sc.poisson.pmf(171, 300.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_18(self):
+        assert rl.poisson.pmf(5, 3.0, loc=2) == sc.poisson.pmf(5, 3.0, 2)
+
+    def test_19(self):
+        assert rl.poisson.pmf(100, 50.0, loc=50) == pytest.approx(sc.poisson.pmf(100, 50.0, 50), abs=abs_thresh, rel=rel_thresh)
+
+    def test_20(self):
+        assert rl.poisson.pmf(170, 70.0, loc=100) == pytest.approx(sc.poisson.pmf(170, 70.0, 100), abs=abs_thresh, rel=rel_thresh)
+
+    def test_21(self):
+        mu = 4.0
+        ks = np.random.RandomState(101).randint(0, 50, 200)
+        outs = np.array([rl.poisson.pmf(int(k), mu, 0) for k in ks])
+        refs = sc.poisson.pmf(ks, mu)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_22(self):
+        with pytest.raises(Exception):
+            rl.poisson.pmf(5, -1.0)
+
+    def test_23(self):
+        with pytest.raises(Exception):
+            rl.poisson.pmf(5, float("inf"))
+
+    def test_24(self):
+        assert rl.poisson.pmf(0, 1.0, loc=1) == 0.0
+
+    def test_25(self):
+        assert rl.poisson.pmf(20, 5.0, loc=50) == 0.0
