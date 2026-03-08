@@ -261,7 +261,7 @@ pub fn rvs_py(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u
 /// For a discrete uniform distribution on the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the PMF is:
 /// 
-/// ![randint.pmf(k, low, high, loc=0)](https://latex.codecogs.com/svg.image?P(X=k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D%5Cfrac%7B1%7D%7B%5C,high-low&plus;1%5C,%7D,&%5Ctext%7Bif%7D%5C;low%5Cle(k-loc)%5Cle%20high,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
+/// ![randint.pmf(k, low, high, loc)](https://latex.codecogs.com/svg.image?P(X=k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D%5Cfrac%7B1%7D%7B%5C,high-low&plus;1%5C,%7D,&%5Ctext%7Bif%7D%5C;low%5Cle(k-loc)%5Cle%20high,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the PMF.
@@ -313,7 +313,7 @@ pub fn pmf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// For a discrete uniform distribution on the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the CDF is:
 /// 
-/// ![randint.cdf(k, low, high, loc=0)](https://latex.codecogs.com/svg.image?%20P(X%5Cleq%20k)=%5Cbegin%7Bcases%7D0,&k%3C%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D,%5C%5C%5Cdfrac%7Bk-(%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D)&plus;1%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D,&%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D%5Cleq%20k%3C%5Ctext%7Bhigh%7D&plus;%5Ctext%7Bloc%7D,%5C%5C1,&k%5Cgeq%5Ctext%7Bhigh%7D&plus;%5Ctext%7Bloc%7D.%5Cend%7Bcases%7D)
+/// ![randint.cdf(k, low, high, loc)](https://latex.codecogs.com/svg.image?%20P(X%5Cleq%20k)=%5Cbegin%7Bcases%7D0,&k%3C%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D,%5C%5C%5Cdfrac%7Bk-(%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D)&plus;1%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D,&%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D%5Cleq%20k%3C%5Ctext%7Bhigh%7D&plus;%5Ctext%7Bloc%7D,%5C%5C1,&k%5Cgeq%5Ctext%7Bhigh%7D&plus;%5Ctext%7Bloc%7D.%5Cend%7Bcases%7D)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the CDF.
@@ -362,7 +362,7 @@ pub fn cdf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the survival function is:
 /// 
-/// ![randint.sf(k, low, high, loc=0)](https://latex.codecogs.com/svg.image?P(X%3Ek)=%5Cbegin%7Bcases%7D1,&k%3C%5Ctext%7Blow%7D,%5C%5C%5Cdfrac%7B%5Ctext%7Bhigh%7D-k%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D,&%5Ctext%7Blow%7D%5Cle%20k%3C%5Ctext%7Bhigh%7D,%5C%5C0,&k%5Cge%5Ctext%7Bhigh%7D.%5Cend%7Bcases%7D)
+/// ![randint.sf(k, low, high, loc)](https://latex.codecogs.com/svg.image?P(X%3Ek)=%5Cbegin%7Bcases%7D1,&k%3C%5Ctext%7Blow%7D,%5C%5C%5Cdfrac%7B%5Ctext%7Bhigh%7D-k%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D,&%5Ctext%7Blow%7D%5Cle%20k%3C%5Ctext%7Bhigh%7D,%5C%5C0,&k%5Cge%5Ctext%7Bhigh%7D.%5Cend%7Bcases%7D)
 /// 
 /// ## Arguments
 /// * `k` — Threshold value at which the survival probability is evaluated.
@@ -413,7 +413,7 @@ pub fn sf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the PPF is:
 /// 
-/// ![randint.ppf(q, low, high, loc = 0)](https://latex.codecogs.com/svg.image?%5Cmin%5C,k%5Cin%5C%7B%5C,low&plus;loc,%5C;low&plus;1&plus;loc,%5C;%5Cldots,%5C;high&plus;loc%5C,%5C%7D:P(X%5Cle%20k)%5Cge%20q%5C;)
+/// ![randint.ppf(q, low, high, loc)](https://latex.codecogs.com/svg.image?%5Cmin%5C,k%5Cin%5C%7B%5C,low&plus;loc,%5C;low&plus;1&plus;loc,%5C;%5Cldots,%5C;high&plus;loc%5C,%5C%7D:P(X%5Cle%20k)%5Cge%20q%5C;)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -509,7 +509,7 @@ pub fn median_py(low: i64, high: i64, loc: i64) -> PMFResult<i64> {
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the mean is:
 ///
-/// ![randint.mean(low, high, loc = 0)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=%5Cfrac%7Blow&plus;high%7D%7B2%7D&plus;loc)
+/// ![randint.mean(low, high, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=%5Cfrac%7Blow&plus;high%7D%7B2%7D&plus;loc)
 ///
 /// ## Arguments
 /// * `low` — Lower bound of the discrete uniform support.
@@ -556,7 +556,7 @@ pub fn mean_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the variance is:
 ///
-/// ![randint.var(low, high, loc = 0)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D)
+/// ![randint.var(low, high, loc)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D)
 ///
 /// ## Arguments
 /// * `low` — Lower bound of the discrete uniform support.
@@ -604,7 +604,7 @@ pub fn var_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the standard deviation is:
 ///
-/// ![randint.std(low, high, loc = 0)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Csqrt%7B%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D%7D)
+/// ![randint.std(low, high, loc)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Csqrt%7B%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D%7D)
 ///
 /// ## Arguments
 /// * `low` — Lower bound of the discrete uniform support.
@@ -652,7 +652,7 @@ pub fn std_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the central confidence interval is:
 ///
-/// ![randint.interval(confidence, low, high, loc = 0)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+/// ![randint.interval(confidence, low, high, loc)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
 ///
 /// Where `Q(q)` is the discrete uniform distribution quantile function (PPF).
 /// 
