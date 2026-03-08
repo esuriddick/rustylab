@@ -12,6 +12,7 @@ use fastrand::Rng;
 use crate::constants::ONE_OVER_SQRT_2PI;
 use crate::utils::smart_round;
 use crate::special::lgamma::lgamma;
+use crate::special::gammaincc::gammaincc;
 
 //-----------------------------------------------------------------------------#
 // ---- POISSON DISTRIBUTION
@@ -273,6 +274,28 @@ pub fn pmf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
     return Ok(smart_round(result));
 }
 
+pub fn cdf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let k_shifted: f64 = (k - loc) as f64;
+    let result: f64 = match k_shifted {      
+        _ if k_shifted < 0.0 => 0.0,
+
+        _ if mu == 0.0 => 1.0,
+
+        _ => {
+            gammaincc((k_shifted + 1.0).floor(), mu, true)?
+        }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result.clamp(0.0, 1.0)));
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -329,11 +352,13 @@ pub fn rvs_py(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFR
 ///
 /// The Poisson distribution models the number of events occurring in a fixed
 /// interval when events happen independently at a constant average rate `mu`.
+/// The PMF is the probability that the random variable is equal to `k`, after
+/// shifting by `loc`.
 /// 
 /// ## Mathematical Definition
 /// For a Poisson(`μ`) distribution with location shift `loc`, the PMF is:
 /// 
-/// ![poisson.pmf(k, μ, loc=0)](https://latex.codecogs.com/svg.image?%20P(X=k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=0%5C;%5Ctext%7Band%7D%5C;%5Cmu=0,%5C%5C%5Cdfrac%7B%5Cmu%5E%7B%5C,k-%5Ctext%7Bloc%7D%7De%5E%7B-%5Cmu%7D%7D%7B(k-%5Ctext%7Bloc%7D)!%7D,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D%5Cge%200,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
+/// ![poisson.pmf(k, μ, loc)](https://latex.codecogs.com/svg.image?%20P(X=k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=0%5C;%5Ctext%7Band%7D%5C;%5Cmu=0,%5C%5C%5Cdfrac%7B%5Cmu%5E%7B%5C,k-%5Ctext%7Bloc%7D%7De%5E%7B-%5Cmu%7D%7D%7B(k-%5Ctext%7Bloc%7D)!%7D,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D%5Cge%200,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
 /// 
 /// ## Arguments
 /// * `k` — Evaluation point of the PMF.
@@ -342,7 +367,7 @@ pub fn rvs_py(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFR
 ///
 /// ## Returns
 /// The probability of observing `k` events (after applying the location shift),
-/// given a Poisson process with rate `μ`.
+/// given a Poisson process with mean `μ`.
 /// 
 /// ## Examples
 /// ```
@@ -366,11 +391,59 @@ pub fn pmf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
     pmf(k, mu, loc)
 }
 
+/// # cdf
+/// Computes the Cumulative Distribution Function (CDF) of the Poisson distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Poisson distribution models the number of events occurring in a fixed
+/// interval when events happen independently at a constant average rate `mu`.
+/// The CDF is the probability that the random variable is less than or equal to
+/// `k`, after shifting by `loc`.
+///
+/// ## Mathematical Definition
+/// For a Poisson(`μ`) distribution with location shift `loc`, the CDF is:
+///
+/// ![poisson.cdf(k, mu, loc)](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Csum%5Climits_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%20%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
+/// 
+/// ## Arguments
+/// * `k` — Evaluation point of the CDF.
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// When non-zero, the CDF is evaluated at `k - loc`.
+/// 
+/// ## Returns
+/// The probability `P(X ≤ k)` for a Poisson random variable with mean `μ`,
+/// optionally shifted by `loc`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.cdf(0, 1, 0)
+/// 0.3678794411714422
+///
+/// >>> poisson.cdf(-1, 1, 0)
+/// 0.0
+///
+/// >>> poisson.cdf(2, 1, 1)
+/// 0.7357588823428847
+/// ```
+/// 
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+#[pyfunction(name = "cdf")]
+#[pyo3(signature = (k, mu, loc = 0))]
+pub fn cdf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    cdf(k, mu, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
     m.add_function(wrap_pyfunction!(pmf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     Ok(())
 }
