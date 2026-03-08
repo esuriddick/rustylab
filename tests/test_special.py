@@ -344,7 +344,7 @@ class Testgammaincc_reg:
 
     def test_15(self):
         value = rl.gammaincc(1.0, 10.0)
-        assert(value) == pytest.approx(sc.gammaincc(1.0, 10.0), abs=abs_thresh, rel=rel_thresh)
+        assert(value) == sc.gammaincc(1.0, 10.0)
 
 class Testgammaincc_nonreg:
     def test_01(self):
