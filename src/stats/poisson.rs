@@ -13,6 +13,7 @@ use crate::constants::ONE_OVER_SQRT_2PI;
 use crate::utils::smart_round;
 use crate::special::lgamma::lgamma;
 use crate::special::gammaincc::gammaincc;
+use crate::special::gammainc::gammainc;
 
 //-----------------------------------------------------------------------------#
 // ---- POISSON DISTRIBUTION
@@ -293,7 +294,29 @@ pub fn cdf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
     };
 
     // Output(s)
-    return Ok(smart_round(result.clamp(0.0, 1.0)));
+    return Ok(smart_round(result));
+}
+
+pub fn sf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let k_shifted: f64 = (k - loc) as f64;
+    let result: f64 = match k_shifted {      
+        _ if k_shifted < 0.0 => 1.0,
+
+        _ if mu == 0.0 => 0.0,
+
+        _ => {
+            gammainc((k_shifted + 1.0).floor(), mu, true)?
+        }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
 }
 
 // PYTHON
@@ -438,6 +461,53 @@ pub fn cdf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
     cdf(k, mu, loc)
 }
 
+/// # sf
+/// Computes the Survival Function (SF) of the Poisson distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Poisson distribution models the number of events occurring in a fixed
+/// interval when events happen independently at a constant average rate `mu`.
+/// The SF is the probability that the random variable is greater than `k`,
+/// after shifting by `loc`.
+///
+/// ## Mathematical Definition
+/// For a Poisson(`μ`) distribution with location shift `loc`, the SF is:
+///
+/// ![poisson.sf(k, mu, loc)](https://latex.codecogs.com/svg.image?P(X%3E%20k)=1-%5Csum%5Climits_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%20%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
+///
+/// ## Arguments
+/// * `k` — Evaluation point of the SF.
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// When non-zero, the SF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The probability `P(X > k)` for a Poisson random variable with mean `μ`,
+/// optionally shifted by `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+///
+/// >>> poisson.sf(0, 1, 0)
+/// 0.6321205588285578
+///
+/// >>> poisson.sf(-1, 1, 0)
+/// 1.0
+///
+/// >>> poisson.sf(2, 1, 1)
+/// 0.26424111765711533
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+#[pyfunction(name = "sf")]
+#[pyo3(signature = (k, mu, loc = 0))]
+pub fn sf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    sf(k, mu, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -445,5 +515,6 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
     m.add_function(wrap_pyfunction!(pmf_py, m)?)?;
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     Ok(())
 }

@@ -231,7 +231,7 @@ class TestPoissonCDF:
         assert rl.poisson.cdf(171, 200.0) == pytest.approx(sc.poisson.cdf(171, 200.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_17(self):
-        assert rl.poisson.cdf(171, 200.0) == pytest.approx(sc.poisson.cdf(171, 200.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.poisson.cdf(171, 300.0) == pytest.approx(sc.poisson.cdf(171, 300.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_18(self):
         assert rl.poisson.cdf(5, 10.0, loc=2) == pytest.approx(sc.poisson.cdf(5, 10.0, 2), abs=abs_thresh, rel=rel_thresh)
@@ -260,3 +260,84 @@ class TestPoissonCDF:
     def test_24(self):
         assert rl.poisson.cdf(0, 10.0, loc=1) == sc.poisson.cdf(0, 10.0, 1)
 
+#-----------------------------------------------------------------------------#
+# ---- POISSON.SF(k, mu, loc)
+#-----------------------------------------------------------------------------#
+class TestPoissonSF:
+    def test_01(self):
+        assert rl.poisson.sf(0, 0.0) == sc.poisson.sf(0, 0.0)
+
+    def test_02(self):
+        assert rl.poisson.sf(0, 1.0) == pytest.approx(sc.poisson.sf(0, 1.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_03(self):
+        assert rl.poisson.sf(1, 1.0) == pytest.approx(sc.poisson.sf(1, 1.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_04(self):
+        assert rl.poisson.sf(2, 2.0) == pytest.approx(sc.poisson.sf(2, 2.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_05(self):
+        assert rl.poisson.sf(5, 5.0) == pytest.approx(sc.poisson.sf(5, 5.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_06(self):
+        assert rl.poisson.sf(10, 10.0) == pytest.approx(sc.poisson.sf(10, 10.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_07(self):
+        assert rl.poisson.sf(0, 10.0) == sc.poisson.sf(0, 10.0)
+
+    def test_08(self):
+        assert rl.poisson.sf(100, 100.0) == pytest.approx(sc.poisson.sf(100, 100.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_09(self):
+        assert rl.poisson.sf(0, 0.0) == sc.poisson.sf(0, 0.0)
+
+    def test_10(self):
+        assert rl.poisson.sf(1, 0.0) == sc.poisson.sf(1, 0.0)
+
+    def test_11(self):
+        assert rl.poisson.sf(10, 1e-12) == sc.poisson.sf(10, 1e-12)
+
+    def test_12(self):
+        assert rl.poisson.sf(10, 1e6) == sc.poisson.sf(10, 1e6)
+
+    def test_13(self):
+        assert rl.poisson.sf(300, 300.0) == pytest.approx(sc.poisson.sf(300, 300.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_14(self):
+        assert rl.poisson.sf(5, 1000.0) == sc.poisson.sf(5, 1000.0)
+
+    def test_15(self):
+        assert rl.poisson.sf(900, 1000.0) == pytest.approx(sc.poisson.sf(900, 1000.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_16(self):
+        assert rl.poisson.sf(171, 200.0) == pytest.approx(sc.poisson.sf(171, 200.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_17(self):
+        assert rl.poisson.sf(171, 300.0) == pytest.approx(sc.poisson.sf(171, 300.0), abs=abs_thresh, rel=rel_thresh)
+
+    def test_18(self):
+        assert rl.poisson.sf(5, 10.0, loc=2) == sc.poisson.sf(5, 10.0, 2)
+
+    def test_19(self):
+        assert rl.poisson.sf(100, 200.0, loc=50) == sc.poisson.sf(100, 200.0, 50)
+
+    def test_20(self):
+        assert rl.poisson.sf(170, 300.0, loc=100) == sc.poisson.sf(170, 300.0, 100)
+
+    def test_21(self):
+        mu = 200.0
+        ks = np.random.RandomState(101).poisson(mu, 200)
+        outs = np.array([rl.poisson.sf(int(k), mu, 0) for k in ks])
+        refs = sc.poisson.sf(ks, mu)
+        assert np.all(outs == pytest.approx(refs, rel=rel_thresh, abs=abs_thresh))
+
+    def test_22(self):
+        with pytest.raises(Exception):
+            rl.poisson.sf(5, -0.1)
+
+    def test_23(self):
+        with pytest.raises(Exception):
+            rl.poisson.sf(5, float('nan'))
+
+    def test_24(self):
+        assert rl.poisson.sf(0, 10.0, loc=1) == sc.poisson.sf(0, 10.0, 1)
