@@ -127,7 +127,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                         if v.abs() > 0.25 {
                             px = k * v.ln_1p() - (mu - k) - delta;
                         } else {
-                            // Horner evaluation
+                            // Horner's method
                             let mut summation: f64 = a7 * v;
                             summation = (summation + a6) * v;
                             summation = (summation + a5) * v;
@@ -145,7 +145,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                     let x: f64 = (k - mu + 0.5) / s;
                     let xx: f64 = x * x;
                     let fx: f64 = -0.5 * xx; // Paper: Fortran code ≠ Algorithm
-                    // Horner evaluation
+                    // Horner's method
                     let mut summation: f64 = c3 * xx;
                     summation = (summation + c2) * xx;
                     summation = (summation + c1) * xx;
@@ -186,7 +186,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                         if v.abs() > 0.25 {
                             px = k * v.ln_1p() - (mu - k) - delta;
                         } else {
-                            // Horner evaluation
+                            // Horner's method
                             let mut summation: f64 = a7 * v;
                             summation = (summation + a6) * v;
                             summation = (summation + a5) * v;
@@ -204,7 +204,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                     let x: f64 = (k - mu + 0.5) / s;
                     let xx: f64 = x * x;
                     let fx: f64 = -0.5 * xx; // Paper: Fortran code ≠ Algorithm
-                    // Horner evaluation
+                    // Horner's method
                     let mut summation: f64 = c3 * xx;
                     summation = (summation + c2) * xx;
                     summation = (summation + c1) * xx;

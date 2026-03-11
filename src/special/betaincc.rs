@@ -113,6 +113,7 @@ pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * [Fortran90 - Licence](https://opensource.org/license/MIT)
 /// * [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
 /// * [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
+/// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 #[pyfunction(name = "betaincc")]
 #[pyo3(signature = (a, b, x, regularized = true))]
 pub fn betaincc_py(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {

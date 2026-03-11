@@ -9,7 +9,7 @@ use crate::pyerr::PMFResult;
 //-----------------------------------------------------------------------------#
 use std::f64::NAN;
 use crate::constants::SQRT_PI;
-use crate::utils::smart_round;
+use crate::utils::{smart_round, chs_two_sum, chs_two_prod};
 
 //-----------------------------------------------------------------------------#
 // ---- COMPLEMENTARY ERROR FUNCTION
@@ -92,21 +92,29 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
 
         let y2: f64 = y * y;
 
-        // Horner evaluation
-        let mut xnum: f64 = A[4] * y2;
-        let mut xden: f64 = B[4] * y2;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = A[4];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + A[0]) * y2;
-        xden = (xden + B[0]) * y2;
+        for &coeff in &[A[0], A[1], A[2], A[3]] {
+            let (chs_p, chs_pi)     = chs_two_prod(chs_s, y2);
+            let (chs_s2, chs_sigma) = chs_two_sum(chs_p, coeff);
+            chs_s = chs_s2;
+            chs_c = chs_c * y2 + (chs_pi + chs_sigma);
+        }
+        let xnum: f64 = chs_s + chs_c;
 
-        xnum = (xnum + A[1]) * y2;
-        xden = (xden + B[1]) * y2;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = B[4];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + A[2]) * y2;
-        xden = (xden + B[2]) * y2;
-
-        let xnum: f64 = xnum + A[3];
-        let xden: f64 = xden + B[3];
+        for &coeff in &[B[0], B[1], B[2], B[3]] {
+            let (chs_p, chs_pi)     = chs_two_prod(chs_s, y2);
+            let (chs_s2, chs_sigma) = chs_two_sum(chs_p, coeff);
+            chs_s = chs_s2;
+            chs_c = chs_c * y2 + (chs_pi + chs_sigma);
+        }
+        let xden: f64 = chs_s + chs_c;
 
         let result: f64 = y * xnum / xden;
 
@@ -122,33 +130,29 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
     // Region 2: 0.46875 < |x| <= 4.0
     else if y <= 4.0 {
 
-        // Horner evaluation
-        let mut xnum: f64 = C[8] * y;
-        let mut xden: f64 = D[8] * y;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = C[8];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + C[0]) * y;
-        xden = (xden + D[0]) * y;
+        for &coeff in &[C[0], C[1], C[2], C[3], C[4], C[5], C[6], C[7]] {
+            let (chs_p, chs_pi)     = chs_two_prod(chs_s, y);
+            let (chs_s2, chs_sigma) = chs_two_sum(chs_p, coeff);
+            chs_s = chs_s2;
+            chs_c = chs_c * y + (chs_pi + chs_sigma);
+        }
+        let xnum: f64 = chs_s + chs_c;
 
-        xnum = (xnum + C[1]) * y;
-        xden = (xden + D[1]) * y;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = D[8];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + C[2]) * y;
-        xden = (xden + D[2]) * y;
-
-        xnum = (xnum + C[3]) * y;
-        xden = (xden + D[3]) * y;
-
-        xnum = (xnum + C[4]) * y;
-        xden = (xden + D[4]) * y;
-
-        xnum = (xnum + C[5]) * y;
-        xden = (xden + D[5]) * y;
-
-        xnum = (xnum + C[6]) * y;
-        xden = (xden + D[6]) * y;
-
-        let xnum: f64 = xnum + C[7];
-        let xden: f64 = xden + D[7];
+        for &coeff in &[D[0], D[1], D[2], D[3], D[4], D[5], D[6], D[7]] {
+            let (chs_p, chs_pi)     = chs_two_prod(chs_s, y);
+            let (chs_s2, chs_sigma) = chs_two_sum(chs_p, coeff);
+            chs_s = chs_s2;
+            chs_c = chs_c * y + (chs_pi + chs_sigma);
+        }
+        let xden: f64 = chs_s + chs_c;
 
         let result: f64 = (-y * y).exp() * xnum / xden;
 
@@ -163,24 +167,29 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
     else {
         let t: f64 = 1.0 / (y * y);
 
-        // Horner evaluation
-        let mut xnum: f64 = P[5] * t;
-        let mut xden: f64 = Q[5] * t;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = P[5];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + P[4]) * t;
-        xden = (xden + Q[4]) * t;
+        for &coeff in &[P[4], P[3], P[2], P[1], P[0]] {
+            let (chs_p, chs_pi)     = chs_two_prod(chs_s, t);
+            let (chs_s2, chs_sigma) = chs_two_sum(chs_p, coeff);
+            chs_s = chs_s2;
+            chs_c = chs_c * t + (chs_pi + chs_sigma);
+        }
+        let xnum: f64 = chs_s + chs_c;
 
-        xnum = (xnum + P[3]) * t;
-        xden = (xden + Q[3]) * t;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = Q[5];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + P[2]) * t;
-        xden = (xden + Q[2]) * t;
-
-        xnum = (xnum + P[1]) * t;
-        xden = (xden + Q[1]) * t;
-
-        xnum = xnum + P[0];
-        xden = xden + Q[0];
+        for &coeff in &[Q[4], Q[3], Q[2], Q[1], Q[0]] {
+            let (chs_p, chs_pi)     = chs_two_prod(chs_s, t);
+            let (chs_s2, chs_sigma) = chs_two_sum(chs_p, coeff);
+            chs_s = chs_s2;
+            chs_c = chs_c * t + (chs_pi + chs_sigma);
+        }
+        let xden: f64 = chs_s + chs_c;
 
         let result: f64 = ((-y * y).exp() / y) * ((1.0 / SQRT_PI) + t * (xnum / xden));
 
@@ -225,6 +234,8 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
 /// ## References
 /// * [Error Function](https://en.wikipedia.org/wiki/Error_function)
 /// * [Rational Chebyshev Approximations for the Error Function](https://www.ams.org/journals/mcom/1969-23-107/S0025-5718-1969-0247736-4/S0025-5718-1969-0247736-4.pdf)
+/// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+/// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "erfc")]
 pub fn erfc_py(x: f64) -> PMFResult<f64> {
     erfc(x)

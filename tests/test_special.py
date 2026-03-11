@@ -1082,11 +1082,11 @@ class Testerf:
 
     def test_05(self):
         value = rl.erf(0.1)
-        assert value == pytest.approx(sc.erf(0.1), abs=abs_thresh, rel=rel_thresh)
+        assert value == sc.erf(0.1)
 
     def test_06(self):
         value = rl.erf(-0.1)
-        assert value == pytest.approx(sc.erf(-0.1), abs=abs_thresh, rel=rel_thresh)
+        assert value == sc.erf(-0.1)
 
     def test_07(self):
         value = rl.erf(0.5)
@@ -1098,11 +1098,11 @@ class Testerf:
 
     def test_09(self):
         value = rl.erf(1.0)
-        assert value == sc.erf(1.0)
+        assert value == pytest.approx(sc.erf(1.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_10(self):
         value = rl.erf(-1.0)
-        assert value == sc.erf(-1.0)
+        assert value == pytest.approx(sc.erf(-1.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_11(self):
         value = rl.erf(2.0)
@@ -1110,7 +1110,7 @@ class Testerf:
 
     def test_12(self):
         value = rl.erf(-2.0)
-        assert value == pytest.approx(sc.erf(-2.0), abs=abs_thresh, rel=rel_thresh)
+        assert value == sc.erf(-2.0)
 
     def test_13(self):
         value = rl.erf(5.0)
@@ -1138,7 +1138,7 @@ class Testerf:
 
     def test_19(self):
         value = rl.erf(0.35)
-        assert value == sc.erf(0.35)
+        assert value == pytest.approx(sc.erf(0.35), abs=abs_thresh, rel=rel_thresh)
 
     def test_20(self):
         value = rl.erf(0.46875)
@@ -1146,7 +1146,7 @@ class Testerf:
 
     def test_21(self):
         value = rl.erf(0.469)
-        assert value == pytest.approx(sc.erf(0.469), abs=abs_thresh, rel=rel_thresh)
+        assert value == sc.erf(0.469)
 
     def test_22(self):
         value = rl.erf(0.467)
@@ -1219,7 +1219,7 @@ class Testerfc:
 
     def test_09(self):
         value = rl.erfc(1.0)
-        assert value == sc.erfc(1.0)
+        assert value == pytest.approx(sc.erfc(1.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_10(self):
         value = rl.erfc(-1.0)
@@ -1267,7 +1267,7 @@ class Testerfc:
 
     def test_21(self):
         value = rl.erfc(0.469)
-        assert value == pytest.approx(sc.erfc(0.469), abs=abs_thresh, rel=rel_thresh)
+        assert value == sc.erfc(0.469)
 
     def test_22(self):
         value = rl.erfc(0.467)

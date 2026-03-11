@@ -1727,7 +1727,7 @@ fn gam1(a: f64) -> f64 {
         const S1: f64 = 0.273076135303957;
         const S2: f64 = 0.0559398236957378;
 
-        // Horner evaluation
+        // Horner's method
         let mut top: f64 = R[8] * t;
         top = (top + R[7]) * t;
         top = (top + R[6]) * t;
@@ -1765,7 +1765,7 @@ fn gam1(a: f64) -> f64 {
             0.00423244297896961,
         ];
 
-        // Horner evaluation
+        // Horner's method
         let mut top: f64 = P[6] * t;
         top = (top + P[5]) * t;
         top = (top + P[4]) * t;
@@ -1774,7 +1774,7 @@ fn gam1(a: f64) -> f64 {
         top = (top + P[1]) * t;
         top += P[0];
 
-        // Horner evaluation
+        // Horner's method
         let mut bot: f64 = Q[4] * t;
         bot = (bot + Q[3]) * t;
         bot = (bot + Q[2]) * t;
@@ -1810,7 +1810,7 @@ fn gamln1(a: f64) -> f64 {
         const Q5: f64 = 0.0325038868253937;
         const Q6: f64 = 6.67465618796164e-4;
 
-        // Horner evaluation
+        // Horner's method
         let mut w_top: f64 = P6 * a;
         w_top = (w_top + P5) * a;
         w_top = (w_top + P4) * a;
@@ -1844,7 +1844,7 @@ fn gamln1(a: f64) -> f64 {
 
         let x: f64 = a - 1.0;
 
-        // Horner evaluation
+        // Horner's method
         let mut w_top: f64 = R5 * x;
         w_top = (w_top + R4) * x;
         w_top = (w_top + R3) * x;
@@ -2336,6 +2336,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * [Fortran90 - Licence](https://opensource.org/license/MIT)
 /// * [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
 /// * [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
+/// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 #[pyfunction(name = "betainc")]
 #[pyo3(signature = (a, b, x, regularized = true))]
 pub fn betainc_py(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {

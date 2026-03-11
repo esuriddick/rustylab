@@ -345,6 +345,7 @@ If `regularized = False`, it returns the value of the non-regularized incomplete
 * [Fortran90 - Licence](https://opensource.org/license/MIT)
 * [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
 * [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
+* [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 
 ## Complemented Incomplete Beta [betaincc(a, b, x, regularized)]
 <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/betainc.rs" target="_blank">
@@ -410,6 +411,7 @@ If `regularized = False`, it returns the value of the non-regularized complement
 * [Fortran90 - Licence](https://opensource.org/license/MIT)
 * [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
 * [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
+* [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 
 ## Factorial [factorial(n)]
 <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/factorial.rs" target="_blank">
@@ -495,7 +497,8 @@ The value of the Error function given the parameter `x` as a `f64`.
 
 * [Error Function](https://en.wikipedia.org/wiki/Error_function)
 * [Rational Chebyshev Approximations for the Error Function](https://www.ams.org/journals/mcom/1969-23-107/S0025-5718-1969-0247736-4/S0025-5718-1969-0247736-4.pdf)
-
+* [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+* [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 
 ## Complementary Error Function [erfc(x)]
 <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/erfc.rs" target="_blank">
@@ -539,5 +542,5 @@ The value of the complementary Error function given the parameter `x` as a `f64`
 
 * [Error Function](https://en.wikipedia.org/wiki/Error_function)
 * [Rational Chebyshev Approximations for the Error Function](https://www.ams.org/journals/mcom/1969-23-107/S0025-5718-1969-0247736-4/S0025-5718-1969-0247736-4.pdf)
-
-
+* [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+* [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
