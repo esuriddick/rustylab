@@ -121,9 +121,9 @@ pub fn erf(x: f64) -> PMFResult<f64> {
         // erfc(x) = 1 - erf(x); in this region Cody computes erfc directly:
         // erfc(x) = 1 - result for x > 0, 1 + result for x < 0
         if x < 0.0 {
-            return Ok(-result)
+            return Ok(smart_round(-result))
         } else {
-            return Ok(result)
+            return Ok(smart_round(result))
         }
     }
 
@@ -157,9 +157,9 @@ pub fn erf(x: f64) -> PMFResult<f64> {
         let result: f64 = (-y * y).exp() * xnum / xden;
 
         if x < 0.0 {
-            return Ok(result - 1.0)
+            return Ok(smart_round(result - 1.0))
         } else {
-            return Ok(1.0 - result)
+            return Ok(smart_round(1.0 - result))
         }
     }
     
