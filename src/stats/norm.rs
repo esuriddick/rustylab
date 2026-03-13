@@ -1,0 +1,509 @@
+//-----------------------------------------------------------------------------#
+// ---- CRATES (PYTHON)
+//-----------------------------------------------------------------------------#
+use pyo3::prelude::*;
+use crate::pyerr::{PMFError, PMFResult};
+
+//-----------------------------------------------------------------------------#
+// ---- CRATES (RUST)
+//-----------------------------------------------------------------------------#
+use core::f64::{INFINITY, NEG_INFINITY, EPSILON};
+use core::f64::consts::PI;
+use fastrand::Rng;
+use crate::constants::ONE_OVER_SQRT_2;
+use crate::utils::smart_round;
+use crate::special::erfc::erfc;
+
+//-----------------------------------------------------------------------------#
+// ---- NORMAL DISTRIBUTION
+//-----------------------------------------------------------------------------#
+
+// RUST
+//-----------------------------------------------------------------------------#
+pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
+    // Input(s)
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale < 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
+    }
+
+    // Engine
+    let mut rng: Rng = Rng::new();
+    if let Some(seed) = random_state {
+        rng.seed(seed);
+    }
+
+    let mut result: Vec<f64> = Vec::with_capacity(size);
+
+    // Edge Cases
+    if scale == 0.0 {
+        result.extend((0..size).map(|_| loc));
+    }
+    
+    // Normal
+    else {
+        result.extend((0..size).map(|_| loc + scale * (-2.0 * rng.f64().ln()).sqrt() * (2.0 * PI * rng.f64()).cos()));
+    }
+    
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(x.is_finite()) {
+        return Err(PMFError::value("Parameter 'x' must be a finite value."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    }
+
+    // Engine
+    let result: f64 = (1.0 / (scale * (2.0 * PI).sqrt())) * (-0.5 * ((x - loc) / scale).powi(2)).exp();
+    
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn cdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(x.is_finite()) {
+        return Err(PMFError::value("Parameter 'x' must be a finite value."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    }
+
+    // Engine
+    let z: f64 = (x - loc) / scale;
+    let result: f64 = if z < 0.0 {
+        0.5 * erfc(-z * ONE_OVER_SQRT_2)?
+    } else {
+        1.0 - 0.5 * erfc(z * ONE_OVER_SQRT_2)?
+    };
+    
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn sf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(x.is_finite()) {
+        return Err(PMFError::value("Parameter 'x' must be a finite value."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    }
+
+    // Engine
+    let z: f64 = (x - loc) / scale;
+    let result: f64 = if z < 0.0 {
+        1.0 - 0.5 * erfc(-z * ONE_OVER_SQRT_2)?
+    } else {
+        0.5 * erfc(z * ONE_OVER_SQRT_2)?
+    };
+    
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    }
+
+    // Engine
+    // Edge cases
+    let mut result: f64 = 
+    if q == 0.0 {
+        NEG_INFINITY
+    }
+    else if q == 1.0 {
+        INFINITY
+    }
+
+    // Peter John Acklam's rational approximation
+    else {
+        const A: [f64; 6] = [
+            -3.969683028665376e+01,
+            2.209460984245205e+02,
+            -2.759285104469687e+02,
+            1.383577518672690e+02,
+            -3.066479806614716e+01,
+            2.506628277459239e+00,
+        ];
+        const B: [f64; 5] = [
+            -5.447609879822406e+01,
+            1.615858368580409e+02,
+            -1.556989798598866e+02,
+            6.680131188771972e+01,
+            -1.328068155288572e+01,
+        ];
+        const C: [f64; 6] = [
+            -7.784894002430293e-03,
+            -3.223964580411365e-01,
+            -2.400758277161838e+00,
+            -2.549732539343734e+00,
+            4.374664141464968e+00,
+            2.938163982698783e+00,
+        ];
+        const D: [f64; 4] = [
+            7.784695709041462e-03,
+            3.224671290700398e-01,
+            2.445134137142996e+00,
+            3.754408661907416e+00,
+        ];
+        const PLOW: f64 = 0.02425;
+        const PHIGH: f64 = 0.97575;
+        let p: f64;
+
+        // Lower region
+        if q < PLOW {
+            p = (-2.0 * q.ln()).sqrt();
+            // Horner's method
+            let mut top: f64 = C[0];
+            for &coeff in &C[1..] {
+                top = top * p + coeff;
+            }
+
+            // Horner's method
+            let mut bot: f64 = D[0];
+            for &coeff in &D[1..] {
+                bot = bot * p + coeff;
+            }
+            bot = bot * p + 1.0;
+
+            top / bot
+        }
+
+        // Central region
+        else if q <= PHIGH {
+            p = q - 0.5;
+            let r: f64 = p * p;
+            // Horner's method
+            let mut top: f64 = A[0];
+            for &coeff in &A[1..] {
+                top = top * r + coeff;
+            }
+            top *= p;
+
+            // Horner's method
+            let mut bot: f64 = B[0];
+            for &coeff in &B[1..] {
+                bot = bot * r + coeff;
+            }
+            bot = bot * r + 1.0;
+
+            top / bot
+        }
+
+        // Upper region
+        else {
+            p = (-2.0 * (1.0 - q).ln()).sqrt();
+            // Horner's method
+            let mut top: f64 = C[0];
+            for &coeff in &C[1..] {
+                top = top * p + coeff;
+            }
+
+            // Horner's method
+            let mut bot: f64 = D[0];
+            for &coeff in &D[1..] {
+                bot = bot * p + coeff;
+            }
+            bot = bot * p + 1.0;
+
+            -(top / bot)
+        }
+    };
+
+    if q != 0.0 && q != 1.0 {
+        let e: f64 = if result >= 0.0 {
+            (1.0 - q) - 0.5 * erfc(result * ONE_OVER_SQRT_2)?
+        } else {
+            0.5 * erfc(-result * ONE_OVER_SQRT_2)? - q
+        };
+        let u: f64 = e * (2.0 * PI).sqrt() * (0.5 * result * result).exp();
+        let denom: f64 = (1.0 + 0.5 * result * u).max(EPSILON);
+        result = result - u / denom;
+    }
+    
+    // Output(s)
+    return Ok(smart_round(loc + scale * result));
+}
+
+// PYTHON
+//-----------------------------------------------------------------------------#
+/// # rvs
+/// Generates random variates from the normal (Gaussian) distribution with mean `loc` and
+/// standard deviation `scale`.
+/// 
+/// The normal distribution is a continuous probability distribution characterized by its
+/// symmetric bell-shaped curve.
+/// 
+/// The returned values are sampled using the Box-Muller transform, which converts uniformly
+/// distributed random numbers into normally distributed random numbers.
+/// 
+/// ## Arguments
+/// * `loc` — Mean (μ) of the distribution.
+/// * `scale` — Standard deviation (σ) of the distribution.
+/// * `size` — Number of random variates to generate.
+/// * `random_state` — Seed for reproducible sampling.
+///
+/// ## Returns
+/// A vector of length `size` containing independent normal random variates with mean `loc`
+/// and standard deviation `scale`. If `scale` is 0, the output is a vector of `loc` values.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import norm
+/// 
+/// >>> norm.rvs(0, 1, 5, 123)
+/// [-0.46952746422843816,
+/// 0.618122923195912,
+/// -0.48529196425858084,
+/// 0.48521037438239173,
+/// 1.4100121125554517]
+///
+/// >>> norm.rvs(-10, 1, random_state = 123)
+/// [-10.469527464228438]
+///
+/// >>> norm.rvs(0, 2, random_state = 123)
+/// [-0.9390549284568763]
+/// ```
+///
+/// ## References
+/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
+#[pyfunction(name = "rvs")]
+#[pyo3(signature = (loc = 0.0, scale = 1.0, size = 1, random_state = None))]
+pub fn rvs_py(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
+    rvs(loc, scale, size, random_state)
+}
+
+/// # pdf
+/// Computes the Probability Density Function (PDF) of the normal (Gaussian) distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The normal distribution is a continuous probability distribution characterized by its
+/// symmetric bell-shaped curve. The PDF gives the relative likelihood of the random variable
+/// taking a specific value `x`, given the distribution's mean (`loc`) and standard deviation
+/// (`scale`).
+/// 
+/// ## Mathematical Definition
+/// For a normal distribution with mean `loc` and standard deviation `scale`, the PDF is:
+///
+/// ![norm.pdf(x, μ, σ)](https://latex.codecogs.com/svg.image?f(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B%5Csigma%5Csqrt%7B2%5Cpi%7D%7D%5Cexp%5Cleft(-%5Cfrac%7B1%7D%7B2%7D%5Cleft(%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%7D%5Cright)%5E2%5Cright))
+/// 
+/// ## Arguments
+/// * `x` — Evaluation point of the PDF.
+/// * `loc` — Mean (μ) of the distribution.
+/// * `scale` — Standard deviation (σ) of the distribution.
+/// 
+/// ## Returns
+/// The value of the PDF at `x` for a normal distribution with mean `loc` and standard
+/// deviation `scale`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import norm
+///
+/// >>> norm.pdf(0.0, 0.0, 1.0)
+/// 0.3989422804014327
+///
+/// >>> norm.pdf(1.0, 0.0, 1.0)
+/// 0.24197072451914337
+///
+/// >>> norm.pdf(0.0, 0.0, 0.5)
+/// 0.7978845608028654
+/// ```
+/// 
+/// ## References
+/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+#[pyfunction(name = "pdf")]
+#[pyo3(signature = (x, loc = 0.0, scale = 1.0))]
+pub fn pdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    pdf(x, loc, scale)
+}
+
+/// # cdf
+/// Computes the Cumulative Distribution Function (CDF) of the normal (Gaussian) distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The CDF of a normal distribution gives the probability that a random variable drawn from
+/// the distribution is less than or equal to a value `x`. The normal distribution is a continuous
+/// probability distribution characterized by its symmetric bell-shaped curve.
+///
+/// ## Mathematical Definition
+/// For a normal distribution with mean `loc` and standard deviation `scale`, the CDF is:
+///
+/// ![norm.cdf(x, μ, σ)](https://latex.codecogs.com/svg.image?F(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft(-%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright))
+///
+/// where `erfc` is the complementary error function.
+///
+/// ## Arguments
+/// * `x` — Evaluation point of the CDF.
+/// * `loc` — Mean (μ) of the distribution.
+/// * `scale` — Standard deviation (σ) of the distribution.
+///
+/// ## Returns
+/// The value of the CDF at `x` for a normal distribution with mean `loc` and standard
+/// deviation `scale`.
+///
+/// ## Examples
+/// ```
+/// from rustylab.stats import norm
+///
+/// norm.cdf(0)
+/// 0.5
+/// 
+/// norm.cdf(1)
+/// 0.8413447460685429
+/// 
+/// norm.cdf(0, 0, 0.5)
+/// 0.5
+/// ```
+///
+/// ## References
+/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Error Function](https://en.wikipedia.org/wiki/Error_function)
+#[pyfunction(name = "cdf")]
+#[pyo3(signature = (x, loc = 0.0, scale = 1.0))]
+pub fn cdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    cdf(x, loc, scale)
+}
+
+/// # sf
+/// Computes the Survival Function (SF) of the normal (Gaussian) distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The SF of a normal distribution gives the probability that a random variable drawn from
+/// the distribution is greater than a value `x`. The normal distribution is a continuous
+/// probability distribution characterized by its symmetric bell-shaped curve.
+///
+/// ## Mathematical Definition
+/// For a normal distribution with mean `loc` and standard deviation `scale`, the SF is:
+///
+/// ![norm.sf(x, μ, σ)](https://latex.codecogs.com/svg.image?S(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft(%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright))
+///
+/// where `erfc` is the complementary error function.
+///
+/// ## Arguments
+/// * `x` — Evaluation point of the SF.
+/// * `loc` — Mean (μ) of the distribution.
+/// * `scale` — Standard deviation (σ) of the distribution.
+///
+/// ## Returns
+/// The value of the SF at `x` for a normal distribution with mean `loc` and standard
+/// deviation `scale`.
+///
+/// ## Examples
+/// ```
+/// from rustylab.stats import norm
+///
+/// norm.sf(0)
+/// 0.5
+///
+/// norm.sf(1)
+/// 0.15865525393145705
+///
+/// norm.sf(0, 0, 0.5)
+/// 0.5
+/// ```
+///
+/// ## References
+/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Error Function](https://en.wikipedia.org/wiki/Error_function)
+#[pyfunction(name = "sf")]
+#[pyo3(signature = (x, loc = 0.0, scale = 1.0))]
+pub fn sf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    sf(x, loc, scale)
+}
+
+/// # ppf
+/// Computes the Percent Point Function (PPF), also known as the quantile function, of the
+/// normal (Gaussian) distribution, parameterized by location (`loc`) and scale (`scale`).
+///
+/// The PPF of a normal distribution gives the value `x` such that the probability of a random
+/// variable drawn from the distribution being less than or equal to `x` is `q`. The normal
+/// distribution is a continuous probability distribution characterized by its symmetric bell-shaped
+/// curve.
+///
+/// ## Mathematical Definition
+/// For a normal distribution with mean `loc` and standard deviation `scale`, the PPF is:
+/// 
+/// ![norm.ppf(q, μ, σ)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7C%5Cmu%2C%5Csigma)%3D%5Cinf%5C%7Bk%5Cin%5Cmathbb%7BR%7D%3AP(X%5Cleq%20k)%5Cgeq%20q%5C%7D)
+///
+/// ## Arguments
+/// * `q` — Probability value between 0 and 1.
+/// * `loc` — Mean (μ) of the distribution.
+/// * `scale` — Standard deviation (σ) of the distribution.
+///
+/// ## Returns
+/// The value `x` such that `P(X ≤ x) = q` for a normal distribution with mean `loc` and
+/// standard deviation `scale`. Returns `-∞` when `q = 0` and `+∞` when `q = 1`.
+///
+/// ## Examples
+/// ```
+/// from rustylab.stats import norm
+///
+/// norm.ppf(0.5)
+/// 0.0
+///
+/// norm.ppf(0.8413447460685429)
+/// 1.0
+///
+/// norm.ppf(0.5, 0, 0.5)
+/// 0.0
+/// ```
+///
+/// ## References
+/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+/// * [Acklam's Approximation](https://web.archive.org/web/20151110174102/http://home.online.no/~pjacklam/notes/invnorm)
+/// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+/// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
+#[pyfunction(name = "ppf")]
+#[pyo3(signature = (q, loc = 0.0, scale = 1.0))]
+pub fn ppf_py(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    ppf(q, loc, scale)
+}
+
+//-----------------------------------------------------------------------------#
+// ---- REGISTER FUNCTION(S)
+//-----------------------------------------------------------------------------#
+pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    Ok(())
+}

@@ -9,6 +9,7 @@ use pyo3::types::PyDict;
 //-----------------------------------------------------------------------------#
 pub mod bernoulli;
 pub mod binom;
+pub mod norm;
 pub mod poisson;
 pub mod randint;
 
@@ -33,6 +34,13 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_submodule(&binom_mod)?; // Attach as attribute
     let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
     modules.set_item("rustylab.stats.binom", &binom_mod)?; // Register as importable module name (2/2)
+
+    // Submodule: norm
+    let norm_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "norm")?; // Create submodule
+    norm::register_py(&norm_mod)?; // Register functions in the submodule
+    m.add_submodule(&norm_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.stats.norm", &norm_mod)?; // Register as importable module name (2/2)
 
     // Submodule: poisson
     let poisson_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "poisson")?; // Create submodule
