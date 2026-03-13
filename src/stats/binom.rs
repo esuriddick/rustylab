@@ -386,13 +386,13 @@ pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     if q == 0.0 {
         return Ok(loc);
     }
-    if q == 1.0 {
+    else if q == 1.0 {
         return Ok(loc + n as i64);
     }
     if p == 0.0 {
         return Ok(loc as i64)
     }
-    if p == 1.0 {
+    else if p == 1.0 {
         return Ok(loc + n as i64);
     }
 
