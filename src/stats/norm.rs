@@ -244,6 +244,7 @@ pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         }
     };
 
+    // Halley's method
     if q != 0.0 && q != 1.0 {
         let e: f64 = if result >= 0.0 {
             (1.0 - q) - 0.5 * erfc(result * ONE_OVER_SQRT_2)?
