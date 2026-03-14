@@ -341,3 +341,100 @@ class TestPoissonSF:
 
     def test_24(self):
         assert rl.poisson.sf(0, 10.0, loc=1) == sc.poisson.sf(0, 10.0, 1)
+
+#-----------------------------------------------------------------------------#
+# ---- POISSON.PPF(q, mu, loc)
+#-----------------------------------------------------------------------------#
+class TestPoissonPPF:
+    def test_01(self):
+        assert rl.poisson.ppf(0.5, 1.0, 0) == sc.poisson.ppf(0.5, 1.0, 0)
+
+    def test_02(self):
+        assert rl.poisson.ppf(0.5, 5.0, 0) == sc.poisson.ppf(0.5, 5.0, 0)
+
+    def test_03(self):
+        assert rl.poisson.ppf(0.5, 10.0, 0) == sc.poisson.ppf(0.5, 10.0, 0)
+
+    def test_04(self):
+        assert rl.poisson.ppf(0.5, 100.0, 0) == sc.poisson.ppf(0.5, 100.0, 0)
+
+    def test_05(self):
+        assert rl.poisson.ppf(0.5, 1000.0, 0) == sc.poisson.ppf(0.5, 1000.0, 0)
+
+    def test_06(self):
+        assert rl.poisson.ppf(0.0, 1.0, 0) == 0
+
+    def test_07(self):
+        assert rl.poisson.ppf(1.0, 1.0, 0) == sc.poisson.ppf(1.0, 1.0, 0)
+
+    def test_08(self):
+        assert rl.poisson.ppf(0.5, 0.0, 0) == sc.poisson.ppf(0.5, 0.0, 0)
+
+    def test_09(self):
+        assert rl.poisson.ppf(0.5, 1e-12, 0) == sc.poisson.ppf(0.5, 1e-12, 0)
+
+    def test_10(self):
+        assert rl.poisson.ppf(0.5, 1e6, 0) == sc.poisson.ppf(0.5, 1e6, 0)
+
+    def test_11(self):
+        assert rl.poisson.ppf(0.25, 1.0, 0) == sc.poisson.ppf(0.25, 1.0, 0)
+
+    def test_12(self):
+        assert rl.poisson.ppf(0.75, 1.0, 0) == sc.poisson.ppf(0.75, 1.0, 0)
+
+    def test_13(self):
+        assert rl.poisson.ppf(0.5, 1.0, 2) == sc.poisson.ppf(0.5, 1.0, 2)
+
+    def test_14(self):
+        assert rl.poisson.ppf(0.5, 10.0, 5) == sc.poisson.ppf(0.5, 10.0, 5)
+
+    def test_15(self):
+        assert rl.poisson.ppf(0.5, 100.0, 50) == sc.poisson.ppf(0.5, 100.0, 50)
+
+    def test_16(self):
+        assert rl.poisson.ppf(0.5, 1000.0, 500) == sc.poisson.ppf(0.5, 1000.0, 500)
+
+    def test_17(self):
+        assert rl.poisson.ppf(0.5, 300.0, 100) == sc.poisson.ppf(0.5, 300.0, 100)
+
+    def test_18(self):
+        assert rl.poisson.ppf(0.5, 200.0, 100) == sc.poisson.ppf(0.5, 200.0, 100)
+
+    def test_19(self):
+        assert rl.poisson.ppf(0.95, 1.0, 0) == sc.poisson.ppf(0.95, 1.0, 0)
+
+    def test_20(self):
+        assert rl.poisson.ppf(0.99, 1.0, 0) == sc.poisson.ppf(0.99, 1.0, 0)
+
+    def test_21(self):
+        assert rl.poisson.ppf(0.01, 1.0, 0) == sc.poisson.ppf(0.01, 1.0, 0)
+
+    def test_22(self):
+        with pytest.raises(Exception):
+            rl.poisson.ppf(0.5, -0.1, 0)
+
+    def test_23(self):
+        with pytest.raises(Exception):
+            rl.poisson.ppf(0.5, float('nan'), 0)
+
+    def test_24(self):
+        with pytest.raises(Exception):
+            rl.poisson.ppf(-0.1, 1.0, 0)
+
+    def test_25(self):
+        with pytest.raises(Exception):
+            rl.poisson.ppf(1.1, 1.0, 0)
+
+    def test_26(self):
+        assert rl.poisson.ppf(0.5, 1.0, -1) == sc.poisson.ppf(0.5, 1.0, -1)
+
+    def test_27(self):
+        mu = 200.0
+        qs = np.random.RandomState(101).uniform(0, 1, 200)
+        outs = np.array([rl.poisson.ppf(float(q), mu, 0) for q in qs])
+        refs = sc.poisson.ppf(qs, mu)
+        assert np.all(outs == refs)
+
+    def test_28(self):
+        assert rl.poisson.ppf(0.0, 10.0, 5) == 5
+

@@ -7,6 +7,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use core::f64::INFINITY;
 use core::f64::consts::PI;
 use fastrand::Rng;
 use crate::constants::ONE_OVER_SQRT_2PI;
@@ -14,6 +15,7 @@ use crate::utils::smart_round;
 use crate::special::lgamma::lgamma;
 use crate::special::gammaincc::gammaincc;
 use crate::special::gammainc::gammainc;
+use crate::stats::norm;
 
 //-----------------------------------------------------------------------------#
 // ---- POISSON DISTRIBUTION
@@ -77,7 +79,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                 let l: f64 = (mu - 1.1484).floor();
 
                 // Step N - Normal Sample
-                //Box-Muller Transform
+                // Box-Muller Transform
                 let t: f64 = (-2.0 * rng.f64().ln()).sqrt() * (2.0 * PI * rng.f64()).cos();
                 let g: f64 = mu + s * t;
                 let mut u: f64 = 0.0;
@@ -319,6 +321,66 @@ pub fn sf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
     return Ok(smart_round(result));
 }
 
+pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let result: f64;
+
+    // Edge cases
+    if q == 0.0 {
+        return Ok(loc as f64);
+    }
+    else if q == 1.0 {
+        return Ok(INFINITY);
+    }
+
+    // Normal Approximation Seed + CDF Search
+    // 01. Initial Estimate via Normal Approximation
+    let z: f64 = norm::ppf(q, 0.0, 1.0)?;
+    let v: f64 = 1.0 - 1.0 / (9.0 * mu) + z * 1.0 / (9.0 * mu).sqrt();
+    let mut k: i64 = ((mu * v.powi(3)).floor() as i64).max(loc);
+
+    // 02. Refine by Sequential CDF Search
+    let mut cdf_k: f64 = cdf(k, mu, loc)?;
+    let mut pmf_k: f64 = pmf(k, mu, loc)?;
+    if cdf_k < q {
+        loop {
+            k += 1;
+            pmf_k *= mu / (k - loc) as f64;
+            cdf_k += pmf_k;
+            if cdf_k >= q {
+                result = k as f64;
+                break;
+            }
+        }
+    } else {
+        loop {
+            if k == loc {
+                result = k as f64;
+                break;
+            }
+            pmf_k *= (k - loc) as f64 / mu;
+            cdf_k -= pmf_k;
+            if cdf_k < q {
+                result = k as f64;
+                break;
+            } 
+            k -= 1;
+        }
+    }
+    
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -508,6 +570,58 @@ pub fn sf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
     sf(k, mu, loc)
 }
 
+/// # ppf
+/// Computes the Percentile-Point Function (PPF) of the Poisson distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Poisson distribution models the number of events occurring in a fixed
+/// interval when events happen independently at a constant average rate `mu`.
+/// The PPF is the inverse of the cumulative distribution function (CDF).
+/// For a given probability `q`, it returns the smallest integer `k` such that
+/// the probability of a Poisson random variable being less than or equal to `k`
+/// is at least `q`.
+///
+/// ## Mathematical Definition
+/// For a Poisson(`μ`) distribution with location shift `loc`, the PPF is:
+///
+/// ![poisson.ppf(q, mu, loc)](https://latex.codecogs.com/svg.image?%5Cmin%5C,k%5Cin%5C%7B%5C,loc,%5C;loc&plus;1,%5C;loc&plus;2,%5C;%5Cldots%5C,%5C%7D:P(X%5Cle%20k)%5Cge%20q)
+///
+/// ## Arguments
+/// * `q` — Target cumulative probability.
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// When non-zero, the PPF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The smallest value `k` such that `P(X <= k) >= q` for a Poisson random
+/// variable with mean `μ`, optionally shifted by `loc`. Returns `loc` when
+/// `q == 0.0` and `+∞` when `q == 1.0`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+///
+/// >>> poisson.ppf(0.5, 1, 0)
+/// 1.0
+///
+/// >>> poisson.ppf(0.0, 1, 0)
+/// 0.0
+///
+/// >>> poisson.ppf(0.5, 1, 2)
+/// 3.0
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+/// * [The Distribution of Chi-square](https://doi.org/10.1073/pnas.17.12.684)
+/// * [Some Suggestions for Teaching About Normal Approximations to Poisson and Binomial Distribution Functions](https://doi.org/10.1198/tast.2009.08147)
+#[pyfunction(name = "ppf")]
+#[pyo3(signature = (q, mu, loc = 0))]
+pub fn ppf_py(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
+    ppf(q, mu, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -516,5 +630,6 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pmf_py, m)?)?;
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
     Ok(())
 }
