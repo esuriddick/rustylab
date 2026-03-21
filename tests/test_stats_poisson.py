@@ -438,3 +438,66 @@ class TestPoissonPPF:
     def test_28(self):
         assert rl.poisson.ppf(0.0, 10.0, 5) == 5
 
+#-----------------------------------------------------------------------------#
+# ---- POISSON.MEDIAN(mu, loc)
+#-----------------------------------------------------------------------------#
+class TestPoissonMedian:
+    def test_01(self):
+        assert rl.poisson.median(1.0, 0) == sc.poisson.median(1.0, 0)
+
+    def test_02(self):
+        assert rl.poisson.median(2.0, 0) == sc.poisson.median(2.0, 0)
+
+    def test_03(self):
+        assert rl.poisson.median(10.0, 0) == sc.poisson.median(10.0, 0)
+
+    def test_04(self):
+        assert rl.poisson.median(0.0, 0) == sc.poisson.median(0.0, 0)
+
+    def test_05(self):
+        assert rl.poisson.median(0.0001, 0) == sc.poisson.median(0.0001, 0)
+
+    def test_06(self):
+        assert rl.poisson.median(100.0, 0) == sc.poisson.median(100.0, 0)
+
+    def test_07(self):
+        assert rl.poisson.median(1.0, 5) == sc.poisson.median(1.0, 5)
+
+    def test_08(self):
+        assert rl.poisson.median(0.000001, 0) == sc.poisson.median(0.000001, 0)
+
+    def test_09(self):
+        assert rl.poisson.median(1e6, 0) == sc.poisson.median(1e6, 0)
+
+    def test_10(self):
+        with pytest.raises(Exception):
+            rl.poisson.median(-1.0, 0)
+
+    def test_11(self):
+        with pytest.raises(Exception):
+            rl.poisson.median(float('inf'), 0)
+    
+    def test_12(self):
+        with pytest.raises(Exception):
+            rl.poisson.median(float('nan'), 0)
+
+    def test_13(self):
+        assert rl.poisson.median(2.0, -3) == sc.poisson.median(2.0, -3)
+
+    def test_14(self):
+        assert rl.poisson.median(0.5, 0) == sc.poisson.median(0.5, 0)
+
+    def test_15(self):
+        assert rl.poisson.median(1.5, 0) == sc.poisson.median(1.5, 0)
+
+    def test_16(self):
+        assert rl.poisson.median(9.9, 0) == sc.poisson.median(9.9, 0)
+
+    def test_17(self):
+        assert rl.poisson.median(1.9999, 0) == sc.poisson.median(1.9999, 0)
+
+    def test_18(self):
+        assert rl.poisson.median(2.0001, 0) == sc.poisson.median(2.0001, 0)
+
+    def test_19(self):
+        assert rl.poisson.median(1e6, -5) == sc.poisson.median(1e6, -5)

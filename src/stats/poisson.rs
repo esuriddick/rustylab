@@ -381,6 +381,24 @@ pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
     return Ok(smart_round(result));
 }
 
+pub fn median(mu: f64, loc: i64) -> PMFResult<i64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    // Edge cases
+    let result: i64 = match mu {
+        0.0 => loc,
+
+        _ => (mu + 1.0 / 3.0 - 0.02 / mu + loc as f64).floor() as i64
+    };
+
+    // Output(s)
+    return Ok(result.max(loc));
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -622,6 +640,52 @@ pub fn ppf_py(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
     ppf(q, mu, loc)
 }
 
+/// # median
+/// Computes the median of a Poisson distribution with rate parameter `mu`,
+/// optionally shifted by a location parameter `loc`.
+///
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
+/// the median is the smallest integer `k` such that the cumulative distribution
+/// function (CDF) at `k` is at least 0.5, shifted by `loc`. The formula used
+/// is an approximation for the median of a Poisson distribution, valid for `mu > 0`.
+/// For `mu = 0`, the distribution is degenerate, and the median is simply `loc`.
+///
+/// ## Mathematical Definition
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
+/// the median is:
+///
+/// ![poisson.median(mu, loc)](https://latex.codecogs.com/svg.image?m%3D%5Clfloor%5Cmu%2B%5Cfrac%7B1%7D%7B3%7D-%5Cfrac%7B0.02%7D%7B%5Cmu%7D%2Bloc%5Crfloor)
+///
+/// ## Arguments
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The smallest integer `m + loc` such that the cumulative distribution function of a Poisson
+/// distribution with mean `mu` evaluated at `m + loc` is greater than or equal to `0.5`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.median(1)
+/// 1
+/// 
+/// >>> poisson.median(2)
+/// 2
+/// 
+/// >>> poisson.median(0, 5)
+/// 5
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+#[pyfunction(name = "median")]
+#[pyo3(signature = (mu, loc = 0))]
+pub fn median_py(mu: f64, loc: i64) -> PMFResult<i64> {
+    median(mu, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -631,5 +695,6 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(median_py, m)?)?;
     Ok(())
 }
