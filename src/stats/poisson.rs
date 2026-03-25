@@ -388,7 +388,6 @@ pub fn median(mu: f64, loc: i64) -> PMFResult<i64> {
     }
 
     // Engine
-    // Edge cases
     let result: i64 = match mu {
         0.0 => loc,
 
@@ -397,6 +396,19 @@ pub fn median(mu: f64, loc: i64) -> PMFResult<i64> {
 
     // Output(s)
     return Ok(result.max(loc));
+}
+
+pub fn mean(mu: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let result: f64 = mu + loc as f64;
+
+    // Output(s)
+    return Ok(smart_round(result));
 }
 
 // PYTHON
@@ -686,6 +698,50 @@ pub fn median_py(mu: f64, loc: i64) -> PMFResult<i64> {
     median(mu, loc)
 }
 
+/// # mean
+/// Computes the mean of a Poisson distribution with rate parameter `mu`,
+/// optionally shifted by a location parameter `loc`.
+///
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
+/// the mean is the rate parameter `mu` shifted by the location offset `loc`.
+/// This is mathematically equivalent to adding the location shift to the mean:
+/// `mean = mu + loc`.
+///
+/// ## Mathematical Definition
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
+/// the mean is:
+///
+/// ![poisson.mean(mu, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D%20%3D%20%5Cmu%20%2B%20%5Ctext%7Bloc%7D)
+///
+/// ## Arguments
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The mean of the Poisson distribution, shifted by the location offset `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.mean(1.0, 0)
+/// 1.0
+///
+/// >>> poisson.mean(2.5, 3)
+/// 5.5
+///
+/// >>> poisson.mean(0.0, 5)
+/// 5.0
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+#[pyfunction(name = "mean")]
+#[pyo3(signature = (mu, loc = 0))]
+pub fn mean_py(mu: f64, loc: i64) -> PMFResult<f64> {
+    mean(mu, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -696,5 +752,6 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
     m.add_function(wrap_pyfunction!(median_py, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_py, m)?)?;
     Ok(())
 }

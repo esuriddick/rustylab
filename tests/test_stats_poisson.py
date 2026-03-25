@@ -501,3 +501,67 @@ class TestPoissonMedian:
 
     def test_19(self):
         assert rl.poisson.median(1e6, -5) == sc.poisson.median(1e6, -5)
+
+#-----------------------------------------------------------------------------#
+# ---- POISSON.MEAN(mu, loc)
+#-----------------------------------------------------------------------------#
+class TestPoissonMean:
+    def test_01(self):
+        assert rl.poisson.mean(1.0, 0) == sc.poisson.mean(1.0, 0)
+
+    def test_02(self):
+        assert rl.poisson.mean(2.0, 0) == sc.poisson.mean(2.0, 0)
+
+    def test_03(self):
+        assert rl.poisson.mean(10.0, 0) == sc.poisson.mean(10.0, 0)
+
+    def test_04(self):
+        assert rl.poisson.mean(0.0, 0) == sc.poisson.mean(0.0, 0)
+
+    def test_05(self):
+        assert rl.poisson.mean(0.0001, 0) == sc.poisson.mean(0.0001, 0)
+
+    def test_06(self):
+        assert rl.poisson.mean(100.0, 0) == sc.poisson.mean(100.0, 0)
+
+    def test_07(self):
+        assert rl.poisson.mean(1.0, 5) == sc.poisson.mean(1.0, 5)
+
+    def test_08(self):
+        assert rl.poisson.mean(0.000001, 0) == sc.poisson.mean(0.000001, 0)
+
+    def test_09(self):
+        assert rl.poisson.mean(1e6, 0) == sc.poisson.mean(1e6, 0)
+
+    def test_10(self):
+        with pytest.raises(Exception):
+            rl.poisson.mean(-1.0, 0)
+
+    def test_11(self):
+        with pytest.raises(Exception):
+            rl.poisson.mean(float('inf'), 0)
+
+    def test_12(self):
+        with pytest.raises(Exception):
+            rl.poisson.mean(float('nan'), 0)
+
+    def test_13(self):
+        assert rl.poisson.mean(2.0, -3) == sc.poisson.mean(2.0, -3)
+
+    def test_14(self):
+        assert rl.poisson.mean(0.5, 0) == sc.poisson.mean(0.5, 0)
+
+    def test_15(self):
+        assert rl.poisson.mean(1.5, 0) == sc.poisson.mean(1.5, 0)
+
+    def test_16(self):
+        assert rl.poisson.mean(9.9, 0) == sc.poisson.mean(9.9, 0)
+
+    def test_17(self):
+        assert rl.poisson.mean(1.9999, 0) == sc.poisson.mean(1.9999, 0)
+
+    def test_18(self):
+        assert rl.poisson.mean(2.0001, 0) == sc.poisson.mean(2.0001, 0)
+
+    def test_19(self):
+        assert rl.poisson.mean(1e6, -5) == sc.poisson.mean(1e6, -5)
