@@ -544,7 +544,7 @@ pub fn mean_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 
 /// # var
 /// Computes the variance of a discrete uniform distribution on the integer
-/// interval `[low, high]`, optionally shifted by a location parameter `loc`.
+/// interval `[low, high]`.
 ///
 /// A discrete uniform distribution over integers assigns equal probability to
 /// every value in its support. For the interval `[low, high]`, the support
@@ -553,8 +553,7 @@ pub fn mean_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// remains unchanged because it is invariant under constant shifts.
 ///
 /// ## Mathematical Definition
-/// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
-/// with location shift `loc`, the variance is:
+/// For a discrete uniform distribution over the integers `{low, low+1, …, high}`, the variance is:
 ///
 /// ![randint.var(low, high, loc)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D)
 ///
@@ -592,7 +591,7 @@ pub fn var_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 
 /// # std
 /// Computes the standard deviation of a discrete uniform distribution on the
-/// integer interval `[low, high]`, optionally shifted by a location parameter `loc`.
+/// integer interval `[low, high]`.
 ///
 /// A discrete uniform distribution over integers assigns equal probability to
 /// every value in its support. For the interval `[low, high]`, the support
@@ -601,8 +600,7 @@ pub fn var_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// deviation remains unchanged because it is invariant under constant shifts.
 ///
 /// ## Mathematical Definition
-/// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
-/// with location shift `loc`, the standard deviation is:
+/// For a discrete uniform distribution over the integers `{low, low+1, …, high}`, the standard deviation is:
 ///
 /// ![randint.std(low, high, loc)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Csqrt%7B%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D%7D)
 ///
@@ -652,9 +650,9 @@ pub fn std_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the central confidence interval is:
 ///
-/// ![randint.interval(confidence, low, high, loc)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+/// ![randint.interval(confidence, low, high, loc)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cbigl%5BQ%28%5Ctfrac%7B%5Calpha%7D%7B2%7D%2C%5Ctext%7Blow%7D%2C%5Ctext%7Bhigh%7D%2C%5Ctext%7Bloc%7D%29%2CQ%281-%5Ctfrac%7B%5Calpha%7D%7B2%7D%2C%5Ctext%7Blow%7D%2C%5Ctext%7Bhigh%7D%2C%5Ctext%7Bloc%7D%29%5Cbigr%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
 ///
-/// Where `Q(q)` is the discrete uniform distribution quantile function (PPF).
+/// Where `Q(q, low, high, loc)` is the discrete uniform distribution quantile function (PPF).
 /// 
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.
