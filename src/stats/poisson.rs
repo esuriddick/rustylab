@@ -367,12 +367,12 @@ pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
                 result = k as f64;
                 break;
             }
-            pmf_k *= (k - loc) as f64 / mu;
             cdf_k -= pmf_k;
             if cdf_k < q {
                 result = k as f64;
                 break;
-            } 
+            }
+            pmf_k *= (k - loc) as f64 / mu; 
             k -= 1;
         }
     }
@@ -409,6 +409,54 @@ pub fn mean(mu: f64, loc: i64) -> PMFResult<f64> {
 
     // Output(s)
     return Ok(smart_round(result));
+}
+
+pub fn var(mu: f64, _loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let result: f64 = mu;
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn std(mu: f64, _loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let result: f64 = mu.sqrt();
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
+    // Input(s)
+    if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+        return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+    }
+
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let alpha: f64 = 1.0 - confidence;
+    let lower_q: f64 = alpha / 2.0;
+    let upper_q: f64 = 1.0 - alpha / 2.0;
+    let lower: f64 = ppf(lower_q, mu, loc)?.floor();
+    let upper: f64 = ppf(upper_q, mu, loc)?.ceil();
+    let result: (f64, f64) = (lower, upper);
+    
+    // Output(s)
+    return Ok(result);
 }
 
 // PYTHON
@@ -704,8 +752,6 @@ pub fn median_py(mu: f64, loc: i64) -> PMFResult<i64> {
 ///
 /// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
 /// the mean is the rate parameter `mu` shifted by the location offset `loc`.
-/// This is mathematically equivalent to adding the location shift to the mean:
-/// `mean = mu + loc`.
 ///
 /// ## Mathematical Definition
 /// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
@@ -742,6 +788,137 @@ pub fn mean_py(mu: f64, loc: i64) -> PMFResult<f64> {
     mean(mu, loc)
 }
 
+/// # var
+/// Computes the variance of a Poisson distribution with rate parameter `mu`.
+///
+/// For a Poisson distribution with rate parameter `mu`, the variance is equal to the rate parameter.
+///
+/// ## Mathematical Definition
+/// For a Poisson distribution with rate parameter `mu`, the variance is:
+///
+/// ![poisson.var(mu)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%20%3D%20%5Cmu)
+///
+/// ## Arguments
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///           This parameter does not affect the variance.
+///
+/// ## Returns
+/// The variance of the Poisson distribution.
+/// The result is unaffected by the location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.var(1.0, 0)
+/// 1.0
+///
+/// >>> poisson.var(2.5, 3)
+/// 2.5
+///
+/// >>> poisson.var(0.0, 5)
+/// 0.0
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+#[pyfunction(name = "var")]
+#[pyo3(signature = (mu, loc = 0))]
+pub fn var_py(mu: f64, loc: i64) -> PMFResult<f64> {
+    var(mu, loc)
+}
+
+/// # std
+/// Computes the standard deviation of a Poisson distribution with rate parameter `mu`.
+///
+/// For a Poisson distribution with rate parameter `mu`, the standard deviation is equal to the square
+/// root of the rate parameter.
+///
+/// ## Mathematical Definition
+/// For a Poisson distribution with rate parameter `mu`, the standard deviation is:
+///
+/// ![poisson.std(mu)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%20%3D%20%5Csqrt%7B%5Cmu%7D)
+///
+/// ## Arguments
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///           This parameter does not affect the variance.
+///
+/// ## Returns
+/// The standard deviation of the Poisson distribution.
+/// The result is unaffected by the location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.std(1.0, 0)
+/// 1.0
+///
+/// >>> poisson.std(2.5, 3)
+/// 1.5811388300841898
+///
+/// >>> poisson.std(0.0, 5)
+/// 0.0
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+#[pyfunction(name = "std")]
+#[pyo3(signature = (mu, loc = 0))]
+pub fn std_py(mu: f64, loc: i64) -> PMFResult<f64> {
+    std(mu, loc)
+}
+
+/// # interval
+/// Computes the confidence interval for a Poisson distribution with rate parameter `mu`,
+/// optionally shifted by a location parameter `loc`.
+///
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`, this function
+/// calculates the lower and upper bounds of the confidence interval at the specified confidence level.
+///
+/// ## Mathematical Definition
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`, the central
+/// confidence interval at confidence level `confidence` is:
+///
+/// ![poisson.interval(confidence, mu, loc)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5BQ%5Cleft%28%5Cfrac%7B%5Calpha%7D%7B2%7D%2C%5Cmu%2C%5Ctext%7Bloc%7D%5Cright%29%2CQ%5Cleft%281-%5Cfrac%7B%5Calpha%7D%7B2%7D%2C%5Cmu%2C%5Ctext%7Bloc%7D%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+/// 
+/// Where `Q(q, mu, loc)` is the Poisson distribution quantile function (PPF).
+///
+/// ## Arguments
+/// * `confidence` — Desired confidence level in `[0, 1]`.
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// A tuple `(L, U)` representing the lower and upper bounds of the
+/// central confidence interval for the shifted Poisson distribution.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// poisson.interval(0.95, 5.0)
+/// (0.0, 10.0)
+///
+/// poisson.interval(0.99, 2.0, 1)
+/// (1.0, 7.0)
+/// 
+/// poisson.interval(0.27, 6.0)
+/// (5.0, 7.0)
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "interval")]
+#[pyo3(signature = (confidence, mu, loc = 0))]
+pub fn interval_py(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
+    interval(confidence, mu, loc)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -753,5 +930,8 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
     m.add_function(wrap_pyfunction!(median_py, m)?)?;
     m.add_function(wrap_pyfunction!(mean_py, m)?)?;
+    m.add_function(wrap_pyfunction!(var_py, m)?)?;
+    m.add_function(wrap_pyfunction!(std_py, m)?)?;
+    m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
 }

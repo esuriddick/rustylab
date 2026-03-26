@@ -502,6 +502,23 @@ class TestPoissonMedian:
     def test_19(self):
         assert rl.poisson.median(1e6, -5) == sc.poisson.median(1e6, -5)
 
+    def test_20(self):
+        mus = [0.1, 1.0, 5.0, 20.0]
+        locs = [0, 5, -3, 10]
+        for mu, loc in zip(mus, locs):
+            result = rl.poisson.median(mu, loc)
+            expected = sc.poisson.median(mu, loc)
+            assert result == expected
+
+    def test_21(self):
+        rng = np.random.RandomState(123)
+        for _ in range(200):
+            mu = rng.uniform(0.1, 50.0)
+            loc = rng.randint(-20, 20)
+            result = rl.poisson.median(mu, loc)
+            expected = sc.poisson.median(mu, loc)
+            assert result == expected
+
 #-----------------------------------------------------------------------------#
 # ---- POISSON.MEAN(mu, loc)
 #-----------------------------------------------------------------------------#
@@ -565,3 +582,263 @@ class TestPoissonMean:
 
     def test_19(self):
         assert rl.poisson.mean(1e6, -5) == sc.poisson.mean(1e6, -5)
+
+    def test_20(self):
+        mus = [0.1, 1.0, 5.0, 20.0]
+        locs = [0, 5, -3, 10]
+        for mu, loc in zip(mus, locs):
+            result = rl.poisson.mean(mu, loc)
+            expected = sc.poisson.mean(mu, loc)
+            assert result == expected
+
+    def test_21(self):
+        rng = np.random.RandomState(123)
+        for _ in range(200):
+            mu = rng.uniform(0.1, 50.0)
+            loc = rng.randint(-20, 20)
+            result = rl.poisson.mean(mu, loc)
+            expected = sc.poisson.mean(mu, loc)
+            assert result == expected
+
+#-----------------------------------------------------------------------------#
+# ---- POISSON.VAR(mu, loc)
+#-----------------------------------------------------------------------------#
+class TestPoissonVar:
+    def test_01(self):
+        assert rl.poisson.var(1.0) == sc.poisson.var(1.0)
+
+    def test_02(self):
+        assert rl.poisson.var(2.0) == sc.poisson.var(2.0)
+
+    def test_03(self):
+        assert rl.poisson.var(10.0) == sc.poisson.var(10.0)
+
+    def test_04(self):
+        assert rl.poisson.var(0.0) == sc.poisson.var(0.0)
+
+    def test_05(self):
+        assert rl.poisson.var(0.0001) == sc.poisson.var(0.0001)
+
+    def test_06(self):
+        assert rl.poisson.var(100.0) == sc.poisson.var(100.0)
+
+    def test_07(self):
+        assert rl.poisson.var(1e6) == sc.poisson.var(1e6)
+
+    def test_08(self):
+        assert rl.poisson.var(0.000001) == sc.poisson.var(0.000001)
+
+    def test_09(self):
+        assert rl.poisson.var(0.5) == sc.poisson.var(0.5)
+
+    def test_10(self):
+        with pytest.raises(Exception):
+            rl.poisson.var(-1.0)
+
+    def test_11(self):
+        with pytest.raises(Exception):
+            rl.poisson.var(float('inf'))
+
+    def test_12(self):
+        with pytest.raises(Exception):
+            rl.poisson.var(float('nan'))
+
+    def test_13(self):
+        assert rl.poisson.var(1.5, 5) == sc.poisson.var(1.5, 5)
+
+    def test_14(self):
+        assert rl.poisson.var(9.9) == sc.poisson.var(9.9)
+
+    def test_15(self):
+        assert rl.poisson.var(1.9999) == sc.poisson.var(1.9999)
+
+    def test_16(self):
+        assert rl.poisson.var(2.0001) == sc.poisson.var(2.0001)
+
+    def test_17(self):
+        assert rl.poisson.var(1.999999) == sc.poisson.var(1.999999)
+
+    def test_18(self):
+        assert rl.poisson.var(2.000001) == sc.poisson.var(2.000001)
+
+    def test_19(self):
+        assert rl.poisson.var(1e9, -3) == sc.poisson.var(1e9, -3)
+
+    def test_20(self):
+        mus = [0.1, 1.0, 5.0, 20.0]
+        locs = [0, 5, -3, 10]
+        for mu, loc in zip(mus, locs):
+            result = rl.poisson.var(mu, loc)
+            expected = sc.poisson.var(mu, loc)
+            assert result == expected
+
+    def test_21(self):
+        rng = np.random.RandomState(123)
+        for _ in range(200):
+            mu = rng.uniform(0.1, 50.0)
+            loc = rng.randint(-20, 20)
+            result = rl.poisson.var(mu, loc)
+            expected = sc.poisson.var(mu, loc)
+            assert result == expected
+
+#-----------------------------------------------------------------------------#
+# ---- POISSON.STD(mu, loc)
+#-----------------------------------------------------------------------------#
+class TestPoissonStd:
+    def test_01(self):
+        assert rl.poisson.std(1.0) == sc.poisson.std(1.0)
+
+    def test_02(self):
+        assert rl.poisson.std(2.0) == sc.poisson.std(2.0)
+
+    def test_03(self):
+        assert rl.poisson.std(10.0) == sc.poisson.std(10.0)
+
+    def test_04(self):
+        assert rl.poisson.std(0.0) == sc.poisson.std(0.0)
+
+    def test_05(self):
+        assert rl.poisson.std(0.0001) == sc.poisson.std(0.0001)
+
+    def test_06(self):
+        assert rl.poisson.std(100.0) == sc.poisson.std(100.0)
+
+    def test_07(self):
+        assert rl.poisson.std(1e6) == sc.poisson.std(1e6)
+
+    def test_08(self):
+        assert rl.poisson.std(0.000001) == sc.poisson.std(0.000001)
+
+    def test_09(self):
+        assert rl.poisson.std(0.5) == sc.poisson.std(0.5)
+
+    def test_10(self):
+        with pytest.raises(Exception):
+            rl.poisson.std(-1.0)
+
+    def test_11(self):
+        with pytest.raises(Exception):
+            rl.poisson.std(float('inf'))
+
+    def test_12(self):
+        with pytest.raises(Exception):
+            rl.poisson.std(float('nan'))
+
+    def test_13(self):
+        assert rl.poisson.std(1.5, 5) == sc.poisson.std(1.5, 5)
+
+    def test_14(self):
+        assert rl.poisson.std(9.9) == sc.poisson.std(9.9)
+
+    def test_15(self):
+        assert rl.poisson.std(1.9999) == sc.poisson.std(1.9999)
+
+    def test_16(self):
+        assert rl.poisson.std(2.0001) == sc.poisson.std(2.0001)
+
+    def test_17(self):
+        assert rl.poisson.std(1.999999) == sc.poisson.std(1.999999)
+
+    def test_18(self):
+        assert rl.poisson.std(2.000001) == sc.poisson.std(2.000001)
+
+    def test_19(self):
+        assert rl.poisson.std(1e9, -3) == sc.poisson.std(1e9, -3)
+
+    def test_20(self):
+        mus = [0.1, 1.0, 5.0, 20.0]
+        locs = [0, 5, -3, 10]
+        for mu, loc in zip(mus, locs):
+            result = rl.poisson.std(mu, loc)
+            expected = sc.poisson.std(mu, loc)
+            assert result == expected
+
+    def test_21(self):
+        rng = np.random.RandomState(123)
+        for _ in range(200):
+            mu = rng.uniform(0.1, 50.0)
+            loc = rng.randint(-20, 20)
+            result = rl.poisson.std(mu, loc)
+            expected = sc.poisson.std(mu, loc)
+            assert np.isclose(result, expected)
+
+#-----------------------------------------------------------------------------#
+# ---- POISSON.INTERVAL(confidence, mu, loc)
+#-----------------------------------------------------------------------------#
+class TestPoissonInterval:
+    def test_01(self):
+        assert rl.poisson.interval(0.95, 5.0, 0) == sc.poisson.interval(0.95, 5.0, 0)
+
+    def test_02(self):
+        assert rl.poisson.interval(0.90, 2.0, 0) == sc.poisson.interval(0.90, 2.0, 0)
+
+    def test_03(self):
+        assert rl.poisson.interval(0.80, 2.0, 5) == sc.poisson.interval(0.80, 2.0, 5)
+
+    def test_04(self):
+        assert rl.poisson.interval(0.99, 0.1, 0) == sc.poisson.interval(0.99, 0.1, 0)
+
+    def test_05(self):
+        assert rl.poisson.interval(0.75, 3.5, 10) == sc.poisson.interval(0.75, 3.5, 10)
+
+    def test_06(self):
+        assert rl.poisson.interval(0.50, 10.0, 0) == sc.poisson.interval(0.50, 10.0, 0)
+
+    def test_07(self):
+        assert rl.poisson.interval(0.50, 10.0, 5) == sc.poisson.interval(0.50, 10.0, 5)
+
+    def test_08(self):
+        assert rl.poisson.interval(0.95, 100.0, 0) == sc.poisson.interval(0.95, 100.0, 0)
+
+    def test_09(self):
+        assert rl.poisson.interval(0.95, 100.0, -5) == sc.poisson.interval(0.95, 100.0, -5)
+
+    def test_10(self):
+        assert rl.poisson.interval(0.90, 50.0, 0) == sc.poisson.interval(0.90, 50.0, 0)
+
+    def test_11(self):
+        assert rl.poisson.interval(0.99, 20.0, 0) == sc.poisson.interval(0.99, 20.0, 0)
+
+    def test_12(self):
+        assert rl.poisson.interval(0.80, 15.0, 0) == sc.poisson.interval(0.80, 15.0, 0)
+
+    def test_13(self):
+        assert rl.poisson.interval(0.80, 15.0, 10) == sc.poisson.interval(0.80, 15.0, 10)
+
+    def test_14(self):
+        with pytest.raises(Exception):
+            rl.poisson.interval(0.95, -1.0, 0)
+
+    def test_15(self):
+        with pytest.raises(Exception):
+            rl.poisson.interval(0.95, float("inf"), 0)
+
+    def test_16(self):
+        with pytest.raises(Exception):
+            rl.poisson.interval(0.95, float("-inf"), 0)
+
+    def test_17(self):
+        with pytest.raises(Exception):
+            rl.poisson.interval("abc", 5.0, 0)
+
+    def test_18(self):
+        with pytest.raises(Exception):
+            rl.poisson.interval(0.95, "abc", 0)
+
+    def test_19(self):
+        mus = [0.1, 1.0, 5.0, 20.0]
+        locs = [0, 5, -3, 10]
+        for mu, loc in zip(mus, locs):
+            result = rl.poisson.interval(0.90, mu, loc)
+            expected = sc.poisson.interval(0.90, mu, loc)
+            assert result == expected
+
+    def test_20(self):
+        rng = np.random.RandomState(123)
+        for _ in range(200):
+            confidence = rng.uniform(0.01, 0.99)
+            mu = rng.uniform(0.1, 50.0)
+            loc = rng.randint(-20, 20)
+            result = rl.poisson.interval(confidence, mu, loc)
+            expected = sc.poisson.interval(confidence, mu, loc)
+            assert result == expected
