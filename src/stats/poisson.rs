@@ -448,9 +448,9 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
     }
 
     // Engine
-    let alpha: f64 = 1.0 - confidence;
+    let alpha: f64 = smart_round(1.0 - confidence);
     let lower_q: f64 = alpha / 2.0;
-    let upper_q: f64 = 1.0 - alpha / 2.0;
+    let upper_q: f64 = smart_round(1.0 - alpha / 2.0);
     let lower: f64 = ppf(lower_q, mu, loc)?.floor();
     let upper: f64 = ppf(upper_q, mu, loc)?.ceil();
     let result: (f64, f64) = (lower, upper);
@@ -900,7 +900,7 @@ pub fn std_py(mu: f64, loc: i64) -> PMFResult<f64> {
 /// >>> from rustylab.stats import poisson
 /// 
 /// poisson.interval(0.95, 5.0)
-/// (0.0, 10.0)
+/// (1.0, 10.0)
 ///
 /// poisson.interval(0.99, 2.0, 1)
 /// (1.0, 7.0)

@@ -190,9 +190,9 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
     }
 
     // Engine
-    let alpha: f64 = 1.0 - confidence;
+    let alpha: f64 = smart_round(1.0 - confidence);
     let lower_q: f64 = alpha / 2.0;
-    let upper_q: f64 = 1.0 - alpha / 2.0;
+    let upper_q: f64 = smart_round(1.0 - alpha / 2.0);
     let lower: i64 = ppf(lower_q, low, high, loc)?;
     let upper: i64 = ppf(upper_q, low, high, loc)?;
     let result: (i64, i64) = (lower, upper);
