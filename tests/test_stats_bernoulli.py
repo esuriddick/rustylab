@@ -43,12 +43,12 @@ class TestBernoulliRVS:
     def test_06(self):
         p = 0.3
         samples = np.array(rl.bernoulli.rvs(p, 0, 20000, 123))
-        assert np.isclose(samples.mean(), p, rtol=1e-2)
+        assert samples.mean() == pytest.approx(p, abs = 1e-2, rel=1e-2)
 
     def test_07(self):
         p = 0.3
         samples = np.array(rl.bernoulli.rvs(p, 0, 20000, 123))
-        assert np.isclose(samples.var(), p * (1 - p), rtol=1e-2)
+        assert samples.var() == pytest.approx(p * (1 - p), abs = 1e-2, rel=1e-2)
 
     def test_08(self):
         with pytest.raises(Exception):

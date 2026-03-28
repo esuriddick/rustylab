@@ -47,12 +47,12 @@ class TestBinomRVS:
     def test_07(self):
         n, p = 200, 0.3
         samples = np.array(rl.binom.rvs(n, p, 0, 20000, 123))
-        assert np.isclose(samples.mean(), n * p, rtol=1e-2)
+        assert samples.mean() == pytest.approx(n * p, abs = 1e-2, rel=1e-2)
 
     def test_08(self):
         n, p = 200, 0.3
         samples = np.array(rl.binom.rvs(n, p, 0, 20000, 123))
-        assert np.isclose(samples.var(), n * p * (1 - p), rtol=1e-2)
+        assert samples.var() == pytest.approx(n * p * (1 - p), abs = 1e-2, rel=1e-2)
 
     def test_09(self):
         out = rl.binom.rvs(100, 0.2, 0, 5000, 123)

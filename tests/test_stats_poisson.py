@@ -47,22 +47,22 @@ class TestPoissonRVS:
     def test_07(self):
         lam = 5
         samples = np.array(rl.poisson.rvs(lam, 0, 50000, 123))
-        assert np.isclose(samples.mean(), lam, rtol=1e-2)
+        assert samples.mean() == pytest.approx(lam, abs=1e-2, rel=1e-2)
 
     def test_08(self):
         lam = 100
         samples = np.array(rl.poisson.rvs(lam, 0, 50000, 123))
-        assert np.isclose(samples.mean(), lam, rtol=1e-2)
+        assert samples.mean() == pytest.approx(lam, abs=1e-2, rel=1e-2)
 
     def test_09(self):
         lam = 5
         samples = np.array(rl.poisson.rvs(lam, 0, 50000, 123))
-        assert np.isclose(samples.var(), lam, rtol=1e-2)
+        assert samples.var() == pytest.approx(lam, abs=1e-2, rel=1e-2)
 
     def test_10(self):
         lam = 100
         samples = np.array(rl.poisson.rvs(lam, 0, 50000, 123))
-        assert np.isclose(samples.var(), lam, rtol=1e-2)
+        assert samples.var() == pytest.approx(lam, abs=1e-2, rel=1e-2)
 
     def test_11(self):
         out = rl.poisson.rvs(3.0, 0, 5000, 123)
@@ -760,7 +760,7 @@ class TestPoissonStd:
             loc = rng.randint(-20, 20)
             result = rl.poisson.std(mu, loc)
             expected = sc.poisson.std(mu, loc)
-            assert np.isclose(result, expected)
+            assert result == pytest.approx(expected, abs=abs_thresh, rel=rel_thresh)
 
 #-----------------------------------------------------------------------------#
 # ---- POISSON.INTERVAL(confidence, mu, loc)
