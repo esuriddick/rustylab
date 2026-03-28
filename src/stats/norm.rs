@@ -260,6 +260,99 @@ pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(smart_round(loc + scale * result));
 }
 
+pub fn median(loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    }
+
+    // Engine
+    let result: f64 = loc;
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn mean(loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    }
+
+    // Engine
+    let result: f64 = loc;
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn var(loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    }
+
+    // Engine
+    let result: f64 = scale * scale;
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn std(loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    }
+
+    // Engine
+    let result: f64 = scale;
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> {
+    // Input(s)
+    if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+        return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    }
+
+    // Engine
+    let alpha: f64 = smart_round(1.0 - confidence);
+    let lower_q: f64 = alpha / 2.0;
+    let lower: f64 = ppf(lower_q, loc, scale)?;
+    let upper: f64 = 2.0 * loc - lower; 
+    let result: (f64, f64) = (lower, upper);
+    
+    // Output(s)
+    return Ok(result);
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -321,7 +414,7 @@ pub fn rvs_py(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> P
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the PDF is:
 ///
-/// ![norm.pdf(x, μ, σ)](https://latex.codecogs.com/svg.image?f(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B%5Csigma%5Csqrt%7B2%5Cpi%7D%7D%5Cexp%5Cleft(-%5Cfrac%7B1%7D%7B2%7D%5Cleft(%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%7D%5Cright)%5E2%5Cright))
+/// ![norm.pdf(x, loc, scale)](https://latex.codecogs.com/svg.image?f(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B%5Csigma%5Csqrt%7B2%5Cpi%7D%7D%5Cexp%5Cleft(-%5Cfrac%7B1%7D%7B2%7D%5Cleft(%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%7D%5Cright)%5E2%5Cright))
 /// 
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
@@ -365,7 +458,7 @@ pub fn pdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the CDF is:
 ///
-/// ![norm.cdf(x, μ, σ)](https://latex.codecogs.com/svg.image?F(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft(-%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright))
+/// ![norm.cdf(x, loc, scale)](https://latex.codecogs.com/svg.image?F(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft(-%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright))
 ///
 /// where `erfc` is the complementary error function.
 ///
@@ -380,15 +473,15 @@ pub fn pdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## Examples
 /// ```
-/// from rustylab.stats import norm
+/// >>> from rustylab.stats import norm
 ///
-/// norm.cdf(0)
+/// >>> norm.cdf(0)
 /// 0.5
 /// 
-/// norm.cdf(1)
+/// >>> norm.cdf(1)
 /// 0.8413447460685429
 /// 
-/// norm.cdf(0, 0, 0.5)
+/// >>> norm.cdf(0, 0, 0.5)
 /// 0.5
 /// ```
 ///
@@ -412,7 +505,7 @@ pub fn cdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the SF is:
 ///
-/// ![norm.sf(x, μ, σ)](https://latex.codecogs.com/svg.image?S(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft(%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright))
+/// ![norm.sf(x, loc, scale)](https://latex.codecogs.com/svg.image?S(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft(%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright))
 ///
 /// where `erfc` is the complementary error function.
 ///
@@ -427,15 +520,15 @@ pub fn cdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## Examples
 /// ```
-/// from rustylab.stats import norm
+/// >>> from rustylab.stats import norm
 ///
-/// norm.sf(0)
+/// >>> norm.sf(0)
 /// 0.5
 ///
-/// norm.sf(1)
+/// >>> norm.sf(1)
 /// 0.15865525393145705
 ///
-/// norm.sf(0, 0, 0.5)
+/// >>> norm.sf(0, 0, 0.5)
 /// 0.5
 /// ```
 ///
@@ -460,7 +553,7 @@ pub fn sf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the PPF is:
 /// 
-/// ![norm.ppf(q, μ, σ)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7C%5Cmu%2C%5Csigma)%3D%5Cinf%5C%7Bk%5Cin%5Cmathbb%7BR%7D%3AP(X%5Cleq%20k)%5Cgeq%20q%5C%7D)
+/// ![norm.ppf(q, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7C%5Cmu%2C%5Csigma)%3D%5Cinf%5C%7Bk%5Cin%5Cmathbb%7BR%7D%3AP(X%5Cleq%20k)%5Cgeq%20q%5C%7D)
 ///
 /// ## Arguments
 /// * `q` — Probability value between 0 and 1.
@@ -473,15 +566,15 @@ pub fn sf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## Examples
 /// ```
-/// from rustylab.stats import norm
+/// >>> from rustylab.stats import norm
 ///
-/// norm.ppf(0.5)
+/// >>> norm.ppf(0.5)
 /// 0.0
 ///
-/// norm.ppf(0.8413447460685429)
+/// >>> norm.ppf(0.8413447460685429)
 /// 1.0
 ///
-/// norm.ppf(0.5, 0, 0.5)
+/// >>> norm.ppf(0.5, 0, 0.5)
 /// 0.0
 /// ```
 ///
@@ -497,6 +590,219 @@ pub fn ppf_py(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     ppf(q, loc, scale)
 }
 
+/// # median
+/// Computes the median of the normal (Gaussian) distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The median of a normal distribution is equal to its mean (`loc`), as the normal
+/// distribution is symmetric about its mean.
+///
+/// ## Mathematical Definition
+/// For a normal distribution with mean `loc` and standard deviation `scale`,
+/// the median is:
+///
+/// ![norm.median(loc, scale) = μ](https://latex.codecogs.com/svg.image?m%3D%5Cmu)
+///
+/// ## Arguments
+/// * `loc` — Mean (μ) of the distribution.
+/// * `scale` — Standard deviation (σ) of the distribution.
+///
+/// ## Returns
+/// The median of the normal distribution with mean `loc` and standard deviation `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import norm
+///
+/// >>> norm.median(0.0, 1.0)
+/// 0.0
+/// 
+/// >>> norm.median(2.0, 0.5)
+/// 2.0
+/// 
+/// >>> norm.median(3.5, 1.2)
+/// 3.5
+/// ```
+///
+/// ## References
+/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+#[pyfunction(name = "median")]
+#[pyo3(signature = (loc = 0.0, scale = 1.0))]
+pub fn median_py(loc: f64, scale: f64) -> PMFResult<f64> {
+    median(loc, scale)
+}
+
+/// # mean
+/// Computes the mean of the normal (Gaussian) distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The mean of a normal distribution is equal to its location (`loc`) parameter.
+///
+/// ## Mathematical Definition
+/// For a normal distribution with mean `loc` and standard deviation `scale`,
+/// the mean is:
+///
+/// ![norm.mean(loc, scale)](https://latex.codecogs.com/svg.image?m%3D%5Cmu)
+///
+/// ## Arguments
+/// * `loc` — Mean (μ) of the distribution.
+/// * `scale` — Standard deviation (σ) of the distribution.
+///
+/// ## Returns
+/// The mean of the normal distribution with mean `loc` and standard deviation `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import norm
+///
+/// >>> norm.mean(0.0, 1.0)
+/// 0.0
+/// 
+/// >>> norm.mean(2.0, 0.5)
+/// 2.0
+/// 
+/// >>> norm.mean(3.5, 1.2)
+/// 3.5
+/// ```
+///
+/// ## References
+/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+#[pyfunction(name = "mean")]
+#[pyo3(signature = (loc = 0.0, scale = 1.0))]
+pub fn mean_py(loc: f64, scale: f64) -> PMFResult<f64> {
+    mean(loc, scale)
+}
+
+/// # var
+/// Computes the variance of the normal (Gaussian) distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The variance of a normal distribution is equal to the square of its scale (`scale`) parameter.
+///
+/// ## Mathematical Definition
+/// For a normal distribution with mean `loc` and standard deviation `scale`,
+/// the variance is:
+///
+/// ![norm.var(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%20%3D%20%5Csigma%5E2)
+///
+/// ## Arguments
+/// * `loc` — Mean (μ) of the distribution.
+/// * `scale` — Standard deviation (σ) of the distribution.
+///
+/// ## Returns
+/// The variance of the normal distribution with mean `loc` and standard deviation `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import norm
+///
+/// >>> norm.var(0.0, 1.0)
+/// 1.0
+///
+/// >>> norm.var(2.0, 0.5)
+/// 0.25
+///
+/// >>> norm.var(3.5, 1.2)
+/// 1.44
+/// ```
+///
+/// ## References
+/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+#[pyfunction(name = "var")]
+#[pyo3(signature = (loc = 0.0, scale = 1.0))]
+pub fn var_py(loc: f64, scale: f64) -> PMFResult<f64> {
+    var(loc, scale)
+}
+
+/// # std
+/// Computes the standard deviation of the normal (Gaussian) distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The standard deviation of a normal distribution is equal to its scale (`scale`) parameter.
+///
+/// ## Mathematical Definition
+/// For a normal distribution with mean `loc` and standard deviation `scale`,
+/// the standard deviation is:
+///
+/// ![norm.std(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%20%3D%20%5Csigma)
+///
+/// ## Arguments
+/// * `loc` — Mean (μ) of the distribution.
+/// * `scale` — Standard deviation (σ) of the distribution.
+///
+/// ## Returns
+/// The standard deviation of the normal distribution with mean `loc` and standard deviation `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import norm
+///
+/// >>> norm.std(0.0, 1.0)
+/// 1.0
+///
+/// >>> norm.std(2.0, 0.5)
+/// 0.5
+///
+/// >>> norm.std(3.5, 1.2)
+/// 1.2
+/// ```
+///
+/// ## References
+/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+#[pyfunction(name = "std")]
+#[pyo3(signature = (loc = 0.0, scale = 1.0))]
+pub fn std_py(loc: f64, scale: f64) -> PMFResult<f64> {
+    std(loc, scale)
+}
+
+/// # interval
+/// Computes the confidence interval of the normal (Gaussian) distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// For a normal distribution with mean `loc` and standard deviation `scale`, this function
+/// calculates the lower and upper bounds of the confidence interval at the specified confidence level.
+///
+/// ## Mathematical Definition
+/// For a normal distribution with mean `loc` and standard deviation `scale`, the central
+/// confidence interval at confidence level `confidence` is:
+///
+/// ![normal.interval(confidence, loc, scale)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5B%5Ctext%7BQ%7D%5Cleft%28%5Cfrac%7B%5Calpha%7D%7B2%7D%2C%5Ctext%7Bloc%7D%2C%5Ctext%7Bscale%7D%5Cright%29%2C%5Ctext%7BQ%7D%5Cleft%281-%5Cfrac%7B%5Calpha%7D%7B2%7D%2C%5Ctext%7Bloc%7D%2C%5Ctext%7Bscale%7D%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+///
+/// Where `Q(q, loc, scale)` is the normal distribution quantile function (PPF).
+///
+/// ## Arguments
+/// * `confidence` — Desired confidence level in `[0, 1]`.
+/// * `loc` — Mean (μ) of the distribution.
+/// * `scale` — Standard deviation (σ) of the distribution.
+///
+/// ## Returns
+/// A tuple `(L, U)` representing the lower and upper bounds of the
+/// central confidence interval for the normal distribution.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import norm
+///
+/// norm.interval(0.95, 0.0, 1.0)
+/// (-1.959963984540054, 1.959963984540054)
+///
+/// norm.interval(0.99, 5.0, 2.0)
+/// (-0.15165860709780077, 10.1516586070978)
+///
+/// norm.interval(0.27, 3.0, 0.5)
+/// (2.827437234264764, 3.172562765735236)
+/// ```
+///
+/// ## References
+/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "interval")]
+#[pyo3(signature = (confidence, loc = 0.0, scale = 1.0))]
+pub fn interval_py(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> {
+    interval(confidence, loc, scale)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -506,5 +812,10 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(median_py, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_py, m)?)?;
+    m.add_function(wrap_pyfunction!(var_py, m)?)?;
+    m.add_function(wrap_pyfunction!(std_py, m)?)?;
+    m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
 }
