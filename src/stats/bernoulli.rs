@@ -263,7 +263,7 @@ pub fn rvs_py(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFRe
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the PMF is:
 /// 
-/// ![bernoulli.pmf(k, p, loc)](https://latex.codecogs.com/svg.image?P(X=k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1-p,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=0,%5C%5Cp,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=1,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
+/// ![bernoulli.pmf(k, p, loc)](https://latex.codecogs.com/svg.image?f%28k%7Cp%2Cloc%29%3D%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1-p%2C%26%5Ctext%7Bif%7D%5C%3Bk-%5Ctext%7Bloc%7D%3D0%2C%5C%5Cp%2C%26%5Ctext%7Bif%7D%5C%3Bk-%5Ctext%7Bloc%7D%3D1%2C%5C%5C0%2C%26%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the PMF.
@@ -312,7 +312,7 @@ pub fn pmf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the CDF is:
 /// 
-/// ![bernoulli.cdf(k, p, loc)](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D0,&%5Ctext%7Bif%7D%5C;k%3C%5Ctext%7Bloc%7D,%5C%5C1-p,&%5Ctext%7Bif%7D%5C;%5Ctext%7Bloc%7D%3Ck%3Cloc&plus;1,%5C%5C1,&%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
+/// ![bernoulli.cdf(k, p, loc)](https://latex.codecogs.com/svg.image?F%28k%7Cp%2Cloc%29%3D%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D0%2C%26%5Ctext%7Bif%7D%5C%3Bk%3C%5Ctext%7Bloc%7D%2C%5C%5C1-p%2C%26%5Ctext%7Bif%7D%5C%3B%5Ctext%7Bloc%7D%3Ck%3Cloc%2B1%2C%5C%5C1%2C%26%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the CDF.
@@ -359,7 +359,7 @@ pub fn cdf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the survival
 /// function is:
 /// 
-/// ![bernoulli.sf(k, p, loc)](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1,&%5Ctext%7Bif%7D%5C;k%3C%5Ctext%7Bloc%7D,%5C%5Cp,&%5Ctext%7Bif%7D%5C;%5Ctext%7Bloc%7D%3Ck%3Cloc&plus;1,%5C%5C0,&%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
+/// ![bernoulli.sf(k, p, loc)](https://latex.codecogs.com/svg.image?S%28k%7Cp%2C%5Ctext%7Bloc%7D%29%3D%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1%2C%26%5Ctext%7Bif%7D%5C%3Bk%3C%5Ctext%7Bloc%7D%2C%5C%5Cp%2C%26%5Ctext%7Bif%7D%5C%3B%5Ctext%7Bloc%7D%3Ck%3Cloc%2B1%2C%5C%5C0%2C%26%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
 /// 
 /// ## Arguments
 /// * `k` — Threshold value at which the survival probability is evaluated.
@@ -406,7 +406,7 @@ pub fn sf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the PPF is:
 /// 
-/// ![bernoulli.ppf(q, p, loc)](https://latex.codecogs.com/svg.image?%5Cmin%5C,k%5Cin%5C%7B%5C,loc,%5C;loc&plus;1%5C,%5C%7D:P(X%5Cle%20k)%5Cge%20q%20)
+/// ![bernoulli.ppf(q, p, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D%28q%7Cp%2Cloc%29%3D%5Cmin%5C%2Ck%5Cin%5C%7B%5C%2Cloc%2C%5C%3Bloc%2B1%5C%2C%5C%7D%3AP%28X%5Cle%20k%29%5Cge%20q)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -457,7 +457,7 @@ pub fn ppf_py(q: f64, p: f64, loc: i64) -> PMFResult<i64> {
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the median is:
 ///
-/// ![bernoulli.median(p, loc)](https://latex.codecogs.com/svg.image?m=\min\{k\in\{loc,loc+1\}:P(X\le&space;k)\ge&space;1/2\})
+/// ![bernoulli.median(p, loc)](https://latex.codecogs.com/svg.image?m%3D%5Cmin%5C%7Bk%5Cin%5C%7Bloc%2Cloc%2B1%5C%7D%3AP%28X%5Cle%20k%29%5Cge%201%2F2%5C%7D)
 ///
 /// ## Arguments
 /// * `p` — Probability of success in a single trial.
@@ -501,7 +501,7 @@ pub fn median_py(p: f64, loc: i64) -> PMFResult<i64> {
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the mean is:
 ///
-/// ![bernoulli.mean(p, loc)](https://latex.codecogs.com/svg.image?\mathbb{E}[X]=p&plus;loc)
+/// ![bernoulli.mean(p, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D%3Dp%2Bloc)
 ///
 /// ## Arguments
 /// * `p` — Probability of success in a single trial.
@@ -544,7 +544,7 @@ pub fn mean_py(p: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the variance is:
 ///
-/// ![bernoulli.var(p, loc)](https://latex.codecogs.com/svg.image?\sigma^2(X)=p(1-p))
+/// ![bernoulli.var(p, loc)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%3Dp%281-p%29)
 ///
 /// ## Arguments
 /// * `p` — Probability of success in a single trial.
@@ -588,7 +588,7 @@ pub fn var_py(p: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the standard deviation is:
 ///
-/// ![bernoulli.std(p, loc)](https://latex.codecogs.com/svg.image?\sigma(X)=\sqrt{p\times(1-p)})
+/// ![bernoulli.std(p, loc)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%3D%5Csqrt%7Bp%5Ctimes%281-p%29%7D)
 ///
 /// ## Arguments
 /// * `p` — Probability of success in a single trial.
@@ -635,9 +635,9 @@ pub fn std_py(p: f64, loc: i64) -> PMFResult<f64> {
 /// For a Bernoulli(`p`) distribution with optional location shift `loc`,
 /// the central confidence interval is defined as:
 ///
-/// ![bernoulli.interval(confidence, p, loc)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+/// ![bernoulli.interval(confidence, p, loc)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5BQ%5Cleft%28%5Ctfrac%7B%5Calpha%7D%7B2%7D%2Cp%2Cloc%5Cright%29%2CQ%5Cleft%281-%5Ctfrac%7B%5Calpha%7D%7B2%7D%2Cp%2Cloc%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
 ///
-/// Where `Q(q)` is the Bernoulli quantile function (PPF).
+/// Where `Q(q, p, loc)` is the Bernoulli quantile function (PPF).
 /// 
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

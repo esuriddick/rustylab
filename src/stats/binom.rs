@@ -576,7 +576,7 @@ pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) 
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the PMF is:
 /// 
-/// ![binom.pmf(n, k, p, loc)](https://latex.codecogs.com/svg.image?P(X=k)=\binom{n}{k-loc}p^{\,k-loc}(1-p)^{\,n-(k-loc)},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
+/// ![binom.pmf(k, n, p, loc)](https://latex.codecogs.com/svg.image?f%28x%7Cn%2Cp%2Cloc%29%3D%5Cbinom%7Bn%7D%7Bk-%5Ctext%7Bloc%7D%7Dp%5E%7B%5C%2Ck-%5Ctext%7Bloc%7D%7D%281-p%29%5E%7B%5C%2Cn-%28k-%5Ctext%7Bloc%7D%29%7D%2C%5Cquad%20k%3D%5Ctext%7Bloc%7D%2C%5C%2C%5Ctext%7Bloc%7D%2B1%2C%5C%2C%5Cldots%2C%5C%2C%5Ctext%7Bloc%7D%2Bn)
 ///
 /// ## Arguments
 /// * `k` — Number of successes.
@@ -623,11 +623,11 @@ pub fn pmf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the CDF is:
 /// 
-/// ![binom.cdf(n, k, p, loc)](https://latex.codecogs.com/svg.image?F(k)=P(X\le&space;k)=\sum_{i=0}^{k-loc}\binom{n}{i}p^{\,i}(1-p)^{\,n-i},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
+/// ![binom.cdf(k, n, p, loc)](https://latex.codecogs.com/svg.image?F%28k%257Cn%2Cp%2Cloc%29%3D%255Csum_%257Bi%3D0%257D%255E%257Bk-loc%257D%255Cbinom%257Bn%257D%257Bi%257Dp%255E%257Bi%257D%281-p%29%255E%257Bn-i%257D%2C%255Cquad%2520k%3Dloc%2Cloc%26plus%3B1%2C%255Cldots%2Cloc%26plus%3Bn)
 ///
 /// Equivalently, using the regularized incomplete beta function:
 /// 
-/// ![binom.cdf(n, k, p, loc)](https://latex.codecogs.com/svg.image?F(k)=I_{1-p}(n-(k-loc),\;k-loc+1))
+/// ![binom.cdf(k, n, p, loc)](https://latex.codecogs.com/svg.image?F(k%7Cn,p,loc)=I_%7B1-p%7D(n-(k-loc),%5C,k-loc&plus;1))
 /// 
 /// ## Arguments
 /// * `k` — Upper bound on the number of observed successes.
@@ -675,11 +675,11 @@ pub fn cdf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the survival
 /// function is:
 /// 
-/// ![binom.sf(n, k, p, loc)](https://latex.codecogs.com/svg.image?S(k)=P(X\ge&space;k)=\sum_{i=k-loc}^{n}\binom{n}{i}p^{\,i}(1-p)^{\,n-i},\quad&space;k=loc,loc&plus;1,...,loc&plus;n)
+/// ![binom.sf(k, n, p, loc)](https://latex.codecogs.com/svg.image?S(k%7Cn,p,loc)=%5Csum_%7Bi=k-loc%7D%5E%7Bn%7D%5Cbinom%7Bn%7D%7Bi%7Dp%5E%7Bi%7D(1-p)%5E%7Bn-i%7D,%5Cquad%20k=loc,loc&plus;1,%5Cldots,loc&plus;n)
 ///
 /// Equivalently, using the regularized complemented incomplete beta function:
 /// 
-/// ![binom.sf(n, k, p, loc)](https://latex.codecogs.com/svg.image?S(k)=I_{p}(k-loc,\;n-(k-loc)+1))
+/// ![binom.sf(k, n, p, loc)](https://latex.codecogs.com/svg.image?S(k%7Cn,p,loc)=I_%7Bp%7D(k-loc,%5C;n-(k-loc)&plus;1))
 /// 
 /// ## Arguments
 /// * `k` — Upper bound on the number of observed successes.
@@ -727,7 +727,7 @@ pub fn sf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the PPF is:
 /// 
-/// ![binom.ppf(q, n, p, loc)](https://latex.codecogs.com/svg.image?%5Cmin%5C,k%5Cin%5C%7B%5C,loc,%5C;loc&plus;1,%5C;%5Cldots,%5C;loc&plus;n%5C,%5C%7D:%5C;P(X%5Cle%20k)%5Cge%20q%20)
+/// ![binom.ppf(q, n, p, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7Cn,p,loc)=%5Cmin%20k%5Cin%5C%7Bloc,loc&plus;1,%5Cldots,loc&plus;n%5C%7D:P(X%5Cle%20k)%5Cge%20q)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -779,7 +779,7 @@ pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the median is:
 ///
-/// ![binom.median(n, p, loc)](https://latex.codecogs.com/svg.image?m=\min\{k\in\{loc,\ldots,loc+n\}:P(X\le&space;k)\ge&space;1/2\})
+/// ![binom.median(n, p, loc)](https://latex.codecogs.com/svg.image?m=%5Cmin%5Cleft%5C%7Bk%5Cin%5C%7Bloc,%5Cldots,loc&plus;n%5C%7D:P(X%5Cle%20k)%5Cge%201/2%5Cright%5C%7D)
 ///
 /// Special cases handled explicitly:
 /// * If `p = 0.5`, the distribution is symmetric and the lower median is `floor(n/2) + loc`.
@@ -830,7 +830,7 @@ pub fn median_py(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the mean is:
 ///
-/// ![binom.mean(n, p, loc)](https://latex.codecogs.com/svg.image?\mathbb{E}[X]=n\times&space;p&plus;loc)
+/// ![binom.mean(n, p, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=n%5Ctimes%20p&plus;loc)
 ///
 /// ## Arguments
 /// * `n` — Total number of independent trials.
@@ -873,7 +873,7 @@ pub fn mean_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the variance is:
 ///
-/// ![binom.var(n, p, loc)](https://latex.codecogs.com/svg.image?\sigma^2(X)=n\times&space;p\times(1-p))
+/// ![binom.var(n, p, loc)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=n%5Ctimes%20p%5Ctimes(1-p))
 ///
 /// ## Arguments
 /// * `n` — Total number of independent trials.
@@ -918,7 +918,7 @@ pub fn var_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the standard deviation is:
 ///
-/// ![binom.std(n, p, loc)](https://latex.codecogs.com/svg.image?\sigma(X)=\sqrt{n\times&space;p\times(1-p)})
+/// ![binom.std(n, p, loc)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Csqrt%7Bn%5Ctimes%20p%5Ctimes(1-p)%7D)
 ///
 /// ## Arguments
 /// * `n` — Total number of independent trials.
@@ -965,9 +965,9 @@ pub fn std_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// 
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the central confidence interval is:
 /// 
-/// ![binom.interval(confidence, n, p, loc)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+/// ![binom.interval(confidence, n, p, loc)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5Cleft(%5Cfrac%7B%5Calpha%7D%7B2%7D,n,p,loc%5Cright),Q%5Cleft(1-%5Cfrac%7B%5Calpha%7D%7B2%7D,n,p,loc%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
 /// 
-/// Where `Q(q)` is the binomial quantile function (PPF).
+/// Where `Q(q, n, p, loc)` is the binomial quantile function (PPF).
 /// 
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

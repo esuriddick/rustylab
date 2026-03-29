@@ -58,7 +58,7 @@ A discrete uniform random variable assigns equal probability to each integer val
 
 For a discrete uniform distribution on the integers `{low, low+1, …, high}` with location shift `loc`, the PMF is:
 
-![randint.pmf(k, low, high, loc)](https://latex.codecogs.com/svg.image?P(X=k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D%5Cfrac%7B1%7D%7B%5C,high-low&plus;1%5C,%7D,&%5Ctext%7Bif%7D%5C;low%5Cle(k-loc)%5Cle%20high,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
+![randint.pmf(k, low, high, loc)](https://latex.codecogs.com/svg.image?f(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D%5Cfrac%7B1%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D&%5Ctext%7Bif%7D%5Ctext%7Blow%7D%5Cleq(k-%5Ctext%7Bloc%7D)%5Cleq%5Ctext%7Bhigh%7D,%5C%5C0&%5Ctext%7Botherwise%7D%5Cend%7Bcases%7D)
 
 **Arguments**
 
@@ -106,7 +106,7 @@ A discrete uniform random variable assigns equal probability to each integer in 
 
 For a discrete uniform distribution on the integers `{low, low+1, …, high}` with location shift `loc`, the CDF is:
 
-![randint.cdf(k, low, high, loc)](https://latex.codecogs.com/svg.image?%20P(X%5Cleq%20k)=%5Cbegin%7Bcases%7D0,&k%3C%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D,%5C%5C%5Cdfrac%7Bk-(%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D)&plus;1%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D,&%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D%5Cleq%20k%3C%5Ctext%7Bhigh%7D&plus;%5Ctext%7Bloc%7D,%5C%5C1,&k%5Cgeq%5Ctext%7Bhigh%7D&plus;%5Ctext%7Bloc%7D.%5Cend%7Bcases%7D)
+![randint.cdf(k, low, high, loc)](https://latex.codecogs.com/svg.image?F(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D0,&k%3C%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D,%5C%5C%5Cfrac%7Bk-(%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D)&plus;1%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D,&%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D%5Cleq%20k%3C%5Ctext%7Bhigh%7D&plus;%5Ctext%7Bloc%7D,%5C%5C1,&k%5Cgeq%5Ctext%7Bhigh%7D&plus;%5Ctext%7Bloc%7D.%5Cend%7Bcases%7D)
 
 **Arguments**
 
@@ -150,7 +150,7 @@ The survival function of a discrete uniform distribution gives the probability t
 
 For a discrete uniform distribution over the integers `{low, low+1, …, high}` with location shift `loc`, the survival function is:
 
-![randint.sf(k, low, high, loc)](https://latex.codecogs.com/svg.image?P(X%3Ek)=%5Cbegin%7Bcases%7D1,&k%3C%5Ctext%7Blow%7D,%5C%5C%5Cdfrac%7B%5Ctext%7Bhigh%7D-k%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D,&%5Ctext%7Blow%7D%5Cle%20k%3C%5Ctext%7Bhigh%7D,%5C%5C0,&k%5Cge%5Ctext%7Bhigh%7D.%5Cend%7Bcases%7D)
+![randint.sf(k, low, high, loc)](https://latex.codecogs.com/svg.image?S(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D1,&k%3C%5Ctext%7Blow%7D,%5C%5C%5Cdfrac%7B%5Ctext%7Bhigh%7D-k%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D,&%5Ctext%7Blow%7D%5Cleq%20k%3C%5Ctext%7Bhigh%7D,%5C%5C0,&k%5Cgeq%5Ctext%7Bhigh%7D.%5Cend%7Bcases%7D)
 
 **Arguments**
 
@@ -194,7 +194,7 @@ A discrete uniform random variable takes integer values in the set `{low, low + 
 
 For a discrete uniform distribution over the integers `{low, low+1, …, high}` with location shift `loc`, the PPF is:
 
-![randint.ppf(q, low, high, loc)](https://latex.codecogs.com/svg.image?%5Cmin%5C,k%5Cin%5C%7B%5C,low&plus;loc,%5C;low&plus;1&plus;loc,%5C;%5Cldots,%5C;high&plus;loc%5C,%5C%7D:P(X%5Cle%20k)%5Cge%20q%5C;)
+![randint.ppf(q, low, high, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7Clow,high,loc)=%5Cmin%20k%5Cin%5C%7Blow,low&plus;1&plus;loc,%5Cldots,high&plus;loc%5C%7D:P(X%5Cleq%20k)%5Cgeq%20q)
 
 **Arguments**
 
@@ -227,7 +227,7 @@ The smallest integer `k + loc` such that the discrete uniform CDF evaluated at `
 * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 
-#### Median [median(p, loc = 0)]
+#### Median [median(low, high, loc = 0)]
 
 **Description**
 
@@ -413,9 +413,9 @@ For a discrete uniform distribution supported on the integers `[low, high]`, opt
 
 For a discrete uniform distribution over the integers `{low, low+1, …, high}` with location shift `loc`, the central confidence interval is:
 
-![randint.interval(confidence, low, high, loc)](https://latex.codecogs.com/svg.image?[L,U]=\bigl[Q(\tfrac{\alpha}{2}),Q(1-\tfrac{\alpha}{2})\bigr],\quad\alpha=1-\text{confidence})
+![randint.interval(confidence, low, high, loc)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5Cleft(%5Cfrac%7B%5Calpha%7D%7B2%7D,low,high,loc%5Cright),Q%5Cleft(1-%5Cfrac%7B%5Calpha%7D%7B2%7D,low,high,loc%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
 
-Where `Q(q)` is the discrete uniform distribution quantile function (PPF).
+Where `Q(q, low, high, loc)` is the discrete uniform distribution quantile function (PPF).
 
 **Arguments**
 
