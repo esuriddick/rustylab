@@ -6,8 +6,10 @@
 
 {{< include ./stats/binom.qmd >}}
 
+{{< include ./stats/poisson.qmd >}}
+
 {{< include ./stats/randint.qmd >}}
 
 ## Continuous Distributions
 
-### TBD
+{{< include ./stats/norm.qmd >}}

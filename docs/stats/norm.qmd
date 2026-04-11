@@ -18,7 +18,7 @@ The returned values are sampled using the Box-Muller transform, which converts u
 * `loc` — Mean (μ) of the distribution (default: 0).
 * `scale` — Standard deviation (σ) of the distribution (default: 1).
 * `size` — Number of random variates to generate (default: 1).
-* `random_state` — Seed for reproducible sampling.
+* `random_state` — Seed for reproducible sampling (default: None).
 
 **Returns**
 

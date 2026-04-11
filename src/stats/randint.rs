@@ -219,8 +219,8 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
 /// * `low` — Lower bound of the integer support (inclusive).
 /// * `high` — Upper bound of the integer support (inclusive).
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
-/// * `size` — Number of random variates to generate.
-/// * `random_state` — Seed for reproducible sampling.
+/// * `size` — Number of random variates to generate (default: 1).
+/// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
 /// A vector of length `size` containing independent samples from the discrete

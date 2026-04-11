@@ -361,7 +361,7 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// * `loc` — Mean (μ) of the distribution (default: 0).
 /// * `scale` — Standard deviation (σ) of the distribution (default: 1).
 /// * `size` — Number of random variates to generate (default: 1).
-/// * `random_state` — Seed for reproducible sampling.
+/// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
 /// A vector of length `size` containing independent normal random variates with mean `loc`

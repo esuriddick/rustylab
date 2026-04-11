@@ -28,3 +28,6 @@
 {"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(loc = 0, scale = 1)\\E$"}
 {"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(loc = 0, scale = 1)\\E$"}
 {"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, loc = 0, scale = 1)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(mu, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(mu, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, mu, loc = 0)\\E$"}

@@ -222,8 +222,8 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 /// ## Arguments
 /// * `p` — Probability of success in a single trial.
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
-/// * `size` — Number of random variates to generate.
-/// * `random_state` — Seed for reproducible sampling.
+/// * `size` — Number of random variates to generate (default: 1).
+/// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
 /// A vector of length `size` containing independent Bernoulli(`p`) random variates, each

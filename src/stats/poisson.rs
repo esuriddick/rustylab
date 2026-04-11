@@ -476,12 +476,12 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// ## Arguments
 /// * `mu` — Mean (rate) parameter of the distribution.
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
-/// * `size` — Number of random variates to generate.
-/// * `random_state` — Seed for reproducible sampling.
+/// * `size` — Number of random variates to generate (default: 1).
+/// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
 /// A vector of length `size` containing independent Poisson(`mu`) random variates,
-/// each shifted by `loc`
+/// each shifted by `loc`.
 /// 
 /// ## Examples
 /// ```
@@ -521,12 +521,12 @@ pub fn rvs_py(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFR
 /// ## Mathematical Definition
 /// For a Poisson(`μ`) distribution with location shift `loc`, the PMF is:
 /// 
-/// ![poisson.pmf(k, μ, loc)](https://latex.codecogs.com/svg.image?%20P(X=k)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=0%5C;%5Ctext%7Band%7D%5C;%5Cmu=0,%5C%5C%5Cdfrac%7B%5Cmu%5E%7B%5C,k-%5Ctext%7Bloc%7D%7De%5E%7B-%5Cmu%7D%7D%7B(k-%5Ctext%7Bloc%7D)!%7D,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D%5Cge%200,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
+/// ![poisson.pmf(k, μ, loc)](https://latex.codecogs.com/svg.image?f(k%7C%5Cmu,loc)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=0%5C;%5Ctext%7Band%7D%5C;%5Cmu=0,%5C%5C%5Cdfrac%7B%5Cmu%5E%7B%5C,k-%5Ctext%7Bloc%7D%7De%5E%7B-%5Cmu%7D%7D%7B(k-%5Ctext%7Bloc%7D)!%7D,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D%5Cge%200,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
 /// 
 /// ## Arguments
 /// * `k` — Evaluation point of the PMF.
 /// * `mu` — Mean (rate) parameter of the distribution.
-/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// * `loc` — Location shift applied to the support of the distribution (default: 0). When non-zero, the PMF is evaluated at `k - loc`.
 ///
 /// ## Returns
 /// The probability of observing `k` events (after applying the location shift),
@@ -566,7 +566,7 @@ pub fn pmf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Poisson(`μ`) distribution with location shift `loc`, the CDF is:
 ///
-/// ![poisson.cdf(k, mu, loc)](https://latex.codecogs.com/svg.image?P(X%5Cleq%20k)=%5Csum%5Climits_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%20%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
+/// ![poisson.cdf(k, mu, loc)](https://latex.codecogs.com/svg.image?%20F(k%7C%5Cmu,loc)=%5Csum_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
 /// 
 /// ## Arguments
 /// * `k` — Evaluation point of the CDF.
@@ -613,7 +613,7 @@ pub fn cdf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Poisson(`μ`) distribution with location shift `loc`, the SF is:
 ///
-/// ![poisson.sf(k, mu, loc)](https://latex.codecogs.com/svg.image?P(X%3E%20k)=1-%5Csum%5Climits_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%20%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
+/// ![poisson.sf(k, mu, loc)](https://latex.codecogs.com/svg.image?S(k%7C%5Cmu,loc)=1-%5Csum%5Climits_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the SF.
@@ -662,7 +662,7 @@ pub fn sf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Poisson(`μ`) distribution with location shift `loc`, the PPF is:
 ///
-/// ![poisson.ppf(q, mu, loc)](https://latex.codecogs.com/svg.image?%5Cmin%5C,k%5Cin%5C%7B%5C,loc,%5C;loc&plus;1,%5C;loc&plus;2,%5C;%5Cldots%5C,%5C%7D:P(X%5Cle%20k)%5Cge%20q)
+/// ![poisson.ppf(q, mu, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7C%5Cmu,loc)=%5Cmin%7Bk%5Cin%5C%7B%5C,loc,%5C;loc&plus;1,%5C;loc&plus;2,%5C;%5Cldots%5C,%5C%7D%7D:P(X%5Cle%20k)%5Cge%20q)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -714,7 +714,7 @@ pub fn ppf_py(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
 /// the median is:
 ///
-/// ![poisson.median(mu, loc)](https://latex.codecogs.com/svg.image?m%3D%5Clfloor%5Cmu%2B%5Cfrac%7B1%7D%7B3%7D-%5Cfrac%7B0.02%7D%7B%5Cmu%7D%2Bloc%5Crfloor)
+/// ![poisson.median(mu, loc)](https://latex.codecogs.com/svg.image?m=%5Cleft%5Clfloor%5Cmu&plus;%5Cfrac%7B1%7D%7B3%7D-%5Cfrac%7B0.02%7D%7B%5Cmu%7D&plus;loc%5Cright%5Crfloor)
 ///
 /// ## Arguments
 /// * `mu` — Mean (rate) parameter of the distribution.
@@ -757,7 +757,7 @@ pub fn median_py(mu: f64, loc: i64) -> PMFResult<i64> {
 /// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
 /// the mean is:
 ///
-/// ![poisson.mean(mu, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D%20%3D%20%5Cmu%20%2B%20%5Ctext%7Bloc%7D)
+/// ![poisson.mean(mu, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=%5Cmu&plus;loc)
 ///
 /// ## Arguments
 /// * `mu` — Mean (rate) parameter of the distribution.
@@ -882,7 +882,7 @@ pub fn std_py(mu: f64, loc: i64) -> PMFResult<f64> {
 /// For a Poisson distribution with rate parameter `mu` and location shift `loc`, the central
 /// confidence interval at confidence level `confidence` is:
 ///
-/// ![poisson.interval(confidence, mu, loc)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5BQ%5Cleft%28%5Cfrac%7B%5Calpha%7D%7B2%7D%2C%5Cmu%2C%5Ctext%7Bloc%7D%5Cright%29%2CQ%5Cleft%281-%5Cfrac%7B%5Calpha%7D%7B2%7D%2C%5Cmu%2C%5Ctext%7Bloc%7D%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+/// ![poisson.interval(confidence, mu, loc)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5Cleft(%5Cfrac%7B%5Calpha%7D%7B2%7D,%5Cmu,loc%5Cright),Q%5Cleft(1-%5Cfrac%7B%5Calpha%7D%7B2%7D,%5Cmu,loc%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-confidence)
 /// 
 /// Where `Q(q, mu, loc)` is the Poisson distribution quantile function (PPF).
 ///
