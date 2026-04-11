@@ -1,0 +1,444 @@
+### Normal (`norm`) 
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/norm.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+#### Random Variates [rvs(loc = 0, scale = 1, size = 1, random_state = None)]
+
+**Description**
+
+Generates random variates from the normal (Gaussian) distribution with mean `loc` and standard deviation `scale`.
+
+The normal distribution is a continuous probability distribution characterized by its symmetric bell-shaped curve.
+
+The returned values are sampled using the Box-Muller transform, which converts uniformly distributed random numbers into normally distributed random numbers.
+
+**Arguments**
+
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+* `size` — Number of random variates to generate (default: 1).
+* `random_state` — Seed for reproducible sampling.
+
+**Returns**
+
+A vector of length `size` containing independent normal random variates with mean `loc` and standard deviation `scale`. If `scale` is 0, the output is a vector of `loc` values.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import norm
+
+>>> norm.rvs(0, 1, 5, 123)
+[-0.46952746422843816,
+0.618122923195912,
+-0.48529196425858084,
+0.48521037438239173,
+1.4100121125554517]
+
+>>> norm.rvs(-10, 1, random_state = 123)
+[-10.469527464228438]
+
+>>> norm.rvs(0, 2, random_state = 123)
+[-0.9390549284568763]
+```
+
+**References**
+
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
+
+#### Probability Density Function [pdf(x, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Probability Density Function (PDF) of the normal (Gaussian) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The normal distribution is a continuous probability distribution characterized by its symmetric bell-shaped curve. The PDF gives the relative likelihood of the random variable taking a specific value `x`, given the distribution's mean (`loc`) and standard deviation (`scale`).
+
+**Mathematical Definition**
+
+For a normal distribution with mean `loc` and standard deviation `scale`, the PDF is:
+
+![norm.pdf(x, loc, scale)](https://latex.codecogs.com/svg.image?f%28x%7C%5Cmu%2C%5Csigma%29%3D%5Cfrac%7B1%7D%7B%5Csigma%5Csqrt%7B2%5Cpi%7D%7D%5Cexp%5Cleft%28-%5Cfrac%7B1%7D%7B2%7D%5Cleft%28%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%7D%5Cright%29%5E2%5Cright%29)
+
+**Arguments**
+
+* `x` — Evaluation point of the PDF.
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+
+**Returns**
+
+The value of the PDF at `x` for a normal distribution with mean `loc` and standard deviation `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import norm
+
+>>> norm.pdf(0.0, 0.0, 1.0)
+0.3989422804014327
+
+>>> norm.pdf(1.0, 0.0, 1.0)
+0.24197072451914337
+
+>>> norm.pdf(0.0, 0.0, 0.5)
+0.7978845608028654
+```
+
+**References**
+
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+
+#### Cumulative Distribution Function [cdf(x, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Cumulative Distribution Function (CDF) of the normal (Gaussian) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The CDF of a normal distribution gives the probability that a random variable drawn from the distribution is less than or equal to a value `x`. The normal distribution is a continuous probability distribution characterized by its symmetric bell-shaped curve.
+
+**Mathematical Definition**
+
+For a normal distribution with mean `loc` and standard deviation `scale`, the CDF is:
+
+![norm.cdf(x, loc, scale)](https://latex.codecogs.com/svg.image?F%28x%7C%5Cmu%2C%5Csigma%29%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft%28-%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright%29)
+
+Where `erfc` is the complementary error function.
+
+**Arguments**
+
+* `x` — Evaluation point of the CDF.
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+
+**Returns**
+
+The value of the CDF at `x` for a normal distribution with mean `loc` and standard deviation `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import norm
+
+>>> norm.cdf(0)
+0.5
+
+>>> norm.cdf(1)
+0.8413447460685429
+ 
+>>> norm.cdf(0, 0, 0.5)
+0.5
+```
+
+**References**
+
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Error Function](https://en.wikipedia.org/wiki/Error_function)
+
+#### Survival Function [sf(x, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Survival Function (SF) of the normal (Gaussian) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The SF of a normal distribution gives the probability that a random variable drawn from the distribution is greater than a value `x`. The normal distribution is a continuous probability distribution characterized by its symmetric bell-shaped curve.
+
+**Mathematical Definition**
+
+For a normal distribution with mean `loc` and standard deviation `scale`, the SF is:
+
+![norm.sf(x, loc, scale)](https://latex.codecogs.com/svg.image?S%28x%7C%5Cmu%2C%5Csigma%29%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft%28%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright%29)
+
+Where `erfc` is the complementary error function.
+
+**Arguments**
+
+* `x` — Evaluation point of the SF.
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+
+**Returns**
+
+The value of the SF at `x` for a normal distribution with mean `loc` and standard deviation `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import norm
+ 
+>>> norm.sf(0)
+0.5
+
+>>> norm.sf(1)
+0.15865525393145705
+
+>>> norm.sf(0, 0, 0.5)
+0.5
+```
+
+**References**
+
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Error Function](https://en.wikipedia.org/wiki/Error_function)
+
+#### Percent-Point Function [ppf(q, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Percent Point Function (PPF), also known as the quantile function, of the normal (Gaussian) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The PPF of a normal distribution gives the value `x` such that the probability of a random variable drawn from the distribution being less than or equal to `x` is `q`. The normal distribution is a continuous probability distribution characterized by its symmetric bell-shaped curve.
+
+**Mathematical Definition**
+
+For a normal distribution with mean `loc` and standard deviation `scale`, the PPF is:
+
+![norm.ppf(q, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D%28q%7C%5Cmu%2C%5Csigma%29%3D%5Cinf%5C%7Bk%5Cin%5Cmathbb%7BR%7D%3AP%28X%5Cleq%20k%29%5Cgeq%20q%5C%7D)
+
+**Arguments**
+
+* `q` — Target cumulative probability.
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+
+**Returns**
+
+The value `x` such that `P(X ≤ x) = q` for a normal distribution with mean `loc` and standard deviation `scale`. Returns `-∞` when `q = 0` and `+∞` when `q = 1`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import norm
+
+>>> norm.ppf(0.5)
+0.0
+
+>>> norm.ppf(0.8413447460685429)
+1.0
+
+>>> norm.ppf(0.5, 0, 0.5)
+0.0
+```
+
+**References**
+
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+* [Acklam's Approximation](https://web.archive.org/web/20151110174102/http://home.online.no/~pjacklam/notes/invnorm)
+* [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+* [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
+
+#### Median [median(loc = 0, scale = 1)]
+
+**Description**
+
+Computes the median of the normal (Gaussian) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The median of a normal distribution is equal to its mean (`loc`), as the normal distribution is symmetric about its mean.
+
+**Mathematical Definition**
+
+For a normal distribution with mean `loc` and standard deviation `scale`, the median is:
+
+![norm.median(loc, scale) = μ](https://latex.codecogs.com/svg.image?m%3D%5Cmu)
+
+**Arguments**
+
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+
+**Returns**
+
+The median of the normal distribution with mean `loc` and standard deviation `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import norm
+
+>>> norm.median(0.0, 1.0)
+0.0
+
+>>> norm.median(2.0, 0.5)
+2.0
+
+>>> norm.median(3.5, 1.2)
+3.5
+```
+
+**References**
+
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+
+#### Mean [mean(loc = 0, scale = 1)]
+
+**Description**
+
+Computes the mean of the normal (Gaussian) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The mean of a normal distribution is equal to its location (`loc`) parameter.
+
+**Mathematical Definition**
+
+For a normal distribution with mean `loc` and standard deviation `scale`, the mean is:
+
+![norm.mean(loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D%3D%5Cmu)
+
+**Arguments**
+
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+
+**Returns**
+
+The mean of the normal distribution with mean `loc` and standard deviation `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import norm
+
+>>> norm.mean(0.0, 1.0)
+0.0
+
+>>> norm.mean(2.0, 0.5)
+2.0
+
+>>> norm.mean(3.5, 1.2)
+3.5
+```
+
+**References**
+
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+
+#### Variance [var(loc = 0, scale = 1)]
+
+**Description**
+
+Computes the variance of the normal (Gaussian) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The variance of a normal distribution is equal to the square of its scale (`scale`) parameter.
+
+**Mathematical Definition**
+
+For a normal distribution with mean `loc` and standard deviation `scale`, the variance is:
+
+![norm.var(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%20%3D%20%5Csigma%5E2)
+
+**Arguments**
+
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+
+**Returns**
+
+The variance of the normal distribution with mean `loc` and standard deviation `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import norm
+
+>>> norm.var(0.0, 1.0)
+1.0
+
+>>> norm.var(2.0, 0.5)
+0.25
+
+>>> norm.var(3.5, 1.2)
+1.44
+```
+
+**References**
+
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+
+#### Standard Deviation [std(loc = 0, scale = 1)]
+
+**Description**
+
+Computes the standard deviation of the normal (Gaussian) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The standard deviation of a normal distribution is equal to its scale (`scale`) parameter.
+
+**Mathematical Definition**
+
+For a normal distribution with mean `loc` and standard deviation `scale`, the standard deviation is:
+
+![norm.std(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%20%3D%20%5Csigma)
+
+**Arguments**
+
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+
+**Returns**
+
+The standard deviation of the normal distribution with mean `loc` and standard deviation `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import norm
+
+>>> norm.std(0.0, 1.0)
+1.0
+
+>>> norm.std(2.0, 0.5)
+0.5
+
+>>> norm.std(3.5, 1.2)
+1.2
+```
+
+**References**
+
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+
+#### Confidence Interval [interval(confidence, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the confidence interval of the normal (Gaussian) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+**Mathematical Definition**
+
+For a normal distribution with mean `loc` and standard deviation `scale`, the central confidence interval at confidence level `confidence` is:
+
+![normal.interval(confidence, loc, scale)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5B%5Ctext%7BQ%7D%5Cleft%28%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%2C%5Ctext%7BQ%7D%5Cleft%281-%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+
+Where `Q(q, loc, scale)` is the normal distribution quantile function (PPF).
+
+**Arguments**
+
+* `confidence` — Desired confidence level in `[0, 1]`.
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+
+**Returns**
+
+A tuple `(L, U)` representing the lower and upper bounds of the central confidence interval for the normal distribution.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import norm
+
+norm.interval(0.95, 0.0, 1.0)
+(-1.959963984540054, 1.959963984540054)
+
+norm.interval(0.99, 5.0, 2.0)
+(-0.15165860709780077, 10.1516586070978)
+
+norm.interval(0.27, 3.0, 0.5)
+(2.827437234264764, 3.172562765735236)
+```
+
+**References**
+
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)

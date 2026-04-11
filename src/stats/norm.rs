@@ -294,12 +294,8 @@ pub fn mean(loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(smart_round(result));
 }
 
-pub fn var(loc: f64, scale: f64) -> PMFResult<f64> {
+pub fn var(_loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
-    if !(loc.is_finite()) {
-        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
-    }
-
     if scale <= 0.0 || !(scale.is_finite()) {
         return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
     }
@@ -311,12 +307,8 @@ pub fn var(loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(smart_round(result));
 }
 
-pub fn std(loc: f64, scale: f64) -> PMFResult<f64> {
+pub fn std(_loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
-    if !(loc.is_finite()) {
-        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
-    }
-
     if scale <= 0.0 || !(scale.is_finite()) {
         return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
     }
@@ -366,9 +358,9 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// distributed random numbers into normally distributed random numbers.
 /// 
 /// ## Arguments
-/// * `loc` — Mean (μ) of the distribution.
-/// * `scale` — Standard deviation (σ) of the distribution.
-/// * `size` — Number of random variates to generate.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
+/// * `size` — Number of random variates to generate (default: 1).
 /// * `random_state` — Seed for reproducible sampling.
 ///
 /// ## Returns
@@ -414,12 +406,12 @@ pub fn rvs_py(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> P
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the PDF is:
 ///
-/// ![norm.pdf(x, loc, scale)](https://latex.codecogs.com/svg.image?f(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B%5Csigma%5Csqrt%7B2%5Cpi%7D%7D%5Cexp%5Cleft(-%5Cfrac%7B1%7D%7B2%7D%5Cleft(%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%7D%5Cright)%5E2%5Cright))
+/// ![norm.pdf(x, loc, scale)](https://latex.codecogs.com/svg.image?f%28x%7C%5Cmu%2C%5Csigma%29%3D%5Cfrac%7B1%7D%7B%5Csigma%5Csqrt%7B2%5Cpi%7D%7D%5Cexp%5Cleft%28-%5Cfrac%7B1%7D%7B2%7D%5Cleft%28%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%7D%5Cright%29%5E2%5Cright%29)
 /// 
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
-/// * `loc` — Mean (μ) of the distribution.
-/// * `scale` — Standard deviation (σ) of the distribution.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
 /// 
 /// ## Returns
 /// The value of the PDF at `x` for a normal distribution with mean `loc` and standard
@@ -458,14 +450,14 @@ pub fn pdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the CDF is:
 ///
-/// ![norm.cdf(x, loc, scale)](https://latex.codecogs.com/svg.image?F(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft(-%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright))
+/// ![norm.cdf(x, loc, scale)](https://latex.codecogs.com/svg.image?F%28x%7C%5Cmu%2C%5Csigma%29%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft%28-%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright%29)
 ///
-/// where `erfc` is the complementary error function.
+/// Where `erfc` is the complementary error function.
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the CDF.
-/// * `loc` — Mean (μ) of the distribution.
-/// * `scale` — Standard deviation (σ) of the distribution.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
 ///
 /// ## Returns
 /// The value of the CDF at `x` for a normal distribution with mean `loc` and standard
@@ -505,14 +497,14 @@ pub fn cdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the SF is:
 ///
-/// ![norm.sf(x, loc, scale)](https://latex.codecogs.com/svg.image?S(x%7C%5Cmu%2C%5Csigma)%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft(%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright))
+/// ![norm.sf(x, loc, scale)](https://latex.codecogs.com/svg.image?S%28x%7C%5Cmu%2C%5Csigma%29%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft%28%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright%29)
 ///
 /// where `erfc` is the complementary error function.
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the SF.
-/// * `loc` — Mean (μ) of the distribution.
-/// * `scale` — Standard deviation (σ) of the distribution.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
 ///
 /// ## Returns
 /// The value of the SF at `x` for a normal distribution with mean `loc` and standard
@@ -553,12 +545,12 @@ pub fn sf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the PPF is:
 /// 
-/// ![norm.ppf(q, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7C%5Cmu%2C%5Csigma)%3D%5Cinf%5C%7Bk%5Cin%5Cmathbb%7BR%7D%3AP(X%5Cleq%20k)%5Cgeq%20q%5C%7D)
+/// ![norm.ppf(q, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D%28q%7C%5Cmu%2C%5Csigma%29%3D%5Cinf%5C%7Bk%5Cin%5Cmathbb%7BR%7D%3AP%28X%5Cleq%20k%29%5Cgeq%20q%5C%7D)
 ///
 /// ## Arguments
-/// * `q` — Probability value between 0 and 1.
-/// * `loc` — Mean (μ) of the distribution.
-/// * `scale` — Standard deviation (σ) of the distribution.
+/// * `q` — Target cumulative probability.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
 ///
 /// ## Returns
 /// The value `x` such that `P(X ≤ x) = q` for a normal distribution with mean `loc` and
@@ -604,8 +596,8 @@ pub fn ppf_py(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// ![norm.median(loc, scale) = μ](https://latex.codecogs.com/svg.image?m%3D%5Cmu)
 ///
 /// ## Arguments
-/// * `loc` — Mean (μ) of the distribution.
-/// * `scale` — Standard deviation (σ) of the distribution.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
 ///
 /// ## Returns
 /// The median of the normal distribution with mean `loc` and standard deviation `scale`.
@@ -642,11 +634,11 @@ pub fn median_py(loc: f64, scale: f64) -> PMFResult<f64> {
 /// For a normal distribution with mean `loc` and standard deviation `scale`,
 /// the mean is:
 ///
-/// ![norm.mean(loc, scale)](https://latex.codecogs.com/svg.image?m%3D%5Cmu)
+/// ![norm.mean(loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D%3D%5Cmu)
 ///
 /// ## Arguments
-/// * `loc` — Mean (μ) of the distribution.
-/// * `scale` — Standard deviation (σ) of the distribution.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
 ///
 /// ## Returns
 /// The mean of the normal distribution with mean `loc` and standard deviation `scale`.
@@ -657,10 +649,10 @@ pub fn median_py(loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// >>> norm.mean(0.0, 1.0)
 /// 0.0
-/// 
+///
 /// >>> norm.mean(2.0, 0.5)
 /// 2.0
-/// 
+///
 /// >>> norm.mean(3.5, 1.2)
 /// 3.5
 /// ```
@@ -686,8 +678,8 @@ pub fn mean_py(loc: f64, scale: f64) -> PMFResult<f64> {
 /// ![norm.var(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%20%3D%20%5Csigma%5E2)
 ///
 /// ## Arguments
-/// * `loc` — Mean (μ) of the distribution.
-/// * `scale` — Standard deviation (σ) of the distribution.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
 ///
 /// ## Returns
 /// The variance of the normal distribution with mean `loc` and standard deviation `scale`.
@@ -727,8 +719,8 @@ pub fn var_py(loc: f64, scale: f64) -> PMFResult<f64> {
 /// ![norm.std(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%20%3D%20%5Csigma)
 ///
 /// ## Arguments
-/// * `loc` — Mean (μ) of the distribution.
-/// * `scale` — Standard deviation (σ) of the distribution.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
 ///
 /// ## Returns
 /// The standard deviation of the normal distribution with mean `loc` and standard deviation `scale`.
@@ -759,21 +751,18 @@ pub fn std_py(loc: f64, scale: f64) -> PMFResult<f64> {
 /// Computes the confidence interval of the normal (Gaussian) distribution,
 /// parameterized by location (`loc`) and scale (`scale`).
 ///
-/// For a normal distribution with mean `loc` and standard deviation `scale`, this function
-/// calculates the lower and upper bounds of the confidence interval at the specified confidence level.
-///
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the central
 /// confidence interval at confidence level `confidence` is:
 ///
-/// ![normal.interval(confidence, loc, scale)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5B%5Ctext%7BQ%7D%5Cleft%28%5Cfrac%7B%5Calpha%7D%7B2%7D%2C%5Ctext%7Bloc%7D%2C%5Ctext%7Bscale%7D%5Cright%29%2C%5Ctext%7BQ%7D%5Cleft%281-%5Cfrac%7B%5Calpha%7D%7B2%7D%2C%5Ctext%7Bloc%7D%2C%5Ctext%7Bscale%7D%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+/// ![normal.interval(confidence, loc, scale)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5B%5Ctext%7BQ%7D%5Cleft%28%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%2C%5Ctext%7BQ%7D%5Cleft%281-%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
 ///
 /// Where `Q(q, loc, scale)` is the normal distribution quantile function (PPF).
 ///
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.
-/// * `loc` — Mean (μ) of the distribution.
-/// * `scale` — Standard deviation (σ) of the distribution.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
 ///
 /// ## Returns
 /// A tuple `(L, U)` representing the lower and upper bounds of the

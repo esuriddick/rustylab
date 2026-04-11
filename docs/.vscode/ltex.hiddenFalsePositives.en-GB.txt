@@ -21,3 +21,10 @@
 {"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(low, high, loc = 0)\\E$"}
 {"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, low, high, loc = 0)\\E$"}
 {"rule":"SPACE_BEFORE_PARENTHESIS","sentence":"^\\QConfidence Interval interval(confidence, low, high, loc = 0)\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/poisson.qmd >}}\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/norm.qmd >}}\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\QNormal Distribution\nQuantile Function\nAcklam's Approximation\nHorner's method\nHalley's method\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(low, high, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(loc = 0, scale = 1)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(loc = 0, scale = 1)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, loc = 0, scale = 1)\\E$"}
