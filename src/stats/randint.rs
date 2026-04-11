@@ -261,7 +261,7 @@ pub fn rvs_py(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u
 /// For a discrete uniform distribution on the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the PMF is:
 /// 
-/// ![randint.pmf(k, low, high, loc)](https://latex.codecogs.com/svg.image?f(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D%5Cfrac%7B1%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D&%5Ctext%7Bif%7D%5Ctext%7Blow%7D%5Cleq(k-%5Ctext%7Bloc%7D)%5Cleq%5Ctext%7Bhigh%7D,%5C%5C0&%5Ctext%7Botherwise%7D%5Cend%7Bcases%7D)
+/// ![randint.pmf(k, low, high, loc)](https://latex.codecogs.com/svg.image?f(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D%5Cfrac%7B1%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D&%5Ctext%7Bif%7D%5C;low%5Cleq(k-loc)%5Cleq%20high%5C%5C0&%5Ctext%7Botherwise%7D%5Cend%7Bcases%7D)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the PMF.
@@ -313,7 +313,7 @@ pub fn pmf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// For a discrete uniform distribution on the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the CDF is:
 /// 
-/// ![randint.cdf(k, low, high, loc)](https://latex.codecogs.com/svg.image?F(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D0,&k%3C%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D,%5C%5C%5Cfrac%7Bk-(%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D)&plus;1%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D,&%5Ctext%7Blow%7D&plus;%5Ctext%7Bloc%7D%5Cleq%20k%3C%5Ctext%7Bhigh%7D&plus;%5Ctext%7Bloc%7D,%5C%5C1,&k%5Cgeq%5Ctext%7Bhigh%7D&plus;%5Ctext%7Bloc%7D.%5Cend%7Bcases%7D)
+/// ![randint.cdf(k, low, high, loc)](https://latex.codecogs.com/svg.image?F(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D0,&k-loc%3Clow%5C%5C%5Cfrac%7Bk-(low&plus;loc)&plus;1%7D%7Bhigh-low&plus;1%7D,&low%5Cleq%20k-loc%3Chigh%5C%5C1,&k-loc%5Cgeq%20high%5Cend%7Bcases%7D)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the CDF.
@@ -362,7 +362,7 @@ pub fn cdf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the survival function is:
 /// 
-/// ![randint.sf(k, low, high, loc)](https://latex.codecogs.com/svg.image?S(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D1,&k%3C%5Ctext%7Blow%7D,%5C%5C%5Cdfrac%7B%5Ctext%7Bhigh%7D-k%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D,&%5Ctext%7Blow%7D%5Cleq%20k%3C%5Ctext%7Bhigh%7D,%5C%5C0,&k%5Cgeq%5Ctext%7Bhigh%7D.%5Cend%7Bcases%7D)
+/// ![randint.sf(k, low, high, loc)](https://latex.codecogs.com/svg.image?S(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D1,&k-loc%3Clow%5C%5C%5Cdfrac%7Bhigh&plus;loc-k%7D%7Bhigh-low&plus;1%7D,&low%5Cleq%20k-loc%3Chigh%5C%5C0,&k-loc%5Cgeq%20high%5Cend%7Bcases%7D)
 /// 
 /// ## Arguments
 /// * `k` — Threshold value at which the survival probability is evaluated.
@@ -413,7 +413,7 @@ pub fn sf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the PPF is:
 /// 
-/// ![randint.ppf(q, low, high, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7Clow,high,loc)=%5Cmin%20k%5Cin%5C%7Blow,low&plus;1&plus;loc,%5Cldots,high&plus;loc%5C%7D:P(X%5Cleq%20k)%5Cgeq%20q)
+/// ![randint.ppf(q, low, high, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7Clow,high,loc)=%5Cmin%7Bk%5Cin%5C%7Blow&plus;loc,low&plus;1&plus;loc,%5Cldots,high&plus;loc%5C%7D%7D:P(X%5Cleq%20k)%5Cgeq%20q)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
