@@ -39,7 +39,7 @@ RustyLab takes a different approach:
 - **Python bindings** - no compromises in usability;
 - **Performance by default** - zero-cost abstractions and parallelism;
 - **Safe & predictable** - fewer runtime surprises.
-- **Auditable source** – all function implementations are readily accessible, with [Wiki](https://codeberg.org/esuriddick/rustylab/wiki) references pointing to the exact code locations.
+- **Auditable source** - all function implementations are readily accessible, with [Wiki](https://codeberg.org/esuriddick/rustylab/wiki) references pointing to the exact code locations.
 
 ## 📦 Installation
 The latest release of the Python client can be installed using `pip`.
