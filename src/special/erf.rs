@@ -19,8 +19,14 @@ use crate::utils::{smart_round, chs_two_sum, chs_two_prod};
 //-----------------------------------------------------------------------------#
 pub fn erf(x: f64) -> PMFResult<f64> {
     // Input(s)
-    if !(x.is_finite()) {
-        return Ok(NAN)
+    if !(x.is_nan()) {
+        return Ok(NAN);
+    }
+    if x == INFINITY {
+      return Ok(1.0);
+    }
+    if x == NEG_INFINITY {
+      return Ok(-1.0);
     }
 
     // Coefficients from W. J. Cody, "Rational Chebyshev Approximations for the Error Function"
@@ -121,9 +127,9 @@ pub fn erf(x: f64) -> PMFResult<f64> {
         // erfc(x) = 1 - erf(x); in this region Cody computes erfc directly:
         // erfc(x) = 1 - result for x > 0, 1 + result for x < 0
         if x < 0.0 {
-            return Ok(smart_round(-result))
+            return Ok(smart_round(-result));
         } else {
-            return Ok(smart_round(result))
+            return Ok(smart_round(result));
         }
     }
 
@@ -157,9 +163,9 @@ pub fn erf(x: f64) -> PMFResult<f64> {
         let result: f64 = (-y * y).exp() * xnum / xden;
 
         if x < 0.0 {
-            return Ok(smart_round(result - 1.0))
+            return Ok(smart_round(result - 1.0));
         } else {
-            return Ok(smart_round(1.0 - result))
+            return Ok(smart_round(1.0 - result));
         }
     }
     
@@ -194,9 +200,9 @@ pub fn erf(x: f64) -> PMFResult<f64> {
         let result: f64 = ((-y * y).exp() / y) * ((1.0 / SQRT_PI) + t * (xnum / xden));
 
         if x < 0.0 {
-            return Ok(smart_round(result - 1.0))
+            return Ok(smart_round(result - 1.0));
         } else {
-            return Ok(smart_round(1.0 - result))
+            return Ok(smart_round(1.0 - result));
         }
     }
 }
