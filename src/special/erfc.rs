@@ -20,7 +20,7 @@ use crate::utils::{smart_round, chs_two_sum, chs_two_prod};
 pub fn erfc(x: f64) -> PMFResult<f64> {
     // Input(s)
     if !(x.is_nan()) {
-        return Ok(NAN)
+        return Ok(NAN);
     }
     if x == INFINITY {
       return Ok(0.0);
@@ -127,9 +127,9 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
         // erfc(x) = 1 - erf(x); in this region Cody computes erfc directly:
         // erfc(x) = 1 - result for x > 0, 1 + result for x < 0
         if x < 0.0 {
-            return Ok(smart_round(1.0 + result))
+            return Ok(smart_round(1.0 + result));
         } else {
-            return Ok(smart_round(1.0 - result))
+            return Ok(smart_round(1.0 - result));
         }
     }
 
@@ -163,9 +163,9 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
         let result: f64 = (-y * y).exp() * xnum / xden;
 
         if x < 0.0 {
-            return Ok(smart_round(2.0 - result))
+            return Ok(smart_round(2.0 - result));
         } else {
-            return Ok(smart_round(result))
+            return Ok(smart_round(result));
         }
     }
     
@@ -200,9 +200,9 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
         let result: f64 = ((-y * y).exp() / y) * ((1.0 / SQRT_PI) + t * (xnum / xden));
 
         if x < 0.0 {
-            return Ok(smart_round(2.0 - result))
+            return Ok(smart_round(2.0 - result));
         } else {
-            return Ok(smart_round(result))
+            return Ok(smart_round(result));
         }
     }
 }
