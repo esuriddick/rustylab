@@ -7,7 +7,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NEG_INFINITY, EPSILON};
+use core::f64::{INFINITY, NEG_INFINITY, EPSILON, MIN_POSITIVE};
 use core::f64::consts::PI;
 use fastrand::Rng;
 use crate::constants::ONE_OVER_SQRT_2;
@@ -45,7 +45,13 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
     
     // Normal
     else {
-        result.extend((0..size).map(|_| loc + scale * (-2.0 * rng.f64().ln()).sqrt() * (2.0 * PI * rng.f64()).cos()));
+        result.extend((0..size).map(|_| {
+          // Guard u1 away from 0.0 to avoid ln(0.0)
+          let u1 = rng.f64().max(MIN_POSITIVE);
+          let u2 = rng.f64();
+
+          loc + scale * (-2.0 * u1.ln()).sqrt() * (2.0 * PI * u2).cos()
+        }));
     }
     
     // Output(s)
