@@ -10,7 +10,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use core::f64::{INFINITY, NEG_INFINITY, EPSILON, MIN_POSITIVE};
 use core::f64::consts::PI;
 use fastrand::Rng;
-use crate::constants::ONE_OVER_SQRT_2;
+use crate::constants::{ONE_OVER_SQRT_2, ONE_OVER_SQRT_2PI};
 use crate::utils::smart_round;
 use crate::special::erfc::erfc;
 
@@ -73,7 +73,15 @@ pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = (1.0 / (scale * (2.0 * PI).sqrt())) * (-0.5 * ((x - loc) / scale).powi(2)).exp();
+    let z = (x - loc) / scale;
+    let exponent: f64 = -0.5 * z * z;
+
+    // Safeguard: true mathematical result is smaller than the smallest representable positive f64, so it underflows to zero
+    let result: f64 = if exponent < MIN_POSITIVE.ln() {
+      0.0
+    } else {
+      (ONE_OVER_SQRT_2PI / scale) * exponent.exp()
+    };
     
     // Output(s)
     return Ok(smart_round(result));
