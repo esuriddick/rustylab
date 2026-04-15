@@ -7,7 +7,7 @@ use crate::pyerr::PMFResult;
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
+use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use crate::constants::SQRT_PI;
 use crate::utils::{smart_round, chs_two_sum, chs_two_prod};
 
@@ -19,8 +19,14 @@ use crate::utils::{smart_round, chs_two_sum, chs_two_prod};
 //-----------------------------------------------------------------------------#
 pub fn erfc(x: f64) -> PMFResult<f64> {
     // Input(s)
-    if !(x.is_finite()) {
+    if !(x.is_nan()) {
         return Ok(NAN)
+    }
+    if x == INFINITY {
+      return Ok(0.0);
+    }
+    if x == NEG_INFINITY {
+      return Ok(2.0);
     }
 
     // Coefficients from W. J. Cody, "Rational Chebyshev Approximations for the Error Function"
