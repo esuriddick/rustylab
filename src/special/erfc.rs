@@ -19,7 +19,7 @@ use crate::utils::{smart_round, chs_two_sum, chs_two_prod};
 //-----------------------------------------------------------------------------#
 pub fn erfc(x: f64) -> PMFResult<f64> {
     // Input(s)
-    if !(x.is_nan()) {
+    if x.is_nan() {
         return Ok(NAN);
     }
     if x == INFINITY {

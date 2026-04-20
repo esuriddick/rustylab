@@ -138,13 +138,13 @@ class TestNormPDF:
         assert rl.norm.pdf(0.0, 0.0, 100.0) == sc.norm.pdf(0.0, 0.0, 100.0)
 
     def test_12(self):
-        assert rl.norm.pdf(0.0, 0.0, 0.01) == pytest.approx(sc.norm.pdf(0.0, 0.0, 0.01), abs=abs_thresh, rel=rel_thresh)
+        assert rl.norm.pdf(0.0, 0.0, 0.01) == sc.norm.pdf(0.0, 0.0, 0.01)
 
     def test_13(self):
         assert rl.norm.pdf(0.0, 0.0, 1e-6) == sc.norm.pdf(0.0, 0.0, 1e-6)
 
     def test_14(self):
-        assert rl.norm.pdf(0.0, 0.0, 1e6) == pytest.approx(sc.norm.pdf(0.0, 0.0, 1e6), abs=abs_thresh, rel=rel_thresh)
+        assert rl.norm.pdf(0.0, 0.0, 1e6) == sc.norm.pdf(0.0, 0.0, 1e6)
 
     def test_15(self):
         assert rl.norm.pdf(100.0, 0.0, 1.0) == sc.norm.pdf(100.0, 0.0, 1.0)
@@ -195,8 +195,7 @@ class TestNormPDF:
             rl.norm.pdf(0.0, float("nan"), 1.0)
 
     def test_27(self):
-        with pytest.raises(Exception):
-            rl.norm.pdf(0.0, 0.0, float("inf"))
+        assert rl.norm.pdf(0.0, 0.0, float("inf")) == 0
 
     def test_28(self):
         with pytest.raises(Exception):
@@ -303,8 +302,7 @@ class TestNormCDF:
             rl.norm.cdf(0, float('inf'), 1)
 
     def test_29(self):
-        with pytest.raises(Exception):
-            rl.norm.cdf(0, 0, float('inf'))
+        assert rl.norm.cdf(0, 0, float('inf')) == 0.5
 
     def test_30(self):
         loc, scale = 3.7, 2.1
@@ -429,8 +427,7 @@ class TestNormSF:
             rl.norm.sf(0, float('inf'), 1)
 
     def test_29(self):
-        with pytest.raises(Exception):
-            rl.norm.sf(0, 0, float('inf'))
+        assert rl.norm.sf(0, 0, float('inf')) == sc.norm.sf(0, 0, float('inf'))
 
     def test_30(self):
         loc, scale = 3.7, 2.1
@@ -635,8 +632,7 @@ class TestNormMedian:
             rl.norm.median(float('inf'), 1.0)
 
     def test_16(self):
-        with pytest.raises(Exception):
-            rl.norm.median(0.0, float('inf'))
+        assert rl.norm.median(0.0, float('inf')) == 0.0
 
 #-----------------------------------------------------------------------------#
 # ---- NORM.MEAN(loc, scale)
@@ -694,8 +690,7 @@ class TestNormMean:
             rl.norm.mean(float('inf'), 1.0)
 
     def test_16(self):
-        with pytest.raises(Exception):
-            rl.norm.mean(0.0, float('inf'))
+        assert rl.norm.mean(0.0, float('inf')) == 0.0
 
 #-----------------------------------------------------------------------------#
 # ---- NORM.VAR(loc, scale)
@@ -741,20 +736,21 @@ class TestNormVar:
             rl.norm.var(0.0, -1.0)
 
     def test_13(self):
-        with pytest.raises(Exception):
-            rl.norm.var(float('nan'), 1.0)
+        assert rl.norm.var(float('nan'), 1.0) == 1.0
 
     def test_14(self):
         with pytest.raises(Exception):
             rl.norm.var(0.0, float('nan'))
 
     def test_15(self):
-        with pytest.raises(Exception):
-            rl.norm.var(float('inf'), 1.0)
+        assert rl.norm.var(float('inf'), 1.0) == 1.0
 
     def test_16(self):
+        assert rl.norm.var(0.0, float('inf')) == float('inf')
+
+    def test_17(self):
         with pytest.raises(Exception):
-            rl.norm.var(0.0, float('inf'))
+            rl.norm.var(0.0, -float('inf'))
 
 #-----------------------------------------------------------------------------#
 # ---- NORM.STD(loc, scale)
@@ -800,25 +796,26 @@ class TestNormStd:
             rl.norm.std(0.0, -1.0)
 
     def test_13(self):
-        with pytest.raises(Exception):
-            rl.norm.std(float('nan'), 1.0)
+        assert rl.norm.std(float('nan'), 1.0) == 1.0
 
     def test_14(self):
         with pytest.raises(Exception):
             rl.norm.std(0.0, float('nan'))
 
     def test_15(self):
-        with pytest.raises(Exception):
-            rl.norm.std(float('inf'), 1.0)
+        assert rl.norm.std(float('inf'), 1.0) == 1.0
 
     def test_16(self):
+        assert rl.norm.std(0.0, float('inf')) == float('inf')
+
+    def test_17(self):
         with pytest.raises(Exception):
-            rl.norm.std(0.0, float('inf'))
+            rl.norm.std(0.0, -float('inf'))
 
 #-----------------------------------------------------------------------------#
 # ---- NORM.INTERVAL(confidence, loc, scale)
 #-----------------------------------------------------------------------------#
-class TestNormalInterval:
+class TestNormInterval:
     def test_01(self):
         assert rl.norm.interval(0.95, 0.0, 1.0) == sc.norm.interval(0.95, 0.0, 1.0)
 
@@ -917,8 +914,7 @@ class TestNormalInterval:
             rl.norm.interval(0.95, 0.0, -1.0)
 
     def test_29(self):
-        with pytest.raises(Exception):
-            rl.norm.interval(0.95, 0.0, float("inf"))
+        assert rl.norm.interval(0.95, 0.0, float("inf")) == sc.norm.interval(0.95, 0.0, float("inf"))
 
     def test_30(self):
         with pytest.raises(Exception):

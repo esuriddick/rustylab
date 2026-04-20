@@ -68,12 +68,16 @@ pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
     }
 
-    if scale <= 0.0 || !(scale.is_finite()) {
-        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
     }
 
     // Engine
-    let z = (x - loc) / scale;
+    let z: f64 = if scale == INFINITY {
+        0.0
+    } else {
+        (x - loc) / scale
+    };
     let exponent: f64 = -0.5 * z * z;
 
     // Safeguard: true mathematical result is smaller than the smallest representable positive f64, so it underflows to zero
@@ -97,16 +101,22 @@ pub fn cdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
     }
 
-    if scale <= 0.0 || !(scale.is_finite()) {
-        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
     }
 
     // Engine
-    let z: f64 = (x - loc) / scale;
-    let result: f64 = if z < 0.0 {
-        0.5 * erfc(-z * ONE_OVER_SQRT_2)?
+    let z: f64 = if scale == INFINITY {
+        0.0
     } else {
-        1.0 - 0.5 * erfc(z * ONE_OVER_SQRT_2)?
+        (x - loc) / scale
+    };
+
+    let t: f64 = z * ONE_OVER_SQRT_2;
+    let result: f64 = if z < 0.0 {
+        0.5 * erfc(-t)?
+    } else {
+        (-0.5_f64).mul_add(erfc(t)?, 1.0)
     };
     
     // Output(s)
@@ -123,8 +133,8 @@ pub fn sf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
     }
 
-    if scale <= 0.0 || !(scale.is_finite()) {
-        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
     }
 
     // Engine
@@ -149,8 +159,8 @@ pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
     }
 
-    if scale <= 0.0 || !(scale.is_finite()) {
-        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
     }
 
     // Engine
@@ -280,8 +290,8 @@ pub fn median(loc: f64, scale: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
     }
 
-    if scale <= 0.0 || !(scale.is_finite()) {
-        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
     }
 
     // Engine
@@ -297,8 +307,8 @@ pub fn mean(loc: f64, scale: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
     }
 
-    if scale <= 0.0 || !(scale.is_finite()) {
-        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
     }
 
     // Engine
@@ -310,8 +320,8 @@ pub fn mean(loc: f64, scale: f64) -> PMFResult<f64> {
 
 pub fn var(_loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
-    if scale <= 0.0 || !(scale.is_finite()) {
-        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
     }
 
     // Engine
@@ -323,8 +333,8 @@ pub fn var(_loc: f64, scale: f64) -> PMFResult<f64> {
 
 pub fn std(_loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
-    if scale <= 0.0 || !(scale.is_finite()) {
-        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
     }
 
     // Engine
@@ -344,8 +354,8 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
     }
 
-    if scale <= 0.0 || !(scale.is_finite()) {
-        return Err(PMFError::value("Parameter 'scale' must be > 0 and finite."));
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
     }
 
     // Engine
