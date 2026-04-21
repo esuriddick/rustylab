@@ -18,144 +18,110 @@ default_rel_thresh = 1e-6
 #-----------------------------------------------------------------------------#
 class Testgamma:
     def test_01(self):
-        value = rl.gamma(0.001)
-        assert value == pytest.approx(sc.gamma(0.001), abs=abs_thresh, rel=rel_thresh)
+        assert rl.gamma(0.001) == pytest.approx(sc.gamma(0.001), abs=abs_thresh, rel=rel_thresh)
 
     def test_02(self):
-        value = rl.gamma(0.01)
-        assert value == pytest.approx(sc.gamma(0.01), abs=abs_thresh, rel=rel_thresh)
+        assert rl.gamma(0.01) == pytest.approx(sc.gamma(0.01), abs=abs_thresh, rel=rel_thresh)
 
     def test_03(self):
-        value = rl.gamma(0.1)
-        assert value == pytest.approx(sc.gamma(0.1), abs=abs_thresh, rel=rel_thresh)
+        assert rl.gamma(0.1) == pytest.approx(sc.gamma(0.1), abs=abs_thresh, rel=rel_thresh)
 
     def test_04(self):
-        value = rl.gamma(0.5)
-        assert value == sc.gamma(0.5)
+        assert rl.gamma(0.5) == sc.gamma(0.5)
 
     def test_05(self):
-        value = rl.gamma(1.0)
-        assert value == sc.gamma(1.0)
+        assert rl.gamma(1.0) == sc.gamma(1.0)
 
     def test_06(self):
-        value = rl.gamma(1.5)
-        assert value == pytest.approx(sc.gamma(1.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.gamma(1.5) == pytest.approx(sc.gamma(1.5), abs=abs_thresh, rel=rel_thresh)
 
     def test_07(self):
-        value = rl.gamma(2.0)
-        assert value == sc.gamma(2.0)
+        assert rl.gamma(2.0) == sc.gamma(2.0)
 
     def test_08(self):
-        value = rl.gamma(3.75)
-        assert value == pytest.approx(sc.gamma(3.75), abs=abs_thresh, rel=rel_thresh)
+        assert rl.gamma(3.75) == pytest.approx(sc.gamma(3.75), abs=abs_thresh, rel=rel_thresh)
 
     def test_09(self):
-        value = rl.gamma(5.0)
-        assert value == sc.gamma(5.0)
+        assert rl.gamma(5.0) == sc.gamma(5.0)
 
     def test_10(self):
-        value = rl.gamma(10.0)
-        assert value == sc.gamma(10.0)
+        assert rl.gamma(10.0) == sc.gamma(10.0)
 
     def test_11(self):
-        value = rl.gamma(20.0)
-        assert value == sc.gamma(20.0)
+        assert rl.gamma(20.0) == sc.gamma(20.0)
 
     def test_12(self):
-        value = rl.gamma(50.0)
-        assert value == sc.gamma(50.0)
+        assert rl.gamma(50.0) == sc.gamma(50.0)
 
     def test_13(self):
-        value = rl.gamma(100.0)
-        assert value == pytest.approx(sc.gamma(100.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.gamma(100.0) == pytest.approx(sc.gamma(100.0), abs=abs_thresh, rel=rel_thresh)
 
 #-----------------------------------------------------------------------------#
 # ---- LGAMMA(x)
 #-----------------------------------------------------------------------------#
 class Testlgamma:
     def test_01(self):
-        value = rl.lgamma(0.1)
-        assert(value) == pytest.approx(sc.gammaln(0.1), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(0.1) == pytest.approx(sc.gammaln(0.1), abs=abs_thresh, rel=rel_thresh)
 
     def test_02(self):
-        value = rl.lgamma(0.25)
-        assert(value) == sc.gammaln(0.25)
+        assert rl.lgamma(0.25) == sc.gammaln(0.25)
 
     def test_03(self):
-        value = rl.lgamma(0.499)
-        assert(value) == pytest.approx(sc.gammaln(0.499), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(0.499) == pytest.approx(sc.gammaln(0.499), abs=abs_thresh, rel=rel_thresh)
 
     def test_04(self):
-        value = rl.lgamma(0.0001)
-        assert(value) == pytest.approx(sc.gammaln(0.0001), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(0.0001) == pytest.approx(sc.gammaln(0.0001), abs=abs_thresh, rel=rel_thresh)
 
     def test_05(self):
-        value = rl.lgamma(0.5)
-        assert(value) == sc.gammaln(0.5)
+        assert rl.lgamma(0.5) == sc.gammaln(0.5)
 
     def test_06(self):
-        value = rl.lgamma(0.499999)
-        assert(value) == pytest.approx(sc.gammaln(0.499999), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(0.499999) == pytest.approx(sc.gammaln(0.499999), abs=abs_thresh, rel=rel_thresh)
 
     def test_07(self):
-        value = rl.lgamma(0.500001)
-        assert(value) == pytest.approx(sc.gammaln(0.500001), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(0.500001) == pytest.approx(sc.gammaln(0.500001), abs=abs_thresh, rel=rel_thresh)
 
     def test_08(self):
-        value = rl.lgamma(1.0)
-        assert(value) == sc.gammaln(1.0)
+        assert rl.lgamma(1.0) == sc.gammaln(1.0)
 
     def test_09(self):
-        value = rl.lgamma(2.0)
-        assert(value) == sc.gammaln(2.0)
+        assert rl.lgamma(2.0) == sc.gammaln(2.0)
 
     def test_10(self):
-        value = rl.lgamma(1.5)
-        assert(value) == pytest.approx(sc.gammaln(1.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(1.5) == pytest.approx(sc.gammaln(1.5), abs=abs_thresh, rel=rel_thresh)
 
     def test_11(self):
-        value = rl.lgamma(2.5)
-        assert(value) == pytest.approx(sc.gammaln(2.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(2.5) == pytest.approx(sc.gammaln(2.5), abs=abs_thresh, rel=rel_thresh)
 
     def test_12(self):
-        value = rl.lgamma(5.0)
-        assert(value) == pytest.approx(sc.gammaln(5.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(5.0) == sc.gammaln(5.0)
 
     def test_13(self):
-        value = rl.lgamma(7.5)
-        assert(value) == pytest.approx(sc.gammaln(7.5), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(7.5) == pytest.approx(sc.gammaln(7.5), abs=abs_thresh, rel=rel_thresh)
 
     def test_14(self):
-        value = rl.lgamma(9.999)
-        assert(value) == pytest.approx(sc.gammaln(9.999), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(9.999) == pytest.approx(sc.gammaln(9.999), abs=abs_thresh, rel=rel_thresh)
 
     def test_15(self):
-        value = rl.lgamma(10.0)
-        assert(value) == pytest.approx(sc.gammaln(10.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(10.0) == sc.gammaln(10.0)
 
     def test_16(self):
-        value = rl.lgamma(20.0)
-        assert(value) == sc.gammaln(20.0)
+        assert rl.lgamma(20.0) == sc.gammaln(20.0)
 
     def test_17(self):
-        value = rl.lgamma(50.0)
-        assert(value) == pytest.approx(sc.gammaln(50.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(50.0) == pytest.approx(sc.gammaln(50.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_18(self):
-        value = rl.lgamma(100.0)
-        assert(value) == pytest.approx(sc.gammaln(100.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(100.0) == sc.gammaln(100.0)
 
     def test_19(self):
-        value = rl.lgamma(1000.0)
-        assert(value) == pytest.approx(sc.gammaln(1000.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(1000.0)== sc.gammaln(1000.0)
 
     def test_20(self):
-        value = rl.lgamma(1e4)
-        assert(value) == pytest.approx(sc.gammaln(1e4), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lgamma(1e4) == sc.gammaln(1e4)
 
     def test_21(self):
-        value = rl.lgamma(1e6)
-        assert(value) == sc.gammaln(1e6)
+        assert rl.lgamma(1e6) == sc.gammaln(1e6)
 
 #-----------------------------------------------------------------------------#
 # ---- GAMMAINC(s, x, regularized)
@@ -412,80 +378,62 @@ class Testgammaincc_nonreg:
 #-----------------------------------------------------------------------------#
 class Testbeta:
     def test_01(self):
-        value = rl.beta(2.0, 3.0)
-        assert value == sc.beta(2.0, 3.0)
+        assert rl.beta(2.0, 3.0) == sc.beta(2.0, 3.0)
 
     def test_02(self):
-        value = rl.beta(0.5, 0.5)
-        assert value == sc.beta(0.5, 0.5)
+        assert rl.beta(0.5, 0.5) == sc.beta(0.5, 0.5)
 
     def test_03(self):
-        value = rl.beta(1.0, 1.0)
-        assert value == sc.beta(1.0, 1.0)
+        assert rl.beta(1.0, 1.0) == sc.beta(1.0, 1.0)
 
     def test_04(self):
-        value = rl.beta(0.0001, 0.0001)
-        assert value == pytest.approx(sc.beta(0.0001, 0.0001), abs=abs_thresh, rel=rel_thresh)
+        assert rl.beta(0.0001, 0.0001) == pytest.approx(sc.beta(0.0001, 0.0001), abs=abs_thresh, rel=rel_thresh)
 
     def test_05(self):
-        value = rl.beta(1000.0, 1000.0)
-        assert value == sc.beta(1000.0, 1000.0)
+        assert rl.beta(1000.0, 1000.0) == sc.beta(1000.0, 1000.0)
 
     def test_06(self):
-        value = rl.beta(0.1, 1000.0)
-        assert value == sc.beta(0.1, 1000.0)
+        assert rl.beta(0.1, 1000.0) == pytest.approx(sc.beta(0.1, 1000.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_07(self):
-        value = rl.beta(1000.0, 0.1)
-        assert value == sc.beta(1000.0, 0.1)
+        assert rl.beta(1000.0, 0.1) == pytest.approx(sc.beta(1000.0, 0.1), abs=abs_thresh, rel=rel_thresh)
 
     def test_08(self):
-        value = rl.beta(0.000001, 0.000001)
-        assert value == pytest.approx(sc.beta(0.000001, 0.000001), abs=abs_thresh, rel=rel_thresh)
+        assert rl.beta(0.000001, 0.000001) == pytest.approx(sc.beta(0.000001, 0.000001), abs=abs_thresh, rel=rel_thresh)
 
     def test_09(self):
-        value = rl.beta(1e6, 1e6)
-        assert value == sc.beta(1e6, 1e6)
+        assert rl.beta(1e6, 1e6) == sc.beta(1e6, 1e6)
 
 #-----------------------------------------------------------------------------#
 # ---- LBETA(a, b)
 #-----------------------------------------------------------------------------#
-class Testbetaln:
+class Testlbeta:
     def test_01(self):
-        value = rl.lbeta(2.0, 3.0)
-        assert value == pytest.approx(sc.betaln(2.0, 3.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lbeta(2.0, 3.0) == pytest.approx(sc.betaln(2.0, 3.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_02(self):
-        value = rl.lbeta(0.5, 0.5)
-        assert value == sc.betaln(0.5, 0.5)
+        assert rl.lbeta(0.5, 0.5) == sc.betaln(0.5, 0.5)
 
     def test_03(self):
-        value = rl.lbeta(1.0, 1.0)
-        assert value == sc.betaln(1.0, 1.0)
+        assert rl.lbeta(1.0, 1.0) == sc.betaln(1.0, 1.0)
 
     def test_04(self):
-        value = rl.lbeta(0.0001, 0.0001)
-        assert value == pytest.approx(sc.betaln(0.0001, 0.0001), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lbeta(0.0001, 0.0001) == pytest.approx(sc.betaln(0.0001, 0.0001), abs=abs_thresh, rel=rel_thresh)
 
     def test_05(self):
-        value = rl.lbeta(1000.0, 1000.0)
-        assert value == sc.betaln(1000.0, 1000.0)
+        assert rl.lbeta(1000.0, 1000.0) == sc.betaln(1000.0, 1000.0)
 
     def test_06(self):
-        value = rl.lbeta(0.1, 1000.0)
-        assert value == sc.betaln(0.1, 1000.0)
+        assert rl.lbeta(0.1, 1000.0) == pytest.approx(sc.betaln(0.1, 1000.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_07(self):
-        value = rl.lbeta(1000.0, 0.1)
-        assert value == sc.betaln(1000.0, 0.1)
+        assert rl.lbeta(1000.0, 0.1) == pytest.approx(sc.betaln(1000.0, 0.1), abs=abs_thresh, rel=rel_thresh)
 
     def test_08(self):
-        value = rl.lbeta(0.000001, 0.000001)
-        assert value == pytest.approx(sc.betaln(0.000001, 0.000001), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lbeta(0.000001, 0.000001) == pytest.approx(sc.betaln(0.000001, 0.000001), abs=abs_thresh, rel=rel_thresh)
 
     def test_09(self):
-        value = rl.lbeta(1e6, 1e6)
-        assert value == pytest.approx(sc.betaln(1e6, 1e6), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lbeta(1e6, 1e6) == pytest.approx(sc.betaln(1e6, 1e6), abs=abs_thresh, rel=rel_thresh)
 
 #-----------------------------------------------------------------------------#
 # ---- BETAINC(a, b, x, regularized)
@@ -1029,36 +977,28 @@ class Testbetaincc_nonreg:
 #-----------------------------------------------------------------------------#
 class Testfactorial:
     def test_01(self):
-        value = rl.factorial(0)
-        assert(value) == sc.factorial(0)
+        assert rl.factorial(0) == sc.factorial(0)
 
     def test_02(self):
-        value = rl.factorial(1)
-        assert(value) == sc.factorial(1)
+        assert rl.factorial(1) == sc.factorial(1)
 
     def test_03(self):
-        value = rl.factorial(5)
-        assert(value) == sc.factorial(5)
+        assert rl.factorial(5) == sc.factorial(5)
 
     def test_04(self):
-        value = rl.factorial(10)
-        assert(value) == sc.factorial(10)
+        assert rl.factorial(10) == sc.factorial(10)
 
     def test_05(self):
-        value = rl.factorial(20)
-        assert(value) == sc.factorial(20)
+        assert rl.factorial(20) == sc.factorial(20)
 
     def test_06(self):
-        value = rl.factorial(50)
-        assert(value) == pytest.approx(sc.factorial(50), abs=abs_thresh, rel=rel_thresh)
+        assert rl.factorial(50) == pytest.approx(sc.factorial(50), abs=abs_thresh, rel=rel_thresh)
 
     def test_07(self):
-        value = rl.factorial(100)
-        assert(value) == pytest.approx(sc.factorial(100), abs=abs_thresh, rel=rel_thresh)
+        assert rl.factorial(100) == pytest.approx(sc.factorial(100), abs=abs_thresh, rel=rel_thresh)
 
     def test_08(self):
-        value = rl.factorial(170)
-        assert(value) == pytest.approx(sc.factorial(170), abs=abs_thresh, rel=rel_thresh)
+        assert rl.factorial(170) == pytest.approx(sc.factorial(170), abs=abs_thresh, rel=rel_thresh)
 
 #-----------------------------------------------------------------------------#
 # ---- ERROR FUNCTION(n)

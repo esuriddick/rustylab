@@ -7,9 +7,9 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
-use std::f64::consts::{E, PI};
-use crate::constants::{LN_PI, LN_2_SQRT_E_OVER_PI};
+use core::f64::{NAN, INFINITY};
+use core::f64::consts::{E, PI};
+use crate::constants::{LN_PI, LN_2_SQRT_E_OVER_PI, LN_2PI};
 use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
@@ -40,17 +40,39 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
     if x < 0.0 {
         return Err(PMFError::value("Parameter 'x' must be >= 0.0."));
     }
-
-    if !(x.is_finite()) {
+    if x.is_nan() {
         return Ok(NAN)
+    }
+    if x.is_infinite() {
+        return Ok(INFINITY)
     }
     
     // Engine
     let result: f64 = match x {
         // Integer case
         _ if x.fract() == 0.0 && x <= 171.0 => {
+            // Kahan-compensated sum for s
             let n: u64 = x as u64;
-            (1..n).map(|k: u64| (k as f64).ln()).sum()
+            let mut s: f64 = 0.0;
+            let mut c: f64 = 0.0;
+            for k in 1..n {
+                let term: f64 = (k as f64).ln();
+                let y: f64 = term - c;
+                let t: f64 = s + y;
+                c = (t - s) - y;
+                s = t;
+            }
+            s
+        }
+
+        // Sterling's approximation (x > 171.6243769563027 -> SciPy's threshold)
+        _ if x > 171.6243769563027 => {
+            (x - 0.5).mul_add(
+                x.ln(),
+                0.5_f64.mul_add(LN_2PI, -x)
+            )
+            + 1.0 / (12.0 * x)
+            - 1.0 / (360.0 * x.powi(3))
         }
 
         // Reflection branch
@@ -66,10 +88,10 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
                 s = t;
             }
 
-            LN_PI - (PI * x).sin().ln() - s.ln() - LN_2_SQRT_E_OVER_PI - (0.5 - x) * ((0.5 - x + GAMMA_R) / E).ln()
+            LN_PI - (PI * x).sin().ln() - s.ln() + (0.5 - x).mul_add(-((0.5 - x + GAMMA_R) / E).ln(), -LN_2_SQRT_E_OVER_PI)
         },
 
-        // Direct branch
+        // Direct branch (Lanczos approximation)
         _ => {
             // Kahan-compensated sum for s
             let mut s: f64 = GAMMA_DK[0];
@@ -82,7 +104,7 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
                 s = t;
             }
 
-            LN_2_SQRT_E_OVER_PI + (x - 0.5) * ((x - 0.5 + GAMMA_R) / E).ln() + s.ln()
+            LN_2_SQRT_E_OVER_PI + (x - 0.5).mul_add(((x - 0.5 + GAMMA_R) / E).ln(), s.ln())
         }
     };
 
@@ -126,6 +148,7 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 /// ## References
 /// * [Gamma Function](https://en.wikipedia.org/wiki/Gamma_function)
 /// * [Kahan summation algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm)
+/// * [Stirling's approximation](https://en.wikipedia.org/wiki/Stirling%27s_approximation)
 /// * [An Analysis of the Lanczos Gamma Approximation](http://hdl.handle.net/2429/16989)
 /// * [statrs - Implementation](https://docs.rs/statrs/latest/statrs/function/gamma/)
 /// * [statrs - License](https://opensource.org/license/MIT)

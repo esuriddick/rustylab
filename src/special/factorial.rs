@@ -7,7 +7,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::{NAN, INFINITY};
+use core::f64::{NAN, INFINITY};
 use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
@@ -24,22 +24,33 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
     if n.fract() != 0.0 {
         return Err(PMFError::value("Parameter 'n' must be an integer."));
     }
+    if !(n.is_finite()) {
+        return Ok(NAN);
+    }
     if n > 170.0 {
         return Ok(INFINITY);
     }
 
-    if !(n.is_finite()) {
-        return Ok(NAN)
-    }
-
     // Engine & Output(s)
-    let result: f64 = match n {
+    let n_int: u32 = n as u32;
+    let result: f64 = match n_int {
         // n in {0; 1}
-        0.0 | 1.0 => 1.0,
+        0 | 1 => 1.0,
 
         // Exact factorial
         _ => {
-            (2..=n as u128).map(|x: u128| x as f64).product()
+            fn pairwise_product(factors: &[u32]) -> f64 {
+                match factors.len() {
+                    0 => 1.0,
+                    1 => factors[0] as f64,
+                    _ => {
+                        let mid = factors.len() / 2;
+                        pairwise_product(&factors[..mid]) * pairwise_product(&factors[mid..])
+                    }
+                }
+            }
+            let factors: Vec<u32> = (2..=n_int).collect();
+            pairwise_product(&factors)
         }
     };
 
@@ -71,7 +82,7 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
 /// 3628800.0
 /// 
 /// >>> sp.factorial(30)
-/// 2.6525285981219103e+32
+/// 2.6525285981219107e+32
 ///
 /// >>> sp.factorial(5)
 /// 120.0

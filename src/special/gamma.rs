@@ -7,11 +7,10 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
-use std::f64::consts::{E, PI};
+use core::f64::{NAN, INFINITY};
+use core::f64::consts::{E, PI};
 use crate::constants::TWO_SQRT_E_OVER_PI;
 use crate::utils::smart_round;
-use crate::special::factorial::factorial;
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA FUNCTION
@@ -41,18 +40,31 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
     if x < 0.0 {
         return Err(PMFError::value("Parameter 'x' must be >= 0.0."));
     }
-
     if !(x.is_finite()) {
         return Ok(NAN)
     }
     
     // Engine
     let result: f64 = match x {
+        // x = 0
+        0.0 => INFINITY,
+
         // Integer case
         _ if x.fract() == 0.0 && (x - 1.0) <= 170.0  => {
-            factorial(x - 1.0)?
+            fn pairwise_product(factors: &[u64]) -> f64 {
+                match factors.len() {
+                    0 => 1.0,
+                    1 => factors[0] as f64,
+                    _ => {
+                        let mid = factors.len() / 2;
+                        pairwise_product(&factors[..mid]) * pairwise_product(&factors[mid..])
+                    }
+                }
+            }
+            let n: u64 = x as u64;
+            let factors: Vec<u64> = (1..n).collect();
+            pairwise_product(&factors)
         },
-
 
         // Reflection branch
         _ if x < 0.5 => {
@@ -67,7 +79,8 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
                 s = t;
             }
 
-            PI / ((PI * x).sin() * s * TWO_SQRT_E_OVER_PI * ((0.5 - x + GAMMA_R) / E).powf(0.5 - x))
+            let z: f64 = 0.5 - x;
+            PI / ((PI * x).sin() * s * TWO_SQRT_E_OVER_PI * ((z + GAMMA_R) / E).powf(z))
         },
 
         // Direct branch
@@ -83,7 +96,8 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
                 s = t;
             }
 
-            TWO_SQRT_E_OVER_PI *  ((x - 0.5 + GAMMA_R) / E).powf(x - 0.5) * s
+            let z: f64 = x - 0.5;
+            TWO_SQRT_E_OVER_PI *  ((z + GAMMA_R) / E).powf(z) * s
         }
     };
 
@@ -119,7 +133,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 /// 1.21645100408832e+17
 /// 
 /// >>> sp.gamma(30)
-/// 8.841761993739701e+30
+/// 8.841761993739702e+30
 /// ```
 /// 
 /// ## References

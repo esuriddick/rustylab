@@ -35,7 +35,7 @@ The Gamma function at `x` as a `f64`.
 1.21645100408832e+17
 
 >>> sp.gamma(30)
-8.841761993739701e+30
+8.841761993739702e+30
 ```
 
 **References**
@@ -88,6 +88,7 @@ The natural logarithm of the Gamma function at `x` as a `f64`.
 
 * [Gamma Function](https://en.wikipedia.org/wiki/Gamma_function)
 * [Kahan summation algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm)
+* [Stirling's approximation](https://en.wikipedia.org/wiki/Stirling%27s_approximation)
 * [An Analysis of the Lanczos Gamma Approximation](http://hdl.handle.net/2429/16989)
 * [statrs - Implementation](https://docs.rs/statrs/latest/statrs/function/gamma/)
 * [statrs - License](https://opensource.org/license/MIT)
@@ -234,10 +235,10 @@ The value of the Beta function given the parameters `a` and `b` as a `f64`.
 0.05
 
 >>> sp.beta(175, 200)
-7.767746671883274e-114
+7.767746671881509e-114
 
 >>> sp.beta(5, 3)
-0.00952380952380989
+0.009523809523809525
 ```
 
 **References**
@@ -274,13 +275,13 @@ The value of the natural logarithm of the Beta function given the parameters `a`
 >>> from rustylab import special as sp
 
 >>> sp.lbeta(1, 20)
--2.9957322735539975
+-2.9957322735539904
 
 >>> sp.lbeta(175, 200)
--260.44472048261946
+-260.4447204826197
 
 >>> sp.lbeta(5, 3)
--4.653960350157485
+-4.653960350157524
 ```
 
 **References**
@@ -445,7 +446,7 @@ The factorial of `n` as a `f64`.
 3628800.0
 
 >>> sp.factorial(30)
-2.6525285981219103e+32
+2.6525285981219107e+32
 
 >>> sp.factorial(5)
 120.0
