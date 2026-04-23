@@ -97,7 +97,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
             }
 
             let z: f64 = x - 0.5;
-            TWO_SQRT_E_OVER_PI *  ((z + GAMMA_R) / E).powf(z) * s
+            s * TWO_SQRT_E_OVER_PI * ((z + GAMMA_R) / E).powf(z)
         }
     };
 

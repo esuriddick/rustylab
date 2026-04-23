@@ -409,7 +409,7 @@ class Testbeta:
 #-----------------------------------------------------------------------------#
 class Testlbeta:
     def test_01(self):
-        assert rl.lbeta(2.0, 3.0) == pytest.approx(sc.betaln(2.0, 3.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lbeta(2.0, 3.0) == sc.betaln(2.0, 3.0)
 
     def test_02(self):
         assert rl.lbeta(0.5, 0.5) == sc.betaln(0.5, 0.5)
@@ -433,7 +433,7 @@ class Testlbeta:
         assert rl.lbeta(0.000001, 0.000001) == pytest.approx(sc.betaln(0.000001, 0.000001), abs=abs_thresh, rel=rel_thresh)
 
     def test_09(self):
-        assert rl.lbeta(1e6, 1e6) == pytest.approx(sc.betaln(1e6, 1e6), abs=abs_thresh, rel=rel_thresh)
+        assert rl.lbeta(1e6, 1e6) == sc.betaln(1e6, 1e6)
 
 #-----------------------------------------------------------------------------#
 # ---- BETAINC(a, b, x, regularized)

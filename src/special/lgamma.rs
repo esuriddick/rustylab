@@ -8,7 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::{NAN, INFINITY};
-use core::f64::consts::{E, PI};
+use core::f64::consts::PI;
 use crate::constants::{LN_PI, LN_2_SQRT_E_OVER_PI, LN_2PI};
 use crate::utils::smart_round;
 
@@ -43,7 +43,7 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
     if x.is_nan() {
         return Ok(NAN)
     }
-    if x.is_infinite() {
+    if x.is_infinite() || x == 0.0 {
         return Ok(INFINITY)
     }
     
@@ -88,7 +88,10 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
                 s = t;
             }
 
-            LN_PI - (PI * x).sin().ln() - s.ln() + (0.5 - x).mul_add(-((0.5 - x + GAMMA_R) / E).ln(), -LN_2_SQRT_E_OVER_PI)
+            let z: f64 = 0.5 - x;
+            LN_PI - (PI * x).sin().ln() - s.ln() - z.mul_add((z + GAMMA_R).ln() - 1.0, LN_2_SQRT_E_OVER_PI)
+            
+            // LN_PI - (PI * x).sin().ln() - s.ln() + (0.5 - x).mul_add(-((0.5 - x + GAMMA_R) / E).ln(), -LN_2_SQRT_E_OVER_PI)
         },
 
         // Direct branch (Lanczos approximation)
@@ -104,7 +107,8 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
                 s = t;
             }
 
-            LN_2_SQRT_E_OVER_PI + (x - 0.5).mul_add(((x - 0.5 + GAMMA_R) / E).ln(), s.ln())
+            let z: f64 = x - 0.5;
+            s.ln() + z.mul_add((z + GAMMA_R).ln() - 1.0, LN_2_SQRT_E_OVER_PI)
         }
     };
 
