@@ -36,11 +36,9 @@ jobs:
           python -m pip install -r ./tests/requirements-testing.txt
 
       - name: Build and install Rust extension
-        env:
-          RUSTFLAGS: "-C float-no-fast-math"
         run: |
           source venv/bin/activate
-          maturin develop --release -vv
+          maturin develop --release
 
       - name: Run tests
         run: |
