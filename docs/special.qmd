@@ -334,7 +334,7 @@ If `regularized = False`, it returns the value of the non-regularized incomplete
 0.998260535091569
 
 >>> sp.betainc(20, 1, 0.5)
-9.536743164062564e-07
+9.536743164062495e-07
 ```
 
 **References**
@@ -398,7 +398,7 @@ If `regularized = False`, it returns the value of the non-regularized complement
 0.1215766545905693
 
 >>> sp.betaincc(1.5, 5, 0.765)
-0.0017394649084310103
+0.0017394649084310257
 
 >>> sp.betaincc(20, 1, 0.5)
 0.9999990463256836
@@ -487,10 +487,10 @@ The value of the Error function given the parameter `x` as a `f64`.
 >>> from rustylab import special as sp
 
 >>> sp.erf(1)
-0.8427007929497148
+0.8427007929497149
 
 >>> sp.erf(-1)
--0.8427007929497148
+-0.8427007929497149
 
 >>> sp.erf(3)
 0.9999779095030014
@@ -532,13 +532,13 @@ The value of the complementary Error function given the parameter `x` as a `f64`
 >>> from rustylab import special as sp
 
 >>> sp.erfc(1)
-0.15729920705028516
+0.15729920705028513
 
 >>> sp.erfc(-1)
 1.8427007929497148
 
 >>> sp.erfc(3)
-2.2090496998585438e-05
+2.2090496998585445e-05
 ```
 
 **References**
