@@ -31,14 +31,11 @@ jobs:
 
       - name: Build wheels with maturin
         uses: PyO3/maturin-action@v1
-        env:
-          RUSTFLAGS: "-C float-no-fast-math"
         with:
           command: build
           args: >
             --release
             --strip
-            --vv
           manylinux: "2014"   # only used on Linux
 
       - name: Upload wheels
