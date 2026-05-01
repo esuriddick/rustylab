@@ -51,17 +51,37 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
     let result: f64 = match x {
         // Integer case
         _ if x.fract() == 0.0 && x <= 171.0 => {
-            // Kahan-compensated sum for s
+            // Iterative Kahan-Babuška-Neumaier compensated sum for s
             let n: u64 = x as u64;
             let mut s: f64 = 0.0;
-            let mut c: f64 = 0.0;
+            let mut cs: f64 = 0.0;  // First-level compensation
+            let mut ccs: f64 = 0.0; // Second-level compensation
+
             for k in 1..n {
+                let cc: f64;
                 let term: f64 = (k as f64).ln();
-                let y: f64 = term - c;
-                let t: f64 = s + y;
-                c = (t - s) - y;
+                let mut t: f64 = s + term;
+                
+                // First-level compensation (Kahan-Babuška-Neumaier)
+                let c: f64 = if s.abs() >= term.abs() {
+                    (s - t) + term
+                } else {
+                    (term - t) + s
+                };
                 s = t;
+
+                // Second-level compensation (iterative Kahan-Babuška)
+                t = cs + c;
+                if cs.abs() >= c.abs() {
+                    cc = (cs - t) + c;
+                } else {
+                    cc = (c - t) + cs;
+                }
+                cs = t;
+                ccs += cc;
+                
             }
+            s += cs + ccs;
             s
         }
 
@@ -77,35 +97,73 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 
         // Reflection branch
         _ if x < 0.5 => {
-            // Kahan-compensated sum for s
+            // Iterative Kahan-Babuška-Neumaier compensated sum for s
             let mut s: f64 = GAMMA_DK[0];
-            let mut c: f64 = 0.0;
-            for (k, ck) in GAMMA_DK.iter().enumerate().skip(1) {
-                let term: f64 = *ck / (k as f64 - x);
-                let y: f64 = term - c;
-                let t: f64 = s + y;
-                c = (t - s) - y;
+            let mut cs: f64 = 0.0;  // First-level compensation
+            let mut ccs: f64 = 0.0; // Second-level compensation
+
+            for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
+                let cc: f64;
+                let term: f64 = *dk / (i as f64 - x);
+                let mut t: f64 = s + term;
+                
+                // First-level compensation (Kahan-Babuška-Neumaier)
+                let c: f64 = if s.abs() >= term.abs() {
+                    (s - t) + term
+                } else {
+                    (term - t) + s
+                };
                 s = t;
+
+                // Second-level compensation (iterative Kahan-Babuška)
+                t = cs + c;
+                if cs.abs() >= c.abs() {
+                    cc = (cs - t) + c;
+                } else {
+                    cc = (c - t) + cs;
+                }
+                cs = t;
+                ccs += cc;
+                
             }
+            s += cs + ccs;
 
             let z: f64 = 0.5 - x;
             LN_PI - (PI * x).sin().ln() - s.ln() - z.mul_add((z + GAMMA_R).ln() - 1.0, LN_2_SQRT_E_OVER_PI)
-            
-            // LN_PI - (PI * x).sin().ln() - s.ln() + (0.5 - x).mul_add(-((0.5 - x + GAMMA_R) / E).ln(), -LN_2_SQRT_E_OVER_PI)
         },
 
         // Direct branch (Lanczos approximation)
         _ => {
-            // Kahan-compensated sum for s
+            // Iterative Kahan-Babuška-Neumaier compensated sum for s
             let mut s: f64 = GAMMA_DK[0];
-            let mut c: f64 = 0.0;
-            for (k, ck) in GAMMA_DK.iter().enumerate().skip(1) {
-                let term: f64 = *ck / (x + k as f64 - 1.0);
-                let y: f64 = term - c;
-                let t: f64 = s + y;
-                c = (t - s) - y;
+            let mut cs: f64 = 0.0;  // First-level compensation
+            let mut ccs: f64 = 0.0; // Second-level compensation
+
+            for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
+                let cc: f64;
+                let term: f64 = *dk / (x + i as f64 - 1.0);
+                let mut t: f64 = s + term;
+                
+                // First-level compensation (Kahan-Babuška-Neumaier)
+                let c: f64 = if s.abs() >= term.abs() {
+                    (s - t) + term
+                } else {
+                    (term - t) + s
+                };
                 s = t;
+
+                // Second-level compensation (iterative Kahan-Babuška)
+                t = cs + c;
+                if cs.abs() >= c.abs() {
+                    cc = (cs - t) + c;
+                } else {
+                    cc = (c - t) + cs;
+                }
+                cs = t;
+                ccs += cc;
+                
             }
+            s += cs + ccs;
 
             let z: f64 = x - 0.5;
             s.ln() + z.mul_add((z + GAMMA_R).ln() - 1.0, LN_2_SQRT_E_OVER_PI)
@@ -140,7 +198,7 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 /// 
 /// >>> sp.lgamma(0.2)
-/// 1.5240638224307845
+/// 1.5240638224307848
 /// 
 /// >>> sp.lgamma(20)
 /// 39.339884187199495

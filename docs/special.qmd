@@ -75,7 +75,7 @@ The natural logarithm of the Gamma function at `x` as a `f64`.
 >>> from rustylab import special as sp
 
 >>> sp.lgamma(0.2)
-1.5240638224307845
+1.5240638224307848
 
 >>> sp.lgamma(20)
 39.339884187199495
@@ -135,7 +135,7 @@ If `regularized = False`, it returns the value of the non-regularized lower inco
 1.0
 
 >>> sp.gammainc(1.5, 2.5)
-0.8282028557032652
+0.828202855703266
 ```
 
 **References**
@@ -189,7 +189,7 @@ If `regularized = False`, it returns the value of the non-regularized upper inco
 0.0
 
 >>> sp.gammaincc(1.5, 2.5)
-0.17179714429673476
+0.17179714429673398
 ```
 
 **References**
@@ -347,6 +347,7 @@ If `regularized = False`, it returns the value of the non-regularized incomplete
 * [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
 * [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
 * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+* [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 
 ## Complemented Incomplete Beta [betaincc(a, b, x, regularized)]
 <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/betainc.rs" target="_blank">
@@ -413,6 +414,7 @@ If `regularized = False`, it returns the value of the non-regularized complement
 * [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
 * [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
 * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+* [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 
 ## Factorial [factorial(n)]
 <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/factorial.rs" target="_blank">

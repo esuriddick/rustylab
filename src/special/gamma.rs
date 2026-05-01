@@ -56,7 +56,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
                     0 => 1.0,
                     1 => factors[0] as f64,
                     _ => {
-                        let mid = factors.len() / 2;
+                        let mid: usize = factors.len() / 2;
                         pairwise_product(&factors[..mid]) * pairwise_product(&factors[mid..])
                     }
                 }
@@ -68,16 +68,36 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 
         // Reflection branch
         _ if x < 0.5 => {
-            // Kahan-compensated sum for s
+            // Iterative Kahan-Babuška-Neumaier compensated sum for s
             let mut s: f64 = GAMMA_DK[0];
-            let mut c: f64 = 0.0;
+            let mut cs: f64 = 0.0;  // First-level compensation
+            let mut ccs: f64 = 0.0; // Second-level compensation
+
             for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
+                let cc: f64;
                 let term: f64 = dk / (i as f64 - x);
-                let y: f64 = term - c;
-                let t: f64 = s + y;
-                c = (t - s) - y;
+                let mut t: f64 = s + term;
+                
+                // First-level compensation (Kahan-Babuška-Neumaier)
+                let c: f64 = if s.abs() >= term.abs() {
+                    (s - t) + term
+                } else {
+                    (term - t) + s
+                };
                 s = t;
+
+                // Second-level compensation (iterative Kahan-Babuška)
+                t = cs + c;
+                if cs.abs() >= c.abs() {
+                    cc = (cs - t) + c;
+                } else {
+                    cc = (c - t) + cs;
+                }
+                cs = t;
+                ccs += cc;
+                
             }
+            s += cs + ccs;
 
             let z: f64 = 0.5 - x;
             PI / ((PI * x).sin() * s * TWO_SQRT_E_OVER_PI * ((z + GAMMA_R) / E).powf(z))
@@ -85,16 +105,36 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 
         // Direct branch
         _ => {
-            // Kahan-compensated sum for s
+            // Iterative Kahan-Babuška-Neumaier compensated sum for s
             let mut s: f64 = GAMMA_DK[0];
-            let mut c: f64 = 0.0;
+            let mut cs: f64 = 0.0;  // First-level compensation
+            let mut ccs: f64 = 0.0; // Second-level compensation
+
             for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
+                let cc: f64;
                 let term: f64 = dk / (x + i as f64 - 1.0);
-                let y: f64 = term - c;
-                let t: f64 = s + y;
-                c = (t - s) - y;
+                let mut t: f64 = s + term;
+                
+                // First-level compensation (Kahan-Babuška-Neumaier)
+                let c: f64 = if s.abs() >= term.abs() {
+                    (s - t) + term
+                } else {
+                    (term - t) + s
+                };
                 s = t;
+
+                // Second-level compensation (iterative Kahan-Babuška)
+                t = cs + c;
+                if cs.abs() >= c.abs() {
+                    cc = (cs - t) + c;
+                } else {
+                    cc = (c - t) + cs;
+                }
+                cs = t;
+                ccs += cc;
+                
             }
+            s += cs + ccs;
 
             let z: f64 = x - 0.5;
             s * TWO_SQRT_E_OVER_PI * ((z + GAMMA_R) / E).powf(z)

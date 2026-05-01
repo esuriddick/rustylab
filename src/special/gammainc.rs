@@ -42,29 +42,42 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
         // x > 0
         _ => {
-            // Series Expansion (x <= s + 1) - Improved Kahan–Babuška algorithm
+            // Series Expansion (x <= s + 1)
             if x <= s + 1.0 {
                 let mut sum: f64 = 1.0 / s;
-                let mut c: f64 = 0.0; // Compensation
+                let mut cs: f64 = 0.0;  // First-level compensation
+                let mut ccs: f64 = 0.0; // Second-level compensation
                 let mut term: f64 = sum;
-                let mut i: u64 = 1; // Counter
+                let mut i: u64 = 1;     // Counter
 
                 loop {
                     term *= x / (s + i as f64);
 
-                    let t: f64 = sum + term;
-                    if sum.abs() >= term.abs() {
-                        c += (sum - t) + term;
+                    // First-level compensation (Kahan-Babuška-Neumaier)
+                    let mut t: f64 = sum + term;
+                    let c: f64 = if sum.abs() >= term.abs() {
+                        (sum - t) + term
                     } else {
-                        c += (term - t) + sum;
-                    }
+                        (term - t) + sum
+                    };
                     sum = t;
-                    if term.abs() < EPSILON * (1.0 + (sum + c).abs()) {
-                        break
+
+                    // Second-level compensation (iterative Kahan-Babuška)
+                    t = cs + c;
+                    let cc: f64 = if cs.abs() >= c.abs() {
+                        (cs - t) + c
+                    } else {
+                        (c - t) + cs
+                    };
+                    cs = t;
+                    ccs += cc;
+
+                    if term.abs() < EPSILON * (1.0 + (sum + cs + ccs).abs()) {
+                        break;
                     }
                     i += 1;
                 }
-                let sum_compensated: f64 = sum + c;
+                let sum_compensated: f64 = sum + cs + ccs;
                 let exponent: f64 = {
 
                     // For moderate sizes of s and x, direct approach is OK
@@ -83,7 +96,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
                         let inv_s7: f64 = inv_s5 * inv_s * inv_s;
                         let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0 - inv_s5 / 1260.0 + inv_s7 / 1680.0;
 
-                        s_ln_s_minus_lgamma - x + s * log_x_over_s
+                        s.mul_add(log_x_over_s, s_ln_s_minus_lgamma) - x
                     }
                 };
                 sum_compensated * exponent.exp()
@@ -135,7 +148,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
                         let inv_s7: f64 = inv_s5 * inv_s * inv_s;
                         let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0 - inv_s5 / 1260.0 + inv_s7 / 1680.0;
 
-                        s_ln_s_minus_lgamma - x + s * log_x_over_s
+                        s.mul_add(log_x_over_s, s_ln_s_minus_lgamma) - x
                     }
                 };
                 let upper: f64 = h * exponent.exp();
@@ -187,7 +200,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// 1.0
 ///
 /// >>> sp.gammainc(1.5, 2.5)
-/// 0.8282028557032652
+/// 0.828202855703266
 /// ```
 /// 
 /// ## References
