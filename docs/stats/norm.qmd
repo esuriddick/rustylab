@@ -226,10 +226,11 @@ The value `x` such that `P(X ≤ x) = q` for a normal distribution with mean `lo
 
 * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
 * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
-* [Acklam's Approximation](https://web.archive.org/web/20151110174102/http://home.online.no/~pjacklam/notes/invnorm)
+* [Algorithm AS 241: The Percentage Points of the Normal Distribution](https://doi.org/10.2307/2347330)
+* [Fortran90 - ASA241](https://people.sc.fsu.edu/~jburkardt/f_src/asa241/asa241.f90)
+* [Fortran90 - Licence](https://opensource.org/license/MIT)
 * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
-* [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 
 #### Median [median(loc = 0, scale = 1)]
 
