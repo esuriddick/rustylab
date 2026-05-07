@@ -241,7 +241,7 @@ class TestBinomCDF:
         assert rl.binom.cdf(100, 200, 0.3, loc=50) == pytest.approx(sc.binom.cdf(100, 200, 0.3, 50), abs=abs_thresh, rel=rel_thresh)
 
     def test_20(self):
-        assert rl.binom.cdf(170, 300, 0.4, loc=100) == pytest.approx(sc.binom.cdf(170, 300, 0.4, 100), abs=abs_thresh, rel=rel_thresh)
+        assert rl.binom.cdf(170, 300, 0.4, loc=100) == sc.binom.cdf(170, 300, 0.4, 100)
 
     def test_21(self):
         n = 200
@@ -249,7 +249,7 @@ class TestBinomCDF:
         ks = np.random.RandomState(101).randint(0, n + 1, 200)
         outs = np.array([rl.binom.cdf(int(k), n, p, 0) for k in ks])
         refs = sc.binom.cdf(ks, n, p)
-        assert np.all(outs == pytest.approx(refs, rel=rel_thresh, abs=abs_thresh))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_22(self):
         with pytest.raises(Exception):

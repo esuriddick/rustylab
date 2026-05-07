@@ -11,7 +11,7 @@ use core::f64::{INFINITY, NEG_INFINITY, EPSILON, MIN_POSITIVE};
 use core::f64::consts::PI;
 use fastrand::Rng;
 use crate::constants::{ONE_OVER_SQRT_2, ONE_OVER_SQRT_2PI};
-use crate::utils::smart_round;
+use crate::utils::{smart_round, chs_two_sum, chs_two_prod};
 use crate::special::erfc::erfc;
 
 //-----------------------------------------------------------------------------#
@@ -47,8 +47,8 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
     else {
         result.extend((0..size).map(|_| {
           // Guard u1 away from 0.0 to avoid ln(0.0)
-          let u1 = rng.f64().max(MIN_POSITIVE);
-          let u2 = rng.f64();
+          let u1: f64 = rng.f64().max(MIN_POSITIVE);
+          let u2: f64 = rng.f64();
 
           loc + scale * (-2.0 * u1.ln()).sqrt() * (2.0 * PI * u2).cos()
         }));
@@ -111,7 +111,6 @@ pub fn cdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     } else {
         (x - loc) / scale
     };
-
     let t: f64 = z * ONE_OVER_SQRT_2;
     let result: f64 = if z < 0.0 {
         0.5 * erfc(-t)?
@@ -139,10 +138,11 @@ pub fn sf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
     // Engine
     let z: f64 = (x - loc) / scale;
+    let t: f64 = z * ONE_OVER_SQRT_2;
     let result: f64 = if z < 0.0 {
-        1.0 - 0.5 * erfc(-z * ONE_OVER_SQRT_2)?
+        (-0.5_f64).mul_add(erfc(-t)?, 1.0)
     } else {
-        0.5 * erfc(z * ONE_OVER_SQRT_2)?
+        0.5 * erfc(t)?
     };
     
     // Output(s)
@@ -211,18 +211,32 @@ pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         // Lower region
         if q < PLOW {
             p = (-2.0 * q.ln()).sqrt();
-            // Horner's method
-            let mut top: f64 = C[0];
-            for &coeff in &C[1..] {
-                top = top * p + coeff;
-            }
 
-            // Horner's method
-            let mut bot: f64 = D[0];
-            for &coeff in &D[1..] {
-                bot = bot * p + coeff;
+            // Compensated Horner Scheme
+            let mut chs_s: f64 = C[0];
+            let mut chs_c: f64 = 0.0;
+            for &coeff in &C[1..] {
+                let (p2, p_err) = chs_two_prod(chs_s, p);
+                let (s, s_err) = chs_two_sum(p2, coeff);
+                chs_s = s;
+                let (c_prod, c_prod_err) = chs_two_prod(chs_c, p);
+                let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                chs_c = c_sum + (c_prod_err + c_sum_err);
             }
-            bot = bot * p + 1.0;
+            let top: f64 = chs_s + chs_c;
+
+            // Compensated Horner Scheme
+            let mut chs_s: f64 = D[0];
+            let mut chs_c: f64 = 0.0;
+            for &coeff in &[D[1], D[2], D[3], 1.0] {
+                let (p2, p_err) = chs_two_prod(chs_s, p);
+                let (s, s_err) = chs_two_sum(p2, coeff);
+                chs_s = s;
+                let (c_prod, c_prod_err) = chs_two_prod(chs_c, p);
+                let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                chs_c = c_sum + (c_prod_err + c_sum_err);
+            }
+            let bot: f64 = chs_s + chs_c;
 
             top / bot
         }
@@ -231,19 +245,32 @@ pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         else if q <= PHIGH {
             p = q - 0.5;
             let r: f64 = p * p;
-            // Horner's method
-            let mut top: f64 = A[0];
-            for &coeff in &A[1..] {
-                top = top * r + coeff;
-            }
-            top *= p;
 
-            // Horner's method
-            let mut bot: f64 = B[0];
-            for &coeff in &B[1..] {
-                bot = bot * r + coeff;
+            // Compensated Horner Scheme
+            let mut chs_s: f64 = A[0];
+            let mut chs_c: f64 = 0.0;
+            for &coeff in &A[1..] {
+                let (p2, p_err) = chs_two_prod(chs_s, r);
+                let (s, s_err) = chs_two_sum(p2, coeff);
+                chs_s = s;
+                let (c_prod, c_prod_err) = chs_two_prod(chs_c, r);
+                let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                chs_c = c_sum + (c_prod_err + c_sum_err);
             }
-            bot = bot * r + 1.0;
+            let top: f64 = (chs_s + chs_c) * p;
+
+            // Compensated Horner Scheme
+            let mut chs_s: f64 = B[0];
+            let mut chs_c: f64 = 0.0;
+            for &coeff in &[B[1], B[2], B[3], B[4], 1.0] {
+                let (p2, p_err) = chs_two_prod(chs_s, r);
+                let (s, s_err) = chs_two_sum(p2, coeff);
+                chs_s = s;
+                let (c_prod, c_prod_err) = chs_two_prod(chs_c, r);
+                let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                chs_c = c_sum + (c_prod_err + c_sum_err);
+            }
+            let bot: f64 = chs_s + chs_c;
 
             top / bot
         }
@@ -251,18 +278,32 @@ pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         // Upper region
         else {
             p = (-2.0 * (1.0 - q).ln()).sqrt();
-            // Horner's method
-            let mut top: f64 = C[0];
-            for &coeff in &C[1..] {
-                top = top * p + coeff;
-            }
 
-            // Horner's method
-            let mut bot: f64 = D[0];
-            for &coeff in &D[1..] {
-                bot = bot * p + coeff;
+            // Compensated Horner Scheme
+            let mut chs_s: f64 = C[0];
+            let mut chs_c: f64 = 0.0;
+            for &coeff in &C[1..] {
+                let (p2, p_err) = chs_two_prod(chs_s, p);
+                let (s, s_err) = chs_two_sum(p2, coeff);
+                chs_s = s;
+                let (c_prod, c_prod_err) = chs_two_prod(chs_c, p);
+                let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                chs_c = c_sum + (c_prod_err + c_sum_err);
             }
-            bot = bot * p + 1.0;
+            let top: f64 = chs_s + chs_c;
+
+            // Compensated Horner Scheme
+            let mut chs_s: f64 = D[0];
+            let mut chs_c: f64 = 0.0;
+            for &coeff in &[D[1], D[2], D[3], 1.0] {
+                let (p2, p_err) = chs_two_prod(chs_s, p);
+                let (s, s_err) = chs_two_sum(p2, coeff);
+                chs_s = s;
+                let (c_prod, c_prod_err) = chs_two_prod(chs_c, p);
+                let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                chs_c = c_sum + (c_prod_err + c_sum_err);
+            }
+            let bot: f64 = chs_s + chs_c;
 
             -(top / bot)
         }
@@ -270,18 +311,27 @@ pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
     // Halley's method
     if q != 0.0 && q != 1.0 {
-        let e: f64 = if result >= 0.0 {
-            (1.0 - q) - 0.5 * erfc(result * ONE_OVER_SQRT_2)?
-        } else {
-            0.5 * erfc(-result * ONE_OVER_SQRT_2)? - q
-        };
-        let u: f64 = e * (2.0 * PI).sqrt() * (0.5 * result * result).exp();
-        let denom: f64 = (1.0 + 0.5 * result * u).max(EPSILON);
-        result = result - u / denom;
+        for _ in 0..3 {
+            let e: f64 = if result >= 0.0 {
+                (-0.5_f64).mul_add(erfc(result * ONE_OVER_SQRT_2)?, 1.0 - q)
+            } else {
+                (0.5_f64).mul_add(erfc(-result * ONE_OVER_SQRT_2)?, -q)
+            };
+            let u: f64 = e * (2.0 * PI).sqrt() * (0.5 * result * result).exp();
+            let denom: f64 = (0.5_f64).mul_add(result * u, 1.0);
+            if denom.abs() <= EPSILON {
+                break;
+            }
+            let delta: f64 = u / denom;
+            result -= delta;
+            if delta.abs() <= result.abs() * f64::EPSILON {
+                break;
+            }
+        }
     }
-    
+   
     // Output(s)
-    return Ok(smart_round(loc + scale * result));
+    return Ok(smart_round(result.mul_add(scale, loc)));
 }
 
 pub fn median(loc: f64, scale: f64) -> PMFResult<f64> {
@@ -396,17 +446,17 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// >>> from rustylab.stats import norm
 /// 
 /// >>> norm.rvs(0, 1, 5, 123)
-/// [-0.46952746422843816,
+/// [-0.4695274642284387,
 /// 0.618122923195912,
-/// -0.48529196425858084,
-/// 0.48521037438239173,
+/// -0.48529196425858057,
+/// 0.48521037438239273,
 /// 1.4100121125554517]
 ///
 /// >>> norm.rvs(-10, 1, random_state = 123)
 /// [-10.469527464228438]
 ///
 /// >>> norm.rvs(0, 2, random_state = 123)
-/// [-0.9390549284568763]
+/// [-0.9390549284568774]
 /// ```
 ///
 /// ## References
@@ -599,6 +649,7 @@ pub fn sf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 /// * [Acklam's Approximation](https://web.archive.org/web/20151110174102/http://home.online.no/~pjacklam/notes/invnorm)
 /// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+/// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 /// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 #[pyfunction(name = "ppf")]
 #[pyo3(signature = (q, loc = 0.0, scale = 1.0))]

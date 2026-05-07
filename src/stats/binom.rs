@@ -292,7 +292,7 @@ pub fn pmf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     }
     else if k_shifted > 170 || n > 170 {
         let log_comb: f64 = lgamma((n + 1) as f64)? - lgamma((k_shifted + 1) as f64)? - lgamma((n as i64 - k_shifted + 1) as f64)?;
-        let log_pmf: f64 = log_comb + (k_shifted as f64) * p.ln() + ((n as i64 - k_shifted) as f64) * (-p).ln_1p();
+        let log_pmf: f64 = (k_shifted as f64).mul_add( p.ln(), log_comb) + ((n as i64 - k_shifted) as f64) * (-p).ln_1p();
         result = log_pmf.exp();
     } else {
         let num: f64 = factorial(n as f64)? * p.powf(k_shifted as f64) * (1.0 - p).powf((n as i64 - k_shifted) as f64);
@@ -600,7 +600,7 @@ pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) 
 /// 1.0
 ///
 /// >>> binom.pmf(300, 500, 0.5)
-/// 1.544255011223486e-06
+/// 1.5442550112229591e-06
 /// ```
 ///
 /// ## References

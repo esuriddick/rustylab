@@ -11,7 +11,7 @@ use core::f64::INFINITY;
 use core::f64::consts::PI;
 use fastrand::Rng;
 use crate::constants::ONE_OVER_SQRT_2PI;
-use crate::utils::smart_round;
+use crate::utils::{smart_round, chs_two_sum, chs_two_prod};
 use crate::special::lgamma::lgamma;
 use crate::special::gammaincc::gammaincc;
 use crate::special::gammainc::gammainc;
@@ -81,7 +81,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                 // Step N - Normal Sample
                 // Box-Muller Transform
                 let t: f64 = (-2.0 * rng.f64().ln()).sqrt() * (2.0 * PI * rng.f64()).cos();
-                let g: f64 = mu + s * t;
+                let g: f64 = s.mul_add(t, mu);
                 let mut u: f64 = 0.0;
                 if g >= 0.0 {
                     k = g.floor();
@@ -127,18 +127,21 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                         let v: f64 = (mu - k) / k;
 
                         if v.abs() > 0.25 {
-                            px = k * v.ln_1p() - (mu - k) - delta;
+                            px = k.mul_add(v.ln_1p(), -(mu - k)-delta);
                         } else {
-                            // Horner's method
-                            let mut summation: f64 = a7 * v;
-                            summation = (summation + a6) * v;
-                            summation = (summation + a5) * v;
-                            summation = (summation + a4) * v;
-                            summation = (summation + a3) * v;
-                            summation = (summation + a2) * v;
-                            summation = (summation + a1) * v;
-                            summation += a0;
-                            px = k * v * v * summation - delta;
+
+                            // Compensated Horner Scheme
+                            let mut chs_s: f64 = a7;
+                            let mut chs_c: f64 = 0.0;
+                            for &coeff in &[a6, a5, a4, a3, a2, a1, a0] {
+                                let (p, p_err) = chs_two_prod(chs_s, v);
+                                let (s, s_err) = chs_two_sum(p, coeff);
+                                chs_s = s;
+                                let (c_prod, c_prod_err) = chs_two_prod(chs_c, v);
+                                let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                                chs_c = c_sum + (c_prod_err + c_sum_err);
+                            }
+                            px = (chs_s + chs_c).mul_add(k * v * v, -delta);
                         }
                         py = ONE_OVER_SQRT_2PI / k.sqrt();                        
                     }
@@ -147,12 +150,19 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                     let x: f64 = (k - mu + 0.5) / s;
                     let xx: f64 = x * x;
                     let fx: f64 = -0.5 * xx; // Paper: Fortran code ≠ Algorithm
-                    // Horner's method
-                    let mut summation: f64 = c3 * xx;
-                    summation = (summation + c2) * xx;
-                    summation = (summation + c1) * xx;
-                    summation += c0;
-                    let fy: f64 = omega * summation;
+
+                    // Compensated Horner Scheme
+                    let mut chs_s: f64 = c3;
+                    let mut chs_c: f64 = 0.0;
+                    for &coeff in &[c2, c1, c0] {
+                        let (p, p_err) = chs_two_prod(chs_s, xx);
+                        let (s, s_err) = chs_two_sum(p, coeff);
+                        chs_s = s;
+                        let (c_prod, c_prod_err) = chs_two_prod(chs_c, xx);
+                        let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                        chs_c = c_sum + (c_prod_err + c_sum_err);
+                    }
+                    let fy: f64 = omega * (chs_s + chs_c);
 
                     // Step Q - Quotient acceptance
                     if fy - u * fy <= py * (px - fx).exp() { // Paper: Fortran code ≠ Algorithm
@@ -171,7 +181,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                         continue
                     }
 
-                    let k: f64 = (mu + s * t).floor();
+                    let k: f64 = (s.mul_add(t, mu)).floor();
 
                     // Procedure F
                     // 01 - Poisson Probabilities
@@ -186,18 +196,21 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                         let v: f64 = (mu - k) / k;
 
                         if v.abs() > 0.25 {
-                            px = k * v.ln_1p() - (mu - k) - delta;
+                            px = k.mul_add(v.ln_1p(), -(mu - k)-delta);
                         } else {
-                            // Horner's method
-                            let mut summation: f64 = a7 * v;
-                            summation = (summation + a6) * v;
-                            summation = (summation + a5) * v;
-                            summation = (summation + a4) * v;
-                            summation = (summation + a3) * v;
-                            summation = (summation + a2) * v;
-                            summation = (summation + a1) * v;
-                            summation += a0;
-                            px = k * v * v * summation - delta;
+
+                            // Compensated Horner Scheme
+                            let mut chs_s: f64 = a7;
+                            let mut chs_c: f64 = 0.0;
+                            for &coeff in &[a6, a5, a4, a3, a2, a1, a0] {
+                                let (p, p_err) = chs_two_prod(chs_s, v);
+                                let (s, s_err) = chs_two_sum(p, coeff);
+                                chs_s = s;
+                                let (c_prod, c_prod_err) = chs_two_prod(chs_c, v);
+                                let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                                chs_c = c_sum + (c_prod_err + c_sum_err);
+                            }
+                            px = (chs_s + chs_c).mul_add(k * v * v, -delta);
                         }
                         py = ONE_OVER_SQRT_2PI / k.sqrt();                        
                     }
@@ -206,12 +219,19 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                     let x: f64 = (k - mu + 0.5) / s;
                     let xx: f64 = x * x;
                     let fx: f64 = -0.5 * xx; // Paper: Fortran code ≠ Algorithm
-                    // Horner's method
-                    let mut summation: f64 = c3 * xx;
-                    summation = (summation + c2) * xx;
-                    summation = (summation + c1) * xx;
-                    summation += c0;
-                    let fy: f64 = omega * summation;
+
+                    // Compensated Horner Scheme
+                    let mut chs_s: f64 = c3;
+                    let mut chs_c: f64 = 0.0;
+                    for &coeff in &[c2, c1, c0] {
+                        let (p, p_err) = chs_two_prod(chs_s, xx);
+                        let (s, s_err) = chs_two_sum(p, coeff);
+                        chs_s = s;
+                        let (c_prod, c_prod_err) = chs_two_prod(chs_c, xx);
+                        let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                        chs_c = c_sum + (c_prod_err + c_sum_err);
+                    }
+                    let fy: f64 = omega * (chs_s + chs_c);
 
                     // Step H - Hat acceptance
                     if c * u.abs() <= py * (px + e).exp() - fy * (fx + e).exp() {
@@ -503,6 +523,7 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// * [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
 /// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
 /// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+/// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (mu, loc = 0, size = 1, random_state = None))]
 pub fn rvs_py(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {

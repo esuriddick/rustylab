@@ -89,7 +89,7 @@ The probability of observing exactly `k` (shifted) successes in `n` trials, give
 1.0
 
 >>> binom.pmf(300, 500, 0.5)
-1.544255011223486e-06
+1.5442550112229591e-06
 ```
 
 **References**

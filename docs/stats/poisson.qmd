@@ -48,6 +48,7 @@ A vector of length `size` containing independent Poisson(`mu`) random variates, 
 * [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
 * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
 * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+* [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 
 #### Probability Mass Function [pmf(k, mu, loc = 0)]
 

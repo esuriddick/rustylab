@@ -30,17 +30,17 @@ A vector of length `size` containing independent normal random variates with mea
 >>> from rustylab.stats import norm
 
 >>> norm.rvs(0, 1, 5, 123)
-[-0.46952746422843816,
+[-0.4695274642284387,
 0.618122923195912,
--0.48529196425858084,
-0.48521037438239173,
+-0.48529196425858057,
+0.48521037438239273,
 1.4100121125554517]
 
 >>> norm.rvs(-10, 1, random_state = 123)
 [-10.469527464228438]
 
 >>> norm.rvs(0, 2, random_state = 123)
-[-0.9390549284568763]
+[-0.9390549284568774]
 ```
 
 **References**
@@ -228,6 +228,7 @@ The value `x` such that `P(X ≤ x) = q` for a normal distribution with mean `lo
 * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 * [Acklam's Approximation](https://web.archive.org/web/20151110174102/http://home.online.no/~pjacklam/notes/invnorm)
 * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+* [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 
 #### Median [median(loc = 0, scale = 1)]
