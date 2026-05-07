@@ -41,16 +41,29 @@ RustyLab takes a different approach:
 - **Safe & predictable** - fewer runtime surprises.
 - **Auditable source** - all function implementations are readily accessible, with [Wiki](https://codeberg.org/esuriddick/rustylab/wiki) references pointing to the exact code locations.
 
-## 📦 Installation
-The latest release of the Python client can be installed using `pip`.
+## 📦 Quickstart
+Install the latest release of **RustyLab** Python client using `pip`:
 
 ```bash
 pip install rustylab
 ```
 
+Once installed, you can import the **RustyLab** library, any of its modules, or individual functions:
+
+```bash
+>>> import rustylab                     # Import the full library
+>>> rustylab.special.beta(0.5, 0.5)
+
+>>> from rustylab import special        # Import a specific module
+>>> special.beta(0.5, 0.5)
+
+>>> from rustylab.special import beta   # Import a function directly
+>>> beta(0.5, 0.5)
+```
+
 ## 📏 Numerical Accuracy
 
-RustyLab is designed to deliver **highly accurate and reproducible numerical results**. In practice, this means that values produced by RustyLab typically agree with trusted reference implementations to approximately **13–15 significant decimal digits** (≈ 99.999999999999% accuracy, where relative error is meaningful). This level of precision is consistent with the practical limits of double‑precision (f64) floating‑point arithmetic.
+RustyLab is designed to deliver **highly accurate and reproducible numerical results**. In practice, this means that values produced by RustyLab typically agree with trusted reference implementations to approximately **13–15 significant decimal digits** (≈ 99.999999999999% accuracy, where relative error is meaningful, or with a difference smaller or equal to 1e-15). This level of precision is consistent with the practical limits of double‑precision (f64) floating‑point arithmetic.
 
 To validate this level of accuracy:
 
