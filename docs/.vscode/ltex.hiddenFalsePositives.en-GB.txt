@@ -31,3 +31,8 @@
 {"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(mu, loc = 0)\\E$"}
 {"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(mu, loc = 0)\\E$"}
 {"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, mu, loc = 0)\\E$"}
+{"rule":"UPPERCASE_SENTENCE_START","sentence":"^\\Qmisc\nspecial\nstats\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\QFloating-point Sum [fsum((x_1, x_2, ..., x_n))]\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Qfsum\\E$"}
+{"rule":"ARTICLE_ADJECTIVE_OF","sentence":"^\\QComputes the exact floating-point sum of an iterable of values.\\E$"}
+{"rule":"ARTICLE_ADJECTIVE_OF","sentence":"^\\Q\\E(?:Dummy|Ina|Jimmy-|Dummy-|Maniquí-|Maniquíes-|Dummy\\+|Dummy's\\+)[0-9]+\\Q — An iterable of \\E(?:Dummy|Ina|Jimmy-|Dummy-|Maniquí-|Maniquíes-|Dummy\\+|Dummy's\\+)[0-9]+\\Q values.\\E$"}

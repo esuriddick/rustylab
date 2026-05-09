@@ -9,6 +9,7 @@ use pyo3::types::PyDict;
 //-----------------------------------------------------------------------------#
 mod constants;
 mod pyerr;
+mod misc;
 mod utils;
 mod special;
 mod stats;
@@ -20,6 +21,13 @@ mod stats;
 fn rustylab(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();
     let sys = py.import("sys")?;
+
+    // Module: misc
+    let misc_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "misc")?; // Create module
+    misc::register_py(&misc_mod)?; // Register functions in the module
+    m.add_submodule(&misc_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.misc", &misc_mod)?; // Register as importable module name (2/2)
 
     // Module: special
     let special_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "special")?; // Create module

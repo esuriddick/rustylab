@@ -1,0 +1,82 @@
+#-----------------------------------------------------------------------------#
+# ---- INSTALLED MODULES
+#-----------------------------------------------------------------------------#
+import pytest
+import math
+from rustylab import misc as rl
+
+#-----------------------------------------------------------------------------#
+# ---- CONFIGURATION
+#-----------------------------------------------------------------------------#
+abs_thresh = 1e-15
+rel_thresh = 1e-12
+default_abs_thresh = 1e-12
+default_rel_thresh = 1e-6
+
+#-----------------------------------------------------------------------------#
+# ---- FSUM([x_1, x_2, ..., x_n])
+#-----------------------------------------------------------------------------#
+class Testfsum:
+    def test_01(self):
+        assert rl.fsum([0.1, 0.2, 0.3]) == math.fsum([0.1, 0.2, 0.3])
+
+    def test_02(self):
+        assert rl.fsum([]) == math.fsum([])
+
+    def test_03(self):
+        assert rl.fsum([42]) == math.fsum([42])
+
+    def test_04(self):
+        assert rl.fsum([1, 2, 3, 4]) == math.fsum([1, 2, 3, 4])
+
+    def test_05(self):
+        assert rl.fsum([1.0, -1.0]) == math.fsum([1.0, -1.0])
+
+    def test_06(self):
+        assert rl.fsum([1e100, -1e100, 1.0]) == math.fsum([1e100, -1e100, 1.0])
+
+    def test_07(self):
+        assert rl.fsum([1e100, 1.0, -1e100 + 2**-52]) == math.fsum([1e100, 1.0, -1e100 + 2**-52])
+
+    def test_08(self):
+        assert rl.fsum([-1.0]) == math.fsum([-1.0])
+
+    def test_09(self):
+        assert rl.fsum([-0.1, -0.2, -0.3]) == math.fsum([-0.1, -0.2, -0.3])
+
+    def test_10(self):
+        assert rl.fsum([-0.0]) == math.fsum([-0.0])
+
+    def test_11(self):
+        assert rl.fsum([1e200, -1e200]) == math.fsum([1e200, -1e200])
+
+    def test_12(self):
+        assert rl.fsum([5e-324, 5e-324]) == math.fsum([5e-324, 5e-324])
+
+    def test_13(self):
+        assert math.isnan(rl.fsum([1, float('inf'), -float('inf'), 2, 3]))
+
+    def test_14(self):
+        assert math.isnan(rl.fsum([1, float('nan'), 2, 3]))
+
+    def test_15(self):
+        assert rl.fsum([1, float('inf'), 2, 3]) == float('inf')
+
+    def test_16(self):
+        assert rl.fsum([1, -float('inf'), 2, 3]) == -float('inf')
+
+    def test_17(self):
+        with pytest.raises(Exception):
+            rl.fsum([1, 2, 'string', 3])
+
+    def test_18(self):
+        with pytest.raises(Exception):
+            rl.fsum(1.0)
+
+    def test_19(self):
+        with pytest.raises(Exception):
+            rl.fsum([1e308, 1e308, -1e308])
+
+    def test_20(self):
+        with pytest.raises(Exception):
+            rl.fsum([1e308, 1e308, -1e308, 1e-308, -1e-308])

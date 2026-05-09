@@ -40,11 +40,19 @@ You may import the `rustylab` library, one of its modules, or a module's functio
 ## List of Modules
 The list below presents all the currently implemented modules in `rustylab` library.
 
+- [misc](./misc.md)
 - [special](./special.md)
 - [stats](./stats.md)
 
 ## List of Functions/Classes
 The list below includes all the currently implemented functions, classes and submodules per module.
+
+<details>
+  <summary><strong>misc</strong></summary>
+  
+- [Floating-point Sum](./misc.md) (function `fsum`)
+
+</details>
 
 <details>
   <summary><strong>special</strong></summary>

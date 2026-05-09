@@ -22,6 +22,12 @@ pub enum PMFError {
     }
 }
 
+impl From<PyErr> for PMFError {
+    fn from(e: PyErr) -> Self {
+        PMFError::Value(e.to_string())
+    }
+}
+
 impl PMFError {
     // Example: return Err(PMFError::value("Parameter 'x' must be >= 0.0."));
     pub fn value(msg: impl Into<String>) -> Self {
