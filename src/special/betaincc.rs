@@ -7,8 +7,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64;
-use std::f64::NAN;
+use core::f64::NAN;
 use crate::utils::smart_round;
 use crate::special::beta::beta;
 use crate::special::betainc::betainc;

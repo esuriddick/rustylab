@@ -8,10 +8,10 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64;
-use std::f64::consts::LN_2;
-use std::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY};
+use core::f64::consts::LN_2;
+use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY};
 use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, LOG10_2, PIOV4, TWO_POWER_MINUS_3_OVER_TWO};
-use crate::utils::{smart_round, chs_two_sum, chs_two_prod};
+use crate::utils::{smart_round, two_sum, two_prod};
 use crate::special::beta::beta;
 use crate::special::lbeta::lbeta;
 use crate::special::erf::erf;
@@ -1731,11 +1731,11 @@ fn gam1(a: f64) -> f64 {
         let mut chs_s: f64 = R[8];
         let mut chs_c: f64 = 0.0;
         for &coeff in &[R[7], R[6], R[5], R[4], R[3], R[2], R[1], R[0]] {
-            let (p, p_err) = chs_two_prod(chs_s, t);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, t);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, t);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, t);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let top: f64 = chs_s + chs_c;
@@ -1780,11 +1780,11 @@ fn gam1(a: f64) -> f64 {
         let mut chs_s: f64 = Q[4];
         let mut chs_c: f64 = 0.0;
         for &coeff in &[Q[3], Q[2], Q[1], Q[0]] {
-            let (p, p_err) = chs_two_prod(chs_s, t);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, t);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, t);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, t);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let bot: f64 = chs_s + chs_c;
@@ -1822,11 +1822,11 @@ fn gamln1(a: f64) -> f64 {
         let mut chs_s: f64 = P6;
         let mut chs_c: f64 = 0.0;
         for &coeff in &[P5, P4, P3, P2, P1, P0] {
-            let (p, p_err) = chs_two_prod(chs_s, a);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, a);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, a);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, a);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let w_top: f64 = chs_s + chs_c;
@@ -1835,11 +1835,11 @@ fn gamln1(a: f64) -> f64 {
         let mut chs_s: f64 = Q6;
         let mut chs_c: f64 = 0.0;
         for &coeff in &[Q5, Q4, Q3, Q2, Q1, 1.0] {
-            let (p, p_err) = chs_two_prod(chs_s, a);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, a);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, a);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, a);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let w_bot: f64 = chs_s + chs_c;
@@ -1865,11 +1865,11 @@ fn gamln1(a: f64) -> f64 {
         let mut chs_s: f64 = R5;
         let mut chs_c: f64 = 0.0;
         for &coeff in &[R4, R3, R2, R1, R0] {
-            let (p, p_err) = chs_two_prod(chs_s, x);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, x);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, x);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, x);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let w_top: f64 = chs_s + chs_c;
@@ -1878,11 +1878,11 @@ fn gamln1(a: f64) -> f64 {
         let mut chs_s: f64 = S5;
         let mut chs_c: f64 = 0.0;
         for &coeff in &[S4, S3, S2, S1, 1.0] {
-            let (p, p_err) = chs_two_prod(chs_s, x);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, x);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, x);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, x);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let w_bot: f64 = chs_s + chs_c;
@@ -2179,11 +2179,11 @@ fn bcorr(a0: f64, b0: f64) -> f64 {
     let mut chs_s: f64 = C5 * s11;
     let mut chs_c: f64 = 0.0;
     for &coeff in &[C4 * s9, C3 * s7, C2 * s5, C1 * s3, C0] {
-        let (p, p_err) = chs_two_prod(chs_s, t);
-        let (s, s_err) = chs_two_sum(p, coeff);
+        let (p, p_err) = two_prod(chs_s, t);
+        let (s, s_err) = two_sum(p, coeff);
         chs_s = s;
-        let (c_prod, c_prod_err) = chs_two_prod(chs_c, t);
-        let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+        let (c_prod, c_prod_err) = two_prod(chs_c, t);
+        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
         chs_c = c_sum + (c_prod_err + c_sum_err);
     }
     w = chs_s + chs_c;
@@ -2199,11 +2199,11 @@ fn bcorr(a0: f64, b0: f64) -> f64 {
     let mut chs_s: f64 = C5;
     let mut chs_c: f64 = 0.0;
     for &coeff in &[C4, C3, C2, C1, C0] {
-        let (p, p_err) = chs_two_prod(chs_s, t);
-        let (s, s_err) = chs_two_sum(p, coeff);
+        let (p, p_err) = two_prod(chs_s, t);
+        let (s, s_err) = two_sum(p, coeff);
         chs_s = s;
-        let (c_prod, c_prod_err) = chs_two_prod(chs_c, t);
-        let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+        let (c_prod, c_prod_err) = two_prod(chs_c, t);
+        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
         chs_c = c_sum + (c_prod_err + c_sum_err);
     }
     ret_val = (chs_s + chs_c).mul_add(1.0 / a, w);
@@ -2271,11 +2271,11 @@ fn algdiv(a: f64, b: f64) -> f64 {
     let mut chs_s: f64 = C5 * s11;
     let mut chs_c: f64 = 0.0;
     for &coeff in &[C4 * s9, C3 * s7, C2 * s5, C1 * s3, C0] {
-        let (p, p_err) = chs_two_prod(chs_s, t);
-        let (s, s_err) = chs_two_sum(p, coeff);
+        let (p, p_err) = two_prod(chs_s, t);
+        let (s, s_err) = two_sum(p, coeff);
         chs_s = s;
-        let (c_prod, c_prod_err) = chs_two_prod(chs_c, t);
-        let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+        let (c_prod, c_prod_err) = two_prod(chs_c, t);
+        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
         chs_c = c_sum + (c_prod_err + c_sum_err);
     }
     w = chs_s + chs_c;

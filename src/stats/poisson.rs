@@ -11,7 +11,7 @@ use core::f64::INFINITY;
 use core::f64::consts::PI;
 use fastrand::Rng;
 use crate::constants::ONE_OVER_SQRT_2PI;
-use crate::utils::{smart_round, chs_two_sum, chs_two_prod};
+use crate::utils::{smart_round, two_sum, two_prod};
 use crate::special::lgamma::lgamma;
 use crate::special::gammaincc::gammaincc;
 use crate::special::gammainc::gammainc;
@@ -134,11 +134,11 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                             let mut chs_s: f64 = a7;
                             let mut chs_c: f64 = 0.0;
                             for &coeff in &[a6, a5, a4, a3, a2, a1, a0] {
-                                let (p, p_err) = chs_two_prod(chs_s, v);
-                                let (s, s_err) = chs_two_sum(p, coeff);
+                                let (p, p_err) = two_prod(chs_s, v);
+                                let (s, s_err) = two_sum(p, coeff);
                                 chs_s = s;
-                                let (c_prod, c_prod_err) = chs_two_prod(chs_c, v);
-                                let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                                let (c_prod, c_prod_err) = two_prod(chs_c, v);
+                                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
                                 chs_c = c_sum + (c_prod_err + c_sum_err);
                             }
                             px = (chs_s + chs_c).mul_add(k * v * v, -delta);
@@ -155,11 +155,11 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                     let mut chs_s: f64 = c3;
                     let mut chs_c: f64 = 0.0;
                     for &coeff in &[c2, c1, c0] {
-                        let (p, p_err) = chs_two_prod(chs_s, xx);
-                        let (s, s_err) = chs_two_sum(p, coeff);
+                        let (p, p_err) = two_prod(chs_s, xx);
+                        let (s, s_err) = two_sum(p, coeff);
                         chs_s = s;
-                        let (c_prod, c_prod_err) = chs_two_prod(chs_c, xx);
-                        let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                        let (c_prod, c_prod_err) = two_prod(chs_c, xx);
+                        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
                         chs_c = c_sum + (c_prod_err + c_sum_err);
                     }
                     let fy: f64 = omega * (chs_s + chs_c);
@@ -203,11 +203,11 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                             let mut chs_s: f64 = a7;
                             let mut chs_c: f64 = 0.0;
                             for &coeff in &[a6, a5, a4, a3, a2, a1, a0] {
-                                let (p, p_err) = chs_two_prod(chs_s, v);
-                                let (s, s_err) = chs_two_sum(p, coeff);
+                                let (p, p_err) = two_prod(chs_s, v);
+                                let (s, s_err) = two_sum(p, coeff);
                                 chs_s = s;
-                                let (c_prod, c_prod_err) = chs_two_prod(chs_c, v);
-                                let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                                let (c_prod, c_prod_err) = two_prod(chs_c, v);
+                                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
                                 chs_c = c_sum + (c_prod_err + c_sum_err);
                             }
                             px = (chs_s + chs_c).mul_add(k * v * v, -delta);
@@ -224,11 +224,11 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                     let mut chs_s: f64 = c3;
                     let mut chs_c: f64 = 0.0;
                     for &coeff in &[c2, c1, c0] {
-                        let (p, p_err) = chs_two_prod(chs_s, xx);
-                        let (s, s_err) = chs_two_sum(p, coeff);
+                        let (p, p_err) = two_prod(chs_s, xx);
+                        let (s, s_err) = two_sum(p, coeff);
                         chs_s = s;
-                        let (c_prod, c_prod_err) = chs_two_prod(chs_c, xx);
-                        let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+                        let (c_prod, c_prod_err) = two_prod(chs_c, xx);
+                        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
                         chs_c = c_sum + (c_prod_err + c_sum_err);
                     }
                     let fy: f64 = omega * (chs_s + chs_c);

@@ -9,7 +9,7 @@ use crate::pyerr::PMFResult;
 //-----------------------------------------------------------------------------#
 use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use crate::constants::ONE_OVER_SQRT_PI;
-use crate::utils::{smart_round, chs_two_sum, chs_two_prod};
+use crate::utils::{smart_round, two_sum, two_prod};
 
 //-----------------------------------------------------------------------------#
 // ---- ERROR FUNCTION
@@ -103,11 +103,11 @@ pub fn erf(x: f64) -> PMFResult<f64> {
         let mut chs_c: f64 = 0.0;
 
         for &coeff in &[A[0], A[1], A[2], A[3]] {
-            let (p, p_err) = chs_two_prod(chs_s, y2);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, y2);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, y2);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, y2);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let xnum: f64 = chs_s + chs_c;
@@ -117,11 +117,11 @@ pub fn erf(x: f64) -> PMFResult<f64> {
         let mut chs_c: f64 = 0.0;
 
         for &coeff in &[B[0], B[1], B[2], B[3]] {
-            let (p, p_err) = chs_two_prod(chs_s, y2);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, y2);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, y2);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, y2);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let xden: f64 = chs_s + chs_c;
@@ -145,11 +145,11 @@ pub fn erf(x: f64) -> PMFResult<f64> {
         let mut chs_c: f64 = 0.0;
 
         for &coeff in &[C[0], C[1], C[2], C[3], C[4], C[5], C[6], C[7]] {
-            let (p, p_err) = chs_two_prod(chs_s, y);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, y);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, y);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, y);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let xnum: f64 = chs_s + chs_c;
@@ -159,11 +159,11 @@ pub fn erf(x: f64) -> PMFResult<f64> {
         let mut chs_c: f64 = 0.0;
 
         for &coeff in &[D[0], D[1], D[2], D[3], D[4], D[5], D[6], D[7]] {
-            let (p, p_err) = chs_two_prod(chs_s, y);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, y);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, y);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, y);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let xden: f64 = chs_s + chs_c;
@@ -186,11 +186,11 @@ pub fn erf(x: f64) -> PMFResult<f64> {
         let mut chs_c: f64 = 0.0;
 
         for &coeff in &[P[4], P[3], P[2], P[1], P[0]] {
-            let (p, p_err) = chs_two_prod(chs_s, t);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, t);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, t);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, t);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let xnum: f64 = chs_s + chs_c;
@@ -200,11 +200,11 @@ pub fn erf(x: f64) -> PMFResult<f64> {
         let mut chs_c: f64 = 0.0;
 
         for &coeff in &[Q[4], Q[3], Q[2], Q[1], Q[0]] {
-            let (p, p_err) = chs_two_prod(chs_s, t);
-            let (s, s_err) = chs_two_sum(p, coeff);
+            let (p, p_err) = two_prod(chs_s, t);
+            let (s, s_err) = two_sum(p, coeff);
             chs_s = s;
-            let (c_prod, c_prod_err) = chs_two_prod(chs_c, t);
-            let (c_sum, c_sum_err) = chs_two_sum(c_prod, p_err + s_err);
+            let (c_prod, c_prod_err) = two_prod(chs_c, t);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
             chs_c = c_sum + (c_prod_err + c_sum_err);
         }
         let xden: f64 = chs_s + chs_c;

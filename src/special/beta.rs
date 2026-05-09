@@ -7,7 +7,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
+use core::f64::NAN;
 use crate::utils::smart_round;
 use crate::special::lgamma::lgamma;
 use crate::special::factorial::factorial;

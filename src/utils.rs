@@ -1,15 +1,15 @@
 //-----------------------------------------------------------------------------#
-// ---- COMPENSATED HORNER SCHEME
+// ---- ERROR-FREE TRANSFORMATION FUNCTIONS
 //-----------------------------------------------------------------------------#
-pub fn chs_two_sum(a: f64, b: f64) -> (f64, f64) {
+pub fn two_sum(a: f64, b: f64) -> (f64, f64) {
     let s: f64 = a + b;
     let err: f64 = (a - (s - b)) + (b - (s - a));
     (s, err)
 }
 
-pub fn chs_two_prod(a: f64, b: f64) -> (f64, f64) {
+pub fn two_prod(a: f64, b: f64) -> (f64, f64) {
     let p: f64 = a * b;
-    let err: f64 = f64::mul_add(a, b, -p); // Exact residual via FMA
+    let err: f64 = f64::mul_add(a, b, -p);
     (p, err)
 }
 
