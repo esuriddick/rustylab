@@ -1,137 +1,1022 @@
+//-----------------------------------------------------------------------------#
+// ---- CRATES (PYTHON)
+//-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
-// ---- CRATES
+// ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use crate::special::factorial;
-use crate::special::lgamma;
+use fastrand::Rng;
+use crate::utils::smart_round;
+use crate::special::betainc::betainc;
+use crate::special::betaincc::betaincc;
+use crate::special::factorial::factorial;
+use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
-// ---- PYTHON ERROR HANDLING
+// ---- BINOMIAL DISTRIBUTION
 //-----------------------------------------------------------------------------#
-use pyo3::exceptions::PyValueError;
-use std::error::Error;
-use std::fmt;
 
-#[derive(Debug)]
-struct PMFError(String);
+// RUST
+//-----------------------------------------------------------------------------#
+fn rvs_inverse_transformation(n: u64, p: f64, rng: &mut Rng) -> u64 {
+    // Edge Cases
+    if n == 0 || p == 0.0 {
+        return 0;
+    }
+    if p == 1.0 {
+        return n;
+    }
 
-impl fmt::Display for PMFError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}", self.0)
+    // Step 0: Use symmetry to reduce expected iterations
+    let flip: bool = p > 0.5;
+    let p: f64 = if flip { 1.0 - p } else { p };
+
+    // Step 1: Set variables
+    let q: f64 = 1.0 - p;
+    let s: f64 = p / q;
+    let a: f64 = (n as f64 + 1.0) * s;
+    let mut r: f64 = q.powi(n as i32);
+
+    // Step 2: Draw uniform
+    let mut u: f64 = rng.f64();
+    let mut x: u64 = 0u64;
+
+    // Steps 3 and 4: Inverse transform loop
+    if u <= r {
+        return if flip { n - x } else { x };
+    }
+
+    loop {
+        u -= r;
+        x += 1;
+        r *= a / (x as f64) - s;
+
+        if u <= r {
+            return if flip { n - x } else { x };
+        }
     }
 }
 
-impl Error for PMFError {}
+fn rvs_btpe_step5(n: u64, r: f64, q: f64, m: f64, x_m: f64, y: i64, v: f64) -> bool {
+    let k: f64 = (y as f64 - m).abs();
 
-impl From<PMFError> for PyErr {
-    fn from(err: PMFError) -> PyErr {
-        PyValueError::new_err(err.0)
+    // Step 5.1: Recursive evaluation of f(y) starting from mode
+    if k <= 20.0 || k >= (n as f64 * q * r) / 2.0 - 1.0 {
+        let s: f64 = r / q;
+        let a: f64 = s * (n as f64 + 1.0);
+        let mut f: f64 = 1.0;
+        if m < y as f64 {
+            let mut i: f64 = m;
+            while i < y as f64 {
+                i += 1.0;
+                f *= a / i - s;
+            };
+        } else if m > y as f64 {
+            let mut i: f64 = y as f64;
+            while i < m as f64 {
+                i += 1.0;
+                f /= a / i - s;
+            };
+        }
+
+        if v > f {
+            return false;
+        } else {
+            return true;
+        }
+    } else {
+        // Step 5.2: Squeezing
+        let rho: f64 = (k  / (n as f64 * q * r)) * ((k * (k / 3.0  + 0.625) + 1.0 / 6.0) / (n as f64 * q * r) + 0.5);
+        let t: f64 = (k * k) / (2.0 * (n as f64 * q * r));
+        let a: f64 = v.ln();
+        if a < t - rho {
+            return true;
+        } else if a > t + rho {
+            return false;
+        } else {
+            // Step 5.3: Final Acceptance/ Rejection Test
+            let x1: f64 = y as f64 + 1.0;
+            let f1: f64 = m + 1.0;
+            let z: f64 = n as f64 + 1.0 - m;
+            let w: f64 = n as f64 - y as f64 + 1.0;
+            let x2: f64 = x1 * x1;
+            let f2: f64 = f1 * f1;
+            let z2: f64 = z * z;
+            let w2: f64 = w * w;
+
+            if a > x_m * (f1 / x1).ln() + (n  as f64 - m + 0.5) * (z / w).ln()
+            + (y as f64 - m) * ((w * r) / (x1 * q)).ln()
+            + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / f2) / f2) / f2) / f2) / f1 / 166320.0
+            + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / z2) / z2) / z2) / z2) / z / 166320.0
+            + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / x2) / x2) / x2) / x2) / x1 / 166320.0
+            + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / w2) / w2) / w2) / w2) / w / 166320.0
+            {
+                return false;
+            } else {
+                return true;
+            }
+        }
     }
 }
 
-//-----------------------------------------------------------------------------#
-// ---- FUNCTIONS
-//-----------------------------------------------------------------------------#
-/// Computes the Probability Mass Function (PMF) of the Binomial distribution.
-///
-/// The Binomial PMF gives the probability of observing exactly `k` successes in `n`
-/// independent Bernoulli trials, each with success probability `p`.
-///
-/// # Mathematical Definition
-/// ```
-/// PMF_B(k; n, p) = C(n, k) * p^k * (1 - p)^(n - k)
-/// ```
-///
-/// Where:
-/// - `C(n, k)` is the binomial coefficient (number of ways to choose `k` successes from `n` trials)
-/// - `k` is the number of successes
-/// - `n` is the total number of trials
-/// - `p` is the probability of success for each trial
-///
-/// # Arguments
-/// * `k` - The number of successes. Must be in the range `[0, n]`.
-/// * `n` - The total number of independent trials (must be non-negative).
-/// * `p` - Probability of success in a single trial. Must be in the interval `[0, 1]`.
-///
-/// # Returns
-/// The probability of observing exactly `k` successes in `n` trials.
-///
-/// # Examples
-/// ```
-/// from rustylab import stats
-/// 
-/// stats.binom.pmf(3, 20, 0.1)
-/// 0.190119871376199
-///
-/// stats.binom.pmf(0, 20, 0)
-/// 1.0
-///
-/// stats.binom.pmf(300, 500, 0.5)
-/// 1.544255011223486e-06
-/// ```
-///
-/// # References
-/// [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
-#[pyfunction]
-#[allow(dead_code)]
-fn pmf(k: u128, n: u128, p: f64) -> PyResult<f64> {
+fn rvs_btpe(n: u64, p: f64, rng: &mut Rng) -> u64 {
+
+    // Edge Cases
+    if n == 0 || p == 0.0 {
+        return 0;
+    }
+    if p == 1.0 {
+        return n;
+    }
+
+    // Step 0: Set-up constants as functions of n and p
+    let r: f64 = p.min(1.0 - p);
+    let q: f64 = 1.0 - r;
+    let nr: f64 = n as f64 * r;
+    let f_m: f64 = nr + r;
+    let m: f64 = f_m.floor();
+    let p1: f64 = (2.195 * ((nr * q).sqrt()) - 4.6 * q).floor() + 0.5;
+    let x_m: f64 = m + 0.5;
+    let x_l: f64 = x_m - p1;
+    let x_r: f64 = x_m + p1;
+    let c: f64 = 0.134 + 20.5 / (15.3 + m);
+    let a: f64 = (f_m - x_l) / (f_m - x_l * r);
+    let lambda_l: f64 = a * (1.0 + a / 2.0);
+    let a: f64 = (x_r - f_m) / (x_r * q);
+    let lambda_r: f64 = a * (1.0 + a / 2.0);
+    let p2: f64 = p1 * (1.0 + 2.0 * c);
+    let p3: f64 = p2 + c / lambda_l;
+    let p4: f64 = p3 + c / lambda_r;
+
+    loop {
+        // Step 1a: Generate u ~ U(0, p4) for selecting the region
+        let u: f64 = rng.f64() * p4;
+        let mut v: f64 = rng.f64();
+        let mut y: i64;
+        // Step 1b: Triangular region
+        if u <= p1 {
+            y = (x_m - p1 * v + u).floor() as i64;
+
+            // Go to Step 6
+            if p > 0.5 {
+                y = n as i64 - y;
+            }
+            return y as u64;
+        }
+
+        // Step 2: Parallelogram region
+        else if u <= p2 {
+            let x: f64 = x_l + (u - p1) / c;
+            v = v * c + 1.0 - (m - x + 0.5).abs() / p1;
+            if v <= 1.0 {
+                y = x.floor() as i64;
+                
+                // Go to Step 5
+                if rvs_btpe_step5(n, r, q, m, x_m, y, v) {
+
+                    // Go to Step 6
+                    if p > 0.5 {
+                        y = n as i64 - y;
+                    }
+                    return y as u64;
+                    
+                } else {
+                    continue;
+                }
+            }
+            
+            else {
+                continue;
+            }
+        }
+
+        // Step 3: Left exponential tail
+        else if u <= p3 {
+            y = (x_l + v.ln() / lambda_l).floor() as i64;
+            if y < 0 {
+                continue;
+            } else {
+                v *= (u - p2) * lambda_l;
+
+                // Go to Step 5
+                if rvs_btpe_step5(n, r, q, m, x_m, y, v) {
+
+                    // Go to Step 6
+                    if p > 0.5 {
+                        y = n as i64 - y;
+                        
+                    }
+                    return y as u64;
+
+                } else {
+                    continue;
+                }
+            }
+        }
+
+        // Step 4: Right exponential tail
+        else {
+            y = (x_r - v.ln() / lambda_r).floor() as i64;
+            if y > n as i64 {
+                continue;
+            } else {
+                v *= (u - p3) * lambda_r;
+
+                // Go to Step 5
+                if rvs_btpe_step5(n, r, q, m, x_m, y, v) {
+
+                    // Go to Step 6
+                    if p > 0.5 {
+                        y = n as i64 - y;
+                    }
+                    return y as u64;
+
+                } else {
+                    continue;
+                }
+            }
+        }
+    }
+}
+
+pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
     // Input(s)
-    if p < 0.0 || p > 1.0 {
-        let msg: &str = "Parameter 'p' must be within the interval [0; 1].";
-        return Err(PMFError(format!("{}", msg)).into());
-    }
-
-    if k > n {
-        let msg: &str = "'k' must be less than or equal to 'n'.";
-        return Err(PMFError(format!("{}", msg)).into());
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
     // Engine
-    if p == 0.0 {
-        return Ok(if k == 0 { 1.0 } else { 0.0 });
+    let mut rng: Rng = Rng::new();
+    if let Some(seed) = random_state {
+        rng.seed(seed);
     }
 
-    if p == 1.0 {
-        return Ok(if k == n { 1.0 } else { 0.0 });
-    }
-
-    let result: f64;
-    if k > 170 || n > 170 {
-        let log_comb: f64 = lgamma((n + 1) as f64)? - lgamma((k + 1) as f64)? - lgamma((n - k + 1) as f64)?;
-        let log_pmf: f64 = log_comb + (k as f64) * p.ln() + ((n - k) as f64) * (1.0 - p).ln();
-        result = log_pmf.exp();
+    let mut result: Vec<i64> = Vec::with_capacity(size);
+    if p.min(1.0 - p) >= 10.0 / n as f64  {
+        result.extend((0..size).map(|_| rvs_btpe(n, p, &mut rng) as i64 + loc));
     } else {
-        let num: f64 = factorial(n as f64)? * p.powi(k as i32) * (1.0 - p).powi((n - k) as i32);
-        let den: f64 = factorial(k as f64)? * factorial((n - k) as f64)?;
-        result = num / den;
+        result.extend((0..size).map(|_| rvs_inverse_transformation(n, p, &mut rng) as i64 + loc));
     }
-
-    // Output
+    
+    // Output(s)
     return Ok(result);
 }
 
-//-----------------------------------------------------------------------------#
-// ---- PYTHON INTEGRATION
-//-----------------------------------------------------------------------------#
-#[pyfunction]
-#[allow(dead_code)]
-fn cdf(k: i32, n: i32, p: f64) -> PyResult<f64> {
+pub fn pmf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
-    // Controls here...
-
-    // Engine
-    let mut result = 0.0;
-    for i in 0i32..=k {
-        //result += pmf(i, n, p)?;
+    if k > loc + n as i64 {
+        return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
+    }
+    if k < loc.abs() && loc > 0 && k > 0 {
+        return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
-    // Output
-    Ok(result)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let k_shifted: i64 = k - loc;
+    if p == 0.0 {
+        return Ok(if k_shifted == 0 { 1.0 } else { 0.0 });
+    }
+    if p == 1.0 {
+        return Ok(if k_shifted == n as i64 { 1.0 } else { 0.0 });
+    }
+
+    let result: f64;
+    if k_shifted < 0 {
+        result = 0.0;
+    }
+    else if k_shifted > 170 || n > 170 {
+        let log_comb: f64 = lgamma((n + 1) as f64)? - lgamma((k_shifted + 1) as f64)? - lgamma((n as i64 - k_shifted + 1) as f64)?;
+        let log_pmf: f64 = (k_shifted as f64).mul_add( p.ln(), log_comb) + ((n as i64 - k_shifted) as f64) * (-p).ln_1p();
+        result = log_pmf.exp();
+    } else {
+        let num: f64 = factorial(n as f64)? * p.powf(k_shifted as f64) * (1.0 - p).powf((n as i64 - k_shifted) as f64);
+        let den: f64 = factorial(k_shifted as f64)? * factorial((n as i64 - k_shifted) as f64)?;
+        result = num / den;
+    }
+
+    // Output(s)
+    return Ok(smart_round(result));
 }
 
-pub fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(wrap_pyfunction!(pmf, m)?)?;
-    m.add_function(wrap_pyfunction!(cdf, m)?)?;
+pub fn cdf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if k > loc + n as i64 {
+        return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
+    }
+    if k < loc.abs() && loc > 0 && k > 0 {
+        return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
+    }
+
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let k_shifted: i64 = k - loc;
+    if k_shifted >= n as i64 {
+        return Ok(1.0);
+    }
+    let result: f64 = match k_shifted {
+        _ if k_shifted < 0 => 0.0,
+
+        _ => betainc(
+            (n as i64 - k_shifted) as f64
+            ,(k_shifted + 1) as f64
+            ,1.0 - p
+            ,true
+        )?
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn sf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if k > loc + n as i64 {
+        return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
+    }
+    if k < loc.abs() && loc > 0 && k > 0 {
+        return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
+    }
+
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let k_shifted: i64 = k - loc;
+    if k_shifted >= n as i64 {
+        return Ok(0.0);
+    }
+
+    let result: f64 = match k_shifted {
+        _ if k_shifted < 0 => 1.0,
+
+        _ => betaincc(
+            (n as i64 - k_shifted) as f64
+            ,(k_shifted + 1) as f64
+            ,1.0 - p
+            ,true
+        )?
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    // Edge Cases
+    if q == 0.0 {
+        return Ok(loc);
+    }
+    else if q == 1.0 {
+        return Ok(loc + n as i64);
+    }
+    if p == 0.0 {
+        return Ok(loc as i64)
+    }
+    else if p == 1.0 {
+        return Ok(loc + n as i64);
+    }
+
+    // Binary Search
+    let mut left: i64 = 0;
+    let mut right: i64 = n as i64;
+    while left < right {
+        let mid: i64 = left + (right - left) / 2;
+        let cur_cdf: f64 = cdf(mid, n, p, 0)?;
+        if cur_cdf < q {
+            left = mid + 1
+        } else {
+            right = mid
+        }
+    }
+    let result: i64 = left + loc;
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn median(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: i64;
+    let t: f64 = (n as f64 + 1.0) * p;
+
+    // Case 01: Edge cases
+    if p == 0.0 || p == 1.0 {
+        result = (n as f64 * p) as i64 + loc;
+    }
+
+    // Case 02: Distribution is symmetric
+    else if p == 0.5 {
+        result = ((n as f64) / 2.0).floor() as i64 + loc;
+    }
+    
+    // Case 03: t is an integer
+    else if t.fract() == 0.0 {
+        result = t as i64 - 1 + loc;   
+    }
+
+    // Case 04: Exact computation
+    else {
+        result = ppf(0.5, n, p, loc)?;
+    }
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn mean(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: f64 = (n as f64) * p + (loc as f64);
+    
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn var(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: f64 = (n as f64) * p * (1.0 - p);
+    
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn std(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: f64 = ((n as f64) * p * (1.0 - p)).sqrt();
+    
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
+    // Input(s)
+    if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+        return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+    }
+
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let alpha: f64 = smart_round(1.0 - confidence);
+    let lower_q: f64 = alpha / 2.0;
+    let upper_q: f64 = smart_round(1.0 - alpha / 2.0);
+    let lower: i64 = ppf(lower_q, n, p, loc)?;
+    let upper: i64 = ppf(upper_q, n, p, loc)?;
+    let result: (i64, i64) = (lower, upper);
+    
+    // Output(s)
+    return Ok(result);
+}
+
+// PYTHON
+//-----------------------------------------------------------------------------#
+/// # rvs
+/// Generates random variates from the Binomial distribution, optionally shifted
+/// by a location parameter `loc`.
+/// 
+/// This function implements two exact sampling algorithms:
+/// - **BTPE (Binomial, Triangle, Parallelogram, Exponential)** for efficient
+///   generation when `n * min(p, 1 - p) ≥ 10`.
+/// - **Inverse Transformation** for small means, where it is faster and more
+///   numerically stable.
+/// 
+/// The Binomial distribution models the number of successes in `n` independent
+/// Bernoulli trials with success probability `p`. The optional `loc` parameter
+/// shifts the support so that returned values lie in:
+/// 
+/// ```text
+/// { loc, loc + 1, ..., loc + n }
+/// ```
+/// 
+/// ## Arguments
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// * `size` — Number of random variates to generate (default: 1).
+/// * `random_state` — Seed for reproducible sampling (default: None).
+///
+/// ## Returns
+/// A vector of length `size` containing independent Binomial(`n`, `p`) random variates, each
+/// shifted by `loc`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+/// 
+/// >>> binom.rvs(20, 0.1, 0, 3, 123)
+/// [3, 1, 3]
+///
+/// >>> binom.rvs(20, 0, 0, 1)
+/// [0]
+///
+/// >>> binom.rvs(500, 0.5, 0, 3, 123)
+/// [249, 257, 233]
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Binomial random variate generation](https://doi.org/10.1145/42372.42381)
+/// * [On the Average Runtime of an Open Source Binomial Random Variate Generation Algorithm](https://doi.org/10.48550/arXiv.2403.11018)
+#[pyfunction(name = "rvs")]
+#[pyo3(signature = (n, p, loc = 0, size = 1, random_state = None))]
+pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
+    rvs(n, p, loc, size, random_state)
+}
+
+/// # pmf
+/// Computes the Probability Mass Function (PMF) of the Binomial distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Binomial PMF gives the probability of observing exactly `k` successes in `n`
+/// independent Bernoulli trials, each with success probability `p`. The optional `loc`
+/// parameter shifts the support of the distribution so that the random variable takes
+/// values in `{loc, loc+1, ..., loc+n}`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the PMF is:
+/// 
+/// ![binom.pmf(k, n, p, loc)](https://latex.codecogs.com/svg.image?f%28x%7Cn%2Cp%2Cloc%29%3D%5Cbinom%7Bn%7D%7Bk-%5Ctext%7Bloc%7D%7Dp%5E%7B%5C%2Ck-%5Ctext%7Bloc%7D%7D%281-p%29%5E%7B%5C%2Cn-%28k-%5Ctext%7Bloc%7D%29%7D%2C%5Cquad%20k%3D%5Ctext%7Bloc%7D%2C%5C%2C%5Ctext%7Bloc%7D%2B1%2C%5C%2C%5Cldots%2C%5C%2C%5Ctext%7Bloc%7D%2Bn)
+///
+/// ## Arguments
+/// * `k` — Number of successes.
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// When non‑zero, the PMF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The probability of observing exactly `k` (shifted) successes in `n` trials, given the
+/// probability of success in a single trial `p`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+/// 
+/// >>> binom.pmf(3, 20, 0.1)
+/// 0.190119871376199
+///
+/// >>> binom.pmf(0, 20, 0)
+/// 1.0
+///
+/// >>> binom.pmf(300, 500, 0.5)
+/// 1.5442550112229591e-06
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "pmf")]
+#[pyo3(signature = (k, n, p, loc = 0))]
+pub fn pmf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    pmf(k, n, p, loc)
+}
+
+/// # cdf
+/// Computes the Cumulative Distribution Function (CDF) of the Binomial distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Binomial CDF gives the probability of observing **at most** `k` successes in `n`
+/// independent Bernoulli trials, each with success probability `p`. The optional `loc`
+/// parameter shifts the support of the distribution so that the random variable takes
+/// values in `{loc, loc+1, ..., loc+n}`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the CDF is:
+/// 
+/// ![binom.cdf(k, n, p, loc)](https://latex.codecogs.com/svg.image?F%28k%257Cn%2Cp%2Cloc%29%3D%255Csum_%257Bi%3D0%257D%255E%257Bk-loc%257D%255Cbinom%257Bn%257D%257Bi%257Dp%255E%257Bi%257D%281-p%29%255E%257Bn-i%257D%2C%255Cquad%2520k%3Dloc%2Cloc%26plus%3B1%2C%255Cldots%2Cloc%26plus%3Bn)
+///
+/// Equivalently, using the regularized incomplete beta function:
+/// 
+/// ![binom.cdf(k, n, p, loc)](https://latex.codecogs.com/svg.image?F(k%7Cn,p,loc)=I_%7B1-p%7D(n-(k-loc),%5C,k-loc&plus;1))
+/// 
+/// ## Arguments
+/// * `k` — Upper bound on the number of observed successes.
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// When non‑zero, the CDF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The probability of observing **at most** `k` (shifted) successes in `n` trials, given
+/// the probability of success in a single trial `p`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+/// 
+/// >>> binom.cdf(3, 20, 0.1)
+/// 0.867046676565665
+///
+/// >>> binom.cdf(0, 20, 0)
+/// 1.0
+///
+/// >>> binom.cdf(300, 500, 0.5)
+/// 0.9999970742217401
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "cdf")]
+#[pyo3(signature = (k, n, p, loc = 0))]
+pub fn cdf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    cdf(k, n, p, loc)
+}
+
+/// # sf
+/// Computes the Survival Function (SF) of the Binomial distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Binomial SF gives the probability of observing **at least**
+/// `k` successes in `n` independent Bernoulli trials, each with success probability `p`.
+/// The optional `loc` parameter shifts the support of the distribution so that the
+/// random variable takes values in `{loc, loc+1, ..., loc+n}`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the survival
+/// function is:
+/// 
+/// ![binom.sf(k, n, p, loc)](https://latex.codecogs.com/svg.image?S(k%7Cn,p,loc)=%5Csum_%7Bi=k-loc%7D%5E%7Bn%7D%5Cbinom%7Bn%7D%7Bi%7Dp%5E%7Bi%7D(1-p)%5E%7Bn-i%7D,%5Cquad%20k=loc,loc&plus;1,%5Cldots,loc&plus;n)
+///
+/// Equivalently, using the regularized complemented incomplete beta function:
+/// 
+/// ![binom.sf(k, n, p, loc)](https://latex.codecogs.com/svg.image?S(k%7Cn,p,loc)=I_%7Bp%7D(k-loc,%5C;n-(k-loc)&plus;1))
+/// 
+/// ## Arguments
+/// * `k` — Upper bound on the number of observed successes.
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// When non‑zero, the SF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The probability of observing **at least** `k` (shifted) successes in `n` trials,
+/// given the probability of success in a single trial `p`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+/// 
+/// >>> binom.sf(3, 20, 0.1)
+/// 0.13295332343433497
+///
+/// >>> binom.sf(0, 20, 0)
+/// 0.0
+///
+/// >>> binom.sf(300, 500, 0.5)
+/// 2.9257782599031375e-06
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "sf")]
+#[pyo3(signature = (k, n, p, loc = 0))]
+pub fn sf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    sf(k, n, p, loc)
+}
+
+/// # ppf
+/// Computes the Percent‑Point Function (PPF), also known as the quantile
+/// function or inverse Cumulative Distribution Function (CDF), of the Binomial distribution,
+/// optionally shifted by a location parameter `loc`.
+/// 
+/// The optional `loc` parameter shifts the support of the distribution so that
+/// the random variable takes values in `{loc, loc+1, ..., loc+n}`. The returned
+/// quantile is therefore `k + loc`, where `k` is the unshifted binomial
+/// quantile in `[0, n]`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the PPF is:
+/// 
+/// ![binom.ppf(q, n, p, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7Cn,p,loc)=%5Cmin%20k%5Cin%5C%7Bloc,loc&plus;1,%5Cldots,loc&plus;n%5C%7D:P(X%5Cle%20k)%5Cge%20q)
+///
+/// ## Arguments
+/// * `q` — Target cumulative probability.
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// The returned quantile is `loc + k`, where `k` is the unshifted quantile.
+///
+/// ## Returns
+/// The smallest integer `k + loc` such that the Binomial CDF evaluated at
+/// `k + loc` is greater than or equal to `q`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+/// 
+/// >>> binom.ppf(0.86704667656566, 20, 0.1)
+/// 3
+///
+/// >>> binom.ppf(0.75, 20, 0.75)
+/// 16
+///
+/// >>> binom.ppf(0.8125, 5, 0.5)
+/// 3
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "ppf")]
+#[pyo3(signature = (q, n, p, loc = 0))]
+pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
+    ppf(q, n, p, loc)
+}
+
+/// # median
+/// Computes the median of the Binomial distribution, optionally shifted by a location
+/// parameter `loc`.
+///
+/// The median of a discrete distribution is defined as the smallest integer `m` such
+/// that the cumulative distribution function (CDF) satisfies `P(X ≤ m) ≥ 0.5`. For the
+/// Binomial(`n`, `p`) distribution, the median may not be unique; when two medians exist,
+/// this function returns the **lower** one.
+///
+/// The optional `loc` parameter shifts the support of the distribution so that the random
+/// variable takes values in `{loc, loc+1, ..., loc+n}`. The returned median is therefore
+/// `m + loc`, where `m` is the unshifted median in `[0, n]`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the median is:
+///
+/// ![binom.median(n, p, loc)](https://latex.codecogs.com/svg.image?m=%5Cmin%5Cleft%5C%7Bk%5Cin%5C%7Bloc,%5Cldots,loc&plus;n%5C%7D:P(X%5Cle%20k)%5Cge%201/2%5Cright%5C%7D)
+///
+/// Special cases handled explicitly:
+/// * If `p = 0.5`, the distribution is symmetric and the lower median is `floor(n/2) + loc`.
+/// * If `(n + 1) * p` is an integer, the Binomial distribution has two medians; this function
+/// returns the lower one, `(n + 1) * p - 1 + loc`.
+/// * Otherwise, the median is computed exactly via the Binomial PPF at `q = 0.5`.
+///
+/// ## Arguments
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The smallest integer `m + loc` such that the Binomial CDF evaluated at `m + loc` is greater
+/// than or equal to `0.5`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+///
+/// >>> binom.median(20, 0.5)
+/// 10
+///
+/// >>> binom.median(20, 0.75)
+/// 15
+///
+/// >>> binom.median(20, 0.725)
+/// 15
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "median")]
+#[pyo3(signature = (n, p, loc = 0))]
+pub fn median_py(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
+    median(n, p, loc)
+}
+
+/// # mean
+/// Computes the mean of the Binomial distribution, optionally shifted by a location
+/// parameter `loc`.
+///
+/// For a Binomial(`n`, `p`) distribution, the mean (expected value) is given by the
+/// well‑known closed‑form expression `n * p`. Because the distribution is defined on
+/// `{0, 1, ..., n}`, applying a location shift `loc` moves the support to
+/// `{loc, loc+1, ..., loc+n}`, and therefore the mean becomes `n * p + loc`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the mean is:
+///
+/// ![binom.mean(n, p, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=n%5Ctimes%20p&plus;loc)
+///
+/// ## Arguments
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The expected value of the Binomial(`n`, `p`) distribution with the specified location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+///
+/// >>> binom.mean(20, 0.5)
+/// 10.0
+///
+/// >>> binom.mean(20, 0.75)
+/// 15.0
+///
+/// >>> binom.mean(20, 0.75, loc = 3)
+/// 18.0
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "mean")]
+#[pyo3(signature = (n, p, loc = 0))]
+pub fn mean_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    mean(n, p, loc)
+}
+
+/// # var
+/// Computes the variance of the Binomial distribution.
+///
+/// For a Binomial(`n`, `p`) distribution, the variance is given by the classical
+/// closed‑form expression `n * p * (1 - p)`. Because a location shift `loc` simply
+/// translates the support of the distribution without altering its spread, the
+/// variance is **independent** of `loc`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the variance is:
+///
+/// ![binom.var(n, p, loc)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=n%5Ctimes%20p%5Ctimes(1-p))
+///
+/// ## Arguments
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///           This parameter does not affect the variance.
+///
+/// ## Returns
+/// The variance of the Binomial(`n`, `p`) distribution. The result is unaffected by
+/// the location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+///
+/// >>> binom.var(20, 0.5)
+/// 5.0
+///
+/// >>> binom.var(20, 0.75)
+/// 3.75
+///
+/// >>> binom.var(20, 0.75, loc = 3)
+/// 3.75
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "var")]
+#[pyo3(signature = (n, p, loc = 0))]
+pub fn var_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    var(n, p, loc)
+}
+
+/// # std
+/// Computes the standard deviation of the Binomial distribution.
+///
+/// For a Binomial(`n`, `p`) distribution, the standard deviation is given by the classical
+/// closed‑form expression `√(n * p * (1 - p))`. Because a location shift `loc` simply
+/// translates the support of the distribution without altering its spread, the
+/// standard deviation is **independent** of `loc`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the standard deviation is:
+///
+/// ![binom.std(n, p, loc)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Csqrt%7Bn%5Ctimes%20p%5Ctimes(1-p)%7D)
+///
+/// ## Arguments
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///           This parameter does not affect the standard deviation.
+///
+/// ## Returns
+/// The standard deviation of the Binomial(`n`, `p`) distribution. The result is unaffected by
+/// the location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+///
+/// >>> binom.std(100, 0.5)
+/// 5.0
+///
+/// >>> binom.std(100, 0.75)
+/// 4.330127018922194
+///
+/// >>> binom.std(100, 0.75, loc = 3)
+/// 4.330127018922194
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+#[pyfunction(name = "std")]
+#[pyo3(signature = (n, p, loc = 0))]
+pub fn std_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
+    std(n, p, loc)
+}
+
+/// # interval
+/// Computes the central confidence interval for the Binomial distribution.
+///
+/// Given a confidence level `confidence`, total number of trials `n`,
+/// probability of success `p`, and an optional location shift `loc`,
+/// this function returns the smallest integer interval `[L, U]` such that:
+/// 
+/// ![Confidence interval](https://latex.codecogs.com/svg.image?P(L\leq&space;X\leq&space;U)\geq\text{confidence})
+/// 
+/// ## Mathematical Definition
+/// 
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the central confidence interval is:
+/// 
+/// ![binom.interval(confidence, n, p, loc)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5Cleft(%5Cfrac%7B%5Calpha%7D%7B2%7D,n,p,loc%5Cright),Q%5Cleft(1-%5Cfrac%7B%5Calpha%7D%7B2%7D,n,p,loc%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+/// 
+/// Where `Q(q, n, p, loc)` is the binomial quantile function (PPF).
+/// 
+/// ## Arguments
+/// * `confidence` — Desired confidence level in `[0, 1]`.
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution
+///   (default: 0).
+/// 
+/// ## Returns
+/// A tuple `(L, U)` representing the lower and upper bounds of the
+/// central confidence interval for the shifted Binomial distribution. 
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+///
+/// >>> binom.interval(0.95, 20, 0.1)
+/// (0, 5)
+///
+/// >>> binom.interval(0.90, 20, 0.75)
+/// (12, 18)
+///
+/// >>> binom.interval(0.80, 5, 0.5)
+/// (1, 4)
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "interval")]
+#[pyo3(signature = (confidence, n, p, loc = 0))]
+pub fn interval_py(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
+    interval(confidence, n, p, loc)
+}
+
+//-----------------------------------------------------------------------------#
+// ---- REGISTER FUNCTION(S)
+//-----------------------------------------------------------------------------#
+pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
+    m.add_function(wrap_pyfunction!(pmf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(median_py, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_py, m)?)?;
+    m.add_function(wrap_pyfunction!(var_py, m)?)?;
+    m.add_function(wrap_pyfunction!(std_py, m)?)?;
+    m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
 }

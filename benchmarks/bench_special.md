@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 # ---- INSTALLED MODULES
 #-----------------------------------------------------------------------------#
 import numpy as np
-from rustylab import special as rl
+import rustylab.special as rl
 import scipy.special as sc
 ```
 
@@ -31,7 +31,7 @@ print(f"Benchmark execution: {datetime_now_formatted} (Timezone: {timezone_name}
     Username: esuriddick
     Operating System: Linux
     Python version: 3.12
-    Benchmark execution: 09 February 2026 (16:57:20) (Timezone: GMT)
+    Benchmark execution: 09 May 2026 (23:15:52) (Timezone: GMT)
 
 
 
@@ -70,13 +70,13 @@ else:
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.12 µs.
+    RustyLab µs per call: 0.17 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 0.75 µs.
+    SciPy function µs per call: 0.76 µs.
     SciPy function ms per call: 0.00 ms.
     
-    RustyLab is 6.09x quicker.
+    RustyLab is 4.52x quicker.
 
 
 
@@ -107,13 +107,13 @@ else:
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.13 µs.
+    RustyLab µs per call: 0.19 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 0.75 µs.
+    SciPy function µs per call: 0.80 µs.
     SciPy function ms per call: 0.00 ms.
     
-    RustyLab is 5.86x quicker.
+    RustyLab is 4.28x quicker.
 
 
 
@@ -144,13 +144,13 @@ else:
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.20 µs.
+    RustyLab µs per call: 0.49 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 0.79 µs.
+    SciPy function µs per call: 0.78 µs.
     SciPy function ms per call: 0.00 ms.
     
-    RustyLab is 4.02x quicker.
+    RustyLab is 1.57x quicker.
 
 
 
@@ -181,13 +181,13 @@ else:
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.29 µs.
+    RustyLab µs per call: 0.51 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 1.03 µs.
+    SciPy function µs per call: 0.78 µs.
     SciPy function ms per call: 0.00 ms.
     
-    RustyLab is 3.58x quicker.
+    RustyLab is 1.53x quicker.
 
 
 
@@ -218,13 +218,13 @@ else:
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.19 µs.
+    RustyLab µs per call: 0.80 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 0.90 µs.
+    SciPy function µs per call: 1.01 µs.
     SciPy function ms per call: 0.00 ms.
     
-    RustyLab is 4.88x quicker.
+    RustyLab is 1.26x quicker.
 
 
 
@@ -255,13 +255,13 @@ else:
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.19 µs.
+    RustyLab µs per call: 1.18 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 1.06 µs.
+    SciPy function µs per call: 0.98 µs.
     SciPy function ms per call: 0.00 ms.
     
-    RustyLab is 5.66x quicker.
+    RustyLab is 0.83x slower.
 
 
 
@@ -292,13 +292,50 @@ else:
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.23 µs.
+    RustyLab µs per call: 0.96 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 1.06 µs.
+    SciPy function µs per call: 1.15 µs.
     SciPy function ms per call: 0.00 ms.
     
-    RustyLab is 4.58x quicker.
+    RustyLab is 1.19x quicker.
+
+
+
+```python
+#-----------------------------------------------------------------------------#
+# ---- FUNCTION BETAINCC
+#-----------------------------------------------------------------------------#
+RUNS = 100
+
+rustylab_time_per_call = timeit(lambda: rl.betaincc(1.5, 5, 0.765), number = RUNS)  / RUNS
+alt_func_time_per_call = timeit(lambda: sc.betaincc(1.5, 5, 0.765), number = RUNS)  / RUNS
+
+print(f"Number of runs: {RUNS}.")
+
+print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
+print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
+
+print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
+print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
+
+ratio = alt_func_time_per_call / rustylab_time_per_call
+benchmark_results.append(ratio)
+if ratio < 1:
+    print(f"\nRustyLab is {ratio:.2f}x slower.")
+else:
+    print(f"\nRustyLab is {ratio:.2f}x quicker.")
+```
+
+    Number of runs: 100.
+    
+    RustyLab µs per call: 0.94 µs.
+    RustyLab ms per call: 0.00 ms.
+    
+    SciPy function µs per call: 2.02 µs.
+    SciPy function ms per call: 0.00 ms.
+    
+    RustyLab is 2.14x quicker.
 
 
 
@@ -329,13 +366,13 @@ else:
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.13 µs.
+    RustyLab µs per call: 0.15 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 4.80 µs.
+    SciPy function µs per call: 4.65 µs.
     SciPy function ms per call: 0.00 ms.
     
-    RustyLab is 36.43x quicker.
+    RustyLab is 30.19x quicker.
 
 
 
@@ -366,13 +403,13 @@ else:
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.13 µs.
+    RustyLab µs per call: 0.39 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 0.77 µs.
+    SciPy function µs per call: 0.83 µs.
     SciPy function ms per call: 0.00 ms.
     
-    RustyLab is 6.08x quicker.
+    RustyLab is 2.15x quicker.
 
 
 
@@ -403,13 +440,13 @@ else:
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.15 µs.
+    RustyLab µs per call: 0.39 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 1.03 µs.
+    SciPy function µs per call: 0.82 µs.
     SciPy function ms per call: 0.00 ms.
     
-    RustyLab is 6.95x quicker.
+    RustyLab is 2.08x quicker.
 
 
 
@@ -424,5 +461,5 @@ else:
     print(f"On average, RustyLab is {ratio:.2f}x quicker than alternative module(s).")
 ```
 
-    On average, RustyLab is 8.41x quicker than alternative module(s).
+    On average, RustyLab is 4.70x quicker than alternative module(s).
 

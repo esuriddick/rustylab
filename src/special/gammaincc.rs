@@ -7,9 +7,11 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
+use core::f64::{NAN, MIN_POSITIVE, EPSILON};
+use crate::constants::LN_2PI;
+use crate::utils::smart_round;
+use crate::special::gamma::gamma;
 use crate::special::lgamma::lgamma;
-use crate::special::gammainc::gammainc;
 
 //-----------------------------------------------------------------------------#
 // ---- UPPER INCOMPLETE GAMMA FUNCTION
@@ -32,21 +34,136 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
     }
 
     // Engine
-    let mut result: f64 = match x {
+    let lgamma_s:f64 = lgamma(s)?;
+    let result: f64 = match x {
         // x == 0
         0.0 => 1.0,
 
         // x > 0
-        _ => 1.0 - gammainc(s, x, true)?
+        _ => {
+            // Series Expansion (x <= s + 1)
+            if x <= s + 1.0 {
+                let mut sum: f64 = 1.0 / s;
+                let mut cs: f64 = 0.0;  // First-level compensation
+                let mut ccs: f64 = 0.0; // Second-level compensation
+                let mut term: f64 = sum;
+                let mut i: u64 = 1;     // Counter
+
+                loop {
+                    term *= x / (s + i as f64);
+
+                    // First-level compensation (Kahan-Babuška-Neumaier)
+                    let mut t: f64 = sum + term;
+                    let c: f64 = if sum.abs() >= term.abs() {
+                        (sum - t) + term
+                    } else {
+                        (term - t) + sum
+                    };
+                    sum = t;
+
+                    // Second-level compensation (iterative Kahan-Babuška)
+                    t = cs + c;
+                    let cc: f64 = if cs.abs() >= c.abs() {
+                        (cs - t) + c
+                    } else {
+                        (c - t) + cs
+                    };
+                    cs = t;
+                    ccs += cc;
+
+                    if term.abs() < EPSILON * (1.0 + (sum + cs + ccs).abs()) {
+                        break;
+                    }
+                    i += 1;
+                }
+                let sum_compensated: f64 = sum + cs + ccs;
+                let exponent: f64 = {
+
+                    // For moderate sizes of s and x, direct approach is OK
+                    if s < 64.0 || x < 64.0 {
+                        -x + s * x.ln() - lgamma_s
+                    } else {
+
+                        // Stable when x ≈ s
+                        let t: f64 = (x - s) / s;
+                        let log_x_over_s: f64 = t.ln_1p();
+
+                        // Stirling's approximation for s * ln(s) - ln(Γ(s)) (very accurate for large s)
+                        let inv_s: f64 = 1.0 / s;
+                        let inv_s3: f64 = inv_s * inv_s * inv_s;
+                        let inv_s5: f64 = inv_s3 * inv_s * inv_s;
+                        let inv_s7: f64 = inv_s5 * inv_s * inv_s;
+                        let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0 - inv_s5 / 1260.0 + inv_s7 / 1680.0;
+
+                        s.mul_add(log_x_over_s, s_ln_s_minus_lgamma) - x
+                    }
+                };
+                1.0 - sum_compensated * exponent.exp()
+
+            } else {
+                // Continued Fraction (Lentz's Algorithm) for the upper incomplete gamma (x > s + 1)
+                let mut b: f64 = x + 1.0 - s;
+                let mut c: f64 = 1.0 / MIN_POSITIVE;
+                let mut d: f64 = 1.0 / b;
+                let mut h: f64 = d;
+                let mut i: u64 = 1; // Counter
+
+                loop {
+                    let an: f64 = i as f64 * (s - i as f64);
+                    b += 2.0;
+                    d = an * d + b;
+                    if d.abs() < MIN_POSITIVE {
+                        d = MIN_POSITIVE;
+                    }
+                    c = b + an / c;
+                    if c.abs() < MIN_POSITIVE {
+                        c = MIN_POSITIVE;
+                    }
+                    d = 1.0 / d;
+                    let delta: f64 = d * c;
+                    h *= delta;
+                    if (1.0 - delta).abs() < EPSILON * delta.abs().max(1.0) {
+                        break;
+                    }
+                    i += 1;
+                }
+
+                // Calculate upper incomplete gamma
+                let exponent: f64 = {
+
+                    // For moderate sizes of s and x, direct approach is OK
+                    if s < 64.0 || x < 64.0 {
+                        -x + s * x.ln() - lgamma_s
+                    } else {
+
+                        // Stable when x ≈ s
+                        let t: f64 = (x - s) / s;
+                        let log_x_over_s: f64 = t.ln_1p();
+
+                        // Stirling's approximation for s * ln(s) - ln(Γ(s)) (very accurate for large s)
+                        let inv_s: f64 = 1.0 / s;
+                        let inv_s3: f64 = inv_s * inv_s * inv_s;
+                        let inv_s5: f64 = inv_s3 * inv_s * inv_s;
+                        let inv_s7: f64 = inv_s5 * inv_s * inv_s;
+                        let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0 - inv_s5 / 1260.0 + inv_s7 / 1680.0;
+
+                        s.mul_add(log_x_over_s, s_ln_s_minus_lgamma) - x
+                    }
+                };
+                let upper: f64 = h * exponent.exp();
+
+                // Value of the upper incomplete gamma
+                upper
+            }
+        }
     };
 
-    // Regularized result or not
-    if !regularized {
-        result = result * lgamma(s)?.exp();
-    }
-
     // Output(s)
-    return Ok(result);
+    if regularized {
+        return Ok(smart_round(result));
+    } else {
+        return Ok(smart_round(result) * gamma(s)?);
+    }
 }
 
 // PYTHON
@@ -63,8 +180,8 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// ![gammaincc(s, x, True)](https://latex.codecogs.com/svg.image?\text{gammaincc}(s,x,\text{True})=\frac{1}{\Gamma(a)}\times\int_x^{\infty}t^{s-1}e^{-t}\,dt)
 ///
 /// ## Arguments
-/// * `s` - Input value of type `f64`.
-/// * `x` - Input value of type `f64`.
+/// * `s` — Input value of type `f64`.
+/// * `x` — Input value of type `f64`.
 /// * `regularized` - Input value of type `bool` (default: True).
 /// 
 /// ## Returns
@@ -82,7 +199,7 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// 0.0
 ///
 /// >>> sp.gammaincc(1.5, 2.5)
-/// 0.17179714429673476
+/// 0.17179714429673398
 /// ```
 /// 
 /// ## References

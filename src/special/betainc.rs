@@ -4,13 +4,14 @@
 use pyo3::prelude::*;
 use crate::pyerr::{PMFError, PMFResult};
 
-use core::f64;
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::consts::LN_2;
-use std::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY};
+use core::f64;
+use core::f64::consts::LN_2;
+use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY};
 use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, LOG10_2, PIOV4, TWO_POWER_MINUS_3_OVER_TWO};
+use crate::utils::{smart_round, two_sum, two_prod};
 use crate::special::beta::beta;
 use crate::special::lbeta::lbeta;
 use crate::special::erf::erf;
@@ -166,7 +167,7 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
 
     // a0 >= 1
     if a0 >= 1.0 {
-        let z: f64 = a * x.ln() - lbeta(a, b).unwrap();
+        let z: f64 = a.mul_add(x.ln(), -lbeta(a, b).unwrap());
         ans = if log_p { z - a.ln() } else { (z.exp()) / a };
 
     // a0 <=1
@@ -226,7 +227,7 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
 
         } else { /* 		------  a0 < 1 < 8 <= b0  ------ */
             let u: f64 = gamln1(a0) + algdiv(a0, b0);
-            let z: f64 = a * x.ln() - u;
+            let z: f64 = a.mul_add(x.ln(), -u);
             if log_p {
                 ans = z + (a0 / a).ln();
             } else {
@@ -264,7 +265,7 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
             ans = ML_NEGINF;
         }
     } else if a * sum > -1.0 {
-        ans *= a * sum + 1.0;
+        ans *= a.mul_add(sum, 1.0);
     } else {
         ans = 0.0;
     }
@@ -440,12 +441,12 @@ fn bratio_final_else(
         * ------ using the numerically best version : */
     let mut lambda: f64 = if (a + b).is_finite() {
         if a > b {
-            (a + b) * y - b
+            y.mul_add(a + b, -b)
         } else {
-            a - (a + b) * x
+            x.mul_add(-(a + b), a)
         }
     } else {
-        a * y - b * x
+        y.mul_add(a, -b * x)
     };
 
     let do_swap: bool = lambda < 0.0;
@@ -834,7 +835,7 @@ fn bup(a: f64, b: f64, x: f64, y: f64, n: i32, eps: f64, give_log: bool) -> f64 
     let mut k: i32 = 0;
     if b > 1.0 {
         if y > 1e-4 {
-            let r: f64 = (b - 1.0) * x / y - a;
+            let r: f64 = (b - 1.0).mul_add(x / y, -a);
             if r >= 1.0 {
                 k = if r < nm1 as f64 { r as i32 } else { nm1 };
             }
@@ -912,7 +913,7 @@ fn bfrac(a: f64, b: f64, x: f64, y: f64, lambda: f64, eps: f64, log_p: bool) -> 
         let mut e: f64 = a / s;
         let alpha: f64 = p * (p + c0) * e * e * (w * x);
         e = (t + 1.0) / (c1 + t + t);
-        let beta: f64 = n + w / s + e * (c + n * yp1);
+        let beta: f64 = w / s + e.mul_add(n.mul_add(yp1, c), n);
         p = t + 1.0;
         s += 2.0;
 
@@ -976,7 +977,7 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
             ((-y).ln_1p(), y.ln())
         };
 
-        let mut z: f64 = a * lnx + b * lny;
+        let mut z: f64 = b.mul_add(lny, a * lnx);
         if a0 >= 1.0 {
             z -= lbeta(a, b).unwrap();
             return r_d_exp(log_p, z);
@@ -1084,7 +1085,7 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
         };
 
         if log_p {
-            -M_LN_SQRT_2PI + 0.5 * (b * x0).ln() + z - bcorr(a, b)
+            (0.5_f64).mul_add((b * x0).ln(), -M_LN_SQRT_2PI) + z - bcorr(a, b)
         } else {
             ONE_OVER_SQRT_2PI * (b * x0).sqrt() * z * (-bcorr(a, b)).exp()
         }
@@ -1274,7 +1275,7 @@ fn bgrat(a: f64, b: f64, x: f64, y: f64, w: &mut f64, eps: f64, ierr: &mut i32, 
     let mut d: Vec<f64> = vec![0.0f64; n_terms_bgrat];
 
     let bm1: f64 = b - 1.0;
-    let nu: f64 = a + bm1 * 0.5;    /* nu = a + (b-1)/2 =: T, in (9.1) of
+    let nu: f64 = bm1.mul_add(0.5, a);    /* nu = a + (b-1)/2 =: T, in (9.1) of
                                     * Didonato & Morris(1992), p.362 */
     let lnx: f64 = if y > 0.375 { x.ln() } else { (-y).ln_1p() };
     let z: f64 = -nu * lnx; // z =: u in (9.1) of D.&M.(1992)
@@ -1299,7 +1300,7 @@ fn bgrat(a: f64, b: f64, x: f64, y: f64, w: &mut f64, eps: f64, ierr: &mut i32, 
     // log_r := log(r): r = r1 * exp(a * lnx) * exp(bm1 * 0.5 * lnx);
     // log(r)=log(b) + log1p(gam1(b)) + b * log(z) + (a * lnx) + (bm1 *
     // 0.5 * lnx),
-    let log_r: f64 = b.ln() + gam1(b).ln_1p() + b * z.ln() + nu * lnx;
+    let log_r: f64 = b.ln() + gam1(b).ln_1p() + b.mul_add(z.ln(), nu * lnx);
     // FIXME work with  log_u = log(u)  also when log_p=false  (??)
     // u is 'factored out' from the expansion {and multiplied back, at
     // the end}:
@@ -1726,18 +1727,20 @@ fn gam1(a: f64) -> f64 {
         const S1: f64 = 0.273076135303957;
         const S2: f64 = 0.0559398236957378;
 
-        // Horner evaluation
-        let mut top: f64 = R[8] * t;
-        top = (top + R[7]) * t;
-        top = (top + R[6]) * t;
-        top = (top + R[5]) * t;
-        top = (top + R[4]) * t;
-        top = (top + R[3]) * t;
-        top = (top + R[2]) * t;
-        top = (top + R[1]) * t;
-        top += R[0];
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = R[8];
+        let mut chs_c: f64 = 0.0;
+        for &coeff in &[R[7], R[6], R[5], R[4], R[3], R[2], R[1], R[0]] {
+            let (p, p_err) = two_prod(chs_s, t);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, t);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let top: f64 = chs_s + chs_c;
 
-        let bot: f64 = (S2 * t + S1) * t + 1.0;
+        let bot: f64 = t.mul_add(t.mul_add(S2, S1), 1.0);
         let w: f64 = top / bot;
         if d > 0.0 {
             t * w / a
@@ -1764,7 +1767,7 @@ fn gam1(a: f64) -> f64 {
             0.00423244297896961,
         ];
 
-        // Horner evaluation
+        // Horner's method (Naive Horner's method is required or it fails a test)
         let mut top: f64 = P[6] * t;
         top = (top + P[5]) * t;
         top = (top + P[4]) * t;
@@ -1773,12 +1776,18 @@ fn gam1(a: f64) -> f64 {
         top = (top + P[1]) * t;
         top += P[0];
 
-        // Horner evaluation
-        let mut bot: f64 = Q[4] * t;
-        bot = (bot + Q[3]) * t;
-        bot = (bot + Q[2]) * t;
-        bot = (bot + Q[1]) * t;
-        bot += Q[0];
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = Q[4];
+        let mut chs_c: f64 = 0.0;
+        for &coeff in &[Q[3], Q[2], Q[1], Q[0]] {
+            let (p, p_err) = two_prod(chs_s, t);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, t);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let bot: f64 = chs_s + chs_c;
 
         let w: f64 = top / bot;
         if d > 0.0 {
@@ -1809,22 +1818,31 @@ fn gamln1(a: f64) -> f64 {
         const Q5: f64 = 0.0325038868253937;
         const Q6: f64 = 6.67465618796164e-4;
 
-        // Horner evaluation
-        let mut w_top: f64 = P6 * a;
-        w_top = (w_top + P5) * a;
-        w_top = (w_top + P4) * a;
-        w_top = (w_top + P3) * a;
-        w_top = (w_top + P2) * a;
-        w_top = (w_top + P1) * a;
-        w_top += P0;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = P6;
+        let mut chs_c: f64 = 0.0;
+        for &coeff in &[P5, P4, P3, P2, P1, P0] {
+            let (p, p_err) = two_prod(chs_s, a);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, a);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let w_top: f64 = chs_s + chs_c;
 
-        let mut w_bot: f64 = Q6 * a;
-        w_bot = (w_bot + Q5) * a;
-        w_bot = (w_bot + Q4) * a;
-        w_bot = (w_bot + Q3) * a;
-        w_bot = (w_bot + Q2) * a;
-        w_bot = (w_bot + Q1) * a;
-        w_bot += 1.0;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = Q6;
+        let mut chs_c: f64 = 0.0;
+        for &coeff in &[Q5, Q4, Q3, Q2, Q1, 1.0] {
+            let (p, p_err) = two_prod(chs_s, a);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, a);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let w_bot: f64 = chs_s + chs_c;
 
         let w: f64 = w_top / w_bot;
         -a * w
@@ -1843,20 +1861,31 @@ fn gamln1(a: f64) -> f64 {
 
         let x: f64 = a - 1.0;
 
-        // Horner evaluation
-        let mut w_top: f64 = R5 * x;
-        w_top = (w_top + R4) * x;
-        w_top = (w_top + R3) * x;
-        w_top = (w_top + R2) * x;
-        w_top = (w_top + R1) * x;
-        w_top += R0;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = R5;
+        let mut chs_c: f64 = 0.0;
+        for &coeff in &[R4, R3, R2, R1, R0] {
+            let (p, p_err) = two_prod(chs_s, x);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, x);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let w_top: f64 = chs_s + chs_c;
 
-        let mut w_bot: f64 = S5 * x;
-        w_bot = (w_bot + S4) * x;
-        w_bot = (w_bot + S3) * x;
-        w_bot = (w_bot + S2) * x;
-        w_bot = (w_bot + S1) * x;
-        w_bot += 1.0;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = S5;
+        let mut chs_c: f64 = 0.0;
+        for &coeff in &[S4, S3, S2, S1, 1.0] {
+            let (p, p_err) = two_prod(chs_s, x);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, x);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let w_bot: f64 = chs_s + chs_c;
 
         let w: f64 = w_top / w_bot;
         x * w
@@ -2135,10 +2164,10 @@ fn bcorr(a0: f64, b0: f64) -> f64 {
 
     /*                SET SN = (1 - X^N)/(1 - X) */
     s3 = x + x2 + 1.0;
-    s5 = x + x2 * s3 + 1.0;
-    s7 = x + x2 * s5 + 1.0;
-    s9 = x + x2 * s7 + 1.0;
-    s11 = x + x2 * s9 + 1.0;
+    s5 = x2.mul_add(s3, x + 1.0);
+    s7 = x2.mul_add(s5, x + 1.0);
+    s9 = x2.mul_add(s7, x + 1.0);
+    s11 = x2.mul_add(s9, x + 1.0);
 
     /*                SET W = DEL(B) - DEL(A + B) */
 
@@ -2146,7 +2175,18 @@ fn bcorr(a0: f64, b0: f64) -> f64 {
     r1 = 1.0 / b;
     t = r1 * r1;
 
-    w = ((((C5 * s11 * t + C4 * s9) * t + C3 * s7) * t + C2 * s5) * t + C1 * s3) * t + C0;
+    // Compensated Horner Scheme
+    let mut chs_s: f64 = C5 * s11;
+    let mut chs_c: f64 = 0.0;
+    for &coeff in &[C4 * s9, C3 * s7, C2 * s5, C1 * s3, C0] {
+        let (p, p_err) = two_prod(chs_s, t);
+        let (s, s_err) = two_sum(p, coeff);
+        chs_s = s;
+        let (c_prod, c_prod_err) = two_prod(chs_c, t);
+        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+        chs_c = c_sum + (c_prod_err + c_sum_err);
+    }
+    w = chs_s + chs_c;
     w *= c / b;
 
     /*                   COMPUTE  DEL(A) + W */
@@ -2154,7 +2194,19 @@ fn bcorr(a0: f64, b0: f64) -> f64 {
     /* Computing 2nd power */
     r1 = 1.0 / a;
     t = r1 * r1;
-    ret_val = (((((C5 * t + C4) * t + C3) * t + C2) * t + C1) * t + C0) / a + w;
+
+    // Compensated Horner Scheme
+    let mut chs_s: f64 = C5;
+    let mut chs_c: f64 = 0.0;
+    for &coeff in &[C4, C3, C2, C1, C0] {
+        let (p, p_err) = two_prod(chs_s, t);
+        let (s, s_err) = two_sum(p, coeff);
+        chs_s = s;
+        let (c_prod, c_prod_err) = two_prod(chs_c, t);
+        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+        chs_c = c_sum + (c_prod_err + c_sum_err);
+    }
+    ret_val = (chs_s + chs_c).mul_add(1.0 / a, w);
     return ret_val;
 }
 
@@ -2206,15 +2258,27 @@ fn algdiv(a: f64, b: f64) -> f64 {
 
     x2 = x * x;
     s3 = x + x2 + 1.0;
-    s5 = x + x2 * s3 + 1.0;
-    s7 = x + x2 * s5 + 1.0;
-    s9 = x + x2 * s7 + 1.0;
-    s11 = x + x2 * s9 + 1.0;
+    s5 = x2.mul_add(s3, x + 1.0);
+    s7 = x2.mul_add(s5, x + 1.0);
+    s9 = x2.mul_add(s7, x + 1.0);
+    s11 = x2.mul_add(s9, x + 1.0);
 
     /* w := Del(b) - Del(a + b) */
 
     t = 1.0 / (b * b);
-    w = ((((C5 * s11 * t + C4 * s9) * t + C3 * s7) * t + C2 * s5) * t + C1 * s3) * t + C0;
+
+    // Compensated Horner Scheme
+    let mut chs_s: f64 = C5 * s11;
+    let mut chs_c: f64 = 0.0;
+    for &coeff in &[C4 * s9, C3 * s7, C2 * s5, C1 * s3, C0] {
+        let (p, p_err) = two_prod(chs_s, t);
+        let (s, s_err) = two_sum(p, coeff);
+        chs_s = s;
+        let (c_prod, c_prod_err) = two_prod(chs_c, t);
+        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+        chs_c = c_sum + (c_prod_err + c_sum_err);
+    }
+    w = chs_s + chs_c;
     w *= c / b;
 
     /*                    COMBINE THE RESULTS */
@@ -2276,9 +2340,9 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
     // Output(s)
     if regularized {
-        return Ok(result);
+        return Ok(smart_round(result));
     } else {
-        return Ok(result * beta(a, b)?);
+        return Ok(smart_round(result) * beta(a, b)?);
     }
 }
 
@@ -2304,9 +2368,9 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// ![betainc(a, b, x, True)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{True})=\frac{B_x(a,b)}{B(a,b)}=\frac{1}{B(a,b)}\times\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt)
 ///
 /// ## Arguments
-/// * `a` - Input value of type `f64`.
-/// * `b` - Input value of type `f64`.
-/// * `x` - Input value of type `f64`.
+/// * `a` — Input value of type `f64`.
+/// * `b` — Input value of type `f64`.
+/// * `x` — Input value of type `f64`.
 /// * `regularized` - Input value of type `bool` (default: True).
 /// 
 /// ## Returns
@@ -2324,7 +2388,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// 0.998260535091569
 ///
 /// >>> sp.betainc(20, 1, 0.5)
-/// 9.536743164062564e-07
+/// 9.536743164062495e-07
 /// ```
 /// 
 /// ## References
@@ -2335,6 +2399,8 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * [Fortran90 - Licence](https://opensource.org/license/MIT)
 /// * [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
 /// * [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
+/// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+/// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "betainc")]
 #[pyo3(signature = (a, b, x, regularized = true))]
 pub fn betainc_py(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {

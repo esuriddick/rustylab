@@ -1,0 +1,15 @@
+# Module stats
+
+## Discrete Distributions
+
+{{< include ./stats/bernoulli.qmd >}}
+
+{{< include ./stats/binom.qmd >}}
+
+{{< include ./stats/poisson.qmd >}}
+
+{{< include ./stats/randint.qmd >}}
+
+## Continuous Distributions
+
+{{< include ./stats/norm.qmd >}}

@@ -1,0 +1,958 @@
+//-----------------------------------------------------------------------------#
+// ---- CRATES (PYTHON)
+//-----------------------------------------------------------------------------#
+use pyo3::prelude::*;
+use crate::pyerr::{PMFError, PMFResult};
+
+//-----------------------------------------------------------------------------#
+// ---- CRATES (RUST)
+//-----------------------------------------------------------------------------#
+use core::f64::INFINITY;
+use core::f64::consts::PI;
+use fastrand::Rng;
+use crate::constants::ONE_OVER_SQRT_2PI;
+use crate::utils::{smart_round, two_sum, two_prod};
+use crate::special::lgamma::lgamma;
+use crate::special::gammaincc::gammaincc;
+use crate::special::gammainc::gammainc;
+use crate::stats::norm;
+
+//-----------------------------------------------------------------------------#
+// ---- POISSON DISTRIBUTION
+//-----------------------------------------------------------------------------#
+
+// RUST
+//-----------------------------------------------------------------------------#
+pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let mut result: Vec<i64> = Vec::with_capacity(size);
+
+    if mu == 0.0 {
+        for _ in 0..size {
+            result.push(loc)
+        }
+    }
+
+    else {
+        // Define generator
+        let mut rng: Rng = Rng::new();
+        if let Some(seed) = random_state {
+            rng.seed(seed);
+        }
+
+        // Table I (coefficients a_i) -> Paper: Fortran code ≠ Algorithm
+        let a0: f64 = -0.5;
+        let a1: f64 = 0.333_333_3;
+        let a2: f64 = -0.250_006_8;
+        let a3: f64 = 0.200_011_8;
+        let a4: f64 = -0.166_126_9;
+        let a5: f64 = 0.142_187_8;
+        let a6: f64 = -0.138_479_4;
+        let a7: f64 = 0.125_006_0;
+
+        // Table of k!, where k = {0, 1, ..., 9}
+        pub const FACT: &[f64] = &[
+            1.0,
+            1.0,
+            2.0,
+            6.0,
+            24.0, // Paper: It misses the digit '4' in the Fortran implementation shared
+            120.0,
+            720.0,
+            5040.0,
+            40320.0,
+            362880.0,
+        ];
+        let mut k: f64;
+
+        for _ in 0..size {
+            // Case A: mu ≥ 10
+            if mu >= 10.0 {
+                // Initialization of main variables
+                let s: f64 = mu.sqrt();
+                let d: f64 = 6.0 * mu * mu;
+                let l: f64 = (mu - 1.1484).floor();
+
+                // Step N - Normal Sample
+                // Box-Muller Transform
+                let t: f64 = (-2.0 * rng.f64().ln()).sqrt() * (2.0 * PI * rng.f64()).cos();
+                let g: f64 = s.mul_add(t, mu);
+                let mut u: f64 = 0.0;
+                if g >= 0.0 {
+                    k = g.floor();
+
+                    // Step I - Immediate Acceptance
+                    if k >= l {
+                        result.push(k as i64 + loc);
+                        continue
+                    }
+
+                    // Step S - Squeeze Acceptance
+                    u = rng.f64();
+                    if d * u >= (mu - k).powi(3) {
+                        result.push(k as i64 + loc);
+                        continue
+                    }
+                }
+
+                // Step P - Preparations for Q and H
+                // Initialization of main variables
+                let omega: f64 = ONE_OVER_SQRT_2PI / s;
+                let b1: f64 = 0.041666666666666667 / mu; // (1/24) = 0.041666666666666667
+                let b2: f64 = 0.3 * b1 * b1;
+                let c3: f64 = 0.14285714285714285 * b1 * b2; // (1/7) = 0.14285714285714285
+                let c2: f64 = b2 - 15.0 * c3;
+                let c1: f64 = b1 - 6.0 * b2 + 45.0 * c3;
+                let c0: f64 = 1.0 - b1 + 3.0 * b2 - 15.0 * c3;
+                let c: f64 = 0.1069 / mu;
+
+                if g >= 0.0 {
+                    k = g.floor();
+
+                    // Procedure F
+                    // 01 - Poisson Probabilities
+                    let px: f64;
+                    let py: f64;
+                    if k < 10.0 {
+                        px = -mu;
+                        py = mu.powf(k) / FACT[k as usize];
+                    } else {
+                        let mut delta: f64 = 0.08333333333333333 / k;
+                        delta = delta - 4.8 * delta.powi(3);
+                        let v: f64 = (mu - k) / k;
+
+                        if v.abs() > 0.25 {
+                            px = k.mul_add(v.ln_1p(), -(mu - k)-delta);
+                        } else {
+
+                            // Compensated Horner Scheme
+                            let mut chs_s: f64 = a7;
+                            let mut chs_c: f64 = 0.0;
+                            for &coeff in &[a6, a5, a4, a3, a2, a1, a0] {
+                                let (p, p_err) = two_prod(chs_s, v);
+                                let (s, s_err) = two_sum(p, coeff);
+                                chs_s = s;
+                                let (c_prod, c_prod_err) = two_prod(chs_c, v);
+                                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+                                chs_c = c_sum + (c_prod_err + c_sum_err);
+                            }
+                            px = (chs_s + chs_c).mul_add(k * v * v, -delta);
+                        }
+                        py = ONE_OVER_SQRT_2PI / k.sqrt();                        
+                    }
+
+                    // 02 - Discrete normal probabilities
+                    let x: f64 = (k - mu + 0.5) / s;
+                    let xx: f64 = x * x;
+                    let fx: f64 = -0.5 * xx; // Paper: Fortran code ≠ Algorithm
+
+                    // Compensated Horner Scheme
+                    let mut chs_s: f64 = c3;
+                    let mut chs_c: f64 = 0.0;
+                    for &coeff in &[c2, c1, c0] {
+                        let (p, p_err) = two_prod(chs_s, xx);
+                        let (s, s_err) = two_sum(p, coeff);
+                        chs_s = s;
+                        let (c_prod, c_prod_err) = two_prod(chs_c, xx);
+                        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+                        chs_c = c_sum + (c_prod_err + c_sum_err);
+                    }
+                    let fy: f64 = omega * (chs_s + chs_c);
+
+                    // Step Q - Quotient acceptance
+                    if fy - u * fy <= py * (px - fx).exp() { // Paper: Fortran code ≠ Algorithm
+                        result.push(k as i64 + loc);
+                        continue
+                    }
+                }
+
+                // Step E - Double exponential sample
+                loop {
+                    let e: f64 = -rng.f64().ln(); // Standardized exponential distribution has lambda = 1
+                    let u: f64 = 2.0 * rng.f64() - 1.0;
+                    let t: f64 = 1.8 + e.abs() * u.signum();
+
+                    if t <= -0.6744 {
+                        continue
+                    }
+
+                    let k: f64 = (s.mul_add(t, mu)).floor();
+
+                    // Procedure F
+                    // 01 - Poisson Probabilities
+                    let px: f64;
+                    let py: f64;
+                    if k < 10.0 {
+                        px = -mu;
+                        py = mu.powf(k) / FACT[k as usize];
+                    } else {
+                        let mut delta: f64 = 1.0 / (12.0 * k);
+                        delta = delta - 4.8 * delta.powi(3);
+                        let v: f64 = (mu - k) / k;
+
+                        if v.abs() > 0.25 {
+                            px = k.mul_add(v.ln_1p(), -(mu - k)-delta);
+                        } else {
+
+                            // Compensated Horner Scheme
+                            let mut chs_s: f64 = a7;
+                            let mut chs_c: f64 = 0.0;
+                            for &coeff in &[a6, a5, a4, a3, a2, a1, a0] {
+                                let (p, p_err) = two_prod(chs_s, v);
+                                let (s, s_err) = two_sum(p, coeff);
+                                chs_s = s;
+                                let (c_prod, c_prod_err) = two_prod(chs_c, v);
+                                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+                                chs_c = c_sum + (c_prod_err + c_sum_err);
+                            }
+                            px = (chs_s + chs_c).mul_add(k * v * v, -delta);
+                        }
+                        py = ONE_OVER_SQRT_2PI / k.sqrt();                        
+                    }
+
+                    // 02 - Discrete normal probabilities
+                    let x: f64 = (k - mu + 0.5) / s;
+                    let xx: f64 = x * x;
+                    let fx: f64 = -0.5 * xx; // Paper: Fortran code ≠ Algorithm
+
+                    // Compensated Horner Scheme
+                    let mut chs_s: f64 = c3;
+                    let mut chs_c: f64 = 0.0;
+                    for &coeff in &[c2, c1, c0] {
+                        let (p, p_err) = two_prod(chs_s, xx);
+                        let (s, s_err) = two_sum(p, coeff);
+                        chs_s = s;
+                        let (c_prod, c_prod_err) = two_prod(chs_c, xx);
+                        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+                        chs_c = c_sum + (c_prod_err + c_sum_err);
+                    }
+                    let fy: f64 = omega * (chs_s + chs_c);
+
+                    // Step H - Hat acceptance
+                    if c * u.abs() <= py * (px + e).exp() - fy * (fx + e).exp() {
+                        result.push(k as i64 + loc);
+                        break
+                    }
+                }
+            }
+
+            // Case B: mu < 10
+            else {
+                let mut p: f64 = (-mu).exp();
+                let mut q: f64 = p;
+                let p0: f64 = p;
+
+                'outer: loop {
+                    // Step U - Uniform Sample
+                    k = 0.0;
+                    let u: f64 = rng.f64();
+                    if u <= p0 {
+                        result.push(k as i64 + loc);
+                        break
+                    }
+
+                    // Step C - Creation of new pK and comparison with U
+                    for i in 1..=35 {
+                        p = p * mu / (i as f64);
+                        q += p;
+                        if u <= q {
+                            k = i as f64;
+                            result.push(k as i64 + loc);
+                            break 'outer;
+                        }
+                    }                
+                }
+            }
+        }
+    }
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn pmf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let k_shifted: f64 = (k - loc) as f64;
+    let result: f64 = match k_shifted {
+        0.0 if mu == 0.0 => 1.0,
+        
+        _ if mu == 0.0 || k_shifted < 0.0 => 0.0,
+
+        _ => {
+            (k_shifted * mu.ln() - mu - lgamma(k_shifted + 1.0)?).exp()
+        }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn cdf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let k_shifted: f64 = (k - loc) as f64;
+    let result: f64 = match k_shifted {      
+        _ if k_shifted < 0.0 => 0.0,
+
+        _ if mu == 0.0 => 1.0,
+
+        _ => {
+            gammaincc((k_shifted + 1.0).floor(), mu, true)?
+        }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn sf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let k_shifted: f64 = (k - loc) as f64;
+    let result: f64 = match k_shifted {      
+        _ if k_shifted < 0.0 => 1.0,
+
+        _ if mu == 0.0 => 0.0,
+
+        _ => {
+            gammainc((k_shifted + 1.0).floor(), mu, true)?
+        }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let result: f64;
+
+    // Edge cases
+    if q == 0.0 {
+        return Ok(loc as f64);
+    }
+    else if q == 1.0 {
+        return Ok(INFINITY);
+    }
+
+    // Normal Approximation Seed + CDF Search
+    // 01. Initial Estimate via Normal Approximation
+    let z: f64 = norm::ppf(q, 0.0, 1.0)?;
+    let v: f64 = 1.0 - 1.0 / (9.0 * mu) + z * 1.0 / (9.0 * mu).sqrt();
+    let mut k: i64 = ((mu * v.powi(3)).floor() as i64).max(loc);
+
+    // 02. Refine by Sequential CDF Search
+    let mut cdf_k: f64 = cdf(k, mu, loc)?;
+    let mut pmf_k: f64 = pmf(k, mu, loc)?;
+    if cdf_k < q {
+        loop {
+            k += 1;
+            pmf_k *= mu / (k - loc) as f64;
+            cdf_k += pmf_k;
+            if cdf_k >= q {
+                result = k as f64;
+                break;
+            }
+        }
+    } else {
+        loop {
+            if k == loc {
+                result = k as f64;
+                break;
+            }
+            cdf_k -= pmf_k;
+            if cdf_k < q {
+                result = k as f64;
+                break;
+            }
+            pmf_k *= (k - loc) as f64 / mu; 
+            k -= 1;
+        }
+    }
+    
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn median(mu: f64, loc: i64) -> PMFResult<i64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let result: i64 = match mu {
+        0.0 => loc,
+
+        _ => (mu + 1.0 / 3.0 - 0.02 / mu + loc as f64).floor() as i64
+    };
+
+    // Output(s)
+    return Ok(result.max(loc));
+}
+
+pub fn mean(mu: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let result: f64 = mu + loc as f64;
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn var(mu: f64, _loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let result: f64 = mu;
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn std(mu: f64, _loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let result: f64 = mu.sqrt();
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
+pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
+    // Input(s)
+    if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+        return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+    }
+
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let alpha: f64 = smart_round(1.0 - confidence);
+    let lower_q: f64 = alpha / 2.0;
+    let upper_q: f64 = smart_round(1.0 - alpha / 2.0);
+    let lower: f64 = ppf(lower_q, mu, loc)?.floor();
+    let upper: f64 = ppf(upper_q, mu, loc)?.ceil();
+    let result: (f64, f64) = (lower, upper);
+    
+    // Output(s)
+    return Ok(result);
+}
+
+// PYTHON
+//-----------------------------------------------------------------------------#
+/// # rvs
+/// Generates random variates from the Poisson distribution, optionally shifted
+/// by a location parameter `loc`.
+/// 
+/// The Poisson distribution models the number of events occurring in a fixed
+/// interval when events happen independently at a constant average rate `mu`.
+/// The optional `loc` parameter shifts the support so that returned values lie in:
+/// 
+/// ```text
+/// { loc, loc + 1, loc + 2, ... }
+/// ```
+/// 
+/// ## Arguments
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// * `size` — Number of random variates to generate (default: 1).
+/// * `random_state` — Seed for reproducible sampling (default: None).
+///
+/// ## Returns
+/// A vector of length `size` containing independent Poisson(`mu`) random variates,
+/// each shifted by `loc`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.rvs(3.5, 0, 5, 123)
+/// [5, 3, 5, 7, 5]
+///
+/// >>> poisson.rvs(0, 10, 3)
+/// [10, 10, 10]
+///
+/// >>> poisson.rvs(25, 0, 3, 123)
+/// [22, 25, 20]
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Computer Generation of Poisson Deviates from Modified Normal Distributions](https://doi.org/10.1145/355993.355997)
+/// * [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
+/// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+/// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
+#[pyfunction(name = "rvs")]
+#[pyo3(signature = (mu, loc = 0, size = 1, random_state = None))]
+pub fn rvs_py(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
+    rvs(mu, loc, size, random_state)
+}
+
+/// # pmf
+/// Computes the Probability Mass Function (PMF) of the Poisson distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Poisson distribution models the number of events occurring in a fixed
+/// interval when events happen independently at a constant average rate `mu`.
+/// The PMF is the probability that the random variable is equal to `k`, after
+/// shifting by `loc`.
+/// 
+/// ## Mathematical Definition
+/// For a Poisson(`μ`) distribution with location shift `loc`, the PMF is:
+/// 
+/// ![poisson.pmf(k, μ, loc)](https://latex.codecogs.com/svg.image?f(k%7C%5Cmu,loc)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=0%5C;%5Ctext%7Band%7D%5C;%5Cmu=0,%5C%5C%5Cdfrac%7B%5Cmu%5E%7B%5C,k-%5Ctext%7Bloc%7D%7De%5E%7B-%5Cmu%7D%7D%7B(k-%5Ctext%7Bloc%7D)!%7D,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D%5Cge%200,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
+/// 
+/// ## Arguments
+/// * `k` — Evaluation point of the PMF.
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0). When non-zero, the PMF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The probability of observing `k` events (after applying the location shift),
+/// given a Poisson process with mean `μ`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.pmf(3, 2, 0)
+/// 0.18044704431548356
+///
+/// >>> poisson.pmf(5, 4, 1)
+/// 0.19536681481316462
+///
+/// >>> poisson.pmf(0, 0, 0)
+/// 1.0
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+#[pyfunction(name = "pmf")]
+#[pyo3(signature = (k, mu, loc = 0))]
+pub fn pmf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    pmf(k, mu, loc)
+}
+
+/// # cdf
+/// Computes the Cumulative Distribution Function (CDF) of the Poisson distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Poisson distribution models the number of events occurring in a fixed
+/// interval when events happen independently at a constant average rate `mu`.
+/// The CDF is the probability that the random variable is less than or equal to
+/// `k`, after shifting by `loc`.
+///
+/// ## Mathematical Definition
+/// For a Poisson(`μ`) distribution with location shift `loc`, the CDF is:
+///
+/// ![poisson.cdf(k, mu, loc)](https://latex.codecogs.com/svg.image?%20F(k%7C%5Cmu,loc)=%5Csum_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
+/// 
+/// ## Arguments
+/// * `k` — Evaluation point of the CDF.
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// When non-zero, the CDF is evaluated at `k - loc`.
+/// 
+/// ## Returns
+/// The probability `P(X ≤ k)` for a Poisson random variable with mean `μ`,
+/// optionally shifted by `loc`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.cdf(0, 1, 0)
+/// 0.3678794411714422
+///
+/// >>> poisson.cdf(-1, 1, 0)
+/// 0.0
+///
+/// >>> poisson.cdf(2, 1, 1)
+/// 0.7357588823428847
+/// ```
+/// 
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+#[pyfunction(name = "cdf")]
+#[pyo3(signature = (k, mu, loc = 0))]
+pub fn cdf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    cdf(k, mu, loc)
+}
+
+/// # sf
+/// Computes the Survival Function (SF) of the Poisson distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Poisson distribution models the number of events occurring in a fixed
+/// interval when events happen independently at a constant average rate `mu`.
+/// The SF is the probability that the random variable is greater than `k`,
+/// after shifting by `loc`.
+///
+/// ## Mathematical Definition
+/// For a Poisson(`μ`) distribution with location shift `loc`, the SF is:
+///
+/// ![poisson.sf(k, mu, loc)](https://latex.codecogs.com/svg.image?S(k%7C%5Cmu,loc)=1-%5Csum%5Climits_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
+///
+/// ## Arguments
+/// * `k` — Evaluation point of the SF.
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// When non-zero, the SF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The probability `P(X > k)` for a Poisson random variable with mean `μ`,
+/// optionally shifted by `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+///
+/// >>> poisson.sf(0, 1, 0)
+/// 0.6321205588285578
+///
+/// >>> poisson.sf(-1, 1, 0)
+/// 1.0
+///
+/// >>> poisson.sf(2, 1, 1)
+/// 0.26424111765711533
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+#[pyfunction(name = "sf")]
+#[pyo3(signature = (k, mu, loc = 0))]
+pub fn sf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
+    sf(k, mu, loc)
+}
+
+/// # ppf
+/// Computes the Percentile-Point Function (PPF) of the Poisson distribution,
+/// optionally shifted by a location parameter `loc`.
+///
+/// The Poisson distribution models the number of events occurring in a fixed
+/// interval when events happen independently at a constant average rate `mu`.
+/// The PPF is the inverse of the cumulative distribution function (CDF).
+/// For a given probability `q`, it returns the smallest integer `k` such that
+/// the probability of a Poisson random variable being less than or equal to `k`
+/// is at least `q`.
+///
+/// ## Mathematical Definition
+/// For a Poisson(`μ`) distribution with location shift `loc`, the PPF is:
+///
+/// ![poisson.ppf(q, mu, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7C%5Cmu,loc)=%5Cmin%7Bk%5Cin%5C%7B%5C,loc,%5C;loc&plus;1,%5C;loc&plus;2,%5C;%5Cldots%5C,%5C%7D%7D:P(X%5Cle%20k)%5Cge%20q)
+///
+/// ## Arguments
+/// * `q` — Target cumulative probability.
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// When non-zero, the PPF is evaluated at `k - loc`.
+///
+/// ## Returns
+/// The smallest value `k` such that `P(X <= k) >= q` for a Poisson random
+/// variable with mean `μ`, optionally shifted by `loc`. Returns `loc` when
+/// `q == 0.0` and `+∞` when `q == 1.0`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+///
+/// >>> poisson.ppf(0.5, 1, 0)
+/// 1.0
+///
+/// >>> poisson.ppf(0.0, 1, 0)
+/// 0.0
+///
+/// >>> poisson.ppf(0.5, 1, 2)
+/// 3.0
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+/// * [The Distribution of Chi-square](https://doi.org/10.1073/pnas.17.12.684)
+/// * [Some Suggestions for Teaching About Normal Approximations to Poisson and Binomial Distribution Functions](https://doi.org/10.1198/tast.2009.08147)
+#[pyfunction(name = "ppf")]
+#[pyo3(signature = (q, mu, loc = 0))]
+pub fn ppf_py(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
+    ppf(q, mu, loc)
+}
+
+/// # median
+/// Computes the median of a Poisson distribution with rate parameter `mu`,
+/// optionally shifted by a location parameter `loc`.
+///
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
+/// the median is the smallest integer `k` such that the cumulative distribution
+/// function (CDF) at `k` is at least 0.5, shifted by `loc`. The formula used
+/// is an approximation for the median of a Poisson distribution, valid for `mu > 0`.
+/// For `mu = 0`, the distribution is degenerate, and the median is simply `loc`.
+///
+/// ## Mathematical Definition
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
+/// the median is:
+///
+/// ![poisson.median(mu, loc)](https://latex.codecogs.com/svg.image?m=%5Cleft%5Clfloor%5Cmu&plus;%5Cfrac%7B1%7D%7B3%7D-%5Cfrac%7B0.02%7D%7B%5Cmu%7D&plus;loc%5Cright%5Crfloor)
+///
+/// ## Arguments
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The smallest integer `m + loc` such that the cumulative distribution function of a Poisson
+/// distribution with mean `mu` evaluated at `m + loc` is greater than or equal to `0.5`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.median(1)
+/// 1
+/// 
+/// >>> poisson.median(2)
+/// 2
+/// 
+/// >>> poisson.median(0, 5)
+/// 5
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+#[pyfunction(name = "median")]
+#[pyo3(signature = (mu, loc = 0))]
+pub fn median_py(mu: f64, loc: i64) -> PMFResult<i64> {
+    median(mu, loc)
+}
+
+/// # mean
+/// Computes the mean of a Poisson distribution with rate parameter `mu`,
+/// optionally shifted by a location parameter `loc`.
+///
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
+/// the mean is the rate parameter `mu` shifted by the location offset `loc`.
+///
+/// ## Mathematical Definition
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
+/// the mean is:
+///
+/// ![poisson.mean(mu, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=%5Cmu&plus;loc)
+///
+/// ## Arguments
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The mean of the Poisson distribution, shifted by the location offset `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.mean(1.0, 0)
+/// 1.0
+///
+/// >>> poisson.mean(2.5, 3)
+/// 5.5
+///
+/// >>> poisson.mean(0.0, 5)
+/// 5.0
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+#[pyfunction(name = "mean")]
+#[pyo3(signature = (mu, loc = 0))]
+pub fn mean_py(mu: f64, loc: i64) -> PMFResult<f64> {
+    mean(mu, loc)
+}
+
+/// # var
+/// Computes the variance of a Poisson distribution with rate parameter `mu`.
+///
+/// For a Poisson distribution with rate parameter `mu`, the variance is equal to the rate parameter.
+///
+/// ## Mathematical Definition
+/// For a Poisson distribution with rate parameter `mu`, the variance is:
+///
+/// ![poisson.var(mu)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%20%3D%20%5Cmu)
+///
+/// ## Arguments
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///           This parameter does not affect the variance.
+///
+/// ## Returns
+/// The variance of the Poisson distribution.
+/// The result is unaffected by the location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.var(1.0, 0)
+/// 1.0
+///
+/// >>> poisson.var(2.5, 3)
+/// 2.5
+///
+/// >>> poisson.var(0.0, 5)
+/// 0.0
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+#[pyfunction(name = "var")]
+#[pyo3(signature = (mu, loc = 0))]
+pub fn var_py(mu: f64, loc: i64) -> PMFResult<f64> {
+    var(mu, loc)
+}
+
+/// # std
+/// Computes the standard deviation of a Poisson distribution with rate parameter `mu`.
+///
+/// For a Poisson distribution with rate parameter `mu`, the standard deviation is equal to the square
+/// root of the rate parameter.
+///
+/// ## Mathematical Definition
+/// For a Poisson distribution with rate parameter `mu`, the standard deviation is:
+///
+/// ![poisson.std(mu)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%20%3D%20%5Csqrt%7B%5Cmu%7D)
+///
+/// ## Arguments
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///           This parameter does not affect the variance.
+///
+/// ## Returns
+/// The standard deviation of the Poisson distribution.
+/// The result is unaffected by the location shift `loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// >>> poisson.std(1.0, 0)
+/// 1.0
+///
+/// >>> poisson.std(2.5, 3)
+/// 1.5811388300841898
+///
+/// >>> poisson.std(0.0, 5)
+/// 0.0
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+#[pyfunction(name = "std")]
+#[pyo3(signature = (mu, loc = 0))]
+pub fn std_py(mu: f64, loc: i64) -> PMFResult<f64> {
+    std(mu, loc)
+}
+
+/// # interval
+/// Computes the confidence interval for a Poisson distribution with rate parameter `mu`,
+/// optionally shifted by a location parameter `loc`.
+///
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`, this function
+/// calculates the lower and upper bounds of the confidence interval at the specified confidence level.
+///
+/// ## Mathematical Definition
+/// For a Poisson distribution with rate parameter `mu` and location shift `loc`, the central
+/// confidence interval at confidence level `confidence` is:
+///
+/// ![poisson.interval(confidence, mu, loc)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5Cleft(%5Cfrac%7B%5Calpha%7D%7B2%7D,%5Cmu,loc%5Cright),Q%5Cleft(1-%5Cfrac%7B%5Calpha%7D%7B2%7D,%5Cmu,loc%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-confidence)
+/// 
+/// Where `Q(q, mu, loc)` is the Poisson distribution quantile function (PPF).
+///
+/// ## Arguments
+/// * `confidence` — Desired confidence level in `[0, 1]`.
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// A tuple `(L, U)` representing the lower and upper bounds of the
+/// central confidence interval for the shifted Poisson distribution.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+/// 
+/// poisson.interval(0.95, 5.0)
+/// (1.0, 10.0)
+///
+/// poisson.interval(0.99, 2.0, 1)
+/// (1.0, 7.0)
+/// 
+/// poisson.interval(0.27, 6.0)
+/// (5.0, 7.0)
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "interval")]
+#[pyo3(signature = (confidence, mu, loc = 0))]
+pub fn interval_py(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
+    interval(confidence, mu, loc)
+}
+
+//-----------------------------------------------------------------------------#
+// ---- REGISTER FUNCTION(S)
+//-----------------------------------------------------------------------------#
+pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
+    m.add_function(wrap_pyfunction!(pmf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(median_py, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_py, m)?)?;
+    m.add_function(wrap_pyfunction!(var_py, m)?)?;
+    m.add_function(wrap_pyfunction!(std_py, m)?)?;
+    m.add_function(wrap_pyfunction!(interval_py, m)?)?;
+    Ok(())
+}

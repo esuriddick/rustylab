@@ -7,7 +7,8 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
+use core::f64::{NAN, INFINITY};
+use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
 // ---- FACTORIAL FUNCTION
@@ -23,25 +24,38 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
     if n.fract() != 0.0 {
         return Err(PMFError::value("Parameter 'n' must be an integer."));
     }
-    if n > 170.0 {
-        return Err(PMFError::overflow("Parameter 'n' must be <= 170."));
-    }
-
     if !(n.is_finite()) {
-        return Ok(NAN)
+        return Ok(NAN);
+    }
+    if n > 170.0 {
+        return Ok(INFINITY);
     }
 
     // Engine & Output(s)
-    match n {
+    let n_int: u32 = n as u32;
+    let result: f64 = match n_int {
         // n in {0; 1}
-        0.0 | 1.0 => return Ok(1.0),
+        0 | 1 => 1.0,
 
         // Exact factorial
         _ => {
-            let result: f64 = (2..=n as u128).map(|x: u128| x as f64).product();
-            return Ok(result);
+            fn pairwise_product(factors: &[u32]) -> f64 {
+                match factors.len() {
+                    0 => 1.0,
+                    1 => factors[0] as f64,
+                    _ => {
+                        let mid = factors.len() / 2;
+                        pairwise_product(&factors[..mid]) * pairwise_product(&factors[mid..])
+                    }
+                }
+            }
+            let factors: Vec<u32> = (2..=n_int).collect();
+            pairwise_product(&factors)
         }
-    }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
 }
 
 // PYTHON
@@ -55,7 +69,7 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
 /// ![factorial(n)](https://latex.codecogs.com/svg.image?\text{factorial}(n)=n!=1\times&space;2\times\dots\times&space;n)
 ///
 /// ## Arguments
-/// * `n` - Input value of type `u64`.
+/// * `n` — Input value of type `u64`.
 /// 
 /// ## Returns
 /// The factorial of `n` as a `f64`.
@@ -64,14 +78,14 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
 /// ```
 /// >>> from rustylab import special as sp
 /// 
-/// >>> int(sp.factorial(10))
-/// 3628800
+/// >>> sp.factorial(10)
+/// 3628800.0
 /// 
-/// >>> int(sp.factorial(30))
-/// 265252859812191032188804700045312
+/// >>> sp.factorial(30)
+/// 2.6525285981219107e+32
 ///
-/// >>> int(sp.factorial(5))
-/// 120
+/// >>> sp.factorial(5)
+/// 120.0
 /// ```
 /// 
 /// ## References

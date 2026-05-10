@@ -1,0 +1,443 @@
+### Poisson (`poisson`) 
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/poisson.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+#### Random Variates [rvs(mu, loc = 0, size = 1, random_state = None)]
+
+**Description**
+
+Generates random variates from the Poisson distribution, optionally shifted by a location parameter `loc`.
+
+The Poisson distribution models the number of events occurring in a fixed interval when events happen independently at a constant average rate `mu`. The optional `loc` parameter shifts the support so that returned values lie in:
+
+```text
+{ loc, loc + 1, loc + 2, ... }
+```
+
+**Arguments**
+
+* `mu` — Mean (rate) parameter of the distribution.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
+* `size` — Number of random variates to generate (default: 1).
+* `random_state` — Seed for reproducible sampling (default: None).
+
+**Returns**
+
+A vector of length `size` containing independent Poisson(`mu`) random variates, each shifted by `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import poisson
+
+>>> poisson.rvs(3.5, 0, 5, 123)
+[5, 3, 5, 7, 5]
+
+>>> poisson.rvs(0, 10, 3)
+[10, 10, 10]
+
+>>> poisson.rvs(25, 0, 3, 123)
+[22, 25, 20]
+```
+
+**References**
+
+* [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+* [Computer Generation of Poisson Deviates from Modified Normal Distributions](https://doi.org/10.1145/355993.355997)
+* [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
+* [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+* [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+* [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
+
+#### Probability Mass Function [pmf(k, mu, loc = 0)]
+
+**Description**
+
+Computes the Probability Mass Function (PMF) of the Poisson distribution, optionally shifted by a location parameter `loc`.
+
+The Poisson distribution models the number of events occurring in a fixed interval when events happen independently at a constant average rate `mu`. The PMF is the probability that the random variable is equal to `k`, after shifting by `loc`.
+
+**Mathematical Definition**
+
+For a Poisson(`μ`) distribution with location shift `loc`, the PMF is:
+
+![poisson.pmf(k, μ, loc)](https://latex.codecogs.com/svg.image?f(k%7C%5Cmu,loc)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=0%5C;%5Ctext%7Band%7D%5C;%5Cmu=0,%5C%5C%5Cdfrac%7B%5Cmu%5E%7B%5C,k-%5Ctext%7Bloc%7D%7De%5E%7B-%5Cmu%7D%7D%7B(k-%5Ctext%7Bloc%7D)!%7D,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D%5Cge%200,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
+
+**Arguments**
+
+* `k` — Evaluation point of the PMF.
+* `mu` — Mean (rate) parameter of the distribution.
+* `loc` — Location shift applied to the support of the distribution (default: 0). When non-zero, the PMF is evaluated at `k - loc`.
+
+**Returns**
+
+The probability of observing `k` events (after applying the location shift), given a Poisson process with mean `μ`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import poisson
+
+>>> poisson.pmf(3, 2, 0)
+0.18044704431548356
+
+>>> poisson.pmf(5, 4, 1)
+0.19536681481316462
+
+>>> poisson.pmf(0, 0, 0)
+1.0
+```
+
+**References**
+
+* [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+
+#### Cumulative Distribution Function [cdf(k, mu, loc = 0)]
+
+**Description**
+
+Computes the Cumulative Distribution Function (CDF) of the Poisson distribution, optionally shifted by a location parameter `loc`.
+
+The Poisson distribution models the number of events occurring in a fixed interval when events happen independently at a constant average rate `mu`. The CDF is the probability that the random variable is less than or equal to `k`, after shifting by `loc`.
+
+**Mathematical Definition**
+
+For a Poisson(`μ`) distribution with location shift `loc`, the CDF is:
+
+![poisson.cdf(k, mu, loc)](https://latex.codecogs.com/svg.image?%20F(k%7C%5Cmu,loc)=%5Csum_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
+
+**Arguments**
+
+* `k` — Evaluation point of the CDF.
+* `mu` — Mean (rate) parameter of the distribution.
+* `loc` — Location shift applied to the support of the distribution (default: 0). When non-zero, the CDF is evaluated at `k - loc`.
+
+**Returns**
+
+The probability `P(X ≤ k)` for a Poisson random variable with mean `μ`, optionally shifted by `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import poisson
+ 
+>>> poisson.cdf(0, 1, 0)
+0.3678794411714422
+
+>>> poisson.cdf(-1, 1, 0)
+0.0
+
+>>> poisson.cdf(2, 1, 1)
+0.7357588823428847
+```
+
+**References**
+
+* [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+* [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+
+#### Survival Function [sf(k, mu, loc = 0)]
+
+**Description**
+
+Computes the Survival Function (SF) of the Poisson distribution, optionally shifted by a location parameter `loc`.
+
+The Poisson distribution models the number of events occurring in a fixed interval when events happen independently at a constant average rate `mu`. The SF is the probability that the random variable is greater than `k`, after shifting by `loc`.
+
+**Mathematical Definition**
+
+For a Poisson(`μ`) distribution with location shift `loc`, the SF is:
+
+![poisson.sf(k, mu, loc)](https://latex.codecogs.com/svg.image?S(k%7C%5Cmu,loc)=1-%5Csum%5Climits_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
+
+**Arguments**
+
+* `k` — Evaluation point of the SF.
+* `mu` — Mean (rate) parameter of the distribution.
+* `loc` — Location shift applied to the support of the distribution (default: 0). When non-zero, the SF is evaluated at `k - loc`.
+
+**Returns**
+
+The probability `P(X > k)` for a Poisson random variable with mean `μ`, optionally shifted by `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import poisson
+
+>>> poisson.sf(0, 1, 0)
+0.6321205588285578
+
+>>> poisson.sf(-1, 1, 0)
+1.0
+
+>>> poisson.sf(2, 1, 1)
+0.26424111765711533
+```
+
+**References**
+
+* [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+* [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+
+#### Percent-Point Function [ppf(q, mu, loc = 0)]
+
+**Description**
+
+Computes the Percentile-Point Function (PPF) of the Poisson distribution, optionally shifted by a location parameter `loc`.
+
+The Poisson distribution models the number of events occurring in a fixed interval when events happen independently at a constant average rate `mu`. The PPF is the inverse of the cumulative distribution function (CDF). For a given probability `q`, it returns the smallest integer `k` such that the probability of a Poisson random variable being less than or equal to `k` is at least `q`.
+
+**Mathematical Definition**
+
+For a Poisson(`μ`) distribution with location shift `loc`, the PPF is:
+
+![poisson.ppf(q, mu, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7C%5Cmu,loc)=%5Cmin%7Bk%5Cin%5C%7B%5C,loc,%5C;loc&plus;1,%5C;loc&plus;2,%5C;%5Cldots%5C,%5C%7D%7D:P(X%5Cle%20k)%5Cge%20q)
+
+**Arguments**
+
+* `q` — Target cumulative probability.
+* `mu` — Mean (rate) parameter of the distribution.
+* `loc` — Location shift applied to the support of the distribution (default: 0). When non-zero, the PPF is evaluated at `k - loc`.
+
+**Returns**
+
+The smallest value `k` such that `P(X <= k) >= q` for a Poisson random variable with mean `μ`, optionally shifted by `loc`. Returns `loc` when `q == 0.0` and `+∞` when `q == 1.0`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import poisson
+
+>>> poisson.ppf(0.5, 1, 0)
+1.0
+
+>>> poisson.ppf(0.0, 1, 0)
+0.0
+
+>>> poisson.ppf(0.5, 1, 2)
+3.0
+```
+
+**References**
+
+* [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+* [The Distribution of Chi-square](https://doi.org/10.1073/pnas.17.12.684)
+* [Some Suggestions for Teaching About Normal Approximations to Poisson and Binomial Distribution Functions](https://doi.org/10.1198/tast.2009.08147)
+
+#### Median [median(mu, loc = 0)]
+
+**Description**
+
+Computes the median of a Poisson distribution with rate parameter `mu`, optionally shifted by a location parameter `loc`.
+
+For a Poisson distribution with rate parameter `mu` and location shift `loc`, the median is the smallest integer `k` such that the cumulative distribution function (CDF) at `k` is at least 0.5, shifted by `loc`. The formula used is an approximation for the median of a Poisson distribution, valid for `mu > 0`. For `mu = 0`, the distribution is degenerate, and the median is simply `loc`.
+
+**Mathematical Definition**
+
+For a Poisson distribution with rate parameter `mu` and location shift `loc`, the median is:
+
+![poisson.median(mu, loc)](https://latex.codecogs.com/svg.image?m=%5Cleft%5Clfloor%5Cmu&plus;%5Cfrac%7B1%7D%7B3%7D-%5Cfrac%7B0.02%7D%7B%5Cmu%7D&plus;loc%5Cright%5Crfloor)
+
+**Arguments**
+
+* `mu` — Mean (rate) parameter of the distribution.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+The smallest integer `m + loc` such that the cumulative distribution function of a Poisson distribution with mean `mu` evaluated at `m + loc` is greater than or equal to `0.5`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import poisson
+
+>>> poisson.median(1)
+1
+
+>>> poisson.median(2)
+2
+
+>>> poisson.median(0, 5)
+5
+```
+
+**References**
+
+* [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+
+#### Mean [mean(mu, loc = 0)]
+
+**Description**
+
+Computes the mean of a Poisson distribution with rate parameter `mu`, optionally shifted by a location parameter `loc`.
+
+For a Poisson distribution with rate parameter `mu` and location shift `loc`, the mean is the rate parameter `mu` shifted by the location offset `loc`.
+
+**Mathematical Definition**
+
+For a Poisson distribution with rate parameter `mu` and location shift `loc`, the mean is:
+
+![poisson.mean(mu, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=%5Cmu&plus;loc)
+
+**Arguments**
+
+* `mu` — Mean (rate) parameter of the distribution.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+The mean of the Poisson distribution, shifted by the location offset `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import poisson
+
+>>> poisson.mean(1.0, 0)
+1.0
+
+>>> poisson.mean(2.5, 3)
+5.5
+
+>>> poisson.mean(0.0, 5)
+5.0
+```
+
+**References**
+
+* [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+
+#### Variance [var(mu, loc = 0)]
+
+**Description**
+
+Computes the variance of a Poisson distribution with rate parameter `mu`.
+
+For a Poisson distribution with rate parameter `mu`, the variance is equal to the rate parameter.
+
+**Mathematical Definition**
+
+For a Poisson distribution with rate parameter `mu`, the variance is:
+
+![poisson.var(mu)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%20%3D%20%5Cmu)
+
+**Arguments**
+
+* `mu` — Mean (rate) parameter of the distribution.
+* `loc` — Location shift applied to the support of the distribution (default: 0). This parameter does not affect the variance.
+
+**Returns**
+
+The variance of the Poisson distribution. The result is unaffected by the location shift `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import poisson
+
+>>> poisson.var(1.0, 0)
+1.0
+
+>>> poisson.var(2.5, 3)
+2.5
+
+>>> poisson.var(0.0, 5)
+0.0
+```
+
+**References**
+
+* [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+
+#### Standard Deviation [std(mu, loc = 0)]
+
+**Description**
+
+Computes the standard deviation of a Poisson distribution with rate parameter `mu`.
+
+For a Poisson distribution with rate parameter `mu`, the standard deviation is equal to the square root of the rate parameter.
+
+**Mathematical Definition**
+
+For a Poisson distribution with rate parameter `mu`, the standard deviation is:
+
+![poisson.std(mu)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%20%3D%20%5Csqrt%7B%5Cmu%7D)
+
+**Arguments**
+
+* `mu` — Mean (rate) parameter of the distribution.
+* `loc` — Location shift applied to the support of the distribution (default: 0). This parameter does not affect the variance.
+
+**Returns**
+
+The standard deviation of the Poisson distribution. The result is unaffected by the location shift `loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import poisson
+
+>>> poisson.std(1.0, 0)
+1.0
+
+>>> poisson.std(2.5, 3)
+1.5811388300841898
+
+>>> poisson.std(0.0, 5)
+0.0
+```
+
+**References**
+
+* [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+
+#### Confidence Interval [interval(confidence, mu, loc = 0)]
+
+**Description**
+
+Computes the confidence interval for a Poisson distribution with rate parameter `mu`, optionally shifted by a location parameter `loc`.
+
+For a Poisson distribution with rate parameter `mu` and location shift `loc`, this function calculates the lower and upper bounds of the confidence interval at the specified confidence level.
+
+**Mathematical Definition**
+
+For a Poisson distribution with rate parameter `mu` and location shift `loc`, the central confidence interval at confidence level `confidence` is:
+
+![poisson.interval(confidence, mu, loc)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5Cleft(%5Cfrac%7B%5Calpha%7D%7B2%7D,%5Cmu,loc%5Cright),Q%5Cleft(1-%5Cfrac%7B%5Calpha%7D%7B2%7D,%5Cmu,loc%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-confidence)
+
+Where `Q(q, mu, loc)` is the Poisson distribution quantile function (PPF).
+
+**Arguments**
+
+* `confidence` — Desired confidence level in `[0, 1]`.
+* `mu` — Mean (rate) parameter of the distribution.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+A tuple `(L, U)` representing the lower and upper bounds of the central confidence interval for the shifted Poisson distribution.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import poisson
+
+poisson.interval(0.95, 5.0)
+(1.0, 10.0)
+
+poisson.interval(0.99, 2.0, 1)
+(1.0, 7.0)
+
+poisson.interval(0.27, 6.0)
+(5.0, 7.0)
+```
+
+**References**
+
+* [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+* [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)

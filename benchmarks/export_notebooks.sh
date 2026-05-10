@@ -15,5 +15,5 @@ else
     exit 1
 fi
 
-# Convert all Jupyter notebooks in this directory to HTML
+# Convert all Jupyter notebooks in this directory to Markdown
 jupyter nbconvert --to markdown *.ipynb

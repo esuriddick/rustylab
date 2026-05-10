@@ -1,0 +1,43 @@
+# Module special
+
+## Floating-point Sum [fsum(([x_1, x_2, ..., x_n]))]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/misc/fsum.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Computes the exact floating-point sum of an iterable of values.
+
+**Mathematical Definition**
+
+Given a sequence of floating-point values `x₁, x₂, ..., xₙ`, `fsum` returns the nearest IEEE 754 double to the exact infinite-precision sum:
+
+![fsum](https://latex.codecogs.com/svg.image?%5Ctext%7Bfsum%7D(x_1,%5Cldots,x_n)=%5Ctext%7Bround%7D%5C!%5Cleft(%5Csum_%7Bi=1%7D%5E%7Bn%7Dx_i%5Cright))
+
+**Arguments**
+
+* * `iter` — An iterable of `f64` values.
+
+**Returns**
+
+The correctly-rounded sum of all input values.
+
+**Examples**
+
+```python
+>>> from rustylab import misc as rl
+
+>>> rl.fsum([0.1, 0.2, 0.3])
+0.6
+
+>>> rl.fsum([1e100, -1e100, 1.0])
+1.0
+
+>>> rl.fsum([1, float('inf'), 2])
+inf
+```
+
+**References**
+
+* [Shewchuk (1997) — Adaptive Precision Floating-Point Arithmetic](https://doi.org/10.1007/PL00009321)

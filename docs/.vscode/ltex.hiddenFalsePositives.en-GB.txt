@@ -5,3 +5,34 @@
 {"rule":"COMMA_PARENTHESIS_WHITESPACE","sentence":"^\\Qgamma(x)(https://latex.codecogs.com/svg.image?\\bg_white \\text{gamma}(x)=\\Gamma(x)=\\int_0^\\infty t^{x-1}e^{-t}\\,dt)\\E$"}
 {"rule":"UPPERCASE_SENTENCE_START","sentence":"^\\Qspecial\\E$"}
 {"rule":"LICENCE_LICENSE_NOUN_SINGULAR","sentence":"^\\QLicence\n{{< include ../LICENSE >}}\\E$"}
+{"rule":"UPPERCASE_SENTENCE_START","sentence":"^\\Qspecial\nstats\\E$"}
+{"rule":"EN_UNPAIRED_BRACKETS","sentence":"^\\Qbernoulli.ppf(q, p, loc = 0))\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(p, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(p, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, p, loc = 0)\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/bernoulli.qmd >}}\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/binom.qmd >}}\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(n, p, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(n, p, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, n, p, loc = 0)\\E$"}
+{"rule":"SPACE_BEFORE_PARENTHESIS","sentence":"^\\QConfidence Interval interval(confidence, n, p, loc = 0)\\E$"}
+{"rule":"SPACE_BEFORE_PARENTHESIS","sentence":"^\\Qinterval(confidence, n, p, loc = 0)\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/randint.qmd >}}\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(low, high, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, low, high, loc = 0)\\E$"}
+{"rule":"SPACE_BEFORE_PARENTHESIS","sentence":"^\\QConfidence Interval interval(confidence, low, high, loc = 0)\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/poisson.qmd >}}\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Q{{< include ./stats/norm.qmd >}}\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\QNormal Distribution\nQuantile Function\nAcklam's Approximation\nHorner's method\nHalley's method\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(low, high, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(loc = 0, scale = 1)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(loc = 0, scale = 1)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, loc = 0, scale = 1)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMedian median(mu, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QMean mean(mu, loc = 0)\\E$"}
+{"rule":"ENGLISH_WORD_REPEAT_RULE","sentence":"^\\QConfidence Interval interval(confidence, mu, loc = 0)\\E$"}
+{"rule":"UPPERCASE_SENTENCE_START","sentence":"^\\Qmisc\nspecial\nstats\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\QFloating-point Sum [fsum((x_1, x_2, ..., x_n))]\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Qfsum\\E$"}
+{"rule":"ARTICLE_ADJECTIVE_OF","sentence":"^\\QComputes the exact floating-point sum of an iterable of values.\\E$"}
+{"rule":"ARTICLE_ADJECTIVE_OF","sentence":"^\\Q\\E(?:Dummy|Ina|Jimmy-|Dummy-|Maniquí-|Maniquíes-|Dummy\\+|Dummy's\\+)[0-9]+\\Q — An iterable of \\E(?:Dummy|Ina|Jimmy-|Dummy-|Maniquí-|Maniquíes-|Dummy\\+|Dummy's\\+)[0-9]+\\Q values.\\E$"}

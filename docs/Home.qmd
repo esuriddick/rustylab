@@ -11,12 +11,6 @@
     <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="Licence: MIT">
   </a>
 </p>
-<!--
-<p align="center">
-![PyPI version](https://img.shields.io/pypi/v/polars)
-![License](https://img.shields.io/pypi/l/polars)
-</p>
--->
 
 > 🚧 RustyLab is under active development and its functionality is subject to change.
 
@@ -30,26 +24,35 @@ pip install rustylab
 ```
 
 ### Usage
-You may import the `rustylab` library, one of its modules, or a module's function directly. Please see the example below
+You may import the `rustylab` library, one of its modules, or a module's function directly:
 
 ```python
->>> import rustylab                     # Example of importing the library
+>>> import rustylab                     # Import the full library
 >>> rustylab.special.beta(0.5, 0.5)
 
->>> from rustylab import special        # Example of importing the module "special"
+>>> from rustylab import special        # Import a specific module
 >>> special.beta(0.5, 0.5)
 
->>> from rustylab.special import beta   # Example of importing a module's function
+>>> from rustylab.special import beta   # Import a function directly
 >>> beta(0.5, 0.5)
 ```
 
 ## List of Modules
 The list below presents all the currently implemented modules in `rustylab` library.
 
+- [misc](./misc.md)
 - [special](./special.md)
+- [stats](./stats.md)
 
 ## List of Functions/Classes
-The list below includes all the currently implemented functions and classes per module.
+The list below includes all the currently implemented functions, classes and submodules per module.
+
+<details>
+  <summary><strong>misc</strong></summary>
+  
+- [Floating-point Sum](./misc.md) (function `fsum`)
+
+</details>
 
 <details>
   <summary><strong>special</strong></summary>
@@ -67,19 +70,22 @@ The list below includes all the currently implemented functions and classes per 
 
 </details>
 
+<details>
+  <summary><strong>stats</strong></summary>
+  
+- [Bernoulli Distribution (Discrete)](./stats/bernoulli.md) (submodule `bernoulli`)
+- [Binomial Distribution (Discrete)](./stats/binom.md) (submodule `binom`)
+- [Normal Distribution (Continuous)](./stats/norm.md) (submodule `norm`)
+- [Poisson Distribution (Discrete)](./stats/poisson.md) (submodule `poisson`)
+- [Uniform Distribution (Discrete)](./stats/randint.md) (submodule `randint`)
+
+</details>
+
 ## Roadmap
-The list below reflects features that are planned to be developed, but it is worth noting that it is not exhaustive.
+The list below reflects features that are planned to be developed, but it is worth noting that it is not an exhaustive list.
 
 <details>
   <summary><strong>stats</strong></summary>
-
-**Discrete distributions**
-
-All distributions will have the following: probability mass function (`pmf`), cumulative distribution function (`cdf`), inverse of the cumulative distribution function (`ppf`) and random variates (`rvs`).
-
-- Binomial
-- Poisson
-- Uniform
 
 **Continuous distributions**
 
@@ -88,7 +94,6 @@ All distributions will have the following: probability density function (`pdf`),
 - Beta
 - Chi-Squared
 - F
-- Normal
 - Student's T
 - Uniform
 </details>
@@ -115,6 +120,7 @@ RustyLab includes a growing suite of performance benchmarks designed to compare 
 All benchmark notebooks have been exported to Markdown, so users can explore them in their browser — no local setup required.
 
 - [special](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_special.md)
+- [stats](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats.md)
 
 ## Contributing
 RustyLab welcomes contributions of all kinds — whether you want to report a bug, propose a new feature, improve documentation, or submit code.

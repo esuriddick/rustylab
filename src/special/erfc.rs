@@ -7,19 +7,26 @@ use crate::pyerr::PMFResult;
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
-use crate::constants::SQRT_PI;
+use core::f64::{NAN, INFINITY, NEG_INFINITY};
+use crate::constants::ONE_OVER_SQRT_PI;
+use crate::utils::{smart_round, two_sum, two_prod};
 
 //-----------------------------------------------------------------------------#
-// ---- ERROR FUNCTIONS
+// ---- COMPLEMENTARY ERROR FUNCTION
 //-----------------------------------------------------------------------------#
 
 // RUST
 //-----------------------------------------------------------------------------#
 pub fn erfc(x: f64) -> PMFResult<f64> {
     // Input(s)
-    if !(x.is_finite()) {
-        return Ok(NAN)
+    if x.is_nan() {
+        return Ok(NAN);
+    }
+    if x == INFINITY {
+      return Ok(0.0);
+    }
+    if x == NEG_INFINITY {
+      return Ok(2.0);
     }
 
     // Coefficients from W. J. Cody, "Rational Chebyshev Approximations for the Error Function"
@@ -91,70 +98,82 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
 
         let y2: f64 = y * y;
 
-        // Horner evaluation
-        let mut xnum: f64 = A[4] * y2;
-        let mut xden: f64 = B[4] * y2;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = A[4];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + A[0]) * y2;
-        xden = (xden + B[0]) * y2;
+        for &coeff in &[A[0], A[1], A[2], A[3]] {
+            let (p, p_err) = two_prod(chs_s, y2);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, y2);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let xnum: f64 = chs_s + chs_c;
 
-        xnum = (xnum + A[1]) * y2;
-        xden = (xden + B[1]) * y2;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = B[4];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + A[2]) * y2;
-        xden = (xden + B[2]) * y2;
-
-        let xnum: f64 = xnum + A[3];
-        let xden: f64 = xden + B[3];
+        for &coeff in &[B[0], B[1], B[2], B[3]] {
+            let (p, p_err) = two_prod(chs_s, y2);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, y2);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let xden: f64 = chs_s + chs_c;
 
         let result: f64 = y * xnum / xden;
 
         // erfc(x) = 1 - erf(x); in this region Cody computes erfc directly:
         // erfc(x) = 1 - result for x > 0, 1 + result for x < 0
         if x < 0.0 {
-            return Ok(1.0 + result)
+            return Ok(smart_round(1.0 + result));
         } else {
-            return Ok(1.0 - result)
+            return Ok(smart_round(1.0 - result));
         }
     }
 
     // Region 2: 0.46875 < |x| <= 4.0
     else if y <= 4.0 {
 
-        // Horner evaluation
-        let mut xnum: f64 = C[8] * y;
-        let mut xden: f64 = D[8] * y;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = C[8];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + C[0]) * y;
-        xden = (xden + D[0]) * y;
+        for &coeff in &[C[0], C[1], C[2], C[3], C[4], C[5], C[6], C[7]] {
+            let (p, p_err) = two_prod(chs_s, y);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, y);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let xnum: f64 = chs_s + chs_c;
 
-        xnum = (xnum + C[1]) * y;
-        xden = (xden + D[1]) * y;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = D[8];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + C[2]) * y;
-        xden = (xden + D[2]) * y;
-
-        xnum = (xnum + C[3]) * y;
-        xden = (xden + D[3]) * y;
-
-        xnum = (xnum + C[4]) * y;
-        xden = (xden + D[4]) * y;
-
-        xnum = (xnum + C[5]) * y;
-        xden = (xden + D[5]) * y;
-
-        xnum = (xnum + C[6]) * y;
-        xden = (xden + D[6]) * y;
-
-        let xnum: f64 = xnum + C[7];
-        let xden: f64 = xden + D[7];
+        for &coeff in &[D[0], D[1], D[2], D[3], D[4], D[5], D[6], D[7]] {
+            let (p, p_err) = two_prod(chs_s, y);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, y);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let xden: f64 = chs_s + chs_c;
 
         let result: f64 = (-y * y).exp() * xnum / xden;
 
         if x < 0.0 {
-            return Ok(2.0 - result)
+            return Ok(smart_round(2.0 - result));
         } else {
-            return Ok(result)
+            return Ok(smart_round(result));
         }
     }
     
@@ -162,31 +181,40 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
     else {
         let t: f64 = 1.0 / (y * y);
 
-        // Horner evaluation
-        let mut xnum: f64 = P[5] * t;
-        let mut xden: f64 = Q[5] * t;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = P[5];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + P[4]) * t;
-        xden = (xden + Q[4]) * t;
+        for &coeff in &[P[4], P[3], P[2], P[1], P[0]] {
+            let (p, p_err) = two_prod(chs_s, t);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, t);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let xnum: f64 = chs_s + chs_c;
 
-        xnum = (xnum + P[3]) * t;
-        xden = (xden + Q[3]) * t;
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = Q[5];
+        let mut chs_c: f64 = 0.0;
 
-        xnum = (xnum + P[2]) * t;
-        xden = (xden + Q[2]) * t;
+        for &coeff in &[Q[4], Q[3], Q[2], Q[1], Q[0]] {
+            let (p, p_err) = two_prod(chs_s, t);
+            let (s, s_err) = two_sum(p, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, t);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let xden: f64 = chs_s + chs_c;
 
-        xnum = (xnum + P[1]) * t;
-        xden = (xden + Q[1]) * t;
-
-        xnum = xnum + P[0];
-        xden = xden + Q[0];
-
-        let result: f64 = ((-y * y).exp() / y) * ((1.0 / SQRT_PI) + t * (xnum / xden));
+        let result: f64 = ((-y * y).exp() / y) * t.mul_add(xnum / xden, ONE_OVER_SQRT_PI);
 
         if x < 0.0 {
-            return Ok(2.0 - result)
+            return Ok(smart_round(2.0 - result));
         } else {
-            return Ok(result)
+            return Ok(smart_round(result));
         }
     }
 }
@@ -202,7 +230,7 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
 /// ![erfc(x)](https://latex.codecogs.com/svg.image?\text{erfc}(x)=1-\text{erf}(x)=\frac{2}{\sqrt{\pi}}\int_{x}^{\infty}e^{-t^2}\,dt)
 ///
 /// ## Arguments
-/// * `x` - Input value of type `f64`.
+/// * `x` — Input value of type `f64`.
 /// 
 /// ## Returns
 /// The value of the complementary Error function given the parameter `x` as a `f64`.
@@ -212,18 +240,20 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 /// 
 /// >>> sp.erfc(1)
-/// 0.15729920705028516
+/// 0.15729920705028513
 /// 
 /// >>> sp.erfc(-1)
 /// 1.8427007929497148
 /// 
 /// >>> sp.erfc(3)
-/// 2.2090496998585438e-05
+/// 2.2090496998585445e-05
 /// ```
 /// 
 /// ## References
 /// * [Error Function](https://en.wikipedia.org/wiki/Error_function)
 /// * [Rational Chebyshev Approximations for the Error Function](https://www.ams.org/journals/mcom/1969-23-107/S0025-5718-1969-0247736-4/S0025-5718-1969-0247736-4.pdf)
+/// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+/// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "erfc")]
 pub fn erfc_py(x: f64) -> PMFResult<f64> {
     erfc(x)

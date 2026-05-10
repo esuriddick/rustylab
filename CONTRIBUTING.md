@@ -45,8 +45,6 @@ There are three virtual environments, namely:
 * **Benchmarking** (`./benchmarks/requirements-benchmarking.txt`) — includes packages required for benchmarking.
 * **Testing** (`./tests/requirements-testing.txt`) — includes packages used for numerical accuracy tests.
 
-You do **not** need to install the Testing environment locally. It is executed automatically by Codeberg when pushing to `main` or when a pull request is merged.
-
 If you use `uv`, you can create the Development environment with:
 ```bash
 uv venv
@@ -58,6 +56,14 @@ To set up the Benchmarking environment:
 cd benchmarks
 uv venv
 uv pip install -r requirements-benchmarking.txt
+```
+
+To set up the Testing environment:
+```bash
+cd ../ # To return to the repository's root folder
+cd tests
+uv venv
+uv pip install -r requirements-testing.txt
 ```
 
 ### Development Workflow
@@ -73,14 +79,14 @@ To debug your work before submission, build the RustyLab Python package using th
 ```bash
 source .venv/bin/activate # Linux / macOS
 .\.venv\Scripts\activate  # Windows
-maturin develop
+maturin develop --release --strip
 ```
 
 This allows you to import and test RustyLab directly from your local environment.
 
 ### Commit Guidelines
 Commits should follow the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) specification. Examples:
-```bash
+```
 docs: documentation only changes
 feat: a new feature is introduced
 fix: a bug is fixed

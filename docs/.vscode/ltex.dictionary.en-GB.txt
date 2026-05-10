@@ -15,3 +15,14 @@ Didonato
 Burkardt
 rikhuijzer
 Chebyshev
+pmf
+loc
+cdf
+rvs
+BTPE
+betaincc
+ppf
+std
+statrs
+randint
+Shewchuk

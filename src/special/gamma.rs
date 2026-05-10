@@ -7,19 +7,18 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
-use std::f64::consts::{E, PI};
+use core::f64::{NAN, INFINITY};
+use core::f64::consts::{E, PI};
 use crate::constants::TWO_SQRT_E_OVER_PI;
+use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA FUNCTION
 //-----------------------------------------------------------------------------#
 /// Paper "An Analysis of the Lanczos Gamma Approximation", Glendon Ralph Pugh, 2004 p. 116 (Table 8.5: Sample coefficients)
-#[allow(dead_code)]
 pub const GAMMA_R: f64 = 10.900511;
 
 /// Paper "An Analysis of the Lanczos Gamma Approximation", Glendon Ralph Pugh, 2004 p. 116 (Table 8.5: Sample coefficients)
-#[allow(dead_code)]
 pub const GAMMA_DK: &[f64] = &[
     2.48574089138753565546e-5,
     1.05142378581721974210,
@@ -41,33 +40,109 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
     if x < 0.0 {
         return Err(PMFError::value("Parameter 'x' must be >= 0.0."));
     }
-
     if !(x.is_finite()) {
         return Ok(NAN)
     }
     
-    // Engine & Output(s)
-    if x < 0.5 {
-        let s: f64 = GAMMA_DK
-            .iter()
-            .enumerate()
-            .skip(1)
-            .fold(GAMMA_DK[0], |s: f64, t: (usize, &f64)| s + t.1 / (t.0 as f64 - x));
+    // Engine
+    let result: f64 = match x {
+        // x = 0
+        0.0 => INFINITY,
 
-        return Ok(PI
-            / ((PI * x).sin()
-                * s
-                * TWO_SQRT_E_OVER_PI
-                * ((0.5 - x + GAMMA_R) / E).powf(0.5 - x)));
-    } else {
-        let s: f64 = GAMMA_DK
-            .iter()
-            .enumerate()
-            .skip(1)
-            .fold(GAMMA_DK[0], |s: f64, t: (usize, &f64)| s + t.1 / (x + t.0 as f64 - 1.0));
+        // Integer case
+        _ if x.fract() == 0.0 && (x - 1.0) <= 170.0  => {
+            fn pairwise_product(factors: &[u64]) -> f64 {
+                match factors.len() {
+                    0 => 1.0,
+                    1 => factors[0] as f64,
+                    _ => {
+                        let mid: usize = factors.len() / 2;
+                        pairwise_product(&factors[..mid]) * pairwise_product(&factors[mid..])
+                    }
+                }
+            }
+            let n: u64 = x as u64;
+            let factors: Vec<u64> = (1..n).collect();
+            pairwise_product(&factors)
+        },
 
-        return Ok(s * TWO_SQRT_E_OVER_PI * ((x - 0.5 + GAMMA_R) / E).powf(x - 0.5));
-    }
+        // Reflection branch
+        _ if x < 0.5 => {
+            // Iterative Kahan-Babuška-Neumaier compensated sum for s
+            let mut s: f64 = GAMMA_DK[0];
+            let mut cs: f64 = 0.0;  // First-level compensation
+            let mut ccs: f64 = 0.0; // Second-level compensation
+
+            for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
+                let cc: f64;
+                let term: f64 = dk / (i as f64 - x);
+                let mut t: f64 = s + term;
+                
+                // First-level compensation (Kahan-Babuška-Neumaier)
+                let c: f64 = if s.abs() >= term.abs() {
+                    (s - t) + term
+                } else {
+                    (term - t) + s
+                };
+                s = t;
+
+                // Second-level compensation (iterative Kahan-Babuška)
+                t = cs + c;
+                if cs.abs() >= c.abs() {
+                    cc = (cs - t) + c;
+                } else {
+                    cc = (c - t) + cs;
+                }
+                cs = t;
+                ccs += cc;
+                
+            }
+            s += cs + ccs;
+
+            let z: f64 = 0.5 - x;
+            PI / ((PI * x).sin() * s * TWO_SQRT_E_OVER_PI * ((z + GAMMA_R) / E).powf(z))
+        },
+
+        // Direct branch
+        _ => {
+            // Iterative Kahan-Babuška-Neumaier compensated sum for s
+            let mut s: f64 = GAMMA_DK[0];
+            let mut cs: f64 = 0.0;  // First-level compensation
+            let mut ccs: f64 = 0.0; // Second-level compensation
+
+            for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
+                let cc: f64;
+                let term: f64 = dk / (x + i as f64 - 1.0);
+                let mut t: f64 = s + term;
+                
+                // First-level compensation (Kahan-Babuška-Neumaier)
+                let c: f64 = if s.abs() >= term.abs() {
+                    (s - t) + term
+                } else {
+                    (term - t) + s
+                };
+                s = t;
+
+                // Second-level compensation (iterative Kahan-Babuška)
+                t = cs + c;
+                if cs.abs() >= c.abs() {
+                    cc = (cs - t) + c;
+                } else {
+                    cc = (c - t) + cs;
+                }
+                cs = t;
+                ccs += cc;
+                
+            }
+            s += cs + ccs;
+
+            let z: f64 = x - 0.5;
+            s * TWO_SQRT_E_OVER_PI * ((z + GAMMA_R) / E).powf(z)
+        }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result))
 }
 
 // PYTHON
@@ -82,7 +157,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 /// ![gamma(x)](https://latex.codecogs.com/svg.image?\text{gamma}(x)=\Gamma(x)=\int_0^\infty&space;t^{x-1}e^{-t}\,dt)
 ///
 /// ## Arguments
-/// * `x` - Input value of type `f64`.
+/// * `x` — Input value of type `f64`.
 /// 
 /// ## Returns
 /// The Gamma function at `x` as a `f64`.
@@ -95,16 +170,18 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 /// 4.5908437119988035
 /// 
 /// >>> sp.gamma(20)
-/// 1.2164510040883152e+17
+/// 1.21645100408832e+17
 /// 
 /// >>> sp.gamma(30)
-/// 8.841761993740075e+30
+/// 8.841761993739702e+30
 /// ```
 /// 
 /// ## References
-/// This implementation follows the structure and numerical approach used in the
-/// `statrs` crate, which is licensed under the MIT Licence.
-/// The full MIT Licence text is available at <https://opensource.org/license/MIT>.
+/// * [Gamma Function](https://en.wikipedia.org/wiki/Gamma_function)
+/// * [Kahan summation algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm)
+/// * [An Analysis of the Lanczos Gamma Approximation](http://hdl.handle.net/2429/16989)
+/// * [statrs - Implementation](https://docs.rs/statrs/latest/statrs/function/gamma/)
+/// * [statrs - License](https://opensource.org/license/MIT)
 #[pyfunction(name = "gamma")]
 pub fn gamma_py(x: f64) -> PMFResult<f64> {
     gamma(x)

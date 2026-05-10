@@ -7,11 +7,12 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
+use core::f64::NAN;
+use crate::utils::smart_round;
 use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
-// ---- BETA FUNCTION
+// ---- NATURAL LOGARITHM BETA FUNCTION
 //-----------------------------------------------------------------------------#
 
 // RUST
@@ -31,13 +32,10 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64;
-    let num: f64 = lgamma(a)? + lgamma(b)?;
-    let den: f64 = lgamma(a + b)?;
-    result = num - den;
+    let result: f64 = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
 
     // Output(s)
-    return Ok(result);
+    return Ok(smart_round(result));
 }
 
 // PYTHON
@@ -51,24 +49,25 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
 /// ![lbeta(a, b)](https://latex.codecogs.com/svg.image?\text{betaln}(a,b)=\ln\!\left(\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt\right)=\ln\Gamma(a)&plus;\ln\Gamma(b)-\ln\Gamma(a&plus;b))
 ///
 /// ## Arguments
-/// * `a` - Input value of type `f64`.
-/// * `b` - Input value of type `f64`.
+/// * `a` — Input value of type `f64`.
+/// * `b` — Input value of type `f64`.
 /// 
 /// ## Returns
-/// The value of the natural logarithm of the Beta function given the parameters `a` and `b` as a `f64`.
+/// The value of the natural logarithm of the Beta function given the parameters `a` and `b`
+/// as a `f64`.
 ///
 /// ## Examples
 /// ```
 /// >>> from rustylab import special as sp
 /// 
 /// >>> sp.lbeta(1, 20)
-/// -2.9957322735539975
+/// -2.9957322735539904
 /// 
 /// >>> sp.lbeta(175, 200)
-/// -260.44472048261946
+/// -260.4447204826197
 /// 
 /// >>> sp.lbeta(5, 3)
-/// -4.653960350157485
+/// -4.653960350157524
 /// ```
 /// 
 /// ## References

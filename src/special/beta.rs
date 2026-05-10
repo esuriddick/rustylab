@@ -7,8 +7,10 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use std::f64::NAN;
+use core::f64::NAN;
+use crate::utils::smart_round;
 use crate::special::lgamma::lgamma;
+use crate::special::factorial::factorial;
 
 //-----------------------------------------------------------------------------#
 // ---- BETA FUNCTION
@@ -32,12 +34,16 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 
     // Engine
     let result: f64;
-    let num: f64 = lgamma(a)? + lgamma(b)?;
-    let den: f64 = lgamma(a + b)?;
-    result = num - den;
+    if a.fract() == 0.0 && b.fract() == 0.0 && (a + b - 1.0) <= 170.0  {
+        result = (factorial(a - 1.0)? * factorial(b - 1.0)?) / factorial(a + b - 1.0)?;
+    }
+
+    else {
+        result = (lgamma(a)? + lgamma(b)? - lgamma(a + b)?).exp();
+    }
 
     // Output(s)
-    return Ok(result.exp());
+    return Ok(smart_round(result));
 }
 
 // PYTHON
@@ -51,8 +57,8 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 /// ![beta(a, b)](https://latex.codecogs.com/svg.image?\text{beta}(a,b)=\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt=\frac{\Gamma(a)\Gamma(b)}{\Gamma(a&plus;b)})
 ///
 /// ## Arguments
-/// * `a` - Input value of type `f64`.
-/// * `b` - Input value of type `f64`.
+/// * `a` — Input value of type `f64`.
+/// * `b` — Input value of type `f64`.
 /// 
 /// ## Returns
 /// The value of the Beta function given the parameters `a` and `b` as a `f64`.
@@ -62,13 +68,13 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 /// 
 /// >>> sp.beta(1, 20)
-/// 0.04999999999999968
+/// 0.05
 /// 
 /// >>> sp.beta(175, 200)
-/// 7.767746671883274e-114
+/// 7.767746671881509e-114
 /// 
 /// >>> sp.beta(5, 3)
-/// 0.00952380952380989
+/// 0.009523809523809525
 /// ```
 /// 
 /// ## References
