@@ -43,19 +43,23 @@ where
         }
 
         // Main distillation loop
-        let mut i: usize = 0usize;
-        let ptr: *mut f64 = partials.as_mut_ptr();
-        for j in 0..partials.len() {
-            let y = unsafe { *ptr.add(j) };
-            let (hi, lo) = two_sum(x, y);
-            if lo != 0.0 {
-                unsafe { *ptr.add(i) = lo };
-                i += 1;
+        unsafe {
+            let len: usize = partials.len();
+            let ptr: *mut f64 = partials.as_mut_ptr();
+            let mut i: usize = 0usize;
+
+            for j in 0..len {
+                let y: f64 = *ptr.add(j);
+                let (hi, lo) = two_sum(x, y);
+                if lo != 0.0 {
+                    *ptr.add(i) = lo;
+                    i += 1;
+                }
+                x = hi;
             }
-            x = hi;
+            *ptr.add(i) = x;
+            partials.set_len(i + 1);
         }
-        partials.truncate(i);
-        partials.push(x);
     }
 
     // Resolve infinities
