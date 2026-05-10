@@ -50,7 +50,7 @@ The list below includes all the currently implemented functions, classes and sub
 <details>
   <summary><strong>misc</strong></summary>
   
-- [Floating-point Sum](./misc.md) (function `fsum`)
+- [Floating-point Sum](./misc.md#floating-point-sum-fsum-x_1-x_2-x_n) (function `fsum`)
 
 </details>
 
@@ -73,11 +73,11 @@ The list below includes all the currently implemented functions, classes and sub
 <details>
   <summary><strong>stats</strong></summary>
   
-- [Bernoulli Distribution (Discrete)](./stats/bernoulli.md) (submodule `bernoulli`)
-- [Binomial Distribution (Discrete)](./stats/binom.md) (submodule `binom`)
-- [Normal Distribution (Continuous)](./stats/norm.md) (submodule `norm`)
-- [Poisson Distribution (Discrete)](./stats/poisson.md) (submodule `poisson`)
-- [Uniform Distribution (Discrete)](./stats/randint.md) (submodule `randint`)
+- [Bernoulli Distribution (Discrete)](./bernoulli.md) (submodule `bernoulli`)
+- [Binomial Distribution (Discrete)](./binom.md) (submodule `binom`)
+- [Normal Distribution (Continuous)](./norm.md) (submodule `norm`)
+- [Poisson Distribution (Discrete)](./poisson.md) (submodule `poisson`)
+- [Uniform Distribution (Discrete)](./randint.md) (submodule `randint`)
 
 </details>
 
@@ -119,6 +119,7 @@ RustyLab includes a growing suite of performance benchmarks designed to compare 
 
 All benchmark notebooks have been exported to Markdown, so users can explore them in their browser — no local setup required.
 
+- [misc](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_misc.md)
 - [special](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_special.md)
 - [stats](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats.md)
 

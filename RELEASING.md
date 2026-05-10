@@ -129,6 +129,10 @@ cd  (...)/rustylab/docs # Example
 quarto render
 ```
 
+4. Move the `*.md` files outside the subfolders, and make sure that no hyperlink considers the existence of a subfolder. Subfolders are not supported in the Wiki page of Codeberg.
+
+> **Linux shortcut:** Run `flatten_output.sh` to automatically move the `*.md` files outside the subfolders.
+
 ### 5. Create a tag for the release
 
 1. Navigate to the root of the `rustylab` repository:
