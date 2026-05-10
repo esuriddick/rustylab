@@ -27,6 +27,7 @@ dynamic = ["version"]
 
 [project.urls]
 Homepage = "https://codeberg.org/esuriddick/rustylab"
+Wiki = "https://codeberg.org/esuriddick/rustylab/wiki"
 Issues = "https://codeberg.org/esuriddick/rustylab/issues"
 
 [tool.maturin]
