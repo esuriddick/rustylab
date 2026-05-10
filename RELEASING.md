@@ -207,9 +207,9 @@ Once mirrored, the GitHub Actions workflow will start automatically.
 ```
 rustylab/
 └── dist/
-    ├── rustylab-X.Y.Z-cp312-cp312-win_....whl
-    ├── rustylab-X.Y.Z-cp312-cp312-macosx_...whl
-    └── ...
+    ├── rustylab-X.Y.Z-cp310-abi3-win_*.whl
+    ├── rustylab-X.Y.Z-cp310-abi3-macosx_*.whl
+    └── rustylab-X.Y.Z-cp310-abi3-manylinux_*.whl
 ```
 3. Navigate to the repository root:
 
@@ -223,4 +223,4 @@ cd (...)/rustylab # Example
 uv publish dist/* --token <token-code> # Replace <token-code> with rustylab's PyPI API token
 ```
 
-> The PyPI API token can be found under **Account Settings** in your PyPI account.
+> The user account's PyPI API token can be created under **Account Settings** in your PyPI account, and it starts with `pypi`. The token value is only shown **once** at creation time.
