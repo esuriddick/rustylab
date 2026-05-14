@@ -8,9 +8,8 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::{INFINITY, NEG_INFINITY, MIN_POSITIVE};
-use core::f64::consts::PI;
 use fastrand::Rng;
-use crate::constants::{ONE_OVER_SQRT_2, ONE_OVER_SQRT_2PI};
+use crate::constants::{TWO_PI, ONE_OVER_SQRT_2, ONE_OVER_SQRT_2PI};
 use crate::utils::{smart_round, two_sum, two_prod};
 use crate::special::erfc::erfc;
 
@@ -37,6 +36,7 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
     }
 
     let mut result: Vec<f64> = Vec::with_capacity(size);
+    let mut spare: Option<f64> = None;
 
     // Edge Cases
     if scale == 0.0 {
@@ -45,13 +45,24 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
     
     // Normal
     else {
-        result.extend((0..size).map(|_| {
-          // Guard u1 away from 0.0 to avoid ln(0.0)
-          let u1: f64 = rng.f64().max(MIN_POSITIVE);
-          let u2: f64 = rng.f64();
+        while result.len() < size {
+            if let Some(z1) = spare.take() {
+                // Consume the spare from the previous pair first
+                result.push(loc + scale * z1);
+            }
+            else {
+                // Guard u1 away from 0.0 to avoid ln(0.0)
+                let u1: f64 = rng.f64().max(MIN_POSITIVE);
+                let u2: f64 = rng.f64();
+                let r: f64 = (-2.0 * u1.ln()).sqrt();
 
-          loc + scale * (-2.0 * u1.ln()).sqrt() * (2.0 * PI * u2).cos()
-        }));
+                let z0: f64 = r * (TWO_PI * u2).cos();
+                let z1: f64 = r * (TWO_PI * u2).sin();
+
+                result.push(loc + scale * z0);
+                spare = Some(z1);
+            }
+        }
     }
     
     // Output(s)
@@ -82,9 +93,9 @@ pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
     // Safeguard: true mathematical result is smaller than the smallest representable positive f64, so it underflows to zero
     let result: f64 = if exponent < MIN_POSITIVE.ln() {
-      0.0
+        0.0
     } else {
-      (ONE_OVER_SQRT_2PI / scale) * exponent.exp()
+        (ONE_OVER_SQRT_2PI / scale) * exponent.exp()
     };
     
     // Output(s)
@@ -476,10 +487,10 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// 
 /// >>> norm.rvs(0, 1, 5, 123)
 /// [-0.4695274642284387,
+/// 0.5170573594170291,
 /// 0.618122923195912,
-/// -0.48529196425858057,
-/// 0.48521037438239273,
-/// 1.4100121125554517]
+/// -0.22221614272798887,
+/// -0.48529196425858057]
 ///
 /// >>> norm.rvs(-10, 1, random_state = 123)
 /// [-10.469527464228438]
