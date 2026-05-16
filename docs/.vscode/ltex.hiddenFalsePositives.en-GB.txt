@@ -36,3 +36,5 @@
 {"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\Qfsum\\E$"}
 {"rule":"ARTICLE_ADJECTIVE_OF","sentence":"^\\QComputes the exact floating-point sum of an iterable of values.\\E$"}
 {"rule":"ARTICLE_ADJECTIVE_OF","sentence":"^\\Q\\E(?:Dummy|Ina|Jimmy-|Dummy-|Maniquí-|Maniquíes-|Dummy\\+|Dummy's\\+)[0-9]+\\Q — An iterable of \\E(?:Dummy|Ina|Jimmy-|Dummy-|Maniquí-|Maniquíes-|Dummy\\+|Dummy's\\+)[0-9]+\\Q values.\\E$"}
+{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\QRandom Variates rvs(df, loc = 0, scale = 1, size = 1, random_state = None)\\E$"}
+{"rule":"THE_PUNCT","sentence":"^\\QRandom Variates rvs(a, loc = 0, scale = 1, size = 1, random_state = None)\\E$"}

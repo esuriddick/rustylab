@@ -1,0 +1,54 @@
+### Student's t (`t`) 
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/t.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+#### Random Variates [rvs(df, loc = 0, scale = 1, size = 1, random_state = None)]
+
+**Description**
+
+Generates random variates from the Student's t-distribution with degrees of freedom `df`, shifted by `loc` and scaled by `scale`.
+
+The Student's t-distribution is a continuous probability distribution that arises when estimating the mean of a normally distributed population in situations where the sample size is small and population standard deviation is unknown. It has heavier tails than the normal distribution, meaning it is more prone to producing values that fall far from its mean.
+
+The implementation uses the relationship between the Student's t-distribution, normal distribution, and gamma distribution: if Z is standard normal and G is gamma-distributed with shape ν/2 and scale 2, then Z/√(G/ν) follows a t-distribution with ν degrees of freedom.
+
+**Arguments**
+
+* `df` — Degrees of freedom (ν) of the distribution.
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+* `size` — Number of random variates to generate (default: 1).
+* `random_state` — Seed for reproducible sampling (default: None).
+
+**Returns**
+
+A vector of length `size` containing independent Student's t-distributed random variates. If `scale` is 0, the output is a vector of `loc` values.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import t
+
+>>> t.rvs(10.0, 0.0, 1.0, 5, 123)
+[-0.4331491554507514,
+0.1433878633724146,
+0.6605518443601118,
+-1.4597840898610301,
+0.5971892276858503]
+
+>>> t.rvs(5.0, -10.0, 1.0, 1, 123)
+[-10.427171681631123]
+
+>>> t.rvs(2, 0, 2, random_state = 123)
+[-0.8629252779682074]
+```
+
+**References**
+
+* [Student's t Distribution](https://en.wikipedia.org/wiki/Student%27s_t-distribution)
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
+* [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+* [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+* [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)

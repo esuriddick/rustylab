@@ -75,8 +75,11 @@ The list below includes all the currently implemented functions, classes and sub
   
 - [Bernoulli Distribution (Discrete)](./bernoulli.md) (submodule `bernoulli`)
 - [Binomial Distribution (Discrete)](./binom.md) (submodule `binom`)
+- [Chi-Squared Distribution (Continuous)](./chi2.md) (submodule `chi2`)
+- [Gamma Distribution (Continuous)](./gamma.md) (submodule `gamma`)
 - [Normal Distribution (Continuous)](./norm.md) (submodule `norm`)
 - [Poisson Distribution (Discrete)](./poisson.md) (submodule `poisson`)
+- [Student's t-Distribution (Continuous)](./t.md) (submodule `t`)
 - [Uniform Distribution (Discrete)](./randint.md) (submodule `randint`)
 
 </details>

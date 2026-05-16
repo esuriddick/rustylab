@@ -1,0 +1,54 @@
+### Gamma (`gamma`) 
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/gamma.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+#### Random Variates [rvs(a, loc = 0, scale = 1, size = 1, random_state = None)]
+
+**Description**
+
+Generates random variates from the gamma distribution with shape parameter `a`, shifted by `loc` and scaled by `scale`.
+
+The gamma distribution is a continuous probability distribution that generalizes the exponential and chi-squared distributions. It is widely used in Bayesian statistics, survival analysis, and queuing theory. Gamma distributions are sometimes parameterized with two variables (i.e., `α`, which is equal to `a`, and `β`, which is equal to `1 / scale`).
+
+The returned values are sampled using the Marsaglia-Tsang algorithm, which efficiently generates gamma variates by transforming normal random variables.
+
+**Arguments**
+
+* `a` — Shape parameter of the distribution.
+* `loc` — Location parameter to shift the distribution (default: 0).
+* `scale` — Scale parameter to stretch the distribution (default: 1).
+* `size` — Number of random variates to generate (default: 1).
+* `random_state` — Seed for reproducible sampling (default: None).
+
+**Returns**
+
+A vector of length `size` containing independent gamma random variates with shape `a`, shifted by `loc` and scaled by `scale`. If `scale` is 0, the output is a vector of `loc` values.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import gamma
+
+>>> gamma.rvs(2.0, 0.0, 1.0, 5, 123)
+[1.1310250845123224,
+2.427266726315695,
+1.1153813512456743,
+1.177117666332629,
+4.230118885045528]
+
+>>> gamma.rvs(1.0, random_state = 123)
+[0.352089127580718]
+
+>>> gamma.rvs(3.0, 0.0, 2.0, random_state = 123)
+[3.9421384332197578]
+```
+
+**References**
+
+* [Student's t Distribution](https://en.wikipedia.org/wiki/Student%27s_t-distribution)
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
+* [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+* [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+* [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)

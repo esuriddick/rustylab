@@ -9,9 +9,12 @@ use pyo3::types::PyDict;
 //-----------------------------------------------------------------------------#
 pub mod bernoulli;
 pub mod binom;
+pub mod chi2;
+pub mod gamma;
 pub mod norm;
 pub mod poisson;
 pub mod randint;
+pub mod t;
 
 //-----------------------------------------------------------------------------#
 // ---- PYTHON INTEGRATION
@@ -35,6 +38,20 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
     modules.set_item("rustylab.stats.binom", &binom_mod)?; // Register as importable module name (2/2)
 
+    // Submodule: chi2
+    let chi2_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "chi2")?; // Create submodule
+    chi2::register_py(&chi2_mod)?; // Register functions in the submodule
+    m.add_submodule(&chi2_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.stats.chi2", &chi2_mod)?; // Register as importable module name (2/2)
+
+    // Submodule: gamma
+    let gamma_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "gamma")?; // Create submodule
+    gamma::register_py(&gamma_mod)?; // Register functions in the submodule
+    m.add_submodule(&gamma_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.stats.gamma", &gamma_mod)?; // Register as importable module name (2/2)
+
     // Submodule: norm
     let norm_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "norm")?; // Create submodule
     norm::register_py(&norm_mod)?; // Register functions in the submodule
@@ -55,6 +72,13 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_submodule(&randint_mod)?; // Attach as attribute
     let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
     modules.set_item("rustylab.stats.randint", &randint_mod)?; // Register as importable module name (2/2)
+
+    // Submodule: t
+    let t_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "t")?; // Create submodule
+    t::register_py(&t_mod)?; // Register functions in the submodule
+    m.add_submodule(&t_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.stats.t", &t_mod)?; // Register as importable module name (2/2)
 
     Ok(())
 }

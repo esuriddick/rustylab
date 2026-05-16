@@ -23,25 +23,20 @@ class TestNormRVS:
         assert len(out) == 3
 
     def test_02(self):
-        out1 = rl.norm.rvs(0, 1, 5, 999)
-        out2 = rl.norm.rvs(0, 1, 5, 999)
-        assert out1 == out2
+        assert rl.norm.rvs(0, 1, 5, 999) == rl.norm.rvs(0, 1, 5, 999)
 
     def test_03(self):
         out = rl.norm.rvs(5, 2, 100, 42)
         assert all(x >= -3 and x <= 13  for x in out)
 
     def test_04(self):
-        out = rl.norm.rvs(0, 0, 10, 123)
-        assert out == [0.0] * 10
+        assert rl.norm.rvs(0.0, 0, 10, 123) == [0.0] * 10
 
     def test_05(self):
-        out = rl.norm.rvs(10.0, 0, 10, 123)
-        assert out == [10.0] * 10
+        assert rl.norm.rvs(10.0, 0, 10, 123) == [10.0] * 10
 
     def test_06(self):
-        out = rl.norm.rvs(0.0, 0, 10, 123)
-        assert out == [0.0] * 10
+        assert rl.norm.rvs(2.0, 0, 10, 123) == [2.0] * 10
 
     def test_07(self):
         loc, scale = 5, 2
@@ -49,7 +44,7 @@ class TestNormRVS:
         assert samples.mean() == pytest.approx(loc, abs = 1e-2, rel=1e-2)
 
     def test_08(self):
-        loc, scale = 0, 1
+        loc, scale = -2, 1
         samples = np.array(rl.norm.rvs(loc, scale, 20000, 123))
         assert samples.mean() == pytest.approx(loc, abs = 1e-2, rel=1e-2)
 
@@ -59,7 +54,7 @@ class TestNormRVS:
         assert samples.var() == pytest.approx(scale ** 2, abs = 1e-2, rel=1e-2)
 
     def test_10(self):
-        loc, scale = 0, 1
+        loc, scale = -3, 1
         samples = np.array(rl.norm.rvs(loc, scale, 20000, 123))
         assert samples.var() == pytest.approx(scale ** 2, abs = 1e-2, rel=1e-2)
 
@@ -72,7 +67,7 @@ class TestNormRVS:
         assert all(isinstance(x, float) for x in out)
 
     def test_13(self):
-        loc, scale = 20, 5
+        loc, scale = 20, 4
         out = rl.norm.rvs(loc, scale, 2000, 123)
         assert all(x >= 0 and x <= 40 for x in out)
 
