@@ -44,7 +44,7 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
                     0 => 1.0,
                     1 => factors[0] as f64,
                     _ => {
-                        let mid = factors.len() / 2;
+                        let mid: usize = factors.len() / 2;
                         pairwise_product(&factors[..mid]) * pairwise_product(&factors[mid..])
                     }
                 }
@@ -64,15 +64,15 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
 /// Computes the factorial of value `n`.
 ///
 /// ## Mathematical Definition
-/// The function `factorial(n)` is defined as the product of all integers from 1 until `n` :
+/// The function `factorial(n)` is defined as the product of all integers from 1 until `n`:
 /// 
 /// ![factorial(n)](https://latex.codecogs.com/svg.image?\text{factorial}(n)=n!=1\times&space;2\times\dots\times&space;n)
 ///
 /// ## Arguments
-/// * `n` — Input value of type `u64`.
+/// * `n` — Input value of type `f64`.
 /// 
 /// ## Returns
-/// The factorial of `n` as a `f64`.
+/// The factorial of `n`.
 ///
 /// ## Examples
 /// ```

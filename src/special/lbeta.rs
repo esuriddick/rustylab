@@ -9,6 +9,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use core::f64::NAN;
 use crate::utils::smart_round;
+use crate::special::lfactorial::lfactorial;
 use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
@@ -32,7 +33,14 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
+    let result: f64;
+    if a.fract() == 0.0 && b.fract() == 0.0 {
+        result = lfactorial(a - 1.0)? + lfactorial(b - 1.0)? - lfactorial(a + b - 1.0)?;
+    }
+
+    else {
+        result = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
+    }
 
     // Output(s)
     return Ok(smart_round(result));

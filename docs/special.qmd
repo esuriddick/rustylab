@@ -427,17 +427,17 @@ Computes the factorial of value `n`.
 
 **Mathematical Definition**
 
-The function `factorial(n)` is defined as the product of all integers from 1 until `n` :
+The function `factorial(n)` is defined as the product of all integers from 1 until `n`:
 
 ![factorial(n)](https://latex.codecogs.com/svg.image?\text{factorial}(n)=n!=1\times&space;2\times\dots\times&space;n)
 
 **Arguments**
 
-* `n` — Input value of type `u64`.
+* `n` — Input value of type `f64`.
 
 **Returns**
 
-The factorial of `n` as a `f64`.
+The factorial of `n`.
 
 **Examples**
 
@@ -452,6 +452,48 @@ The factorial of `n` as a `f64`.
 
 >>> sp.factorial(5)
 120.0
+```
+
+**References**
+
+* [Factorial](https://en.wikipedia.org/wiki/Factorial)
+
+## Natural Logarithm of the Factorial [lfactorial(n)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/lfactorial.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Computes the natural logarithm of the factorial of value `n` (i.e., `ln(n!)`).
+
+**Mathematical Definition**
+
+The function `lfactorial(n)` is defined as the sum of the natural logarithms of all integers from 1 to `n`:
+
+![lfactorial(n)](https://latex.codecogs.com/svg.image?$%5Cln(n!)=%5Csum_%7Bk=1%7D%5E%7Bn%7D%5Cln(k)$)
+
+**Arguments**
+
+* `n` — Input value of type `f64`.
+
+**Returns**
+
+The natural logarithm of `n!`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.lfactorial(10)
+15.104412573075518
+
+>>> sp.lfactorial(30)
+74.65823634883017
+
+>>> sp.lfactorial(5)
+4.787491742782046
 ```
 
 **References**

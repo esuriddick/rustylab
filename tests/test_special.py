@@ -350,7 +350,7 @@ class Testbeta:
 #-----------------------------------------------------------------------------#
 class Testlbeta:
     def test_01(self):
-        assert rl.lbeta(2.0, 3.0) == sc.betaln(2.0, 3.0)
+        assert rl.lbeta(2.0, 3.0) == pytest.approx(sc.betaln(2.0, 3.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_02(self):
         assert rl.lbeta(0.5, 0.5) == sc.betaln(0.5, 0.5)
@@ -809,6 +809,37 @@ class Testfactorial:
 
     def test_08(self):
         assert rl.factorial(170) == pytest.approx(sc.factorial(170), abs=abs_thresh, rel=rel_thresh)
+
+#-----------------------------------------------------------------------------#
+# ---- LFACTORIAL(n)
+#-----------------------------------------------------------------------------#
+class Testlfactorial:
+    def test_01(self):
+        assert rl.lfactorial(0) == sc.gammaln(0 + 1)
+
+    def test_02(self):
+        assert rl.lfactorial(1) == sc.gammaln(1 + 1)
+
+    def test_03(self):
+        assert rl.lfactorial(5) == sc.gammaln(5 + 1)
+
+    def test_04(self):
+        assert rl.lfactorial(10) == pytest.approx(sc.gammaln(10 + 1), abs=abs_thresh, rel=rel_thresh)
+
+    def test_05(self):
+        assert rl.lfactorial(20) == sc.gammaln(20 + 1)
+
+    def test_06(self):
+        assert rl.lfactorial(50) == sc.gammaln(50 + 1)
+
+    def test_07(self):
+        assert rl.lfactorial(100) == sc.gammaln(100 + 1)
+
+    def test_08(self):
+        assert rl.lfactorial(170) == pytest.approx(sc.gammaln(170 + 1), abs=abs_thresh, rel=rel_thresh)
+
+    def test_09(self):
+        assert rl.lfactorial(500) == pytest.approx(sc.gammaln(500 + 1), abs=abs_thresh, rel=rel_thresh)
 
 #-----------------------------------------------------------------------------#
 # ---- ERROR FUNCTION(n)

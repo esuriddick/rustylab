@@ -15,6 +15,7 @@ pub mod lbeta;
 pub mod betainc;
 pub mod betaincc;
 pub mod factorial;
+pub mod lfactorial;
 pub mod erf;
 pub mod erfc;
 
@@ -32,6 +33,7 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(betainc::betainc_py, m)?)?;
     m.add_function(wrap_pyfunction!(betaincc::betaincc_py, m)?)?;
     m.add_function(wrap_pyfunction!(factorial::factorial_py, m)?)?;
+    m.add_function(wrap_pyfunction!(lfactorial::lfactorial_py, m)?)?;
     m.add_function(wrap_pyfunction!(erf::erf_py, m)?)?;
     m.add_function(wrap_pyfunction!(erfc::erfc_py, m)?)?;
     Ok(())

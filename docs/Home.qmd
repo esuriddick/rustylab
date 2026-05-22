@@ -65,6 +65,7 @@ The list below includes all the currently implemented functions, classes and sub
 - [Natural Logarithm of Beta](./special.md#natural-logarithm-of-beta-lbeta-a-b) (function `lbeta`)
 - [Incomplete Beta](./special.md#incomplete-beta-betainc-a-b-x-regularized) (function `betainc`)
 - [Factorial](./special.md#factorial-factorial-n) (function `factorial`)
+- [Natural Logarithm of the Factorial](./special.md#natural-logarithm-of-the-factorial-lfactorialn)
 - [Error Function](./special.md#error-function-erf-x) (function `erf`)
 - [Complementary Error Function](./special.md#complementary-error-function-erfc-x) (function `erfc`)
 
