@@ -7,8 +7,10 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use rayon::prelude::*;
 use fastrand::Rng;
-use crate::utils::smart_round;
+use crate::constants::CHUNK_SIZE;
+use crate::utils::{splitmix64, smart_round};
 
 //-----------------------------------------------------------------------------#
 // ---- BERNOULLI DISTRIBUTION
@@ -23,23 +25,31 @@ pub fn rvs(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResul
     }
 
     // Engine
-    let mut rng: Rng = Rng::new();
-    if let Some(seed) = random_state {
-        rng.seed(seed);
-    }
-
-    let mut result: Vec<i64> = Vec::with_capacity(size);
+    let result: Vec<i64>;
 
     // Edge Cases
     if p == 0.0 {
-        result.extend((0..size).map(|_| loc));
+        result = vec![loc; size];
     } else if p == 1.0 {
-        result.extend((0..size).map(|_| loc + 1));
+        result = vec![loc + 1; size];
     }
     
     // Normal
     else {
-        result.extend((0..size).map(|_| (rng.f64() < p) as i64 + loc));
+        // // If no seed is provided, generate a random one using fastrand
+        let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
+
+        result = 
+            (0..size)
+            .into_par_iter()
+            .chunks(CHUNK_SIZE)
+            .flat_map(|chunk| {
+                let first_idx: u64 = chunk[0] as u64;
+                let seed: u64 = splitmix64(base_seed.wrapping_add(first_idx));
+                let mut rng: Rng = Rng::with_seed(seed);
+                chunk.into_iter().map(move |_| (rng.f64() < p) as i64 + loc).collect::<Vec<i64>>()
+            })
+            .collect();
     }
     
     // Output(s)
@@ -234,7 +244,7 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 /// >>> from rustylab.stats import bernoulli
 /// 
 /// >>> bernoulli.rvs(0.3, 0, 5, 123)
-/// [0, 0, 0, 0, 0]
+/// [0, 0, 1, 1, 0]
 ///
 /// >>> bernoulli.rvs(1.0, 5, 3)
 /// [6, 6, 6]

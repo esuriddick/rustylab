@@ -35,7 +35,7 @@ A vector of length `size` containing independent Bernoulli(`p`) random variates,
 >>> from rustylab.stats import bernoulli
 
 >>> bernoulli.rvs(0.3, 0, 5, 123)
-[0, 0, 0, 0, 0]
+[0, 0, 1, 1, 0]
 
 >>> bernoulli.rvs(1.0, 5, 3)
 [6, 6, 6]

@@ -7,8 +7,10 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use rayon::prelude::*;
 use fastrand::Rng;
-use crate::utils::smart_round;
+use crate::constants::CHUNK_SIZE;
+use crate::utils::{splitmix64, smart_round};
 use crate::special::betainc::betainc;
 use crate::special::betaincc::betaincc;
 use crate::special::factorial::factorial;
@@ -248,18 +250,29 @@ pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> 
     }
 
     // Engine
-    let mut rng: Rng = Rng::new();
-    if let Some(seed) = random_state {
-        rng.seed(seed);
-    }
+    let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
+    let use_btpe: bool = p.min(1.0 - p) >= 10.0 / n as f64;
 
-    let mut result: Vec<i64> = Vec::with_capacity(size);
-    if p.min(1.0 - p) >= 10.0 / n as f64  {
-        result.extend((0..size).map(|_| rvs_btpe(n, p, &mut rng) as i64 + loc));
-    } else {
-        result.extend((0..size).map(|_| rvs_inverse_transformation(n, p, &mut rng) as i64 + loc));
-    }
-    
+    let result: Vec<i64> = (0..size)
+        .into_par_iter()
+        .chunks(CHUNK_SIZE)
+        .flat_map(|chunk| {
+            let first_idx: u64 = chunk[0] as u64;
+            let seed: u64 = splitmix64(base_seed.wrapping_add(first_idx));
+            let mut rng: Rng = Rng::with_seed(seed);
+
+            if use_btpe {
+                chunk.into_iter()
+                    .map(|_| rvs_btpe(n, p, &mut rng) as i64 + loc)
+                    .collect::<Vec<i64>>()
+            } else {
+                chunk.into_iter()
+                    .map(|_| rvs_inverse_transformation(n, p, &mut rng) as i64 + loc)
+                    .collect::<Vec<i64>>()
+            }
+        })
+        .collect();
+
     // Output(s)
     return Ok(result);
 }
@@ -545,13 +558,13 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 /// >>> from rustylab.stats import binom
 /// 
 /// >>> binom.rvs(20, 0.1, 0, 3, 123)
-/// [3, 1, 3]
+/// [1, 2, 1]
 ///
 /// >>> binom.rvs(20, 0, 0, 1)
 /// [0]
 ///
 /// >>> binom.rvs(500, 0.5, 0, 3, 123)
-/// [249, 257, 233]
+/// [253, 259, 245]
 /// ```
 ///
 /// ## References
