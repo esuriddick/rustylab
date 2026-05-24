@@ -32,13 +32,13 @@ A vector of length `size` containing independent Poisson(`mu`) random variates, 
 >>> from rustylab.stats import poisson
 
 >>> poisson.rvs(3.5, 0, 5, 123)
-[5, 3, 5, 7, 5]
+[3, 3, 2, 1, 5]
 
 >>> poisson.rvs(0, 10, 3)
 [10, 10, 10]
 
 >>> poisson.rvs(25, 0, 3, 123)
-[22, 25, 20]
+[18, 26, 30]
 ```
 
 **References**

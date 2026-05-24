@@ -7,14 +7,12 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::INFINITY;
-use core::f64::consts::PI;
+use rayon::prelude::*;
+use core::f64::{INFINITY, consts::PI};
 use fastrand::Rng;
-use crate::constants::ONE_OVER_SQRT_2PI;
-use crate::utils::{smart_round, two_sum, two_prod};
-use crate::special::lgamma::lgamma;
-use crate::special::gammaincc::gammaincc;
-use crate::special::gammainc::gammainc;
+use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2PI};
+use crate::utils::{splitmix64, two_sum, two_prod, smart_round};
+use crate::special::{lgamma::lgamma, gammaincc::gammaincc, gammainc::gammainc};
 use crate::stats::norm;
 
 //-----------------------------------------------------------------------------#
@@ -30,110 +28,71 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
     }
 
     // Engine
-    let mut result: Vec<i64> = Vec::with_capacity(size);
+    let result: Vec<i64>;
 
     if mu == 0.0 {
-        for _ in 0..size {
-            result.push(loc)
-        }
+        result = vec![loc; size];
     }
 
+    // Normal
     else {
-        // Define generator
-        let mut rng: Rng = Rng::new();
-        if let Some(seed) = random_state {
-            rng.seed(seed);
-        }
-
-        // Table I (coefficients a_i) -> Paper: Fortran code ≠ Algorithm
-        let a0: f64 = -0.5;
-        let a1: f64 = 0.333_333_3;
-        let a2: f64 = -0.250_006_8;
-        let a3: f64 = 0.200_011_8;
-        let a4: f64 = -0.166_126_9;
-        let a5: f64 = 0.142_187_8;
-        let a6: f64 = -0.138_479_4;
-        let a7: f64 = 0.125_006_0;
-
-        // Table of k!, where k = {0, 1, ..., 9}
-        pub const FACT: &[f64] = &[
-            1.0,
-            1.0,
-            2.0,
-            6.0,
-            24.0, // Paper: It misses the digit '4' in the Fortran implementation shared
-            120.0,
-            720.0,
-            5040.0,
-            40320.0,
-            362880.0,
+        let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
+        
+        // Constants
+        const FACT: [f64; 10] = [1.0, 1.0, 2.0, 6.0, 24.0, 120.0, 720.0, 5040.0, 40320.0, 362880.0];
+        const A: [f64; 8] = [
+            -0.5,
+            0.333_333_3,
+            -0.250_006_8,
+            0.200_011_8,
+            -0.166_126_9,
+            0.142_187_8,
+            -0.138_479_4,
+            0.125_006_0,
         ];
-        let mut k: f64;
 
-        for _ in 0..size {
-            // Case A: mu ≥ 10
-            if mu >= 10.0 {
-                // Initialization of main variables
-                let s: f64 = mu.sqrt();
-                let d: f64 = 6.0 * mu * mu;
-                let l: f64 = (mu - 1.1484).floor();
+        result =
+            (0..size)
+            .into_par_iter()
+            .chunks(CHUNK_SIZE)
+            .flat_map(move |chunk| {
+                let seed: u64 = splitmix64(base_seed.wrapping_add(chunk[0] as u64));
+                let mut rng: Rng = Rng::with_seed(seed);
 
-                // Step N - Normal Sample
-                // Box-Muller Transform
-                let t: f64 = (-2.0 * rng.f64().ln()).sqrt() * (2.0 * PI * rng.f64()).cos();
-                let g: f64 = s.mul_add(t, mu);
-                let mut u: f64 = 0.0;
-                if g >= 0.0 {
-                    k = g.floor();
+                let mut samples: Vec<i64> = Vec::with_capacity(chunk.len());
 
-                    // Step I - Immediate Acceptance
-                    if k >= l {
-                        result.push(k as i64 + loc);
-                        continue
-                    }
+                // Pre-compute Case A constants once per chunk (only used if mu >= 10)
+                let (s, d, l, omega, _b1, _b2, c3, c2, c1, c0, c) = if mu >= 10.0 {
+                    let s: f64    = mu.sqrt();
+                    let d: f64    = 6.0 * mu * mu;
+                    let l: f64    = (mu - 1.1484).floor();
+                    let omega: f64 = ONE_OVER_SQRT_2PI / s;
+                    let b1: f64   = 0.041_666_666_666_666_667 / mu;
+                    let b2: f64   = 0.3 * b1 * b1;
+                    let c3: f64   = 0.142_857_142_857_142_85 * b1 * b2;
+                    let c2: f64   = b2 - 15.0 * c3;
+                    let c1: f64   = b1 - 6.0 * b2 + 45.0 * c3;
+                    let c0: f64   = 1.0 - b1 + 3.0 * b2 - 15.0 * c3;
+                    let c: f64    = 0.1069 / mu;
+                    (s, d, l, omega, b1, b2, c3, c2, c1, c0, c)
+                } else {
+                    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                };
 
-                    // Step S - Squeeze Acceptance
-                    u = rng.f64();
-                    if d * u >= (mu - k).powi(3) {
-                        result.push(k as i64 + loc);
-                        continue
-                    }
-                }
-
-                // Step P - Preparations for Q and H
-                // Initialization of main variables
-                let omega: f64 = ONE_OVER_SQRT_2PI / s;
-                let b1: f64 = 0.041666666666666667 / mu; // (1/24) = 0.041666666666666667
-                let b2: f64 = 0.3 * b1 * b1;
-                let c3: f64 = 0.14285714285714285 * b1 * b2; // (1/7) = 0.14285714285714285
-                let c2: f64 = b2 - 15.0 * c3;
-                let c1: f64 = b1 - 6.0 * b2 + 45.0 * c3;
-                let c0: f64 = 1.0 - b1 + 3.0 * b2 - 15.0 * c3;
-                let c: f64 = 0.1069 / mu;
-
-                if g >= 0.0 {
-                    k = g.floor();
-
-                    // Procedure F
-                    // 01 - Poisson Probabilities
-                    let px: f64;
-                    let py: f64;
+                // Procedure F — extracted to avoid duplication in Steps Q and H
+                let procedure_f = |k: f64| -> (f64, f64) {
                     if k < 10.0 {
-                        px = -mu;
-                        py = mu.powf(k) / FACT[k as usize];
+                        (-mu, mu.powf(k) / FACT[k as usize])
                     } else {
-                        let mut delta: f64 = 0.08333333333333333 / k;
-                        delta = delta - 4.8 * delta.powi(3);
+                        let mut delta: f64 = 0.083_333_333_333_333_33 / k;
+                        delta -= 4.8 * delta.powi(3);
                         let v: f64 = (mu - k) / k;
-
-                        if v.abs() > 0.25 {
-                            px = k.mul_add(v.ln_1p(), -(mu - k)-delta);
+                        let px: f64 = if v.abs() > 0.25 {
+                            k.mul_add(v.ln_1p(), -(mu - k) - delta)
                         } else {
-
-                            // Compensated Horner Scheme
-                            let mut chs_s: f64 = a7;
+                            let mut chs_s: f64 = A[7];
                             let mut chs_c: f64 = 0.0;
-                            for &coeff in &[a6, a5, a4, a3, a2, a1, a0] {
+                            for &coeff in &[A[6], A[5], A[4], A[3], A[2], A[1], A[0]] {
                                 let (p, p_err) = two_prod(chs_s, v);
                                 let (s, s_err) = two_sum(p, coeff);
                                 chs_s = s;
@@ -141,134 +100,132 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                                 let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
                                 chs_c = c_sum + (c_prod_err + c_sum_err);
                             }
-                            px = (chs_s + chs_c).mul_add(k * v * v, -delta);
+                            (chs_s + chs_c).mul_add(k * v * v, -delta)
+                        };
+                        (px, ONE_OVER_SQRT_2PI / k.sqrt())
+                    }
+                };
+
+                for _ in 0..chunk.len() {
+                    // Case A: mu >= 10
+                    if mu >= 10.0 {
+                        // Step N - Normal Sample
+                        let t: f64 = (-2.0 * rng.f64().ln()).sqrt() * (2.0 * PI * rng.f64()).cos();
+                        let g: f64 = s.mul_add(t, mu);
+                        let mut u: f64 = 0.0;
+
+                        if g >= 0.0 {
+                            let k: f64 = g.floor();
+
+                            // Step I - Immediate Acceptance
+                            if k >= l {
+                                samples.push(k as i64 + loc);
+                                continue;
+                            }
+
+                            // Step S - Squeeze Acceptance
+                            u = rng.f64();
+                            if d * u >= (mu - k).powi(3) {
+                                samples.push(k as i64 + loc);
+                                continue;
+                            }
                         }
-                        py = ONE_OVER_SQRT_2PI / k.sqrt();                        
-                    }
 
-                    // 02 - Discrete normal probabilities
-                    let x: f64 = (k - mu + 0.5) / s;
-                    let xx: f64 = x * x;
-                    let fx: f64 = -0.5 * xx; // Paper: Fortran code ≠ Algorithm
+                        if g >= 0.0 {
+                            let k: f64 = g.floor();
+                            let (px, py) = procedure_f(k);
 
-                    // Compensated Horner Scheme
-                    let mut chs_s: f64 = c3;
-                    let mut chs_c: f64 = 0.0;
-                    for &coeff in &[c2, c1, c0] {
-                        let (p, p_err) = two_prod(chs_s, xx);
-                        let (s, s_err) = two_sum(p, coeff);
-                        chs_s = s;
-                        let (c_prod, c_prod_err) = two_prod(chs_c, xx);
-                        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
-                        chs_c = c_sum + (c_prod_err + c_sum_err);
-                    }
-                    let fy: f64 = omega * (chs_s + chs_c);
-
-                    // Step Q - Quotient acceptance
-                    if fy - u * fy <= py * (px - fx).exp() { // Paper: Fortran code ≠ Algorithm
-                        result.push(k as i64 + loc);
-                        continue
-                    }
-                }
-
-                // Step E - Double exponential sample
-                loop {
-                    let e: f64 = -rng.f64().ln(); // Standardized exponential distribution has lambda = 1
-                    let u: f64 = 2.0 * rng.f64() - 1.0;
-                    let t: f64 = 1.8 + e.abs() * u.signum();
-
-                    if t <= -0.6744 {
-                        continue
-                    }
-
-                    let k: f64 = (s.mul_add(t, mu)).floor();
-
-                    // Procedure F
-                    // 01 - Poisson Probabilities
-                    let px: f64;
-                    let py: f64;
-                    if k < 10.0 {
-                        px = -mu;
-                        py = mu.powf(k) / FACT[k as usize];
-                    } else {
-                        let mut delta: f64 = 1.0 / (12.0 * k);
-                        delta = delta - 4.8 * delta.powi(3);
-                        let v: f64 = (mu - k) / k;
-
-                        if v.abs() > 0.25 {
-                            px = k.mul_add(v.ln_1p(), -(mu - k)-delta);
-                        } else {
-
-                            // Compensated Horner Scheme
-                            let mut chs_s: f64 = a7;
+                            // Discrete normal probabilities
+                            let x: f64  = (k - mu + 0.5) / s;
+                            let xx: f64 = x * x;
+                            let fx: f64 = -0.5 * xx;
+                            let mut chs_s: f64 = c3;
                             let mut chs_c: f64 = 0.0;
-                            for &coeff in &[a6, a5, a4, a3, a2, a1, a0] {
-                                let (p, p_err) = two_prod(chs_s, v);
-                                let (s, s_err) = two_sum(p, coeff);
-                                chs_s = s;
-                                let (c_prod, c_prod_err) = two_prod(chs_c, v);
+                            for &coeff in &[c2, c1, c0] {
+                                let (p, p_err) = two_prod(chs_s, xx);
+                                let (sv, s_err) = two_sum(p, coeff);
+                                chs_s = sv;
+                                let (c_prod, c_prod_err) = two_prod(chs_c, xx);
                                 let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
                                 chs_c = c_sum + (c_prod_err + c_sum_err);
                             }
-                            px = (chs_s + chs_c).mul_add(k * v * v, -delta);
+                            let fy: f64 = omega * (chs_s + chs_c);
+
+                            // Step Q - Quotient Acceptance
+                            if fy - u * fy <= py * (px - fx).exp() {
+                                samples.push(k as i64 + loc);
+                                continue;
+                            }
                         }
-                        py = ONE_OVER_SQRT_2PI / k.sqrt();                        
+
+                        // Step E - Double Exponential Sample
+                        loop {
+                            let e: f64 = -rng.f64().ln();
+                            let u: f64 = 2.0 * rng.f64() - 1.0;
+                            let t: f64 = 1.8 + e * u.signum();
+
+                            if t <= -0.6744 {
+                                continue;
+                            }
+
+                            let k: f64 = (s.mul_add(t, mu)).floor();
+                            let (px, py) = procedure_f(k);
+
+                            // Discrete normal probabilities
+                            let x: f64  = (k - mu + 0.5) / s;
+                            let xx: f64 = x * x;
+                            let fx: f64 = -0.5 * xx;
+                            let mut chs_s: f64 = c3;
+                            let mut chs_c: f64 = 0.0;
+                            for &coeff in &[c2, c1, c0] {
+                                let (p, p_err) = two_prod(chs_s, xx);
+                                let (sv, s_err) = two_sum(p, coeff);
+                                chs_s = sv;
+                                let (c_prod, c_prod_err) = two_prod(chs_c, xx);
+                                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+                                chs_c = c_sum + (c_prod_err + c_sum_err);
+                            }
+                            let fy: f64 = omega * (chs_s + chs_c);
+
+                            // Step H - Hat Acceptance
+                            if c * u.abs() <= py * (px + e).exp() - fy * (fx + e).exp() {
+                                samples.push(k as i64 + loc);
+                                break;
+                            }
+                        }
                     }
 
-                    // 02 - Discrete normal probabilities
-                    let x: f64 = (k - mu + 0.5) / s;
-                    let xx: f64 = x * x;
-                    let fx: f64 = -0.5 * xx; // Paper: Fortran code ≠ Algorithm
+                    // Case B: mu < 10
+                    else {
+                        let p0: f64 = (-mu).exp();
+                        let mut p: f64 = p0;
+                        let mut q: f64 = p0;
+                        let u: f64 = rng.f64();
 
-                    // Compensated Horner Scheme
-                    let mut chs_s: f64 = c3;
-                    let mut chs_c: f64 = 0.0;
-                    for &coeff in &[c2, c1, c0] {
-                        let (p, p_err) = two_prod(chs_s, xx);
-                        let (s, s_err) = two_sum(p, coeff);
-                        chs_s = s;
-                        let (c_prod, c_prod_err) = two_prod(chs_c, xx);
-                        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
-                        chs_c = c_sum + (c_prod_err + c_sum_err);
-                    }
-                    let fy: f64 = omega * (chs_s + chs_c);
+                        if u <= p0 {
+                            samples.push(loc);
+                            continue;
+                        }
 
-                    // Step H - Hat acceptance
-                    if c * u.abs() <= py * (px + e).exp() - fy * (fx + e).exp() {
-                        result.push(k as i64 + loc);
-                        break
+                        let mut pushed: bool = false;
+                        for i in 1..=35 {
+                            p *= mu / (i as f64);
+                            q += p;
+                            if u <= q {
+                                samples.push(i as i64 + loc);
+                                pushed = true;
+                                break;
+                            }
+                        }
+                        if !pushed {
+                            samples.push(35_i64 + loc);
+                        }
                     }
                 }
-            }
 
-            // Case B: mu < 10
-            else {
-                let mut p: f64 = (-mu).exp();
-                let mut q: f64 = p;
-                let p0: f64 = p;
-
-                'outer: loop {
-                    // Step U - Uniform Sample
-                    k = 0.0;
-                    let u: f64 = rng.f64();
-                    if u <= p0 {
-                        result.push(k as i64 + loc);
-                        break
-                    }
-
-                    // Step C - Creation of new pK and comparison with U
-                    for i in 1..=35 {
-                        p = p * mu / (i as f64);
-                        q += p;
-                        if u <= q {
-                            k = i as f64;
-                            result.push(k as i64 + loc);
-                            break 'outer;
-                        }
-                    }                
-                }
-            }
-        }
+                samples
+            })
+            .collect::<Vec<i64>>();
     }
 
     // Output(s)
@@ -508,13 +465,13 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// >>> from rustylab.stats import poisson
 /// 
 /// >>> poisson.rvs(3.5, 0, 5, 123)
-/// [5, 3, 5, 7, 5]
+/// [3, 3, 2, 1, 5]
 ///
 /// >>> poisson.rvs(0, 10, 3)
 /// [10, 10, 10]
 ///
 /// >>> poisson.rvs(25, 0, 3, 123)
-/// [22, 25, 20]
+/// [18, 26, 30]
 /// ```
 ///
 /// ## References
