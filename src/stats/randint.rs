@@ -7,8 +7,10 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use crate::utils::smart_round;
+use rayon::prelude::*;
 use fastrand::Rng;
+use crate::constants::CHUNK_SIZE;
+use crate::utils::{splitmix64, smart_round};
 
 //-----------------------------------------------------------------------------#
 // ---- DISCRETE UNIFORM DISTRIBUTION
@@ -23,13 +25,21 @@ pub fn rvs(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>
     }
 
     // Engine
-    let mut rng: Rng = Rng::new();
-    if let Some(seed) = random_state {
-        rng.seed(seed);
-    }
-
-    let mut result: Vec<i64> = Vec::with_capacity(size);
-    result.extend((0..size).map(|_| rng.i64(low..=high) + loc));
+    let result: Vec<i64>;
+    let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
+    result = 
+        (0..size)
+        .into_par_iter()
+        .chunks(CHUNK_SIZE)
+        .flat_map(|chunk| {
+            let first_idx: u64 = chunk[0] as u64;
+            let seed: u64 = splitmix64(base_seed.wrapping_add(first_idx));
+            let mut rng: Rng = Rng::with_seed(seed);
+            chunk.into_iter()
+                .map(move |_| rng.i64(low..=high) + loc)
+                .collect::<Vec<i64>>()
+        })
+        .collect();
     
     // Output(s)
     return Ok(result);
@@ -231,13 +241,13 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
 /// >>> from rustylab.stats import randint
 /// 
 /// >>> randint.rvs(1, 6, 0, 5, 123)
-/// [5, 3, 5, 6, 5]
+/// [3, 3, 2, 1, 5]
 ///
 /// >>> randint.rvs(10, 10, 5, 3)
 /// [15, 15, 15]
 ///
 /// >>> randint.rvs(-3, 0, -2, 4, 101)
-/// [-2, -3, -3, -3]
+/// [-2, -5, -3, -2]
 /// ```
 ///
 /// ## References
