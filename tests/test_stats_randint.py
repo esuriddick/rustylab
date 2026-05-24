@@ -46,13 +46,13 @@ class TestRandintRVS:
 
     def test_07(self):
         low, high = 0, 100
-        samples = np.array(rl.randint.rvs(low, high, 0, 20000, 123))
+        samples = np.array(rl.randint.rvs(low, high, 0, 100000, 123))
         expected_mean = (low + high) / 2
         assert samples.mean() == pytest.approx(expected_mean, abs=1e-2, rel=1e-2)
 
     def test_08(self):
         low, high = 0, 100
-        samples = np.array(rl.randint.rvs(low, high, 0, 20000, 123))
+        samples = np.array(rl.randint.rvs(low, high, 0, 100000, 123))
         expected_var = ((high - low + 1)**2 - 1) / 12
         assert samples.var() == pytest.approx(expected_var, abs=1e-2, rel=1e-2)
 

@@ -46,22 +46,22 @@ class TestPoissonRVS:
 
     def test_07(self):
         lam = 5
-        samples = np.array(rl.poisson.rvs(lam, 0, 50000, 123))
+        samples = np.array(rl.poisson.rvs(lam, 0, 100000, 123))
         assert samples.mean() == pytest.approx(lam, abs=1e-2, rel=1e-2)
 
     def test_08(self):
         lam = 100
-        samples = np.array(rl.poisson.rvs(lam, 0, 50000, 123))
+        samples = np.array(rl.poisson.rvs(lam, 0, 100000, 123))
         assert samples.mean() == pytest.approx(lam, abs=1e-2, rel=1e-2)
 
     def test_09(self):
         lam = 5
-        samples = np.array(rl.poisson.rvs(lam, 0, 50000, 123))
+        samples = np.array(rl.poisson.rvs(lam, 0, 100000, 123))
         assert samples.var() == pytest.approx(lam, abs=1e-2, rel=1e-2)
 
     def test_10(self):
         lam = 100
-        samples = np.array(rl.poisson.rvs(lam, 0, 50000, 123))
+        samples = np.array(rl.poisson.rvs(lam, 0, 100000, 123))
         assert samples.var() == pytest.approx(lam, abs=1e-2, rel=1e-2)
 
     def test_11(self):

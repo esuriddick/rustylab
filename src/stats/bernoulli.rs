@@ -36,9 +36,7 @@ pub fn rvs(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResul
     
     // Normal
     else {
-        // // If no seed is provided, generate a random one using fastrand
         let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
-
         result = 
             (0..size)
             .into_par_iter()
@@ -47,7 +45,9 @@ pub fn rvs(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResul
                 let first_idx: u64 = chunk[0] as u64;
                 let seed: u64 = splitmix64(base_seed.wrapping_add(first_idx));
                 let mut rng: Rng = Rng::with_seed(seed);
-                chunk.into_iter().map(move |_| (rng.f64() < p) as i64 + loc).collect::<Vec<i64>>()
+                chunk.into_iter()
+                    .map(move |_| (rng.f64() < p) as i64 + loc)
+                    .collect::<Vec<i64>>()
             })
             .collect();
     }

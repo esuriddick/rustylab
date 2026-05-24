@@ -252,22 +252,21 @@ pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> 
     // Engine
     let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
     let use_btpe: bool = p.min(1.0 - p) >= 10.0 / n as f64;
-
-    let result: Vec<i64> = (0..size)
+    let result: Vec<i64> =
+        (0..size)
         .into_par_iter()
         .chunks(CHUNK_SIZE)
         .flat_map(|chunk| {
             let first_idx: u64 = chunk[0] as u64;
             let seed: u64 = splitmix64(base_seed.wrapping_add(first_idx));
             let mut rng: Rng = Rng::with_seed(seed);
-
             if use_btpe {
                 chunk.into_iter()
-                    .map(|_| rvs_btpe(n, p, &mut rng) as i64 + loc)
+                    .map(move |_| rvs_btpe(n, p, &mut rng) as i64 + loc)
                     .collect::<Vec<i64>>()
             } else {
                 chunk.into_iter()
-                    .map(|_| rvs_inverse_transformation(n, p, &mut rng) as i64 + loc)
+                    .map(move |_| rvs_inverse_transformation(n, p, &mut rng) as i64 + loc)
                     .collect::<Vec<i64>>()
             }
         })

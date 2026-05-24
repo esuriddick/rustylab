@@ -40,22 +40,22 @@ class TestNormRVS:
 
     def test_07(self):
         loc, scale = 5, 2
-        samples = np.array(rl.norm.rvs(loc, scale, 20000, 123))
+        samples = np.array(rl.norm.rvs(loc, scale, 100000, 123))
         assert samples.mean() == pytest.approx(loc, abs = 1e-2, rel=1e-2)
 
     def test_08(self):
         loc, scale = -2, 1
-        samples = np.array(rl.norm.rvs(loc, scale, 20000, 123))
+        samples = np.array(rl.norm.rvs(loc, scale, 100000, 123))
         assert samples.mean() == pytest.approx(loc, abs = 1e-2, rel=1e-2)
 
     def test_09(self):
         loc, scale = 5, 2
-        samples = np.array(rl.norm.rvs(loc, scale, 20000, 123))
+        samples = np.array(rl.norm.rvs(loc, scale, 100000, 123))
         assert samples.var() == pytest.approx(scale ** 2, abs = 1e-2, rel=1e-2)
 
     def test_10(self):
         loc, scale = -3, 1
-        samples = np.array(rl.norm.rvs(loc, scale, 20000, 123))
+        samples = np.array(rl.norm.rvs(loc, scale, 100000, 123))
         assert samples.var() == pytest.approx(scale ** 2, abs = 1e-2, rel=1e-2)
 
     def test_11(self):

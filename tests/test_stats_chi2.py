@@ -36,22 +36,22 @@ class TestChi2RVS:
 
     def test_06(self):
         df, loc, scale = 2, 5, 2
-        samples = np.array(rl.chi2.rvs(df, loc, scale, 50000, 123))
+        samples = np.array(rl.chi2.rvs(df, loc, scale, 100000, 123))
         assert samples.mean() == pytest.approx(loc + df * scale, abs = 1e-2, rel=1e-2)
 
     def test_07(self):
         df, loc, scale = 5, -2, 1
-        samples = np.array(rl.chi2.rvs(df, loc, scale, 50000, 123))
+        samples = np.array(rl.chi2.rvs(df, loc, scale, 100000, 123))
         assert samples.mean() == pytest.approx(loc + df * scale, abs = 1e-2, rel=1e-2)
 
     def test_08(self):
         df, loc, scale = 10, 5, 2
-        samples = np.array(rl.chi2.rvs(df, loc, scale, 50000, 123))
+        samples = np.array(rl.chi2.rvs(df, loc, scale, 100000, 123))
         assert samples.var() == pytest.approx(2 * df * scale ** 2, abs = 1e-2, rel=1e-2)
 
     def test_09(self):
         df, loc, scale = 7, -3, 1
-        samples = np.array(rl.chi2.rvs(df, loc, scale, 50000, 123))
+        samples = np.array(rl.chi2.rvs(df, loc, scale, 100000, 123))
         assert samples.var() == pytest.approx(2 * df * scale ** 2, abs = 1e-2, rel=1e-2)
 
     def test_10(self):
