@@ -1,6 +1,9 @@
 /// Chunk size for rayon
 pub const CHUNK_SIZE: usize = 1024;
 
+/// Caculated in WolframAlpha [2^63]
+pub const  POW2_63: f64 = 9_223_372_036_854_775_808.0;
+
 /// Calculated in WolframAlpha [ln(pi)]
 pub const LN_PI: f64 = 1.1447298858494001741434273513530587116472948129153115715136230714;
 

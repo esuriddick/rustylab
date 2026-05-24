@@ -30,23 +30,27 @@ A vector of length `size` containing independent normal random variates with mea
 >>> from rustylab.stats import norm
 
 >>> norm.rvs(0, 1, 5, 123)
-[-0.4695274642284387,
-0.5170573594170291,
-0.618122923195912,
--0.22221614272798887,
--0.48529196425858057]
+[1.8626044811332674,
+0.9571388467500473,
+0.6405392791172208,
+0.08978668681853083,
+-1.0720382755177271]
 
 >>> norm.rvs(-10, 1, random_state = 123)
-[-10.469527464228438]
+[-8.137395518866732]
 
 >>> norm.rvs(0, 2, random_state = 123)
-[-0.9390549284568774]
+[3.7252089622665348]
 ```
 
 **References**
 
 * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
-* [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
+* [Ziggurat Algorithm](https://en.wikipedia.org/wiki/Ziggurat_algorithm)
+* [The Ziggurat Method for Generating Random Variables](https://doi.org/10.18637/jss.v005.i08)
+* [A modified ziggurat algorithm for generating exponentially and normally distributed pseudorandom numbers](https://doi.org/10.48550/arXiv.1403.6870)
+* [Python implementation of the modified Ziggurat algorithm](https://pypi.org/project/fast_prng/)
+* [Python implementation - Licence](https://opensource.org/license/MIT)
 
 #### Probability Density Function [pdf(x, loc = 0, scale = 1)]
 
