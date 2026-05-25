@@ -7,8 +7,12 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use rayon::prelude::*;
 use fastrand::Rng;
-use crate::constants::TWO_PI;
+use crate::constants::CHUNK_SIZE;
+use crate::stats::gamma::rvs as gamma_rvs_func;
+use crate::stats::norm::ziggurat_normal;
+use crate::utils::splitmix64;
 
 //-----------------------------------------------------------------------------#
 // ---- STUDENT'S T DISTRIBUTION
@@ -16,44 +20,44 @@ use crate::constants::TWO_PI;
 
 // RUST
 //-----------------------------------------------------------------------------#
-fn next_normal(rng: &mut Rng, spare: &mut Option<f64>) -> f64 {
-    if let Some(z) = spare.take() {
-        return z;
-    }
-    let u1: f64 = rng.f64().max(f64::MIN_POSITIVE);
-    let u2: f64 = rng.f64();
-    let r: f64 = (-2.0 * u1.ln()).sqrt();
-    *spare = Some(r * (TWO_PI * u2).sin());
-    return r * (TWO_PI * u2).cos();
-}
+// fn next_normal(rng: &mut Rng, spare: &mut Option<f64>) -> f64 {
+//     if let Some(z) = spare.take() {
+//         return z;
+//     }
+//     let u1: f64 = rng.f64().max(f64::MIN_POSITIVE);
+//     let u2: f64 = rng.f64();
+//     let r: f64 = (-2.0 * u1.ln()).sqrt();
+//     *spare = Some(r * (TWO_PI * u2).sin());
+//     return r * (TWO_PI * u2).cos();
+// }
 
-fn marsaglia_tsang(a: f64, rng: &mut Rng, spare: &mut Option<f64>) -> f64 {
-    // Setup
-    let d:f64 = a - 1.0 / 3.0;
-    let c: f64 = 1.0 / (9.0 * d).sqrt();
+// fn marsaglia_tsang(a: f64, rng: &mut Rng, spare: &mut Option<f64>) -> f64 {
+//     // Setup
+//     let d:f64 = a - 1.0 / 3.0;
+//     let c: f64 = 1.0 / (9.0 * d).sqrt();
     
-    // Generate random variates
-    loop {
-        let x: f64 = next_normal(rng, spare);
-        let mut v: f64 = 1.0 + c * x;
+//     // Generate random variates
+//     loop {
+//         let x: f64 = next_normal(rng, spare);
+//         let mut v: f64 = 1.0 + c * x;
 
-        if v <= 0.0 {
-            continue;
-        }
+//         if v <= 0.0 {
+//             continue;
+//         }
 
-        v = v.powi(3);
-        let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
+//         v = v.powi(3);
+//         let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
 
-        // Squeeze test
-        if u < 1.0 - 0.0331 * x.powi(4) {
-            return d * v;
-        }
-        // Log test
-        if u.ln() < 0.5 * x * x + d * (1.0 - v + v.ln()) {
-            return d * v;
-        }
-    }
-}
+//         // Squeeze test
+//         if u < 1.0 - 0.0331 * x.powi(4) {
+//             return d * v;
+//         }
+//         // Log test
+//         if u.ln() < 0.5 * x * x + d * (1.0 - v + v.ln()) {
+//             return d * v;
+//         }
+//     }
+// }
 
 pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
     // Input(s)
@@ -70,40 +74,39 @@ pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
     }
 
     // Engine
-    let mut result: Vec<f64> = Vec::with_capacity(size);
+    let mut result: Vec<f64>;
 
     // Edge Cases
     if scale == 0.0 {
-        result.extend((0..size).map(|_| loc));
+        result = vec![loc; size];
     }
     
     // Normal
     else {
-        let mut rng: Rng = Rng::new();
-        if let Some(seed) = random_state {
-            rng.seed(seed);
-        }
-        let mut spare: Option<f64> = None;
-        let half_df: f64 = df / 2.0;
+        let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
+        result = vec![0.0; size];
+        result
+            .par_chunks_mut(CHUNK_SIZE)
+            .enumerate()
+            .for_each(|(chunk_idx, chunk)| {
+                let seed: u64 = splitmix64(base_seed.wrapping_add(chunk_idx as u64));
+                let mut rng: Rng = Rng::with_seed(seed);
+                let half_df: f64 = df / 2.0;
+                for val in chunk.iter_mut() {
+                    *val = {
+                        // Z ~ N(0, 1)
+                        let z: f64 = ziggurat_normal(&mut rng);
 
-        for _ in 0..size {
-            // Z ~ N(0, 1)
-            let z: f64 = next_normal(&mut rng, &mut spare);
+                        // V ~ 2 * Chi-squared(df) = 2 * Gamma(df/2, scale = 1)
+                        let gamma_standard: f64 = gamma_rvs_func(half_df, 0.0, 1.0, 1, Some(rng.get_seed())).unwrap()[0];
+                        let v: f64 = 2.0 * gamma_standard;
 
-            // V ~ Chi-squared(df) = 2 * Gamma(df/2, scale = 1)
-            let gamma_standard: f64 = if half_df < 1.0 {
-                let boosted: f64 = marsaglia_tsang(half_df + 1.0, &mut rng, &mut spare);
-                let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
-                boosted * u.powf(1.0 / half_df)
-            } else {
-                marsaglia_tsang(half_df, &mut rng, &mut spare)
-            };
-            let v: f64 = 2.0 * gamma_standard;
-
-            // T = Z / sqrt(V / df)
-            let t: f64 = z / (v / df).sqrt();
-            result.push(loc + scale * t);
-        }
+                        // T = Z / sqrt(V / df)
+                        let t: f64 = z / (v / df).sqrt();
+                        scale.mul_add(t, loc)
+                    };
+                }
+            });
     }
 
     // Output(s)
@@ -142,26 +145,21 @@ pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
 /// >>> from rustylab.stats import t
 /// 
 /// >>> t.rvs(10.0, 0.0, 1.0, 5, 123)
-/// [-0.4331491554507514,
-/// 0.1433878633724146,
-/// 0.6605518443601118,
-/// -1.4597840898610301,
-/// 0.5971892276858503]
+/// [1.7814432206934414,
+/// 1.3666908599972822,
+/// 0.6633121606376262,
+/// 0.13450806578119137,
+/// -1.14376342109923]
 ///
 /// >>> t.rvs(5.0, -10.0, 1.0, 1, 123)
-/// [-10.427171681631123]
+/// [-8.21592992286194]
 ///
 /// >>> t.rvs(2, 0, 2, random_state = 123)
-/// [-0.8629252779682074]
+/// [2.501753066244408]
 /// ```
 ///
 /// ## References
 /// * [Student's t Distribution](https://en.wikipedia.org/wiki/Student%27s_t-distribution)
-/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
-/// * [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
-/// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
-/// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
-/// * [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
 pub fn rvs_py(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {

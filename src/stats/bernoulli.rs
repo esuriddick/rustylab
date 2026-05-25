@@ -25,7 +25,7 @@ pub fn rvs(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResul
     }
 
     // Engine
-    let result: Vec<i64>;
+    let mut result: Vec<i64>;
 
     // Edge Cases
     if p == 0.0 {
@@ -37,19 +37,17 @@ pub fn rvs(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResul
     // Normal
     else {
         let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
-        result = 
-            (0..size)
-            .into_par_iter()
-            .chunks(CHUNK_SIZE)
-            .flat_map(|chunk| {
-                let first_idx: u64 = chunk[0] as u64;
-                let seed: u64 = splitmix64(base_seed.wrapping_add(first_idx));
+        result = vec![0; size];
+        result
+            .par_chunks_mut(CHUNK_SIZE)
+            .enumerate()
+            .for_each(|(chunk_idx, chunk)| {
+                let seed: u64 = splitmix64(base_seed.wrapping_add(chunk_idx as u64));
                 let mut rng: Rng = Rng::with_seed(seed);
-                chunk.into_iter()
-                    .map(move |_| (rng.f64() < p) as i64 + loc)
-                    .collect::<Vec<i64>>()
-            })
-            .collect();
+                for val in chunk.iter_mut() {
+                    *val = (rng.f64() < p) as i64 + loc;
+                }
+            });
     }
     
     // Output(s)

@@ -28,7 +28,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
     }
 
     // Engine
-    let result: Vec<i64>;
+    let mut result: Vec<i64>;
 
     if mu == 0.0 {
         result = vec![loc; size];
@@ -37,7 +37,8 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
     // Normal
     else {
         let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
-        
+        result = vec![0; size];
+
         // Constants
         const FACT: [f64; 10] = [1.0, 1.0, 2.0, 6.0, 24.0, 120.0, 720.0, 5040.0, 40320.0, 362880.0];
         const A: [f64; 8] = [
@@ -51,16 +52,14 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
             0.125_006_0,
         ];
 
-        result =
-            (0..size)
-            .into_par_iter()
-            .chunks(CHUNK_SIZE)
-            .flat_map(move |chunk| {
-                let seed: u64 = splitmix64(base_seed.wrapping_add(chunk[0] as u64));
+        // Algorithm
+        result
+            .par_chunks_mut(CHUNK_SIZE)
+            .enumerate()
+            .for_each(|(chunk_idx, chunk)| {
+                let seed: u64 = splitmix64(base_seed.wrapping_add(chunk_idx as u64));
                 let mut rng: Rng = Rng::with_seed(seed);
-
-                let mut samples: Vec<i64> = Vec::with_capacity(chunk.len());
-
+                
                 // Pre-compute Case A constants once per chunk (only used if mu >= 10)
                 let (s, d, l, omega, _b1, _b2, c3, c2, c1, c0, c) = if mu >= 10.0 {
                     let s: f64    = mu.sqrt();
@@ -106,7 +105,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                     }
                 };
 
-                for _ in 0..chunk.len() {
+                for val in chunk.iter_mut() {
                     // Case A: mu >= 10
                     if mu >= 10.0 {
                         // Step N - Normal Sample
@@ -119,14 +118,14 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
 
                             // Step I - Immediate Acceptance
                             if k >= l {
-                                samples.push(k as i64 + loc);
+                                *val = k as i64 + loc;
                                 continue;
                             }
 
                             // Step S - Squeeze Acceptance
                             u = rng.f64();
                             if d * u >= (mu - k).powi(3) {
-                                samples.push(k as i64 + loc);
+                                *val = k as i64 + loc;
                                 continue;
                             }
                         }
@@ -153,7 +152,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
 
                             // Step Q - Quotient Acceptance
                             if fy - u * fy <= py * (px - fx).exp() {
-                                samples.push(k as i64 + loc);
+                                *val = k as i64 + loc;
                                 continue;
                             }
                         }
@@ -189,7 +188,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
 
                             // Step H - Hat Acceptance
                             if c * u.abs() <= py * (px + e).exp() - fy * (fx + e).exp() {
-                                samples.push(k as i64 + loc);
+                                *val = k as i64 + loc;
                                 break;
                             }
                         }
@@ -203,7 +202,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                         let u: f64 = rng.f64();
 
                         if u <= p0 {
-                            samples.push(loc);
+                            *val = loc;
                             continue;
                         }
 
@@ -212,20 +211,17 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
                             p *= mu / (i as f64);
                             q += p;
                             if u <= q {
-                                samples.push(i as i64 + loc);
+                                *val = i as i64 + loc;
                                 pushed = true;
                                 break;
                             }
                         }
                         if !pushed {
-                            samples.push(35_i64 + loc);
+                            *val = 35_i64 + loc;
                         }
                     }
                 }
-
-                samples
-            })
-            .collect::<Vec<i64>>();
+            });
     }
 
     // Output(s)

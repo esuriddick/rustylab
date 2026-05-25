@@ -290,7 +290,7 @@ fn rand_exp(rng: &mut Rng) -> f64 {
 ///   (3) Tail              – j == 0: exponential-based rejection.
 ///   (4) Concave overhang  – 0 < j < J_INFLECTION: two-sample triangle trick.
 ///   (5) Inflection layer  – j == J_INFLECTION: full-rectangle rejection.
-fn ziggurat_normal(rng: &mut Rng) -> f64 {
+pub fn ziggurat_normal(rng: &mut Rng) -> f64 {
     loop {
         // ── (1) Early exit ────────────────────────────────────────────────
         // The low 8 bits of a raw u64 select the strip; the full signed
@@ -398,7 +398,7 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
     }
 
     // Engine
-    let result: Vec<f64>;
+    let mut result: Vec<f64>;
 
     // Edge Cases
     if scale == 0.0 {
@@ -408,19 +408,17 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
     // Normal
     else {
         let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
-        result =
-            (0..size)
-            .into_par_iter()
-            .chunks(CHUNK_SIZE)
-            .flat_map(|chunk| {
-                let first_idx: u64 = chunk[0] as u64;
-                let seed: u64 = splitmix64(base_seed.wrapping_add(first_idx));
+        result = vec![0.0; size];
+        result
+            .par_chunks_mut(CHUNK_SIZE)
+            .enumerate()
+            .for_each(|(chunk_idx, chunk)| {
+                let seed: u64 = splitmix64(base_seed.wrapping_add(chunk_idx as u64));
                 let mut rng: Rng = Rng::with_seed(seed);
-                chunk.into_iter()
-                    .map(move |_| loc + scale * ziggurat_normal(&mut rng))
-                    .collect::<Vec<f64>>()
-            })
-            .collect();
+                for val in chunk.iter_mut() {
+                    *val = loc + scale * ziggurat_normal(&mut rng);
+                }
+            });
     }
 
     // Output(s)

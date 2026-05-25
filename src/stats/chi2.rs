@@ -7,7 +7,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use crate::stats::norm::rvs as norm_rvs_func;
+use crate::stats::gamma::rvs as gamma_rvs_func;
 
 //-----------------------------------------------------------------------------#
 // ---- CHI-SQUARED DISTRIBUTION
@@ -30,30 +30,16 @@ pub fn rvs(df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
     }
 
     // Engine
-    let mut result: Vec<f64> = Vec::with_capacity(size);
+    let result: Vec<f64>;
 
     // Edge Cases
     if scale == 0.0 {
-        result.extend((0..size).map(|_| loc));
+        result = vec![loc; size];
     }
     
     // Normal
     else {
-        let df_usize: usize = df as usize;
-        let total: usize = size
-            .checked_mul(df_usize)
-            .ok_or_else(|| PMFError::overflow("An overflow error was encountered."))?;
-        let norm_rvs: Vec<f64> = norm_rvs_func(0.0, 1.0, total, random_state)?;
-
-        for i in 0..size {
-            let chi2: f64 = (0..df_usize)
-            .map(|j| {
-                let z: f64 = norm_rvs[i * df_usize + j];
-                z * z
-            })
-            .sum();
-        result.push(loc + scale * chi2);
-        }
+        result = gamma_rvs_func(df as f64 / 2.0, loc, scale * 2.0, size, random_state)?
     };
     
     // Output(s)
@@ -90,23 +76,21 @@ pub fn rvs(df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
 /// >>> from rustylab.stats import chi2
 /// 
 /// >>> chi2.rvs(2, 0, 1, 5, 123)
-/// [0.48780435259209864,
-/// 0.4314559622691652,
-/// 0.4152063473909886,
-/// 1.4060985028028075,
-/// 2.742886704184248]
+/// [0.4878043525920987,
+/// 2.002943322963538,
+/// 0.43145596226916516,
+/// 0.11298544359076458,
+/// 0.4152063473909886]
 ///
 /// >>> chi2.rvs(1, random_state = 123)
-/// [0.2204560396647878]
+/// [0.6598725385759345]
 ///
 /// >>> chi2.rvs(3, 0, 2, random_state = 123)
-/// [1.7397606015447158]
+/// [18.22607323872389]
 /// ```
 ///
 /// ## References
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
-/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
-/// * [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
 pub fn rvs_py(df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {

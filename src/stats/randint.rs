@@ -7,8 +7,10 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use rayon::prelude::*;
 use fastrand::Rng;
-use crate::utils::smart_round;
+use crate::constants::CHUNK_SIZE;
+use crate::utils::{splitmix64, smart_round};
 
 //-----------------------------------------------------------------------------#
 // ---- DISCRETE UNIFORM DISTRIBUTION
@@ -23,15 +25,30 @@ pub fn rvs(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>
     }
 
     // Engine
-    let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
-    let mut rng: Rng = Rng::with_seed(base_seed);
-    let mut result: Vec<i64> = Vec::with_capacity(size);
-    let adjusted_low: i64  = low + loc;
-    let adjusted_high: i64 = high + loc;
-    result.extend(
-        (0..size)
-        .map(|_| rng.i64(adjusted_low..=adjusted_high))
-    );
+    let mut result: Vec<i64>;
+
+    // Edge Cases
+    if low == high {
+        result = vec![low + loc; size];
+    }
+    
+    // Normal
+    else {
+        let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
+        result = vec![0; size];
+        let adjusted_low: i64  = low + loc;
+        let adjusted_high: i64 = high + loc;
+        result
+            .par_chunks_mut(CHUNK_SIZE)
+            .enumerate()
+            .for_each(|(chunk_idx, chunk)| {
+                let seed: u64 = splitmix64(base_seed.wrapping_add(chunk_idx as u64));
+                let mut rng: Rng = Rng::with_seed(seed);
+                for val in chunk.iter_mut() {
+                    *val = rng.i64(adjusted_low..=adjusted_high);
+                }
+            });
+    }
     
     // Output(s)
     return Ok(result);
@@ -233,13 +250,13 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
 /// >>> from rustylab.stats import randint
 /// 
 /// >>> randint.rvs(1, 6, 0, 5, 123)
-/// [5, 3, 5, 6, 5]
+/// [3, 3, 2, 1, 5]
 ///
 /// >>> randint.rvs(10, 10, 5, 3)
 /// [15, 15, 15]
 ///
 /// >>> randint.rvs(-3, 0, -2, 4, 101)
-/// [-2, -3, -3, -3]
+/// [-2, -5, -3, -2]
 /// ```
 ///
 /// ## References

@@ -7,8 +7,11 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use rayon::prelude::*;
 use fastrand::Rng;
-use crate::constants::TWO_PI;
+use crate::constants::CHUNK_SIZE;
+use crate::stats::norm::ziggurat_normal;
+use crate::utils::splitmix64;
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA DISTRIBUTION
@@ -16,25 +19,14 @@ use crate::constants::TWO_PI;
 
 // RUST
 //-----------------------------------------------------------------------------#
-fn next_normal(rng: &mut Rng, spare: &mut Option<f64>) -> f64 {
-    if let Some(z) = spare.take() {
-        return z;
-    }
-    let u1: f64 = rng.f64().max(f64::MIN_POSITIVE);
-    let u2: f64 = rng.f64();
-    let r: f64 = (-2.0 * u1.ln()).sqrt();
-    *spare = Some(r * (TWO_PI * u2).sin());
-    return r * (TWO_PI * u2).cos();
-}
-
-fn marsaglia_tsang(a: f64, rng: &mut Rng, spare: &mut Option<f64>) -> f64 {
+pub fn marsaglia_tsang(a: f64, rng: &mut Rng) -> f64 {
     // Setup
     let d:f64 = a - 1.0 / 3.0;
     let c: f64 = 1.0 / (9.0 * d).sqrt();
     
     // Generate random variates
     loop {
-        let x: f64 = next_normal(rng, spare);
+        let x: f64 = ziggurat_normal(rng);
         let mut v: f64 = 1.0 + c * x;
 
         if v <= 0.0 {
@@ -70,31 +62,52 @@ pub fn rvs(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>)
     }
 
     // Engine
-    let mut rng: Rng = Rng::new();
-    if let Some(seed) = random_state {
-        rng.seed(seed);
-    }
-    
-    let mut spare: Option<f64> = None;
-    let mut result: Vec<f64> = Vec::with_capacity(size);
+    let mut result: Vec<f64>;
 
     // Edge Cases
     if scale == 0.0 {
-        result.extend((0..size).map(|_| loc));
+        result = vec![loc; size];
     }
     
     // Normal
     else {
-        for _ in 0..size {
-            let sample: f64 = if a < 1.0 {
-                // Boost (Note in Section 6 of the paper on the Marsaglia-Tsang algorithm): Gamma(a) = Gamma(a+1) * U^(1/a), U ~ Uniform(0,1)
-                let boosted: f64 = marsaglia_tsang(a + 1.0, &mut rng, &mut spare);
-                let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
-                boosted * u.powf(1.0 / a)
-            } else {
-                marsaglia_tsang(a, &mut rng, &mut spare)
-            };
-            result.push(loc + sample * scale);
+        let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
+        if a == 1.0 {
+            result = vec![0.0_f64; size];
+            result
+            .par_chunks_mut(CHUNK_SIZE)
+            .enumerate()
+            .for_each(|(chunk_idx, chunk)| {
+                let seed: u64 = splitmix64(base_seed.wrapping_add(chunk_idx as u64));
+                let mut rng: Rng = Rng::with_seed(seed);
+                for val in chunk.iter_mut() {
+                    *val = {
+                        let sample: f64 = -rng.f64().max(f64::MIN_POSITIVE).ln();
+                        sample.mul_add(scale, loc)
+                    }
+                }
+            });
+        } else {
+            result = vec![0.0_f64; size];
+            result
+            .par_chunks_mut(CHUNK_SIZE)
+            .enumerate()
+            .for_each(|(chunk_idx, chunk)| {
+                let seed: u64 = splitmix64(base_seed.wrapping_add(chunk_idx as u64));
+                let mut rng: Rng = Rng::with_seed(seed);
+                for val in chunk.iter_mut() {
+                    *val = {
+                        let sample: f64 = if a < 1.0 {
+                            let boosted: f64 = marsaglia_tsang(a + 1.0, &mut rng);
+                            let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
+                            boosted * u.powf(1.0 / a)
+                        } else {
+                            marsaglia_tsang(a, &mut rng)
+                        };
+                        sample.mul_add(scale, loc)
+                    }
+                }
+            });
         }
     }
     
@@ -133,24 +146,22 @@ pub fn rvs(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>)
 /// >>> from rustylab.stats import gamma
 /// 
 /// >>> gamma.rvs(2.0, 0.0, 1.0, 5, 123)
-/// [1.1310250845123224,
-/// 2.427266726315695,
-/// 1.1153813512456743,
-/// 1.177117666332629,
-/// 4.230118885045528]
+/// [5.413095188277962,
+/// 2.63790245775032,
+/// 0.6304136917981381,
+/// 1.8977294387504955,
+/// 3.156351488722945]
 ///
 /// >>> gamma.rvs(1.0, random_state = 123)
-/// [0.352089127580718]
+/// [0.9431259821128833]
 ///
 /// >>> gamma.rvs(3.0, 0.0, 2.0, random_state = 123)
-/// [3.9421384332197578]
+/// [14.02255661278178]
 /// ```
 ///
 /// ## References
 /// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
 /// * [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
-/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
-/// * [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (a, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
 pub fn rvs_py(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
