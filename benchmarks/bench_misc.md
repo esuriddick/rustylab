@@ -31,7 +31,7 @@ print(f"Benchmark execution: {datetime_now_formatted} (Timezone: {timezone_name}
     Username: esuriddick
     Operating System: Linux
     Python version: 3.12
-    Benchmark execution: 10 May 2026 (08:24:18) (Timezone: GMT)
+    Benchmark execution: 25 May 2026 (09:56:30) (Timezone: GMT)
 
 
 
@@ -62,21 +62,18 @@ print(f"Python's native function ms per call: {alt_func_time_per_call * 1_000:.2
 
 ratio = alt_func_time_per_call / rustylab_time_per_call
 benchmark_results.append(ratio)
-if ratio < 1:
-    print(f"\nRustyLab is {ratio:.2f}x slower.")
-else:
-    print(f"\nRustyLab is {ratio:.2f}x quicker.")
+print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
 ```
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.21 µs.
+    RustyLab µs per call: 0.29 µs.
     RustyLab ms per call: 0.00 ms.
     
-    Python's native function µs per call: 0.14 µs.
+    Python's native function µs per call: 0.16 µs.
     Python's native function ms per call: 0.00 ms.
     
-    RustyLab is 0.66x slower.
+    RustyLab is 0.54x slower.
 
 
 
@@ -91,5 +88,5 @@ else:
     print(f"On average, RustyLab is {ratio:.2f}x quicker than alternative module(s).")
 ```
 
-    On average, RustyLab is 0.66x slower than alternative module(s).
+    On average, RustyLab is 0.54x slower than alternative module(s).
 
