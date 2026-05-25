@@ -10,6 +10,7 @@ use pyo3::types::PyDict;
 pub mod bernoulli;
 pub mod binom;
 pub mod chi2;
+pub mod expon;
 pub mod gamma;
 pub mod norm;
 pub mod poisson;
@@ -44,6 +45,13 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_submodule(&chi2_mod)?; // Attach as attribute
     let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
     modules.set_item("rustylab.stats.chi2", &chi2_mod)?; // Register as importable module name (2/2)
+
+    // Submodule: expon
+    let expon_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "expon")?; // Create submodule
+    expon::register_py(&expon_mod)?; // Register functions in the submodule
+    m.add_submodule(&expon_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.stats.expon", &expon_mod)?; // Register as importable module name (2/2)
 
     // Submodule: gamma
     let gamma_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "gamma")?; // Create submodule
