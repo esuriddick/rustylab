@@ -31,24 +31,20 @@ A vector of length `size` containing independent gamma random variates with shap
 >>> from rustylab.stats import gamma
 
 >>> gamma.rvs(2.0, 0.0, 1.0, 5, 123)
-[1.1310250845123224,
-2.427266726315695,
-1.1153813512456743,
-1.177117666332629,
-4.230118885045528]
+[5.413095188277962,
+2.63790245775032,
+0.6304136917981381,
+1.8977294387504955,
+3.156351488722945]
 
 >>> gamma.rvs(1.0, random_state = 123)
-[0.352089127580718]
+[0.24390217629604935]
 
 >>> gamma.rvs(3.0, 0.0, 2.0, random_state = 123)
-[3.9421384332197578]
+[14.02255661278178]
 ```
 
 **References**
 
-* [Student's t Distribution](https://en.wikipedia.org/wiki/Student%27s_t-distribution)
-* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
-* [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
-* [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
 * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
 * [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)

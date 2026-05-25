@@ -31,24 +31,19 @@ A vector of length `size` containing independent Student's t-distributed random 
 >>> from rustylab.stats import t
 
 >>> t.rvs(10.0, 0.0, 1.0, 5, 123)
-[-0.4331491554507514,
-0.1433878633724146,
-0.6605518443601118,
--1.4597840898610301,
-0.5971892276858503]
+[1.7814432206934414,
+1.3666908599972822,
+0.6633121606376262,
+0.13450806578119137,
+-1.14376342109923]
 
 >>> t.rvs(5.0, -10.0, 1.0, 1, 123)
-[-10.427171681631123]
+[-8.21592992286194]
 
 >>> t.rvs(2, 0, 2, random_state = 123)
-[-0.8629252779682074]
+[2.501753066244408]
 ```
 
 **References**
 
 * [Student's t Distribution](https://en.wikipedia.org/wiki/Student%27s_t-distribution)
-* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
-* [Box-Muller Transform](https://en.wikipedia.org/wiki/Box%E2%80%93Muller_transform)
-* [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
-* [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
-* [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
