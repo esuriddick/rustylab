@@ -153,6 +153,44 @@ pub fn cdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(smart_round(result));
 }
 
+pub fn sf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(x.is_finite()) {
+        return Err(PMFError::value("Parameter 'x' must be a finite value."));
+    }
+
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = if scale == INFINITY {
+        0.0
+    } else {
+        let x: f64 = (x - loc) / scale;
+        let t: f64 = df / (x * x + df);
+        if x == 0.0 {
+            0.5
+        }
+        else if x > 0.0 {
+            0.5 * betainc(df / 2.0, 0.5, t, true)?
+        } else {
+            1.0 - 0.5 * betainc(df / 2.0, 0.5, t, true)?
+        }
+    };
+
+    // Output(s)
+    return Ok(smart_round(result));
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -315,6 +353,59 @@ pub fn cdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     cdf(x, df, loc, scale)
 }
 
+/// # sf
+/// Computes the Survival Function (SF) of the Student's t-distribution,
+/// parameterized by degrees of freedom (`df`).
+///
+/// The Survival Function (SF) of the Student's t-distribution gives the probability that a random variable drawn from
+/// the distribution is **greater than** a value `x`. The Student's t-distribution is a continuous
+/// probability distribution characterized by its bell-shaped curve, which is symmetric but heavier-tailed
+/// than the normal distribution, especially for small degrees of freedom.
+/// 
+/// ## Mathematical Definition
+/// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`, the SF is:
+///
+/// ![t.sf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?S%28x%7C%5Cnu%2C%5Cmu%2C%5Csigma%29%3D1-F%28x%7C%5Cnu%2C%5Cmu%2C%5Csigma%29%3D%5Cint_%7B%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%7D%7D%5E%7B%5Cinfty%7D%5Cfrac%7B%5CGamma%5Cleft%28%5Cfrac%7B%5Cnu%2B1%7D%7B2%7D%5Cright%29%7D%7B%5Csqrt%7B%5Cnu%5Cpi%7D%5CGamma%5Cleft%28%5Cfrac%7B%5Cnu%7D%7B2%7D%5Cright%29%7D%5Cleft%281%2B%5Cfrac%7Bt%5E%7B2%7D%7D%7B%5Cnu%7D%5Cright%29%5E%7B-%5Cfrac%7B%5Cnu%2B1%7D%7B2%7D%7Ddt)
+/// 
+/// Where:
+/// - `ν` is the degrees of freedom (`df`).
+/// - `μ` is the location parameter (`loc`).
+/// - `σ` is the scale parameter (`scale`).
+/// - `Γ` is the gamma function.
+/// 
+/// ## Arguments
+/// * `x` — Evaluation point of the SF.
+/// * `df` — Degrees of freedom (ν) of the distribution.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
+/// 
+/// ## Returns
+/// The value of the SF at `x` for a Student's t-distribution with `df` degrees of freedom,
+/// location `loc`, and scale `scale`.
+/// 
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import t
+///
+/// >>> t.sf(0.0, 2.0)
+/// 0.5
+///
+/// >>> t.sf(0.5, 7.0, 5.0, 10.0)
+/// 0.6668422388972881
+///
+/// >>> t.sf(-1.0, 20.3, -2.5, 7.5)
+/// 0.421735266482804
+/// ```
+/// 
+/// ## References
+/// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+#[pyfunction(name = "sf")]
+#[pyo3(signature = (x, df, loc = 0.0, scale = 1.0))]
+pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    sf(x, df, loc, scale)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -322,7 +413,7 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
     m.add_function(wrap_pyfunction!(pdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(sf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     // m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
     // m.add_function(wrap_pyfunction!(median_py, m)?)?;
     // m.add_function(wrap_pyfunction!(mean_py, m)?)?;
