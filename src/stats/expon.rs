@@ -2,6 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3::Python;
+use numpy::{IntoPyArray, PyArray1};
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -14,6 +16,9 @@ use crate::utils::splitmix64;
 
 //-----------------------------------------------------------------------------#
 // ---- EXPONENTIAL DISTRIBUTION
+//-----------------------------------------------------------------------------#
+
+// RUST
 //-----------------------------------------------------------------------------#
 const EXP_BINS: usize = 252;
 const X_0: f64 = 7.56927469415; // tail threshold  (≈ EXP_X[0] * 2^63)
@@ -329,9 +334,7 @@ fn ziggurat_exponential(rng: &mut Rng) -> f64 {
     }
 }
 
-// RUST
-//-----------------------------------------------------------------------------#
-pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
+pub fn rvs<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
     // Input(s)
     if !(loc.is_finite()) {
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
@@ -339,6 +342,10 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
 
     if scale < 0.0 || !(scale.is_finite()) {
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
+    }
+
+    if size <= 0 {
+        return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
     // Engine
@@ -366,49 +373,47 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
     };
     
     // Output(s)
-    return Ok(result);
+    return Ok(result.into_pyarray(py));
 }
 
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
-/// Generates random variates from the chi-squared distribution with `df` degrees of freedom,
-/// shifted by `loc` and scaled by `scale`.
+/// Generates random variates from the exponential distribution with rate parameter `1/scale`,
+/// shifted by `loc`.
 ///
-/// The chi-squared distribution is a continuous probability distribution commonly used in
-/// hypothesis testing and confidence interval estimation. It arises as the sum of squares
-/// of `df` independent standard normal random variables.
+/// The exponential distribution is a continuous probability distribution commonly used to model
+/// the time between events in a Poisson process, such as the lifetime of components or the
+/// arrival time of customers. It is memoryless, meaning the probability of an event occurring
+/// in the next interval is independent of how much time has already elapsed.
 ///
-/// The returned values are sampled by summing `df` squared normal variates, each generated
-/// using the Box-Muller transform.
+/// The returned values are sampled using a modified version of the Ziggurat method.
 /// 
 /// ## Arguments
-/// * `df`  — Degrees of freedom (ν) of the distribution.
 /// * `loc` — Location parameter to shift the distribution (default: 0).
-/// * `scale` — Scale parameter to stretch the distribution (default: 1).
+/// * `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
 /// * `size` — Number of random variates to generate (default: 1).
 /// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
-/// A vector of length `size` containing independent chi-squared random variates with `df`
-/// degrees of freedom, shifted by `loc` and scaled by `scale`. If `scale` is 0, the output
-/// is a vector of `loc` values.
+/// A vector of length `size` containing independent exponential random variates with rate `1/scale`,
+/// shifted by `loc`. If `scale` is 0, the output is a vector of `loc` values.
 /// 
 /// ## Examples
 /// ```
 /// >>> from rustylab.stats import expon
 /// 
-/// >>> expon.rvs(0, 1, 5, 123)
+/// >>> expon.rvs(0, 1, 5, 123).tolist()
 /// [2.7938613732359556,
 /// 0.813505434786042,
 /// 0.5854391226485987,
 /// 0.09099264060173368,
 /// 1.6999775197620859]
 ///
-/// >>> expon.rvs(1, random_state = 123)
+/// >>> expon.rvs(1, random_state = 123).tolist()
 /// [3.7938613732359556]
 ///
-/// >>> expon.rvs(0, 2, random_state = 123)
+/// >>> expon.rvs(0, 2, random_state = 123).tolist()
 /// [5.587722746471911]
 /// ```
 ///
@@ -421,8 +426,8 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
 /// * [Python implementation - Licence](https://opensource.org/license/MIT)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
-    rvs(loc, scale, size, random_state)
+pub fn rvs_py<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>>{
+    rvs(py, loc, scale, size, random_state)
 }
 
 //-----------------------------------------------------------------------------#

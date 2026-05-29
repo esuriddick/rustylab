@@ -1,0 +1,53 @@
+### Exponential (`expon`) 
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/chi2.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+#### Random Variates [rvs(loc = 0, scale = 1, size = 1, random_state = None)]
+
+**Description**
+
+Generates random variates from the exponential distribution with rate parameter `1/scale`, shifted by `loc`.
+
+The exponential distribution is a continuous probability distribution commonly used to model the time between events in a Poisson process, such as the lifetime of components or the arrival time of customers. It is memoryless, meaning the probability of an event occurring in the next interval is independent of how much time has already elapsed.
+
+The returned values are sampled using a modified version of the Ziggurat method.
+
+**Arguments**
+
+* `loc` — Location parameter to shift the distribution (default: 0).
+* `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+* `size` — Number of random variates to generate (default: 1).
+* `random_state` — Seed for reproducible sampling (default: None).
+
+**Returns**
+
+A vector of length `size` containing independent exponential random variates with rate `1/scale`, shifted by `loc`. If `scale` is 0, the output is a vector of `loc` values.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import expon
+
+>>> expon.rvs(0, 1, 5, 123).tolist()
+[2.7938613732359556,
+0.813505434786042,
+0.5854391226485987,
+0.09099264060173368,
+1.6999775197620859]
+
+>>> expon.rvs(1, random_state = 123).tolist()
+[3.7938613732359556]
+
+>>> expon.rvs(0, 2, random_state = 123).tolist()
+[5.587722746471911]
+```
+
+**References**
+
+* [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+* [Ziggurat Algorithm](https://en.wikipedia.org/wiki/Ziggurat_algorithm)
+* [The Ziggurat Method for Generating Random Variables](https://doi.org/10.18637/jss.v005.i08)
+* [A modified ziggurat algorithm for generating exponentially and normally distributed pseudorandom numbers](https://doi.org/10.48550/arXiv.1403.6870)
+* [Python implementation of the modified Ziggurat algorithm](https://pypi.org/project/fast_prng/)
+* [Python implementation - Licence](https://opensource.org/license/MIT)

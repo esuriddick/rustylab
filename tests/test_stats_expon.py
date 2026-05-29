@@ -19,20 +19,24 @@ default_rel_thresh = 1e-6
 #-----------------------------------------------------------------------------#
 class TestExponRVS:
     def test_01(self):
-        out = rl.expon.rvs(0, 1, 10, 123)
-        assert len(out) == 10
+        assert len(rl.expon.rvs(0, 1, 10, 123)) == 10
 
     def test_02(self):
-        assert rl.expon.rvs(1, 5, 100, 999) == rl.expon.rvs(1, 5, 100, 999)
+        out1 = rl.expon.rvs(1, 5, 100, 999)
+        out2 = rl.expon.rvs(1, 5, 100, 999)
+        assert np.array_equal(out1, out2)
 
     def test_03(self):
-        assert rl.expon.rvs(0, 0, 10, 123) == [0.0] * 10
+        out = rl.expon.rvs(0, 0, 10, 123)
+        assert np.array_equal(out, np.array([0] * 10))
 
     def test_04(self):
-        assert rl.chi2.rvs(5, 10.0, 0, 10, 123) == [10.0] * 10
+        out = rl.expon.rvs(10, 0, 10, 123)
+        assert np.array_equal(out, np.array([10] * 10))
 
     def test_05(self):
-        assert rl.chi2.rvs(2, 2.0, 0, 10, 123) == [2.0] * 10
+        out = rl.expon.rvs(2, 0, 10, 123)
+        assert np.array_equal(out, np.array([2] * 10))
 
     def test_06(self):
         loc, scale = 3, 0.25
