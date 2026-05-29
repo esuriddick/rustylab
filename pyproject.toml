@@ -7,6 +7,9 @@ name = "rustylab"
 description = "RustyLab is a high‑performance scientific computing and machine learning library for Python, powered by a pure Rust core and exposed through PyO3."
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.16.0" # https://github.com/PyO3/rust-numpy
+]
 authors = [
     { name = "esuriddick", email = "77727062+esuriddick@users.noreply.github.com" }
 ]
