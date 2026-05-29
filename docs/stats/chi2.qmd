@@ -30,17 +30,17 @@ A vector of length `size` containing independent chi-squared random variates wit
 ```python
 >>> from rustylab.stats import chi2
 
->>> chi2.rvs(2, 0, 1, 5, 123)
-[0.4878043525920987,
-2.002943322963538,
-0.43145596226916516,
-0.11298544359076458,
-0.4152063473909886]
+>>> chi2.rvs(2, 0, 1, 5, 123).tolist()
+[1.8862519642257667,
+ 1.6018285247113024,
+ 2.6254145698532843,
+ 6.86196015992685,
+ 0.5424686099786139]
 
->>> chi2.rvs(1, random_state = 123)
+>>> chi2.rvs(1, random_state = 123).tolist()
 [0.6598725385759345]
 
->>> chi2.rvs(3, 0, 2, random_state = 123)
+>>> chi2.rvs(3, 0, 2, random_state = 123).tolist()
 [18.22607323872389]
 ```
 

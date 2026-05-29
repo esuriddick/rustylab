@@ -421,7 +421,7 @@ pub fn rvs<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state
 /// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
 /// * [Ziggurat Algorithm](https://en.wikipedia.org/wiki/Ziggurat_algorithm)
 /// * [The Ziggurat Method for Generating Random Variables](https://doi.org/10.18637/jss.v005.i08)
-/// * [A modified ziggurat algorithm for generating exponentially and normally distributed pseudorandom numbers](https://doi.org/10.48550/arXiv.1403.6870)
+/// * [A modified ziggurat algorithm for generating exponentially- and normally-distributed pseudorandom numbers](https://doi.org/10.48550/arXiv.1403.6870)
 /// * [Python implementation of the modified Ziggurat algorithm](https://pypi.org/project/fast_prng/)
 /// * [Python implementation - Licence](https://opensource.org/license/MIT)
 #[pyfunction(name = "rvs")]

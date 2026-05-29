@@ -2,6 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3::Python;
+use numpy::{IntoPyArray, PyArray1};
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -18,10 +20,14 @@ use crate::utils::{splitmix64, smart_round};
 
 // RUST
 //-----------------------------------------------------------------------------#
-pub fn rvs(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
+pub fn rvs<'py>(py: Python<'py>, low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
     // Input(s)
     if low > high {
         return Err(PMFError::value("Parameter 'low' must be ≤ 'high'."));
+    }
+
+    if size <= 0 {
+        return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
     // Engine
@@ -51,7 +57,7 @@ pub fn rvs(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>
     }
     
     // Output(s)
-    return Ok(result);
+    return Ok(result.into_pyarray(py));
 }
 
 pub fn pmf(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
@@ -249,13 +255,13 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
 /// ```
 /// >>> from rustylab.stats import randint
 /// 
-/// >>> randint.rvs(1, 6, 0, 5, 123)
+/// >>> randint.rvs(1, 6, 0, 5, 123).tolist()
 /// [3, 3, 2, 1, 5]
 ///
-/// >>> randint.rvs(10, 10, 5, 3)
+/// >>> randint.rvs(10, 10, 5, 3).tolist()
 /// [15, 15, 15]
 ///
-/// >>> randint.rvs(-3, 0, -2, 4, 101)
+/// >>> randint.rvs(-3, 0, -2, 4, 101).tolist()
 /// [-2, -5, -3, -2]
 /// ```
 ///
@@ -263,8 +269,8 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (low, high, loc = 0, size = 1, random_state = None))]
-pub fn rvs_py(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
-    rvs(low, high, loc, size, random_state)
+pub fn rvs_py<'py>(py: Python<'py>, low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
+    rvs(py, low, high, loc, size, random_state)
 }
 
 /// # pmf

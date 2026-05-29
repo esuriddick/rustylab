@@ -34,13 +34,13 @@ A vector of length `size` containing independent Bernoulli(`p`) random variates,
 ```python
 >>> from rustylab.stats import bernoulli
 
->>> bernoulli.rvs(0.3, 0, 5, 123)
+>>> bernoulli.rvs(0.3, 0, 5, 123).tolist()
 [0, 0, 1, 1, 0]
 
->>> bernoulli.rvs(1.0, 5, 3)
+>>> bernoulli.rvs(1.0, 5, 3).tolist()
 [6, 6, 6]
 
->>> bernoulli.rvs(0.0, -2, 4)
+>>> bernoulli.rvs(0.0, -2, 4).tolist()
 [-2, -2, -2, -2]
 ```
 

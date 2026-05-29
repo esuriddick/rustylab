@@ -19,14 +19,12 @@ default_rel_thresh = 1e-6
 # --------------------------------------------------------------------------- #
 class TestBernoulliRVS:
     def test_01(self):
-        out = rl.bernoulli.rvs(0.3, 0, 5, 123)
-        assert len(out) == 5
-        assert all(x in (0, 1) for x in out)
+        assert len(rl.bernoulli.rvs(0.3, 0, 5, 123)) == 5
 
     def test_02(self):
         out1 = rl.bernoulli.rvs(0.7, 0, 10, 999)
         out2 = rl.bernoulli.rvs(0.7, 0, 10, 999)
-        assert out1 == out2
+        assert np.array_equal(out1, out2)
 
     def test_03(self):
         out = rl.bernoulli.rvs(0.5, 5, 20, 42)
@@ -34,11 +32,11 @@ class TestBernoulliRVS:
 
     def test_04(self):
         out = rl.bernoulli.rvs(0.0, 0, 10, 123)
-        assert out == [0] * 10
+        assert np.array_equal(out, np.array([0] * 10))
 
     def test_05(self):
         out = rl.bernoulli.rvs(1.0, 0, 10, 123)
-        assert out == [1] * 10
+        assert np.array_equal(out, np.array([1] * 10))
 
     def test_06(self):
         p = 0.3

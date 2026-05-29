@@ -32,13 +32,13 @@ A vector of length `size` containing independent samples from the discrete unifo
 ```python
 >>> from rustylab.stats import randint
 
->>> randint.rvs(1, 6, 0, 5, 123)
+>>> randint.rvs(1, 6, 0, 5, 123).tolist()
 [3, 3, 2, 1, 5]
 
->>> randint.rvs(10, 10, 5, 3)
+>>> randint.rvs(10, 10, 5, 3).tolist()
 [15, 15, 15]
 
->>> randint.rvs(-3, 0, -2, 4, 101)
+>>> randint.rvs(-3, 0, -2, 4, 101).tolist()
 [-2, -5, -3, -2]
 ```
 

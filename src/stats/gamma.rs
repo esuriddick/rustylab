@@ -2,6 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3::Python;
+use numpy::{IntoPyArray, PyArray1};
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -47,7 +49,7 @@ pub fn marsaglia_tsang(a: f64, rng: &mut Rng) -> f64 {
     }
 }
 
-pub fn rvs(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
+pub fn rvs<'py>(py: Python<'py>, a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
     // Input(s)
     if a <= 0.0 || !(a.is_finite()) {
         return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
@@ -59,6 +61,82 @@ pub fn rvs(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>)
 
     if scale < 0.0 || !(scale.is_finite()) {
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
+    }
+
+    if size <= 0 {
+        return Err(PMFError::value("Parameter 'size' must be greater than 0."));
+    }
+
+    // Engine
+    let mut result: Vec<f64>;
+
+    // Edge Cases
+    if scale == 0.0 {
+        result = vec![loc; size];
+    }
+    
+    // Normal
+    else {
+        let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
+        if a == 1.0 {
+            result = vec![0.0_f64; size];
+            result
+            .par_chunks_mut(CHUNK_SIZE)
+            .enumerate()
+            .for_each(|(chunk_idx, chunk)| {
+                let seed: u64 = splitmix64(base_seed.wrapping_add(chunk_idx as u64));
+                let mut rng: Rng = Rng::with_seed(seed);
+                for val in chunk.iter_mut() {
+                    *val = {
+                        let sample: f64 = -rng.f64().max(f64::MIN_POSITIVE).ln();
+                        sample.mul_add(scale, loc)
+                    }
+                }
+            });
+        } else {
+            result = vec![0.0_f64; size];
+            result
+            .par_chunks_mut(CHUNK_SIZE)
+            .enumerate()
+            .for_each(|(chunk_idx, chunk)| {
+                let seed: u64 = splitmix64(base_seed.wrapping_add(chunk_idx as u64));
+                let mut rng: Rng = Rng::with_seed(seed);
+                for val in chunk.iter_mut() {
+                    *val = {
+                        let sample: f64 = if a < 1.0 {
+                            let boosted: f64 = marsaglia_tsang(a + 1.0, &mut rng);
+                            let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
+                            boosted * u.powf(1.0 / a)
+                        } else {
+                            marsaglia_tsang(a, &mut rng)
+                        };
+                        sample.mul_add(scale, loc)
+                    }
+                }
+            });
+        }
+    }
+    
+    // Output(s)
+    return Ok(result.into_pyarray(py));
+}
+
+pub fn rvs_rust(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
+    // Input(s)
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale < 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
+    }
+
+    if size <= 0 {
+        return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
     // Engine
@@ -145,17 +223,17 @@ pub fn rvs(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>)
 /// ```
 /// >>> from rustylab.stats import gamma
 /// 
-/// >>> gamma.rvs(2.0, 0.0, 1.0, 5, 123)
+/// >>> gamma.rvs(2.0, 0.0, 1.0, 5, 123).tolist()
 /// [5.413095188277962,
 /// 2.63790245775032,
 /// 0.6304136917981381,
 /// 1.8977294387504955,
 /// 3.156351488722945]
 ///
-/// >>> gamma.rvs(1.0, random_state = 123)
+/// >>> gamma.rvs(1.0, random_state = 123).tolist()
 /// [0.9431259821128833]
 ///
-/// >>> gamma.rvs(3.0, 0.0, 2.0, random_state = 123)
+/// >>> gamma.rvs(3.0, 0.0, 2.0, random_state = 123).tolist()
 /// [14.02255661278178]
 /// ```
 ///
@@ -164,8 +242,8 @@ pub fn rvs(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>)
 /// * [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (a, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
-    rvs(a, loc, scale, size, random_state)
+pub fn rvs_py<'py>(py: Python<'py>, a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
+    rvs(py, a, loc, scale, size, random_state)
 }
 
 //-----------------------------------------------------------------------------#

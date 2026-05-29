@@ -2,6 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3::Python;
+use numpy::{IntoPyArray, PyArray1};
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -243,10 +245,14 @@ fn rvs_btpe(n: u64, p: f64, rng: &mut Rng) -> u64 {
     }
 }
 
-pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
+pub fn rvs<'py>(py: Python<'py>, n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
     // Input(s)
     if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    if size <= 0 {
+        return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
     // Engine
@@ -271,7 +277,7 @@ pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> 
             });
 
     // Output(s)
-    return Ok(result);
+    return Ok(result.into_pyarray(py));
 }
 
 pub fn pmf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -554,13 +560,13 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 /// ```
 /// >>> from rustylab.stats import binom
 /// 
-/// >>> binom.rvs(20, 0.1, 0, 3, 123)
+/// >>> binom.rvs(20, 0.1, 0, 3, 123).tolist()
 /// [1, 2, 1]
 ///
-/// >>> binom.rvs(20, 0, 0, 1)
+/// >>> binom.rvs(20, 0, 0, 1).tolist()
 /// [0]
 ///
-/// >>> binom.rvs(500, 0.5, 0, 3, 123)
+/// >>> binom.rvs(500, 0.5, 0, 3, 123).tolist()
 /// [253, 259, 245]
 /// ```
 ///
@@ -570,8 +576,8 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 /// * [On the Average Runtime of an Open Source Binomial Random Variate Generation Algorithm](https://doi.org/10.48550/arXiv.2403.11018)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (n, p, loc = 0, size = 1, random_state = None))]
-pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
-    rvs(n, p, loc, size, random_state)
+pub fn rvs_py<'py>(py: Python<'py>, n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
+    rvs(py, n, p, loc, size, random_state)
 }
 
 /// # pmf

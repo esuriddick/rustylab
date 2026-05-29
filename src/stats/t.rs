@@ -2,6 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3::Python;
+use numpy::{IntoPyArray, PyArray1};
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -10,7 +12,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
-use crate::stats::gamma::rvs as gamma_rvs_func;
+use crate::stats::gamma::rvs_rust as gamma_rvs_func;
 use crate::stats::norm::ziggurat_normal;
 use crate::utils::splitmix64;
 
@@ -20,46 +22,7 @@ use crate::utils::splitmix64;
 
 // RUST
 //-----------------------------------------------------------------------------#
-// fn next_normal(rng: &mut Rng, spare: &mut Option<f64>) -> f64 {
-//     if let Some(z) = spare.take() {
-//         return z;
-//     }
-//     let u1: f64 = rng.f64().max(f64::MIN_POSITIVE);
-//     let u2: f64 = rng.f64();
-//     let r: f64 = (-2.0 * u1.ln()).sqrt();
-//     *spare = Some(r * (TWO_PI * u2).sin());
-//     return r * (TWO_PI * u2).cos();
-// }
-
-// fn marsaglia_tsang(a: f64, rng: &mut Rng, spare: &mut Option<f64>) -> f64 {
-//     // Setup
-//     let d:f64 = a - 1.0 / 3.0;
-//     let c: f64 = 1.0 / (9.0 * d).sqrt();
-    
-//     // Generate random variates
-//     loop {
-//         let x: f64 = next_normal(rng, spare);
-//         let mut v: f64 = 1.0 + c * x;
-
-//         if v <= 0.0 {
-//             continue;
-//         }
-
-//         v = v.powi(3);
-//         let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
-
-//         // Squeeze test
-//         if u < 1.0 - 0.0331 * x.powi(4) {
-//             return d * v;
-//         }
-//         // Log test
-//         if u.ln() < 0.5 * x * x + d * (1.0 - v + v.ln()) {
-//             return d * v;
-//         }
-//     }
-// }
-
-pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
+pub fn rvs<'py>(py: Python<'py>, df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
     // Input(s)
     if df <= 0.0 || !(df.is_finite()) {
         return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
@@ -71,6 +34,10 @@ pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
 
     if scale < 0.0 || !(scale.is_finite()) {
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
+    }
+
+    if size <= 0 {
+        return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
     // Engine
@@ -110,7 +77,7 @@ pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
     }
 
     // Output(s)
-    return Ok(result);
+    return Ok(result.into_pyarray(py));
 }
 
 // PYTHON
@@ -162,8 +129,8 @@ pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
 /// * [Student's t Distribution](https://en.wikipedia.org/wiki/Student%27s_t-distribution)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
-    rvs(df, loc, scale, size, random_state)
+pub fn rvs_py<'py>(py: Python<'py>, df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
+    rvs(py, df, loc, scale, size, random_state)
 }
 
 //-----------------------------------------------------------------------------#

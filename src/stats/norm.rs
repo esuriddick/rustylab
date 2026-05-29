@@ -2,6 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3::Python;
+use numpy::{IntoPyArray, PyArray1};
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -388,13 +390,17 @@ pub fn ziggurat_normal(rng: &mut Rng) -> f64 {
     }
 }
 
-pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
+pub fn rvs<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
     // Input(s)
     if !(loc.is_finite()) {
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
     }
     if scale < 0.0 || !(scale.is_finite()) {
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
+    }
+
+    if size <= 0 {
+        return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
     // Engine
@@ -422,9 +428,8 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
     }
 
     // Output(s)
-    return Ok(result);
+    return Ok(result.into_pyarray(py));
 }
-
 
 pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
@@ -842,17 +847,17 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// ```
 /// >>> from rustylab.stats import norm
 /// 
-/// >>> norm.rvs(0, 1, 5, 123)
+/// >>> norm.rvs(0, 1, 5, 123).tolist()
 /// [1.8626044811332674,
 /// 0.9571388467500473,
 /// 0.6405392791172208,
 /// 0.08978668681853083,
 /// -1.0720382755177271]
 ///
-/// >>> norm.rvs(-10, 1, random_state = 123)
+/// >>> norm.rvs(-10, 1, random_state = 123).tolist()
 /// [-8.137395518866732]
 ///
-/// >>> norm.rvs(0, 2, random_state = 123)
+/// >>> norm.rvs(0, 2, random_state = 123).tolist()
 /// [3.7252089622665348]
 /// ```
 ///
@@ -860,13 +865,13 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
 /// * [Ziggurat Algorithm](https://en.wikipedia.org/wiki/Ziggurat_algorithm)
 /// * [The Ziggurat Method for Generating Random Variables](https://doi.org/10.18637/jss.v005.i08)
-/// * [A modified ziggurat algorithm for generating exponentially and normally distributed pseudorandom numbers](https://doi.org/10.48550/arXiv.1403.6870)
+/// * [A modified ziggurat algorithm for generating exponentially- and normally-distributed pseudorandom numbers](https://doi.org/10.48550/arXiv.1403.6870)
 /// * [Python implementation of the modified Ziggurat algorithm](https://pypi.org/project/fast_prng/)
 /// * [Python implementation - Licence](https://opensource.org/license/MIT)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
-    rvs(loc, scale, size, random_state)
+pub fn rvs_py<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
+    rvs(py, loc, scale, size, random_state)
 }
 
 /// # pdf

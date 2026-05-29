@@ -30,17 +30,17 @@ A vector of length `size` containing independent gamma random variates with shap
 ```python
 >>> from rustylab.stats import gamma
 
->>> gamma.rvs(2.0, 0.0, 1.0, 5, 123)
+>>> gamma.rvs(2.0, 0.0, 1.0, 5, 123).tolist()
 [5.413095188277962,
 2.63790245775032,
 0.6304136917981381,
 1.8977294387504955,
 3.156351488722945]
 
->>> gamma.rvs(1.0, random_state = 123)
+>>> gamma.rvs(1.0, random_state = 123).tolist()
 [0.24390217629604935]
 
->>> gamma.rvs(3.0, 0.0, 2.0, random_state = 123)
+>>> gamma.rvs(3.0, 0.0, 2.0, random_state = 123).tolist()
 [14.02255661278178]
 ```
 

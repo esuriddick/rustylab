@@ -23,16 +23,21 @@ class TestGammaRVS:
         assert len(out) == 10
 
     def test_02(self):
-        assert rl.gamma.rvs(2, 1, 5, 100, 999) == rl.gamma.rvs(2, 1, 5, 100, 999)
+        out1 = rl.gamma.rvs(2, 1, 5, 100, 999)
+        out2 = rl.gamma.rvs(2, 1, 5, 100, 999)
+        assert np.array_equal(out1, out2)
 
     def test_03(self):
-        assert rl.gamma.rvs(20, 0, 0, 10, 123) == [0.0] * 10
+        out = rl.gamma.rvs(20, 0, 0, 10, 123)
+        assert np.array_equal(out, np.array([0] * 10))
 
     def test_04(self):
-        assert rl.gamma.rvs(5, 10.0, 0, 10, 123) == [10.0] * 10
+        out = rl.gamma.rvs(5, 10.0, 0, 10, 123)
+        assert np.array_equal(out, np.array([10] * 10))
 
     def test_05(self):
-        assert rl.gamma.rvs(2, 2.0, 0, 10, 123) == [2.0] * 10
+        out = rl.gamma.rvs(2, 2.0, 0, 10, 123)
+        assert np.array_equal(out, np.array([2] * 10))
 
     def test_06(self):
         a, loc, scale = 2, 5, 2

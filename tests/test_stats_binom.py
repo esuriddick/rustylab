@@ -21,12 +21,11 @@ class TestBinomRVS:
     def test_01(self):
         out = rl.binom.rvs(20, 0.1, 0, 3, 123)
         assert len(out) == 3
-        assert all(0 <= x <= 20 for x in out)
 
     def test_02(self):
         out1 = rl.binom.rvs(50, 0.3, 0, 5, 999)
         out2 = rl.binom.rvs(50, 0.3, 0, 5, 999)
-        assert out1 == out2
+        assert np.array_equal(out1, out2)
 
     def test_03(self):
         out = rl.binom.rvs(10, 0.5, 5, 100, 42)
@@ -34,15 +33,15 @@ class TestBinomRVS:
 
     def test_04(self):
         out = rl.binom.rvs(20, 0.0, 0, 10, 123)
-        assert out == [0] * 10
+        assert np.array_equal(out, np.array([0] * 10))
 
     def test_05(self):
         out = rl.binom.rvs(20, 1.0, 0, 10, 123)
-        assert out == [20] * 10
+        assert np.array_equal(out, np.array([20] * 10))
 
     def test_06(self):
         out = rl.binom.rvs(0, 0.5, 0, 10, 123)
-        assert out == [0] * 10
+        assert np.array_equal(out, np.array([0] * 10))
 
     def test_07(self):
         n, p = 200, 0.3

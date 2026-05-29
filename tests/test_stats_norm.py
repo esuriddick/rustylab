@@ -23,20 +23,25 @@ class TestNormRVS:
         assert len(out) == 3
 
     def test_02(self):
-        assert rl.norm.rvs(0, 1, 5, 999) == rl.norm.rvs(0, 1, 5, 999)
+        out1 = rl.norm.rvs(0, 1, 5, 999)
+        out2 = rl.norm.rvs(0, 1, 5, 999)
+        assert np.array_equal(out1, out2)
 
     def test_03(self):
         out = rl.norm.rvs(5, 2, 100, 42)
         assert all(x >= -3 and x <= 13  for x in out)
 
     def test_04(self):
-        assert rl.norm.rvs(0.0, 0, 10, 123) == [0.0] * 10
+        out = rl.norm.rvs(0.0, 0, 10, 123)
+        assert np.array_equal(out, np.array([0] * 10))
 
     def test_05(self):
-        assert rl.norm.rvs(10.0, 0, 10, 123) == [10.0] * 10
+        out = rl.norm.rvs(10.0, 0, 10, 123)
+        assert np.array_equal(out, np.array([10] * 10))
 
     def test_06(self):
-        assert rl.norm.rvs(2.0, 0, 10, 123) == [2.0] * 10
+        out = rl.norm.rvs(2.0, 0, 10, 123)
+        assert np.array_equal(out, np.array([2] * 10))
 
     def test_07(self):
         loc, scale = 5, 2

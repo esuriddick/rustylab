@@ -2,12 +2,14 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3::Python;
+use numpy::{IntoPyArray, PyArray1};
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use crate::stats::gamma::rvs as gamma_rvs_func;
+use crate::stats::gamma::rvs_rust as gamma_rvs_func;
 
 //-----------------------------------------------------------------------------#
 // ---- CHI-SQUARED DISTRIBUTION
@@ -15,7 +17,7 @@ use crate::stats::gamma::rvs as gamma_rvs_func;
 
 // RUST
 //-----------------------------------------------------------------------------#
-pub fn rvs(df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
+pub fn rvs<'py>(py: Python<'py>, df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
     // Input(s)
     if df <= 0 {
         return Err(PMFError::value("Parameter 'df' must be > 0."));
@@ -28,6 +30,11 @@ pub fn rvs(df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
     if scale < 0.0 || !(scale.is_finite()) {
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
     }
+
+    if size <= 0 {
+        return Err(PMFError::value("Parameter 'size' must be greater than 0."));
+    }
+
 
     // Engine
     let result: Vec<f64>;
@@ -43,7 +50,7 @@ pub fn rvs(df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
     };
     
     // Output(s)
-    return Ok(result);
+    return Ok(result.into_pyarray(py));
 }
 
 // PYTHON
@@ -75,17 +82,17 @@ pub fn rvs(df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
 /// ```
 /// >>> from rustylab.stats import chi2
 /// 
-/// >>> chi2.rvs(2, 0, 1, 5, 123)
-/// [0.4878043525920987,
-/// 2.002943322963538,
-/// 0.43145596226916516,
-/// 0.11298544359076458,
-/// 0.4152063473909886]
+/// >>> chi2.rvs(2, 0, 1, 5, 123).tolist()
+/// [1.8862519642257667,
+/// 1.6018285247113024,
+/// 2.6254145698532843,
+/// 6.86196015992685,
+/// 0.5424686099786139]
 ///
-/// >>> chi2.rvs(1, random_state = 123)
+/// >>> chi2.rvs(1, random_state = 123).tolist()
 /// [0.6598725385759345]
 ///
-/// >>> chi2.rvs(3, 0, 2, random_state = 123)
+/// >>> chi2.rvs(3, 0, 2, random_state = 123).tolist()
 /// [18.22607323872389]
 /// ```
 ///
@@ -93,8 +100,8 @@ pub fn rvs(df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py(df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
-    rvs(df, loc, scale, size, random_state)
+pub fn rvs_py<'py>(py: Python<'py>, df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
+    rvs(py, df, loc, scale, size, random_state)
 }
 
 //-----------------------------------------------------------------------------#

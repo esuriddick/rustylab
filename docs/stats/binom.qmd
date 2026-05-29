@@ -36,13 +36,13 @@ A vector of length `size` containing independent Binomial(`n`, `p`) random varia
 ```python
 >>> from rustylab.stats import binom
 
->>> binom.rvs(20, 0.1, 0, 3, 123)
+>>> binom.rvs(20, 0.1, 0, 3, 123).tolist()
 [1, 2, 1]
 
->>> binom.rvs(20, 0, 0, 1)
+>>> binom.rvs(20, 0, 0, 1).tolist()
 [0]
 
->>> binom.rvs(500, 0.5, 0, 3, 123)
+>>> binom.rvs(500, 0.5, 0, 3, 123).tolist()
 [253, 259, 245]
 ```
 

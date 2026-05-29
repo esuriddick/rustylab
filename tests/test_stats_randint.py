@@ -26,7 +26,7 @@ class TestRandintRVS:
     def test_02(self):
         out1 = rl.randint.rvs(10, 20, 0, 5, 999)
         out2 = rl.randint.rvs(10, 20, 0, 5, 999)
-        assert out1 == out2
+        assert np.array_equal(out1, out2)
 
     def test_03(self):
         out = rl.randint.rvs(0, 10, 5, 100, 42)
@@ -34,15 +34,15 @@ class TestRandintRVS:
 
     def test_04(self):
         out = rl.randint.rvs(5, 5, 0, 10, 123)
-        assert out == [5] * 10
+        assert np.array_equal(out, np.array([5] * 10))
 
     def test_05(self):
         out = rl.randint.rvs(5, 5, 10, 10, 123)
-        assert out == [15] * 10
+        assert np.array_equal(out, np.array([15] * 10))
 
     def test_06(self):
         out = rl.randint.rvs(0, 0, 0, 10, 123)
-        assert out == [0] * 10
+        assert np.array_equal(out, np.array([0] * 10))
 
     def test_07(self):
         low, high = 0, 100

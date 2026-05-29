@@ -12,4 +12,12 @@
 
 ## Continuous Distributions
 
+{{< include ./stats/chi2.qmd >}}
+
+{{< include ./stats/expon.qmd >}}
+
+{{< include ./stats/gamma.qmd >}}
+
 {{< include ./stats/norm.qmd >}}
+
+{{< include ./stats/t.qmd >}}

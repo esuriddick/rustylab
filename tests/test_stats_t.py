@@ -23,16 +23,21 @@ class TestTRVS:
         assert len(out) == 10
 
     def test_02(self):
-        assert rl.t.rvs(2, 1, 5, 100, 999) == rl.t.rvs(2, 1, 5, 100, 999)
+        out1 = rl.t.rvs(2, 1, 5, 100, 999)
+        out2 = rl.t.rvs(2, 1, 5, 100, 999)
+        assert np.array_equal(out1, out2)
 
     def test_03(self):
-        assert rl.t.rvs(20, 0, 0, 10, 123) == [0.0] * 10
+        out = rl.t.rvs(20, 0, 0, 10, 123)
+        assert np.array_equal(out, np.array([0] * 10))
 
     def test_04(self):
-        assert rl.t.rvs(5, 10.0, 0, 10, 123) == [10.0] * 10
+        out = rl.t.rvs(5, 10.0, 0, 10, 123)
+        assert np.array_equal(out, np.array([10] * 10))
 
     def test_05(self):
-        assert rl.t.rvs(2, 2.0, 0, 10, 123) == [2.0] * 10
+        out = rl.t.rvs(2, 2.0, 0, 10, 123)
+        assert np.array_equal(out, np.array([2] * 10))
 
     def test_06(self):
         df, loc, scale = 2, 5, 2
