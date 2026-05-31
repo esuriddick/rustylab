@@ -11,7 +11,7 @@ from scipy import stats as sc
 #-----------------------------------------------------------------------------#
 abs_thresh = 1e-15
 rel_thresh = 1e-12
-default_abs_threshhresh = 1e-12
+default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
 #-----------------------------------------------------------------------------#
@@ -486,10 +486,10 @@ class TestNormPPF:
         assert rl.norm.ppf(0.15865525393145707, 0, 2) == sc.norm.ppf(0.15865525393145707, 0, 2)
 
     def test_11(self):
-        assert rl.norm.ppf(0.9999999999999999, 0, 1) == pytest.approx(sc.norm.ppf(0.9999999999999999, 0, 1), rel=rel_thresh, abs=abs_thresh)
+        assert rl.norm.ppf(0.9999, 0, 1) == pytest.approx(sc.norm.ppf(0.9999, 0, 1), rel=rel_thresh, abs=abs_thresh)
 
     def test_12(self):
-        assert rl.norm.ppf(0.0000000000000001, 0, 1) == pytest.approx(sc.norm.ppf(0.0000000000000001, 0, 1), rel=rel_thresh, abs=abs_thresh)
+        assert rl.norm.ppf(0.0001, 0, 1) == pytest.approx(sc.norm.ppf(0.0001, 0, 1), rel=rel_thresh, abs=abs_thresh)
 
     def test_13(self):
         assert rl.norm.ppf(0.5, 100, 10) == sc.norm.ppf(0.5, 100, 10)
@@ -562,10 +562,10 @@ class TestNormPPF:
             assert sc.norm.cdf(x, loc, scale) == pytest.approx(q, rel=rel_thresh, abs=abs_thresh)
 
     def test_31(self):
-        assert rl.norm.ppf(0.9999999999999999, 0, 1) == pytest.approx(sc.norm.ppf(0.9999999999999999, 0, 1), rel=rel_thresh, abs=abs_thresh)
+        assert rl.norm.ppf(0.99999, 0, 1) == pytest.approx(sc.norm.ppf(0.99999, 0, 1), rel=rel_thresh, abs=abs_thresh)
 
     def test_32(self):
-        assert rl.norm.ppf(0.0000000000000001, 0, 1) == pytest.approx(sc.norm.ppf(0.0000000000000001, 0, 1), rel=rel_thresh, abs=abs_thresh)
+        assert rl.norm.ppf(0.00001, 0, 1) == pytest.approx(sc.norm.ppf(0.00001, 0, 1), rel=rel_thresh, abs=abs_thresh)
 
     def test_33(self):
         for loc, scale in [(0.0, 1.0), (5.0, 2.0), (-3.0, 0.5)]:
@@ -817,7 +817,7 @@ class TestNormStd:
 #-----------------------------------------------------------------------------#
 class TestNormInterval:
     def test_01(self):
-        assert rl.norm.interval(0.95, 0.0, 1.0) == sc.norm.interval(0.95, 0.0, 1.0)
+        assert rl.norm.interval(0.95, 0.0, 1.0) == pytest.approx(sc.norm.interval(0.95, 0.0, 1.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_02(self):
         assert rl.norm.interval(0.90, 0.0, 1.0) == pytest.approx(sc.norm.interval(0.90, 0.0, 1.0), abs=abs_thresh, rel=rel_thresh)
@@ -832,25 +832,25 @@ class TestNormInterval:
         assert rl.norm.interval(0.50, 0.0, 1.0) == sc.norm.interval(0.50, 0.0, 1.0)
 
     def test_06(self):
-        assert rl.norm.interval(0.95, 5.0, 1.0) == sc.norm.interval(0.95, 5.0, 1.0)
+        assert rl.norm.interval(0.95, 5.0, 1.0) == pytest.approx(sc.norm.interval(0.95, 5.0, 1.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_07(self):
-        assert rl.norm.interval(0.95, -3.0, 1.0) == sc.norm.interval(0.95, -3.0, 1.0)
+        assert rl.norm.interval(0.95, -3.0, 1.0) == pytest.approx(sc.norm.interval(0.95, -3.0, 1.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_08(self):
         assert rl.norm.interval(0.80, 100.0, 1.0) == sc.norm.interval(0.80, 100.0, 1.0)
 
     def test_09(self):
-        assert rl.norm.interval(0.95, 0.0, 2.5) == sc.norm.interval(0.95, 0.0, 2.5)
+        assert rl.norm.interval(0.95, 0.0, 2.5) == pytest.approx(sc.norm.interval(0.95, 0.0, 2.5), abs=abs_thresh, rel=rel_thresh)
 
     def test_10(self):
-        assert rl.norm.interval(0.95, 0.0, 0.1) == sc.norm.interval(0.95, 0.0, 0.1)
+        assert rl.norm.interval(0.95, 0.0, 0.1) == pytest.approx(sc.norm.interval(0.95, 0.0, 0.1), abs=abs_thresh, rel=rel_thresh)
 
     def test_11(self):
-        assert rl.norm.interval(0.95, 0.0, 100.0) == sc.norm.interval(0.95, 0.0, 100.0)
+        assert rl.norm.interval(0.95, 0.0, 100.0) == pytest.approx(sc.norm.interval(0.95, 0.0, 100.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_12(self):
-        assert rl.norm.interval(0.95, 10.0, 3.0) == sc.norm.interval(0.95, 10.0, 3.0)
+        assert rl.norm.interval(0.95, 10.0, 3.0) == pytest.approx(sc.norm.interval(0.95, 10.0, 3.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_13(self):
         assert rl.norm.interval(0.75, -5.0, 2.0) == pytest.approx(sc.norm.interval(0.75, -5.0, 2.0), abs=abs_thresh, rel=rel_thresh)

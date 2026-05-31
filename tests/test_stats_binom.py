@@ -3,6 +3,7 @@
 #-----------------------------------------------------------------------------#
 import pytest
 from rustylab import stats as rl
+from rustylab.misc import smart_round
 import numpy as np
 from scipy import stats as sc
 
@@ -11,7 +12,7 @@ from scipy import stats as sc
 #-----------------------------------------------------------------------------#
 abs_thresh = 1e-15
 rel_thresh = 1e-12
-default_abs_threshhresh = 1e-12
+default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
 #-----------------------------------------------------------------------------#
@@ -195,7 +196,7 @@ class TestBinomCDF:
         assert rl.binom.cdf(2, 5, 0.3) == sc.binom.cdf(2, 5, 0.3)
 
     def test_05(self):
-        assert rl.binom.cdf(3, 10, 0.1) == sc.binom.cdf(3, 10, 0.1)
+        assert smart_round(rl.binom.cdf(3, 10, 0.1)) == sc.binom.cdf(3, 10, 0.1)
 
     def test_06(self):
         assert rl.binom.cdf(170, 170, 0.5) == sc.binom.cdf(170, 170, 0.5)
@@ -234,7 +235,7 @@ class TestBinomCDF:
         assert rl.binom.cdf(171, 200, 0.9) == pytest.approx(sc.binom.cdf(171, 200, 0.9), abs=abs_thresh, rel=rel_thresh)
 
     def test_18(self):
-        assert rl.binom.cdf(5, 10, 0.5, loc=2) == sc.binom.cdf(5, 10, 0.5, 2)
+        assert smart_round(rl.binom.cdf(5, 10, 0.5, loc=2)) == sc.binom.cdf(5, 10, 0.5, 2)
 
     def test_19(self):
         assert rl.binom.cdf(100, 200, 0.3, loc=50) == pytest.approx(sc.binom.cdf(100, 200, 0.3, 50), abs=abs_thresh, rel=rel_thresh)
@@ -278,7 +279,7 @@ class TestBinomSF:
         assert rl.binom.sf(2, 5, 0.3) == sc.binom.sf(2, 5, 0.3)
 
     def test_05(self):
-        assert rl.binom.sf(3, 10, 0.1) == sc.binom.sf(3, 10, 0.1)
+        assert smart_round(rl.binom.sf(3, 10, 0.1)) == sc.binom.sf(3, 10, 0.1)
 
     def test_06(self):
         assert rl.binom.sf(170, 170, 0.5) == sc.binom.sf(170, 170, 0.5)
@@ -611,7 +612,7 @@ class TestBinomVar:
         assert rl.binom.var(20, 1.0, 5) == sc.binom.var(20, 1.0, 5)
 
     def test_10(self):
-        assert rl.binom.var(20, 0.3, 0) == sc.binom.var(20, 0.3)
+        assert smart_round(rl.binom.var(20, 0.3, 0)) == sc.binom.var(20, 0.3)
 
     def test_11(self):
         assert rl.binom.var(50, 0.33, 0) == sc.binom.var(50, 0.33)

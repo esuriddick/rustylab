@@ -11,7 +11,7 @@ from scipy import stats as sc
 #-----------------------------------------------------------------------------#
 abs_thresh = 1e-15
 rel_thresh = 1e-12
-default_abs_threshhresh = 1e-12
+default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
 #-----------------------------------------------------------------------------#
