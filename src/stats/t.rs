@@ -9,16 +9,18 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NEG_INFINITY};
+use core::f64::{INFINITY, NEG_INFINITY, EPSILON};
+use core::f64::consts::FRAC_PI_2;
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
+use crate::optimize::newton::newton;
 use crate::special::betainc::betainc;
 use crate::special::betaincc::betaincc;
 use crate::special::lbeta::lbeta;
 use crate::stats::gamma::rvs_rust as gamma_rvs_func;
 use crate::stats::norm::{ziggurat_normal, ppf as norm_ppf_func};
-use crate::utils::splitmix64;
+use crate::utils::{splitmix64, two_sum, two_prod};
 
 //-----------------------------------------------------------------------------#
 // ---- STUDENT'S T DISTRIBUTION
@@ -106,9 +108,14 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = if scale == INFINITY {
         0.0
     } else {
-        let x: f64 = (x - loc) / scale;
+        let t: f64 = (x - loc) / scale;
         let log_norm: f64 = df.ln().mul_add(-0.5, -lbeta(df / 2.0, 0.5)?);
-        let mult: f64 = -((df + 1.0) / 2.0) * (x * x / df).ln_1p();
+        let log_term: f64 = if t.abs() > 1e154 {
+            2.0 * t.abs().ln() - df.ln()
+        } else {
+            (t * t / df).ln_1p()
+        };
+        let mult: f64 = -((df + 1.0) / 2.0) * log_term;
         (log_norm + mult).exp() / scale
     };
 
@@ -211,67 +218,201 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 =
-        if q == 0.5 {
-            loc
-        } else if q == 0.0 {
-            NEG_INFINITY
-        } else if q == 1.0 {
-            INFINITY
-        } else if scale == INFINITY {
-            if q > 0.5 {
-                INFINITY
-            } else {
-                -INFINITY
-            }
+    let result: f64;
+
+    // Edge cases
+    if q == 0.5 {
+        result = loc;
+    }
+    else if q == 0.0 {
+        result = NEG_INFINITY;
+    }
+    else if q == 1.0 {
+        result = INFINITY;
+    }
+    else if scale == INFINITY {
+        if q > 0.5 {
+            result = INFINITY;
         } else {
-            // Initial Guess
-            let mut x: f64;
-            if df > 30.0 {
-                x = norm_ppf_func(q, loc, scale)?;
-            } else {
-                // Cornish-Fisher approximation for low df
-                let z: f64 = norm_ppf_func(q, 0.0, 1.0)?;
-                let z2: f64 = z * z;
-                let g1: f64 = (z2 + 1.0) * z / (4.0 * df);
-                let g2: f64 = ((5.0 * z2 + 16.0) * z2 + 3.0) * z / (96.0 * df * df);
-                let g3: f64 = (((3.0 * z2 + 19.0) * z2 + 17.0) * z2 - 15.0) * z / (384.0 * df * df * df);
-                let g4: f64 = ((((79.0 * z2 + 776.0) * z2 + 1482.0) * z2 - 1920.0) * z2 - 945.0) * z / (92160.0 * df * df * df * df);
-                x = (z + g1 + g2 + g3 + g4) * scale + loc;
-            }
+            result = -INFINITY;
+        }
+    }
+
+    else {
+        let args: (f64, f64, f64, f64) = (df, loc, scale, q);
+        fn opt_f(x: f64, args: &(f64, f64, f64, f64)) -> f64 {
+            let (df, loc, scale, q) = args;
+            cdf(x, *df, *loc, *scale).unwrap() - q
+        }
+        fn opt_fprime(x: f64, args: &(f64, f64, f64, f64)) -> f64 {
+            let (df, loc, scale, _q) = args;
+            pdf(x, *df, *loc, *scale).unwrap()
+        }
+        fn opt_fprime2(x: f64, args: &(f64, f64, f64, f64)) -> f64 {
+            let (df, loc, scale, _q) = args;
+            let x_std = (x - loc) / scale;
+            -pdf(x, *df, *loc, *scale).unwrap() * (df + 1.0) * x_std / ((df + x_std * x_std) * scale)
+        }
+    
+        // df < 1: Algorithm 396 is invalid in this region
+        if df < 1.0 {        
+            // Initial guess - Cornish-Fisher expansion
+            let z: f64 = norm_ppf_func(q, 0.0, 1.0)?;
+            let z2: f64 = z * z;
+            let g1: f64 = (z2 + 1.0) * z / (4.0 * df);
+            let g2: f64 = ((5.0 * z2 + 16.0) * z2 + 3.0) * z / (96.0 * df * df);
+            let g3: f64 = (((3.0 * z2 + 19.0) * z2 + 17.0) * z2 - 15.0) * z / (384.0 * df * df * df);
+            let g4: f64 = ((((79.0 * z2 + 776.0) * z2 + 1482.0) * z2 - 1920.0) * z2 - 945.0) * z / (92160.0 * df * df * df * df);
+            let x0: f64 = (z + g1 + g2 + g3 + g4) * scale + loc;
             
-            // Iterations
-            let mut iters: usize = 0usize;
-            let max_iter: usize = 1000;
-            loop {
-                // Calculate the function value and its derivative
-                let f_x: f64 = cdf(x, df, loc, scale)? - q;
-                let f_prime_x: f64 = pdf(x, df, loc, scale)?;
+            // Halley's Method
+            result = newton(
+                opt_f,
+                x0,
+                Some(opt_fprime),
+                args,
+                1e-12,
+                100,
+                Some(opt_fprime2),
+                None,
+                1e-8,
+                false
+            )?;
+        }
 
-                // Check for error
-                if f_prime_x == 0.0 || iters >= max_iter {
-                    return Err(PMFError::convergence("Convergence was not achieved.", Some(iters), Some(x)))
-                }
-                iters += 1;
+        // Algorithm 396
+        else {
+            // Convert lower-tail probability q to the two-tail probability p
+            // expected by Algorithm 396, and track the sign separately.
+            let p: f64 = if q <= 0.5 { 2.0 * q } else { 2.0 * (1.0 - q) };
+            let sign: f64 = if q < 0.5 { -1.0 } else { 1.0 };
 
-                // Second derivative of CDF = first derivative of PDF
-                // d/dx [pdf(x)] = -pdf(x) * (df + 1) * x_std / (df + x_std^2)
-                let x_std: f64 = (x - loc) / scale;
-                let f_pp_x: f64 = -f_prime_x * (df + 1.0) * x_std / ((df + x_std * x_std) * scale);
+            // Exact result for df = 2: t^2 = 2/(p*(2-p)) - 2
+            if (df - 2.0).abs() < EPSILON {
+                // Initial guess
+                let x0: f64 = (sign * scale).mul_add((2.0 / (p * (2.0 - p)) - 2.0).sqrt(), loc);
 
-                // Halley's method update
-                let denom: f64 = f_prime_x - 0.5 * f_x * f_pp_x / f_prime_x;
-
-                // Check for convergence
-                let delta: f64 = f_x / denom;
-                if f_x.abs() < 1e-16 || delta.abs() < 1e-13 * (1.0 + x.abs()) {
-                    break x;
-                }
-
-                // Update the guess
-                x = x - delta;
+                // Halley's Method
+                result = newton(
+                    opt_f,
+                    x0,
+                    Some(opt_fprime),
+                    args,
+                    1e-12,
+                    100,
+                    Some(opt_fprime2),
+                    None,
+                    1e-8,
+                    false
+                )?;
             }
-        };
+
+            // Exact result for df = 1: t = cos(p*π/2) / sin(p*π/2) = cot(p*π/2)
+            else if (df - 1.0).abs() < EPSILON {
+                // Initial guess
+                let angle: f64 = p * FRAC_PI_2;
+                let x0: f64 = (sign * scale).mul_add(angle.cos() / angle.sin(), loc);
+
+                // Halley's Method
+                result = newton(
+                    opt_f,
+                    x0,
+                    Some(opt_fprime),
+                    args,
+                    1e-12,
+                    100,
+                    Some(opt_fprime2),
+                    None,
+                    1e-8,
+                    false
+                )?;
+            }
+
+            // General case: asymptotic and series methods
+            else {
+                let a: f64 = 1.0 / (df - 0.5);
+                let b: f64 = 48.0 / (a * a);
+                let c: f64 = ((20700.0 * a / b - 98.0) * a - 16.0) * a + 96.36;
+                let d: f64 = ((94.5 / (b + c) - 3.0) / b + 1.0) * (a * FRAC_PI_2).sqrt() * df;
+                let x_init: f64 = d * p;
+                let y_init: f64 = (x_init).powf(2.0 / df);
+
+                let y: f64 = if (df < 2.1 && p > 0.5) || y_init > 0.05 + a {
+                    // Asymptotic inverse expansion (Cornish-Fisher)
+                    let x: f64 = norm_ppf_func(p / 2.0, 0.0, 1.0)?;
+                    let x2: f64 = x * x;
+                    let mut c_adj: f64 = c;
+                    if df < 5.0 {
+                        c_adj += 0.3 * (df - 4.5) * (x + 0.6);
+                    }
+
+                    // Compensated Horner Scheme
+                    let mut chs_s: f64 = 0.05 * d;
+                    let mut chs_c: f64 = 0.0;
+                    for &coeff in &[-5.0, -7.0, -2.0, b + c_adj] {
+                        let (p2, p_err) = two_prod(chs_s, x);
+                        let (s, s_err) = two_sum(p2, coeff);
+                        chs_s = s;
+                        let (c_prod, c_prod_err) = two_prod(chs_c, x);
+                        let (c_sum,  c_sum_err)  = two_sum(c_prod, p_err + s_err);
+                        chs_c = c_sum + (c_prod_err + c_sum_err);
+                    }
+                    c_adj = chs_s + chs_c;
+
+                    // Compensated Horner Scheme
+                    let mut chs_s: f64 = 0.4;
+                    let mut chs_c: f64 = 0.0;
+                    for &coeff in &[6.3, 36.0, 94.5] {
+                        let (p2, p_err) = two_prod(chs_s, x2);
+                        let (s, s_err) = two_sum(p2, coeff);
+                        chs_s = s;
+                        let (c_prod, c_prod_err) = two_prod(chs_c, x2);
+                        let (c_sum,  c_sum_err)  = two_sum(c_prod, p_err + s_err);
+                        chs_c = c_sum + (c_prod_err + c_sum_err);
+                    }
+                    let num: f64 = chs_s + chs_c;
+                    let y_cf: f64 = (num / c_adj - x2 - 3.0) / b + 1.0;
+                    let y_scaled: f64 = a * (y_cf * x).powi(2);
+                    if y_scaled > 0.002 {
+                        y_scaled.exp() - 1.0
+                    } else {
+                        0.5 * y_scaled.powi(2) + y_scaled
+                    }
+                } else {
+                    // Series expansion for small q        
+                    let y: f64 = y_init;
+            
+                    // Approximate allowance for higher-order terms, empirically adjusted
+                    // (replaces -1.0 with -0.822 - 0.089*d as noted in the paper)
+                    ((1.0
+                        / (((df + 6.0) / (df * y) - 0.089 * d - 0.822) * (df + 2.0) * 3.0)
+                        + 0.5 / (df + 4.0))
+                        * y
+                        - 1.0)
+                        * (df + 1.0)
+                        / (df + 2.0)
+                        + 1.0 / y
+                };
+
+                // Initial guess
+                let x0: f64 = scale.mul_add(sign * (df * y).sqrt(), loc);
+
+                // Halley's method
+                result = newton(
+                    opt_f,
+                    x0,
+                    Some(opt_fprime),
+                    args,
+                    1e-12,
+                    100,
+                    Some(opt_fprime2),
+                    None,
+                    1e-8,
+                    false
+                )?;
+            }
+        }
+    }
 
     // Output(s)
     return Ok(result);
@@ -538,9 +679,11 @@ pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 
 /// ## References
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Algorithm 396: Student's t-Quantiles](https://doi.org/10.1145/355598.355600)
 /// * [Cornish-Fisher expansion](https://en.wikipedia.org/wiki/Cornish%E2%80%93Fisher_expansion)
-/// * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
 /// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
+/// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+/// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "ppf")]
 #[pyo3(signature = (q, df, loc = 0.0, scale = 1.0))]
 pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {

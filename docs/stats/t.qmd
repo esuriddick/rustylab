@@ -249,6 +249,9 @@ The value `x` such that `P(X ≤ x) = q` for a Student's t-distribution with deg
 **References**
 
 * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+* [Algorithm 396: Student's t-Quantiles](https://doi.org/10.1145/355598.355600)
 * [Cornish-Fisher expansion](https://en.wikipedia.org/wiki/Cornish%E2%80%93Fisher_expansion)
 * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
 * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
+* [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
+* [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
