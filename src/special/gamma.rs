@@ -10,7 +10,6 @@ use crate::pyerr::{PMFError, PMFResult};
 use core::f64::{NAN, INFINITY};
 use core::f64::consts::{E, PI};
 use crate::constants::TWO_SQRT_E_OVER_PI;
-use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA FUNCTION
@@ -142,7 +141,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
     };
 
     // Output(s)
-    return Ok(smart_round(result))
+    return Ok(result)
 }
 
 // PYTHON

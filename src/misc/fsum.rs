@@ -2,7 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::types::PyIterator;
+use pyo3::types::{PyList, PyIterator};
+use numpy::PyReadonlyArray1;
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -12,7 +13,7 @@ use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use crate::utils::two_sum;
 
 //-----------------------------------------------------------------------------#
-// ---- BETA FUNCTION
+// ---- FSUM FUNCTION
 //-----------------------------------------------------------------------------#
 
 // RUST
@@ -132,9 +133,24 @@ where
 /// * [Shewchuk (1997) — Adaptive Precision Floating-Point Arithmetic](https://doi.org/10.1007/PL00009321)
 #[pyfunction(name = "fsum")]
 pub fn fsum_py(iterable: &Bound<'_, PyAny>) -> PMFResult<f64> {
-    let mut extracted: Vec<f64> = Vec::new();
-    for item in PyIterator::from_object(iterable)? {
-        extracted.push(item?.extract::<f64>()?);
+
+    // Fast path: NumPy array — zero-copy slice, no per-element FFI crossing
+    if let Ok(arr) = iterable.extract::<PyReadonlyArray1<f64>>() {
+        let slice = arr.as_slice().map_err(|e| PMFError::value(e.to_string()))?;
+        return fsum(slice.iter().copied());
     }
+
+    // Fast path: Python list — bulk-extract without iterator protocol overhead
+    if let Ok(list) = iterable.cast::<PyList>() {
+        let extracted: Vec<f64> = list.iter()
+            .map(|item| item.extract::<f64>().map_err(PMFError::from))
+            .collect::<PMFResult<_>>()?;
+        return fsum(extracted);
+    }
+
+    // Slow path: arbitrary iterable — unavoidable per-element FFI crossing
+    let extracted: Vec<f64> = PyIterator::from_object(iterable)?
+        .map(|item| item?.extract::<f64>().map_err(PMFError::from))
+        .collect::<PMFResult<_>>()?;
     fsum(extracted)
 }

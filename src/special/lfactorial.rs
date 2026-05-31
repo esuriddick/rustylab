@@ -8,7 +8,6 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::NAN;
-use crate::utils::smart_round;
 use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
@@ -43,7 +42,7 @@ pub fn lfactorial(n: f64) -> PMFResult<f64> {
     };
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 // PYTHON

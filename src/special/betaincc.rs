@@ -8,7 +8,6 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::NAN;
-use crate::utils::smart_round;
 use crate::special::beta::beta;
 use crate::special::betainc::betainc;
 
@@ -50,9 +49,9 @@ pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
     // Output(s)
     if regularized {
-        return Ok(smart_round(result));
+        return Ok(result);
     } else {
-        return Ok(smart_round(result) * beta(a, b)?);
+        return Ok(result * beta(a, b)?);
     }
 }
 

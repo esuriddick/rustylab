@@ -13,7 +13,7 @@ use rayon::prelude::*;
 use core::f64::{INFINITY, consts::PI};
 use fastrand::Rng;
 use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2PI};
-use crate::utils::{splitmix64, two_sum, two_prod, smart_round};
+use crate::utils::{splitmix64, two_sum, two_prod};
 use crate::special::{lgamma::lgamma, gammaincc::gammaincc, gammainc::gammainc};
 use crate::stats::norm;
 
@@ -253,7 +253,7 @@ pub fn pmf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
     };
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn cdf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
@@ -275,7 +275,7 @@ pub fn cdf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
     };
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn sf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
@@ -297,7 +297,7 @@ pub fn sf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
     };
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
@@ -357,7 +357,7 @@ pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
     }
     
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn median(mu: f64, loc: i64) -> PMFResult<i64> {
@@ -387,7 +387,7 @@ pub fn mean(mu: f64, loc: i64) -> PMFResult<f64> {
     let result: f64 = mu + loc as f64;
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn var(mu: f64, _loc: i64) -> PMFResult<f64> {
@@ -400,7 +400,7 @@ pub fn var(mu: f64, _loc: i64) -> PMFResult<f64> {
     let result: f64 = mu;
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn std(mu: f64, _loc: i64) -> PMFResult<f64> {
@@ -413,7 +413,7 @@ pub fn std(mu: f64, _loc: i64) -> PMFResult<f64> {
     let result: f64 = mu.sqrt();
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
@@ -427,9 +427,9 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
     }
 
     // Engine
-    let alpha: f64 = smart_round(1.0 - confidence);
+    let alpha: f64 = 1.0 - confidence;
     let lower_q: f64 = alpha / 2.0;
-    let upper_q: f64 = smart_round(1.0 - alpha / 2.0);
+    let upper_q: f64 = 1.0 - alpha / 2.0;
     let lower: f64 = ppf(lower_q, mu, loc)?.floor();
     let upper: f64 = ppf(upper_q, mu, loc)?.ceil();
     let result: (f64, f64) = (lower, upper);

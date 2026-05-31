@@ -8,7 +8,6 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::{NAN, INFINITY};
-use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
 // ---- FACTORIAL FUNCTION
@@ -55,7 +54,7 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
     };
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 // PYTHON

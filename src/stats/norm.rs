@@ -13,7 +13,7 @@ use core::f64::{INFINITY, NEG_INFINITY, MIN_POSITIVE};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::{CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ONE_OVER_SQRT_2PI};
-use crate::utils::{splitmix64, two_sum, two_prod, smart_round};
+use crate::utils::{splitmix64, two_sum, two_prod};
 use crate::special::erfc::erfc;
 
 //-----------------------------------------------------------------------------#
@@ -461,7 +461,7 @@ pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     };
     
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn cdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
@@ -492,7 +492,7 @@ pub fn cdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     };
     
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn sf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
@@ -733,7 +733,7 @@ pub fn ppf(mut q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     };
    
     // Output(s)
-    return Ok(smart_round(result.mul_add(scale, loc)));
+    return Ok(result.mul_add(scale, loc));
 }
 
 pub fn median(loc: f64, scale: f64) -> PMFResult<f64> {
@@ -750,7 +750,7 @@ pub fn median(loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = loc;
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn mean(loc: f64, scale: f64) -> PMFResult<f64> {
@@ -767,7 +767,7 @@ pub fn mean(loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = loc;
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn var(_loc: f64, scale: f64) -> PMFResult<f64> {
@@ -780,7 +780,7 @@ pub fn var(_loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = scale * scale;
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn std(_loc: f64, scale: f64) -> PMFResult<f64> {
@@ -793,7 +793,7 @@ pub fn std(_loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = scale;
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> {
@@ -811,7 +811,7 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
     }
 
     // Engine
-    let alpha: f64 = smart_round(1.0 - confidence);
+    let alpha: f64 = 1.0 - confidence;
     let lower_q: f64 = alpha / 2.0;
     let lower: f64 = ppf(lower_q, loc, scale)?;
     let upper: f64 = 2.0 * loc - lower; 

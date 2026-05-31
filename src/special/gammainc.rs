@@ -9,7 +9,6 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use core::f64::{NAN, MIN_POSITIVE, EPSILON};
 use crate::constants::LN_2PI;
-use crate::utils::smart_round;
 use crate::special::gamma::gamma;
 use crate::special::lgamma::lgamma;
 
@@ -160,9 +159,9 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
     // Output(s)
     if regularized {
-        return Ok(smart_round(result));
+        return Ok(result);
     } else {
-        return Ok(smart_round(result) * gamma(s)?);
+        return Ok(result * gamma(s)?);
     }
 }
 

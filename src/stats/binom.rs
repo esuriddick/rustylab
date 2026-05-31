@@ -12,7 +12,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
-use crate::utils::{splitmix64, smart_round};
+use crate::utils::splitmix64;
 use crate::special::betainc::betainc;
 use crate::special::betaincc::betaincc;
 use crate::special::factorial::factorial;
@@ -317,7 +317,7 @@ pub fn pmf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     }
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn cdf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -350,7 +350,7 @@ pub fn cdf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     };
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn sf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -384,7 +384,7 @@ pub fn sf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     };
 
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
@@ -474,7 +474,7 @@ pub fn mean(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     let result: f64 = (n as f64) * p + (loc as f64);
     
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn var(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
@@ -487,7 +487,7 @@ pub fn var(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
     let result: f64 = (n as f64) * p * (1.0 - p);
     
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn std(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
@@ -500,7 +500,7 @@ pub fn std(n: u64, p: f64, _loc: i64) -> PMFResult<f64> {
     let result: f64 = ((n as f64) * p * (1.0 - p)).sqrt();
     
     // Output(s)
-    return Ok(smart_round(result));
+    return Ok(result);
 }
 
 pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
@@ -514,9 +514,9 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
     }
 
     // Engine
-    let alpha: f64 = smart_round(1.0 - confidence);
+    let alpha: f64 = 1.0 - confidence;
     let lower_q: f64 = alpha / 2.0;
-    let upper_q: f64 = smart_round(1.0 - alpha / 2.0);
+    let upper_q: f64 = 1.0 - alpha / 2.0;
     let lower: i64 = ppf(lower_q, n, p, loc)?;
     let upper: i64 = ppf(upper_q, n, p, loc)?;
     let result: (i64, i64) = (lower, upper);

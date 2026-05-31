@@ -10,7 +10,6 @@ use crate::pyerr::{PMFError, PMFResult};
 use core::f64::{NAN, INFINITY};
 use core::f64::consts::PI;
 use crate::constants::{LN_PI, LN_2_SQRT_E_OVER_PI, LN_2PI};
-use crate::utils::smart_round;
 
 //-----------------------------------------------------------------------------#
 // ---- NATURAL LOGARITHM GAMMA FUNCTION
@@ -171,7 +170,7 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
     };
 
     // Output(s)
-    return Ok(smart_round(result))
+    return Ok(result)
 }
 
 // PYTHON

@@ -9,7 +9,7 @@ use crate::pyerr::PMFResult;
 //-----------------------------------------------------------------------------#
 use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use crate::constants::ONE_OVER_SQRT_PI;
-use crate::utils::{smart_round, two_sum, two_prod};
+use crate::utils::{two_sum, two_prod};
 
 //-----------------------------------------------------------------------------#
 // ---- COMPLEMENTARY ERROR FUNCTION
@@ -131,9 +131,9 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
         // erfc(x) = 1 - erf(x); in this region Cody computes erfc directly:
         // erfc(x) = 1 - result for x > 0, 1 + result for x < 0
         if x < 0.0 {
-            return Ok(smart_round(1.0 + result));
+            return Ok(1.0 + result);
         } else {
-            return Ok(smart_round(1.0 - result));
+            return Ok(1.0 - result);
         }
     }
 
@@ -171,9 +171,9 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
         let result: f64 = (-y * y).exp() * xnum / xden;
 
         if x < 0.0 {
-            return Ok(smart_round(2.0 - result));
+            return Ok(2.0 - result);
         } else {
-            return Ok(smart_round(result));
+            return Ok(result);
         }
     }
     
@@ -212,9 +212,9 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
         let result: f64 = ((-y * y).exp() / y) * t.mul_add(xnum / xden, ONE_OVER_SQRT_PI);
 
         if x < 0.0 {
-            return Ok(smart_round(2.0 - result));
+            return Ok(2.0 - result);
         } else {
-            return Ok(smart_round(result));
+            return Ok(result);
         }
     }
 }
