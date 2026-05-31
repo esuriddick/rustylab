@@ -41,6 +41,7 @@ You may import the `rustylab` library, one of its modules, or a module's functio
 The list below presents all the currently implemented modules in `rustylab` library.
 
 - [misc](./misc.md)
+- [optimize](./optimize.qmd)
 - [special](./special.md)
 - [stats](./stats.md)
 
@@ -51,6 +52,13 @@ The list below includes all the currently implemented functions, classes and sub
   <summary><strong>misc</strong></summary>
   
 - [Floating-point Sum](./misc.md#floating-point-sum-fsum-x_1-x_2-x_n) (function `fsum`)
+
+</details>
+
+<details>
+  <summary><strong>Optimize</strong></summary>
+  
+- [Newton-Raphson Method](./optimize.md#newton-raphson-method) (function `fsum`)
 
 </details>
 

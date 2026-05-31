@@ -14,12 +14,15 @@ pub enum PMFError {
     // Floating overflow / result too large
     Overflow(String),
 
-    // Iterative algorithm did not converge within limits
+    // Iterative algorithm did not converge
     Convergence {
         msg: String,
         iters: Option<usize>,
         last: Option<f64>
-    }
+    },
+
+    // Unexpected runtime error, e.g. bad Python callback
+    Runtime(String), 
 }
 
 impl From<PyErr> for PMFError {
@@ -51,6 +54,11 @@ impl PMFError {
             last
         }
     }
+
+    // Example: return Err(PMFError::runtime("fprime call failed: 'int' object is not callable"));
+    pub fn runtime(msg: impl Into<String>) -> Self {
+        Self::Runtime(msg.into())
+    }
 }
 
 impl fmt::Display for PMFError {
@@ -68,6 +76,7 @@ impl fmt::Display for PMFError {
                 }
                 Ok(())
             }
+            ,PMFError::Runtime(msg) => write!(f, "{msg}"),
         }
     }
 }
@@ -90,6 +99,7 @@ impl From<PMFError> for PyErr {
                 }
                 PyRuntimeError::new_err(full)
             }
+            ,PMFError::Runtime(msg) => PyRuntimeError::new_err(msg),
         }
     }
 }

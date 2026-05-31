@@ -20,7 +20,6 @@ pub mod t;
 //-----------------------------------------------------------------------------#
 // ---- PYTHON INTEGRATION
 //-----------------------------------------------------------------------------#
-#[allow(dead_code)]
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();
     let sys = py.import("sys")?;

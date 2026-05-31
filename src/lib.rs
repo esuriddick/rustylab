@@ -10,6 +10,7 @@ use pyo3::types::PyDict;
 mod constants;
 mod pyerr;
 mod misc;
+mod optimize;
 mod utils;
 mod special;
 mod stats;
@@ -28,6 +29,13 @@ fn rustylab(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_submodule(&misc_mod)?; // Attach as attribute
     let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
     modules.set_item("rustylab.misc", &misc_mod)?; // Register as importable module name (2/2)
+
+    // Module: optimize
+    let optimize_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "optimize")?; // Create module
+    optimize::register_py(&optimize_mod)?; // Register functions in the module
+    m.add_submodule(&optimize_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.optimize", &optimize_mod)?; // Register as importable module name (2/2)
 
     // Module: special
     let special_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "special")?; // Create module

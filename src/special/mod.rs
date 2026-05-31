@@ -22,7 +22,6 @@ pub mod erfc;
 //-----------------------------------------------------------------------------#
 // ---- PYTHON INTEGRATION
 //-----------------------------------------------------------------------------#
-#[allow(dead_code)]
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(gamma::gamma_py, m)?)?;
     m.add_function(wrap_pyfunction!(lgamma::lgamma_py, m)?)?;
