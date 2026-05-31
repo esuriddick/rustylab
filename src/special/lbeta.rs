@@ -38,7 +38,19 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
     }
 
     else {
-        result = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
+        // Recurrence-shift identity to avoid catastrophic cancellation when one
+        // argument is large and the other is small.
+        let (p, q) = if a >= b { (a, b) } else { (b, a) };
+        if p > 1e3 && q / p < 1e-3 {
+            let lgamma_q: f64 = lgamma(q)?;
+            let log_ratio: f64 = 
+                lgamma(p + 2.0)? - lgamma(p + q + 2.0)?
+                + (q / (p + 1.0)).ln_1p()
+                + (q / p).ln_1p();
+            result = lgamma_q + log_ratio;
+        } else {
+            result = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
+        }
     }
 
     // Output(s)
@@ -79,6 +91,9 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
 /// 
 /// ## References
 /// * [Beta Function](https://en.wikipedia.org/wiki/Beta_function)
+/// * [Log-Gamma Function](https://en.wikipedia.org/wiki/Gamma_function#The_log-gamma_function)
+/// * [Digamma Function](https://en.wikipedia.org/wiki/Digamma_function)
+/// * [Handbook of Mathematical Functions](https://personal.math.ubc.ca/~cbm/aands) 
 #[pyfunction(name = "lbeta")]
 pub fn lbeta_py(a: f64, b: f64) -> PMFResult<f64> {
     lbeta(a, b)

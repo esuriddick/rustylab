@@ -287,6 +287,9 @@ The value of the natural logarithm of the Beta function given the parameters `a`
 **References**
 
 * [Beta Function](https://en.wikipedia.org/wiki/Beta_function)
+* [Log-Gamma Function](https://en.wikipedia.org/wiki/Gamma_function#The_log-gamma_function)
+* [Digamma Function](https://en.wikipedia.org/wiki/Digamma_function)
+* [Handbook of Mathematical Functions](https://personal.math.ubc.ca/~cbm/aands) 
 
 ## Incomplete Beta [betainc(a, b, x, regularized)]
 <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/betainc.rs" target="_blank">
