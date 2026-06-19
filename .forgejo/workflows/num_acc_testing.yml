@@ -38,7 +38,7 @@ jobs:
       - name: Build and install Rust extension
         run: |
           source venv/bin/activate
-          maturin develop --release
+          maturin develop --release --strip
 
       - name: Run tests
         run: |
