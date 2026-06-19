@@ -7,12 +7,10 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64;
-use core::f64::consts::LN_2;
 use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY};
+use core::f64::consts::LN_2;
 use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, LOG10_2, PIOV4, TWO_POWER_MINUS_3_OVER_TWO};
-use crate::utils::{two_sum, two_prod};
-use crate::special::beta::beta;
+use crate::utils::{two_sum, two_prod, betainc_engine};
 use crate::special::lbeta::lbeta;
 use crate::special::erf::erf;
 use crate::special::erfc::erfc;
@@ -253,7 +251,18 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
         c *= (0.5 - b / n + 0.5) * x;
         w = c / (a + n);
         sum += w;
-        if !(n < 1e7 && w.abs() > tol) {
+        if w.abs() <= tol {
+            break;
+        }
+        if n >= 1e7 {
+            // Series has not converged in 1e7 iterations.  This can indicate
+            // that eps is too tight relative to a, or that the (a, b, x)
+            // combination is pathological.
+            eprintln!(
+                "bpser(a={a}, b={b}, x={x}): series did not converge \
+                 after 1e7 iterations; |w|/tol = {:.6}",
+                w.abs() / tol
+            );
             break;
         }
     }
@@ -354,6 +363,9 @@ fn l140(
     }
 
     *w = bup(b0, a0, y0, x0, n, eps, false);
+    // *w < MIN_POSITIVE means bup() produced a subnormal or underflowed result
+    // that cannot be safely transformed to log scale.  Fall back to bpser
+    // evaluated directly in log space, which avoids the underflow entirely.
     if *w < MIN_POSITIVE && log_p {
         b0 += n as f64;
         l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
@@ -1072,10 +1084,10 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
         };
 
         e = lambda / b;
-        let v: f64 = if e.abs() <= 0.6 {
-            rlog1(e)
-        } else {
+        let v: f64 = if e.abs() > 0.6 {
             e - (y / y0).ln()
+        } else {
+            rlog1(e)
         };
 
         let z: f64 = if log_p {
@@ -1218,12 +1230,12 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
         if a > b {
             // L101:
             h = b / a;
-            x0 = 1.0 / (h + 1.0); // => lx0 := log(x0) = 0 - log1p(h)
+            x0 = 1.0 / (h + 1.0); // => lx0 := log(x0) = -log1p(h) = -log1p(b/a)
             y0 = h / (h + 1.0);
             lambda = (a + b) * y - b;
         } else {
             h = a / b;
-            x0 = h / (h + 1.0); // => lx0 := log(x0) = - log1p(1/h)
+            x0 = h / (h + 1.0); // => lx0 := log(x0) = -log1p(b/a) [same formula as a > b branch]
             y0 = 1.0 / (h + 1.0);
             lambda = a - (a + b) * x;
         }
@@ -2308,42 +2320,24 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'x' must be within [0; 1]"));
     }
 
-    if !(a.is_finite() && b.is_finite() && x.is_finite()) {
+    if !x.is_finite() {
         return Ok(NAN);
+    }
+    if !a.is_finite() && !b.is_finite() {
+        return Ok(if x < 0.5 { 0.0 } else if x > 0.5 { 1.0 } else { 0.5 });
+    }
+    if !a.is_finite() {
+        return Ok(if x < 1.0 { 0.0 } else {1.0});
+    }
+    if !b.is_finite() {
+        return Ok(if x > 0.0 { 1.0 } else { 0.0 });
     }
 
     // Engine
-    let result: f64 = match x {
-        // x == 0 or x == 1
-        0.0 | 1.0 => x,
-
-        // 0 < x < 1
-        _ => {
-            if a == b && x == 0.5 {
-                0.5
-            } else {
-                // Call the translated TOMS 708 engine
-                let mut w: f64  = 0.0;   // I_x(a,b)
-                let mut w1: f64 = 0.0;   // 1 - I_x(a,b)
-                let mut ierr: i32 = 0;
-
-                bratio(a, b, x, 1.0 - x, &mut w, &mut w1, &mut ierr, false);
-
-                if ierr != 0 {
-                   return Err(PMFError::value(&format!("bratio() error code {}", ierr)));
-                }
-
-                w
-            }
-        }
-    };
+    let result: f64 = betainc_engine(a, b, x, 1.0 - x, regularized)?;
 
     // Output(s)
-    if regularized {
-        return Ok(result);
-    } else {
-        return Ok(result * beta(a, b)?);
-    }
+    return Ok(result);
 }
 
 // PYTHON

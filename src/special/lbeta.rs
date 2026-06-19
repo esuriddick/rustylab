@@ -34,20 +34,69 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
     // Engine
     let result: f64;
     if a.fract() == 0.0 && b.fract() == 0.0 {
-        result = lfactorial(a - 1.0)? + lfactorial(b - 1.0)? - lfactorial(a + b - 1.0)?;
+        let (big, small) = if a >= b { (a, b) } else { (b, a) };
+
+        if big > 1e3 && small < big * 1e-3 {
+            // Cancellation-free telescoping identity for integers:
+            // ln B(a, b) = ln (small-1)! - Σ_{k=0}^{small-1} ln(big + k)
+            // Builds the small log-difference additively instead of subtracting
+            // two near-equal huge log-factorials.
+            let n: u64 = small as u64;
+
+            // Iterative Kahan-Babuška-Neumaier compensated sum for s
+            let mut s: f64 = 0.0;
+            let mut cs: f64 = 0.0;  // First-level compensation
+            let mut ccs: f64 = 0.0; // Second-level compensation
+
+            for k in 0..n {
+                let cc: f64;
+                let term: f64 = (big + k as f64).ln();
+                let t: f64 = s + term;
+
+                // First-level compensation (Kahan-Babuška-Neumaier)
+                let c: f64 = if s.abs() >= term.abs() {
+                    (s - t) + term
+                } else {
+                    (term - t) + s
+                };
+                s = t;
+
+                // Second-level compensation (iterative Kahan-Babuška)
+                let t: f64 = cs + c;
+                if cs.abs() >= c.abs() {
+                    cc = (cs - t) + c;
+                } else {
+                    cc = (c - t) + cs;
+                }
+                cs = t;
+                ccs += cc;
+            }
+            s += cs + ccs;
+
+            result = lfactorial(small - 1.0)? - s;
+        } else {
+            result = lfactorial(a - 1.0)? + lfactorial(b - 1.0)? - lfactorial(a + b - 1.0)?;
+        }
     }
 
     else {
-        // Recurrence-shift identity to avoid catastrophic cancellation when one
-        // argument is large and the other is small.
-        let (p, q) = if a >= b { (a, b) } else { (b, a) };
-        if p > 1e3 && q / p < 1e-3 {
-            let lgamma_q: f64 = lgamma(q)?;
-            let log_ratio: f64 = 
-                lgamma(p + 2.0)? - lgamma(p + q + 2.0)?
-                + (q / (p + 1.0)).ln_1p()
-                + (q / p).ln_1p();
-            result = lgamma_q + log_ratio;
+        // Asymptotic expansion of ln B(big, small) to avoid catastrophic cancellation
+        let (big, small) = if a >= b { (a, b) } else { (b, a) };
+        if big > 1e3 && small < big * 1e-3 {
+            // ln B = lgamma(q) + [lgamma(p) - lgamma(p+q)], where the bracket is
+            // computed from the Stirling-series difference (no huge-minus-huge).
+            let x: f64 = big;
+            let d: f64 = small;
+            let xd: f64 = x + d;
+
+            let lgamma_diff: f64 =
+                (-d).mul_add(x.ln(), d)                  // -d*ln(x) + d
+                - (x + d - 0.5) * (d / x).ln_1p()             // -(x+d-0.5)*ln1p(d/x)
+                + (1.0 / 12.0)  * (d / (x * xd))              // 1/(12x) - 1/(12(x+d))
+                - (1.0 / 360.0) * (1.0 / x.powi(3) - 1.0 / xd.powi(3))
+                + (1.0 / 1260.0)* (1.0 / x.powi(5) - 1.0 / xd.powi(5));
+
+            result = lgamma(small)? + lgamma_diff;
         } else {
             result = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
         }

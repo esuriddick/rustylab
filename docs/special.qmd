@@ -135,7 +135,7 @@ If `regularized = False`, it returns the value of the non-regularized lower inco
 1.0
 
 >>> sp.gammainc(1.5, 2.5)
-0.828202855703266
+0.8282028557032658
 ```
 
 **References**
@@ -183,19 +183,20 @@ If `regularized = False`, it returns the value of the non-regularized upper inco
 >>> from rustylab import special as sp
 
 >>> sp.gammaincc(0.1, 0.5)
-0.058597554109867445
+0.05859755410986643
 
 >>> sp.gammaincc(5, 1000)
 0.0
 
 >>> sp.gammaincc(1.5, 2.5)
-0.17179714429673398
+0.1717971442967342
 ```
 
 **References**
 
 * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.2)
+* [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.7)
 * [Series Expansion](https://en.wikipedia.org/wiki/Series_expansion)
 * [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
 * [Stirling's approximation](https://en.wikipedia.org/wiki/Stirling%27s_approximation)
@@ -493,7 +494,7 @@ The natural logarithm of `n!`.
 15.104412573075518
 
 >>> sp.lfactorial(30)
-74.65823634883017
+74.65823634883016
 
 >>> sp.lfactorial(5)
 4.787491742782046

@@ -7,9 +7,8 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{NAN, MIN_POSITIVE, EPSILON};
-use crate::constants::LN_2PI;
-use crate::special::gamma::gamma;
+use core::f64::{NAN, MIN_POSITIVE, EPSILON, INFINITY};
+use crate::utils::log_prefactor;
 use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
@@ -70,33 +69,20 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
                     cs = t;
                     ccs += cc;
 
-                    if term.abs() < EPSILON * (1.0 + (sum + cs + ccs).abs()) {
+                    let comp: f64 = sum + cs + ccs;
+                    let r: f64 = x / (s + i as f64 + 1.0);
+                    let tail: f64 = if r < 1.0 {
+                        term.abs() * r / (1.0 - r)
+                    } else {
+                        INFINITY
+                    };
+                    if tail < EPSILON * comp.abs() {
                         break;
                     }
                     i += 1;
                 }
                 let sum_compensated: f64 = sum + cs + ccs;
-                let exponent: f64 = {
-
-                    // For moderate sizes of s and x, direct approach is OK
-                    if s < 64.0 || x < 64.0 {
-                        -x + s * x.ln() - lgamma_s
-                    } else {
-
-                        // Stable when x ≈ s
-                        let t: f64 = (x - s) / s;
-                        let log_x_over_s: f64 = t.ln_1p();
-
-                        // Stirling's approximation for s * ln(s) - ln(Γ(s)) (very accurate for large s)
-                        let inv_s: f64 = 1.0 / s;
-                        let inv_s3: f64 = inv_s * inv_s * inv_s;
-                        let inv_s5: f64 = inv_s3 * inv_s * inv_s;
-                        let inv_s7: f64 = inv_s5 * inv_s * inv_s;
-                        let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0 - inv_s5 / 1260.0 + inv_s7 / 1680.0;
-
-                        s.mul_add(log_x_over_s, s_ln_s_minus_lgamma) - x
-                    }
-                };
+                let exponent: f64 = log_prefactor(s, x, lgamma_s);
                 sum_compensated * exponent.exp()
 
             } else {
@@ -127,28 +113,8 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
                     i += 1;
                 }
 
-                // Calculate upper incomplete gamma
-                let exponent: f64 = {
-
-                    // For moderate sizes of s and x, direct approach is OK
-                    if s < 64.0 || x < 64.0 {
-                        -x + s * x.ln() - lgamma_s
-                    } else {
-
-                        // Stable when x ≈ s
-                        let t: f64 = (x - s) / s;
-                        let log_x_over_s: f64 = t.ln_1p();
-
-                        // Stirling's approximation for s * ln(s) - ln(Γ(s)) (very accurate for large s)
-                        let inv_s: f64 = 1.0 / s;
-                        let inv_s3: f64 = inv_s * inv_s * inv_s;
-                        let inv_s5: f64 = inv_s3 * inv_s * inv_s;
-                        let inv_s7: f64 = inv_s5 * inv_s * inv_s;
-                        let s_ln_s_minus_lgamma: f64 = s - 0.5 * (LN_2PI - s.ln()) - inv_s / 12.0 + inv_s3 / 360.0 - inv_s5 / 1260.0 + inv_s7 / 1680.0;
-
-                        s.mul_add(log_x_over_s, s_ln_s_minus_lgamma) - x
-                    }
-                };
+                // Calculate upper incomplete gamma (same cancellation-free prefactor).
+                let exponent: f64 = log_prefactor(s, x, lgamma_s);
                 let upper: f64 = h * exponent.exp();
 
                 // Convert to lower incomplete gamma
@@ -161,7 +127,11 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
     if regularized {
         return Ok(result);
     } else {
-        return Ok(result * gamma(s)?);
+        if result <= 0.0 {
+            return Ok(0.0);
+        } else {
+            return Ok((result.ln() + lgamma_s).exp());
+        }
     }
 }
 
@@ -198,7 +168,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// 1.0
 ///
 /// >>> sp.gammainc(1.5, 2.5)
-/// 0.828202855703266
+/// 0.8282028557032658
 /// ```
 /// 
 /// ## References

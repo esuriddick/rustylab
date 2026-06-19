@@ -10,6 +10,8 @@ use crate::pyerr::{PMFError, PMFResult};
 use core::f64::{NAN, INFINITY};
 use core::f64::consts::{E, PI};
 use crate::constants::TWO_SQRT_E_OVER_PI;
+use crate::special::factorial::factorial;
+use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA FUNCTION
@@ -50,19 +52,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 
         // Integer case
         _ if x.fract() == 0.0 && (x - 1.0) <= 170.0  => {
-            fn pairwise_product(factors: &[u64]) -> f64 {
-                match factors.len() {
-                    0 => 1.0,
-                    1 => factors[0] as f64,
-                    _ => {
-                        let mid: usize = factors.len() / 2;
-                        pairwise_product(&factors[..mid]) * pairwise_product(&factors[mid..])
-                    }
-                }
-            }
-            let n: u64 = x as u64;
-            let factors: Vec<u64> = (1..n).collect();
-            pairwise_product(&factors)
+            factorial(x - 1.0)?
         },
 
         // Reflection branch
@@ -103,7 +93,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
         },
 
         // Direct branch
-        _ => {
+        _ if x <= 170.0 => {
             // Iterative Kahan-Babuška-Neumaier compensated sum for s
             let mut s: f64 = GAMMA_DK[0];
             let mut cs: f64 = 0.0;  // First-level compensation
@@ -112,7 +102,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
             for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
                 let cc: f64;
                 let term: f64 = dk / (x + i as f64 - 1.0);
-                let mut t: f64 = s + term;
+                let t: f64 = s + term;
                 
                 // First-level compensation (Kahan-Babuška-Neumaier)
                 let c: f64 = if s.abs() >= term.abs() {
@@ -123,7 +113,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
                 s = t;
 
                 // Second-level compensation (iterative Kahan-Babuška)
-                t = cs + c;
+                let t: f64 = cs + c;
                 if cs.abs() >= c.abs() {
                     cc = (cs - t) + c;
                 } else {
@@ -137,6 +127,11 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 
             let z: f64 = x - 0.5;
             s * TWO_SQRT_E_OVER_PI * ((z + GAMMA_R) / E).powf(z)
+        },
+
+        // Very large values of x (> 170)
+        _ => {
+            lgamma(x)?.exp()
         }
     };
 

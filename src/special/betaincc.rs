@@ -8,8 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::NAN;
-use crate::special::beta::beta;
-use crate::special::betainc::betainc;
+use crate::utils::betainc_engine;
 
 //-----------------------------------------------------------------------------#
 // ---- COMPLEMENTED INCOMPLETE BETA FUNCTION
@@ -18,7 +17,6 @@ use crate::special::betainc::betainc;
 // RUST
 //-----------------------------------------------------------------------------#
 pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
-
     // Input(s)
     if a <= 0.0 {
         return Err(PMFError::value("Parameter 'a' must be > 0.0."));
@@ -37,22 +35,10 @@ pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = match x {
-        // x == 0 or x == 1
-        0.0 | 1.0 => 1.0 - x,
-
-        // 0 < x < 1
-        _ => {
-            betainc(b, a, 1.0 - x, true)?
-        }
-    };
+    let result: f64 = betainc_engine(b, a, 1.0 - x, x, regularized)?;
 
     // Output(s)
-    if regularized {
-        return Ok(result);
-    } else {
-        return Ok(result * beta(a, b)?);
-    }
+    return Ok(result);
 }
 
 // PYTHON
