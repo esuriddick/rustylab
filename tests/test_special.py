@@ -3,6 +3,9 @@
 #-----------------------------------------------------------------------------#
 import pytest
 from rustylab import special as rl
+import math
+import numpy as np
+import mpmath as mp
 from scipy import special as sc
 
 #-----------------------------------------------------------------------------#
@@ -18,1010 +21,573 @@ default_rel_thresh = 1e-6
 #-----------------------------------------------------------------------------#
 class Testgamma:
     def test_01(self):
-        assert rl.gamma(0.001) == pytest.approx(sc.gamma(0.001), abs=abs_thresh, rel=rel_thresh)
+        xs = np.array([0.001, 0.01, 0.1, 0.5, 1, 1.5, 2, 3.75, 5, 10, 20, 50, 100])
+        outs = np.array([rl.gamma(x) for x in xs])
+        refs = sc.gamma(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.gamma(0.01) == pytest.approx(sc.gamma(0.01), abs=abs_thresh, rel=rel_thresh)
+        xs = np.random.RandomState(42).uniform(0, 1000, 1000)
+        outs = np.array([rl.gamma(x) for x in xs])
+        refs = sc.gamma(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.gamma(0.1) == pytest.approx(sc.gamma(0.1), abs=abs_thresh, rel=rel_thresh)
+        xs = [100.5, 170, 171, 1000, 1e-6, 1e-10, 1e-15, 1e6, 1e10, 1e15, 1/3, 1/4, 2/3, 3/4, 5.5, 100.1]
+        outs = np.array([])
+        refs = np.array([])
+        for x in xs:
+            outs = np.append(outs, rl.gamma(x))
+            refs = np.append(refs, sc.gamma(x))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.gamma(0.5) == sc.gamma(0.5)
-
-    def test_05(self):
-        assert rl.gamma(1.0) == sc.gamma(1.0)
-
-    def test_06(self):
-        assert rl.gamma(1.5) == pytest.approx(sc.gamma(1.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_07(self):
-        assert rl.gamma(2.0) == sc.gamma(2.0)
-
-    def test_08(self):
-        assert rl.gamma(3.75) == pytest.approx(sc.gamma(3.75), abs=abs_thresh, rel=rel_thresh)
-
-    def test_09(self):
-        assert rl.gamma(5.0) == sc.gamma(5.0)
-
-    def test_10(self):
-        assert rl.gamma(10.0) == sc.gamma(10.0)
-
-    def test_11(self):
-        assert rl.gamma(20.0) == sc.gamma(20.0)
-
-    def test_12(self):
-        assert rl.gamma(50.0) == sc.gamma(50.0)
-
-    def test_13(self):
-        assert rl.gamma(100.0) == pytest.approx(sc.gamma(100.0), abs=abs_thresh, rel=rel_thresh)
+        for x in [-0.000001]:
+            with pytest.raises(Exception):
+                rl.gamma(x)
 
 #-----------------------------------------------------------------------------#
 # ---- LGAMMA(x)
 #-----------------------------------------------------------------------------#
 class Testlgamma:
     def test_01(self):
-        assert rl.lgamma(0.1) == pytest.approx(sc.gammaln(0.1), abs=abs_thresh, rel=rel_thresh)
+        xs = np.array([0.1, 0.25, 0.499, 0.0001, 0.5, 0.499999, 0.500001, 1, 2, 1.5, 2.5, 5, 7.5, 9.999, 10, 20, 50, 100, 1000, 1e4, 1e6])
+        outs = np.array([rl.lgamma(x) for x in xs])
+        refs = sc.gammaln(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.lgamma(0.25) == sc.gammaln(0.25)
+        xs = np.random.RandomState(42).uniform(0, 1000, 1000)
+        outs = np.array([rl.lgamma(x) for x in xs])
+        refs = sc.gammaln(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.lgamma(0.499) == pytest.approx(sc.gammaln(0.499), abs=abs_thresh, rel=rel_thresh)
+        xs = [1e-1, 1e-5, 1e-10, 1e-20, 1e1, 1e5, 1e10, 1e20, 100, 170, 171, 3.5, 10.5, 100.5, 1/3, 1/4, 2/3, 3/4, 1+1e-15, 100+1e-10]
+        outs = np.array([])
+        refs = np.array([])
+        for x in xs:
+            outs = np.append(outs, rl.lgamma(x))
+            refs = np.append(refs, sc.gammaln(x))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.lgamma(0.0001) == pytest.approx(sc.gammaln(0.0001), abs=abs_thresh, rel=rel_thresh)
-
-    def test_05(self):
-        assert rl.lgamma(0.5) == sc.gammaln(0.5)
-
-    def test_06(self):
-        assert rl.lgamma(0.499999) == pytest.approx(sc.gammaln(0.499999), abs=abs_thresh, rel=rel_thresh)
-
-    def test_07(self):
-        assert rl.lgamma(0.500001) == pytest.approx(sc.gammaln(0.500001), abs=abs_thresh, rel=rel_thresh)
-
-    def test_08(self):
-        assert rl.lgamma(1.0) == sc.gammaln(1.0)
-
-    def test_09(self):
-        assert rl.lgamma(2.0) == sc.gammaln(2.0)
-
-    def test_10(self):
-        assert rl.lgamma(1.5) == pytest.approx(sc.gammaln(1.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_11(self):
-        assert rl.lgamma(2.5) == pytest.approx(sc.gammaln(2.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_12(self):
-        assert rl.lgamma(5.0) == sc.gammaln(5.0)
-
-    def test_13(self):
-        assert rl.lgamma(7.5) == pytest.approx(sc.gammaln(7.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_14(self):
-        assert rl.lgamma(9.999) == pytest.approx(sc.gammaln(9.999), abs=abs_thresh, rel=rel_thresh)
-
-    def test_15(self):
-        assert rl.lgamma(10.0) == sc.gammaln(10.0)
-
-    def test_16(self):
-        assert rl.lgamma(20.0) == sc.gammaln(20.0)
-
-    def test_17(self):
-        assert rl.lgamma(50.0) == pytest.approx(sc.gammaln(50.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_18(self):
-        assert rl.lgamma(100.0) == sc.gammaln(100.0)
-
-    def test_19(self):
-        assert rl.lgamma(1000.0)== sc.gammaln(1000.0)
-
-    def test_20(self):
-        assert rl.lgamma(1e4) == sc.gammaln(1e4)
-
-    def test_21(self):
-        assert rl.lgamma(1e6) == sc.gammaln(1e6)
+        for x in [-0.000001]:
+            with pytest.raises(Exception):
+                rl.lgamma(x)
 
 #-----------------------------------------------------------------------------#
 # ---- GAMMAINC(s, x, regularized)
 #-----------------------------------------------------------------------------#
 class Testgammainc_reg:
     def test_01(self):
-        assert(rl.gammainc(0.1, 0.5)) == pytest.approx(sc.gammainc(0.1, 0.5), abs=abs_thresh, rel=rel_thresh)
-        
+        ss = np.array([0.1, 5, 1.5, 0.1, 0.1, 0.5, 1, 2, 5, 100, 1000, 2, 5, 1, 1])
+        xs = np.array([0.5, 1000, 2.5, 1, 0, 0, 0, 1e-6, 1e-6, 100, 1000, 1e6, 1e6, 1, 10])
+        outs = np.array([rl.gammainc(s, x, True) for (s, x) in zip(ss, xs)])
+        refs = sc.gammainc(ss, xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
     def test_02(self):
-        assert rl.gammainc(5, 1000) == sc.gammainc(5, 1000)
-        
+        ss = np.random.RandomState(42).uniform(1e-10, 1000, 1000)
+        xs = np.random.RandomState(101).uniform(1e-10, 1000, 1000)
+        outs = np.array([rl.gammainc(s, x, True) for (s, x) in zip(ss, xs)])
+        refs = sc.gammainc(ss, xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
     def test_03(self):
-        assert rl.gammainc(1.5, 2.5) == pytest.approx(sc.gammainc(1.5, 2.5), abs=abs_thresh, rel=rel_thresh)
+        ss = [1e-10, 1e6, 1, 1, 10, 1, 1e3, 1e-10, 1e3, 1, 0.5, 1e10, 1e-3]
+        xs = [1, 1e6, 1e-10, 1e3, 10, 1e6, 1, 1e-10, 1e3, 1, 1, 1e-10, 1e3]
+        outs = np.array([])
+        refs = np.array([])
+        for s in ss:
+            for x in xs:
+                outs = np.append(outs, rl.gammainc(s, x, True))
+                refs = np.append(refs, sc.gammainc(s, x))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.gammainc(0.1, 1) == pytest.approx(sc.gammainc(0.1, 1), abs=abs_thresh, rel=rel_thresh)
+        for s in [-0.000001, 0]:
+            with pytest.raises(Exception):
+                rl.gamainc(s, 1)
 
     def test_05(self):
-        value = rl.gammainc(0.1, 0)
-        assert(value) == sc.gammainc(0.1, 0)
-
-    def test_06(self):
-        assert rl.gammainc(0.5, 0) == sc.gammainc(0.5, 0)
-
-    def test_07(self):
-        assert rl.gammainc(1.0, 0) == sc.gammainc(1.0, 0)
-
-    def test_08(self):
-        assert rl.gammainc(2.0, 1e-6) == sc.gammainc(2.0, 1e-6)
-
-    def test_09(self):
-        assert rl.gammainc(5.0, 1e-6) == pytest.approx(sc.gammainc(5.0, 1e-6), abs=abs_thresh, rel=rel_thresh)
-
-    def test_10(self):
-        assert rl.gammainc(100, 100) == pytest.approx(sc.gammainc(100, 100), abs=abs_thresh, rel=rel_thresh)
-
-    def test_11(self):
-        assert rl.gammainc(1000, 1000) == pytest.approx(sc.gammainc(1000, 1000), abs=abs_thresh, rel=rel_thresh)
-
-    def test_12(self):
-        assert rl.gammainc(2.0, 1e6) == sc.gammainc(2.0, 1e6)
-
-    def test_13(self):
-        assert rl.gammainc(5.0, 1e6) == sc.gammainc(5.0, 1e6)
-
-    def test_14(self):
-        assert rl.gammainc(1.0, 1.0) == pytest.approx(sc.gammainc(1.0, 1.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_15(self):
-        assert rl.gammainc(1.0, 10.0) == sc.gammainc(1.0, 10.0)
+        for x in [-0.000001]:
+            with pytest.raises(Exception):
+                rl.gamainc(1, x)
 
 class Testgammainc_nonreg:
     def test_01(self):
-        assert rl.gammainc(0.1, 0.5, False) == sc.gammainc(0.1, 0.5) * sc.gamma(0.1)
-        
+        ss = np.array([0.1, 5, 1.5, 0.1, 0.1, 0.5, 1, 2, 5, 100, 1000, 2, 5, 1, 1])
+        xs = np.array([0.5, 1000, 2.5, 1, 0, 0, 0, 1e-6, 1e-6, 100, 1000, 1e6, 1e6, 1, 10])
+        outs = np.array([rl.gammainc(s, x, False) for (s, x) in zip(ss, xs)])
+        refs = sc.gammainc(ss, xs)  * sc.gamma(ss)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
     def test_02(self):
-        assert rl.gammainc(5, 1000, False) == sc.gammainc(5, 1000) * sc.gamma(5)
-        
+        ss = np.random.RandomState(42).uniform(1e-10, 171.5, 1000)
+        xs = np.random.RandomState(101).uniform(1e-10, 1000, 1000)
+        outs = np.array([rl.gammainc(s, x, False) for (s, x) in zip(ss, xs)])
+        refs = sc.gammainc(ss, xs) * sc.gamma(ss)
+        nonzero = refs != 0.0
+        assert np.all(outs[nonzero] == pytest.approx(refs[nonzero], abs=abs_thresh, rel=rel_thresh))
+        assert np.all(outs[~nonzero] == pytest.approx(refs[~nonzero], abs=abs_thresh))
+
     def test_03(self):
-        assert rl.gammainc(1.5, 2.5, False) == pytest.approx(sc.gammainc(1.5, 2.5) * sc.gamma(1.5), abs=abs_thresh, rel=rel_thresh)
+        ss = np.array([1e-10, 171.5, 1, 1, 10, 1, 160, 1e-10, 160, 1, 0.5, 171.123, 1e-3])
+        xs = np.array([1, 1e6, 1e-10, 1e3, 10, 1e6, 1, 1e-10, 1e3, 1, 1, 1e-10, 1e3])
+        outs = np.array([])
+        refs = np.array([])
+        for s in ss:
+            for x in xs:
+                outs = np.append(outs, rl.gammainc(s, x, False))
+                refs = np.append(refs, float(mp.gammainc(s, 0, x, regularized = False)))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.gammainc(0.1, 1, False) == pytest.approx(sc.gammainc(0.1, 1) * sc.gamma(0.1), abs=abs_thresh, rel=rel_thresh)
+        for s in [-0.000001, 0]:
+            with pytest.raises(Exception):
+                rl.gamainc(s, 1)
 
     def test_05(self):
-        assert rl.gammainc(0.1, 0, False) == sc.gammainc(0.1, 0) * sc.gamma(0.1)
-
-    def test_06(self):
-        assert rl.gammainc(0.5, 0, False) == sc.gammainc(0.5, 0) * sc.gamma(0.5)
-
-    def test_07(self):
-        assert rl.gammainc(1.0, 0, False) == sc.gammainc(1.0, 0) * sc.gamma(1.0)
-
-    def test_08(self):
-        assert rl.gammainc(2.0, 1e-6, False) == sc.gammainc(2.0, 1e-6) * sc.gamma(2.0)
-
-    def test_09(self):
-        assert rl.gammainc(5.0, 1e-6, False) == pytest.approx(sc.gammainc(5.0, 1e-6) * sc.gamma(5.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_10(self):
-        assert rl.gammainc(100, 100, False) == pytest.approx(sc.gammainc(100, 100) * sc.gamma(100), abs=abs_thresh, rel=rel_thresh)
-
-    def test_11(self):
-        assert rl.gammainc(1000, 1000, False) == sc.gammainc(1000, 1000) * sc.gamma(1000)
-
-    def test_12(self):
-        assert rl.gammainc(2.0, 1e6, False) == sc.gammainc(2.0, 1e6) * sc.gamma(2.0)
-
-    def test_13(self):
-        assert rl.gammainc(5.0, 1e6, False) == sc.gammainc(5.0, 1e6) * sc.gamma(5.0)
-
-    def test_14(self):
-        assert rl.gammainc(1.0, 1.0, False) == pytest.approx(sc.gammainc(1.0, 1.0) * sc.gamma(1.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_15(self):
-        assert rl.gammainc(1.0, 10.0, False) == sc.gammainc(1.0, 10.0) * sc.gamma(1.0)
+        for x in [-0.000001]:
+            with pytest.raises(Exception):
+                rl.gamainc(1, x)
 
 #-----------------------------------------------------------------------------#
 # ---- GAMMAINCC(s, x, regularized)
 #-----------------------------------------------------------------------------#
 class Testgammaincc_reg:
     def test_01(self):
-        assert rl.gammaincc(0.1, 0.5) == pytest.approx(sc.gammaincc(0.1, 0.5), abs=abs_thresh, rel=rel_thresh)
-        
+        ss = np.array([0.1, 5, 1.5, 0.1, 0.1, 0.5, 1, 2, 5, 100, 1000, 2, 5, 1, 1])
+        xs = np.array([0.5, 1000, 2.5, 1, 0, 0, 0, 1e-6, 1e-6, 100, 1000, 1e6, 1e6, 1, 10])
+        outs = np.array([rl.gammaincc(s, x, True) for (s, x) in zip(ss, xs)])
+        refs = sc.gammaincc(ss, xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
     def test_02(self):
-        assert rl.gammaincc(5, 1000) == sc.gammaincc(5, 1000)
-        
+        ss = np.random.RandomState(42).uniform(1e-10, 1000, 1000)
+        xs = np.random.RandomState(101).uniform(1e-10, 1000, 1000)
+        outs = np.array([rl.gammaincc(s, x, True) for (s, x) in zip(ss, xs)])
+        refs = sc.gammaincc(ss, xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
     def test_03(self):
-        assert rl.gammaincc(1.5, 2.5) == pytest.approx(sc.gammaincc(1.5, 2.5), abs=abs_thresh, rel=rel_thresh)
+        ss = np.array([1e-10, 1e6, 1, 1, 10, 1, 1e3, 1e-10, 1e3, 1, 0.5, 1e10, 1e-3])
+        xs = np.array([1, 1e6, 1e-10, 1e3, 10, 1e6, 1, 1e-10, 1e3, 1, 1, 1e-10, 1e3])
+        outs = np.array([])
+        refs = np.array([])
+        for s in ss:
+            for x in xs:
+                outs = np.append(outs, rl.gammaincc(s, x, True))
+                refs = np.append(refs, sc.gammaincc(s, x))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.gammaincc(0.1, 1) == pytest.approx(sc.gammaincc(0.1, 1), abs=abs_thresh, rel=rel_thresh)
+        for s in [-0.000001, 0]:
+            with pytest.raises(Exception):
+                rl.gamaincc(s, 1)
 
     def test_05(self):
-        assert rl.gammaincc(0.1, 0) == sc.gammaincc(0.1, 0)
-
-    def test_06(self):
-        assert rl.gammaincc(0.5, 0) == sc.gammaincc(0.5, 0)
-
-    def test_07(self):
-        assert rl.gammaincc(1.0, 0) == sc.gammaincc(1.0, 0)
-
-    def test_08(self):
-        assert rl.gammaincc(2.0, 1e-6) == sc.gammaincc(2.0, 1e-6)
-
-    def test_09(self):
-        assert rl.gammaincc(5.0, 1e-6) == sc.gammaincc(5.0, 1e-6)
-
-    def test_10(self):
-        assert rl.gammaincc(100, 100) == pytest.approx(sc.gammaincc(100, 100), abs=abs_thresh, rel=rel_thresh)
-
-    def test_11(self):
-        assert rl.gammaincc(1000, 1000) == pytest.approx(sc.gammaincc(1000, 1000), abs=abs_thresh, rel=rel_thresh)
-
-    def test_12(self):
-        assert rl.gammaincc(2.0, 1e6) == sc.gammaincc(2.0, 1e6)
-
-    def test_13(self):
-        assert rl.gammaincc(5.0, 1e6) == sc.gammaincc(5.0, 1e6)
-
-    def test_14(self):
-        assert rl.gammaincc(1.0, 1.0) == pytest.approx(sc.gammaincc(1.0, 1.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_15(self):
-        assert rl.gammaincc(1.0, 10.0) == sc.gammaincc(1.0, 10.0)
+        for x in [-0.000001]:
+            with pytest.raises(Exception):
+                rl.gamaincc(1, x)
 
 class Testgammaincc_nonreg:
     def test_01(self):
-        assert rl.gammaincc(0.1, 0.5, False) == pytest.approx(sc.gammaincc(0.1, 0.5) * sc.gamma(0.1), abs=abs_thresh, rel=rel_thresh)
-        
+        ss = np.array([0.1, 5, 1.5, 0.1, 0.1, 0.5, 1, 2, 5, 100, 1000, 2, 5, 1, 1])
+        xs = np.array([0.5, 1000, 2.5, 1, 0, 0, 0, 1e-6, 1e-6, 100, 1000, 1e6, 1e6, 1, 10])
+        outs = np.array([rl.gammaincc(s, x, False) for (s, x) in zip(ss, xs)])
+        refs = sc.gammaincc(ss, xs)  * sc.gamma(ss)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
     def test_02(self):
-        assert rl.gammaincc(5, 1000, False) == sc.gammaincc(5, 1000) * sc.gamma(5)
-        
+        ss = np.random.RandomState(42).uniform(1e-10, 171.5, 1000)
+        xs = np.random.RandomState(101).uniform(1e-10, 1000, 1000)
+        outs = np.array([rl.gammaincc(s, x, False) for (s, x) in zip(ss, xs)])
+        refs = sc.gammaincc(ss, xs) * sc.gamma(ss)
+        nonzero = refs != 0.0
+        assert np.all(outs[nonzero] == pytest.approx(refs[nonzero], abs=abs_thresh, rel=rel_thresh))
+        assert np.all(outs[~nonzero] == pytest.approx(refs[~nonzero], abs=abs_thresh))
+
     def test_03(self):
-        assert rl.gammaincc(1.5, 2.5, False) == pytest.approx(sc.gammaincc(1.5, 2.5) * sc.gamma(1.5), abs=abs_thresh, rel=rel_thresh)
+        ss = np.array([1e-10, 171.5, 1, 1, 10, 1, 160, 1e-10, 160, 1, 0.5, 171.123, 1e-3])
+        xs = np.array([1, 1e6, 1e-10, 1e3, 10, 1e6, 1, 1e-10, 1e3, 1, 1, 1e-10, 1e3])
+        outs = np.array([])
+        refs = np.array([])
+        for s in ss:
+            for x in xs:
+                outs = np.append(outs, rl.gammaincc(s, x, False))
+                refs = np.append(refs, sc.gammaincc(s, x) * sc.gamma(s))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.gammaincc(0.1, 1, False) == pytest.approx(sc.gammaincc(0.1, 1) * sc.gamma(0.1), abs=abs_thresh, rel=rel_thresh)
+        for s in [-0.000001, 0]:
+            with pytest.raises(Exception):
+                rl.gamaincc(s, 1)
 
     def test_05(self):
-        assert rl.gammaincc(0.1, 0, False) == pytest.approx(sc.gammaincc(0.1, 0) * sc.gamma(0.1), abs=abs_thresh, rel=rel_thresh)
-
-    def test_06(self):
-        assert rl.gammaincc(0.5, 0, False) == sc.gammaincc(0.5, 0) * sc.gamma(0.5)
-
-    def test_07(self):
-        assert rl.gammaincc(1.0, 0, False) == sc.gammaincc(1.0, 0) * sc.gamma(1.0)
-
-    def test_08(self):
-        assert rl.gammaincc(2.0, 1e-6, False) == sc.gammaincc(2.0, 1e-6) * sc.gamma(2.0)
-
-    def test_09(self):
-        assert rl.gammaincc(5.0, 1e-6, False) == sc.gammaincc(5.0, 1e-6) * sc.gamma(5.0)
-
-    def test_10(self):
-        assert rl.gammaincc(100, 100, False) == pytest.approx(sc.gammaincc(100, 100) * sc.gamma(100), abs=abs_thresh, rel=rel_thresh)
-
-    def test_11(self):
-        assert rl.gammaincc(1000, 1000, False) == sc.gammaincc(1000, 1000) * sc.gamma(1000)
-
-    def test_12(self):
-        assert rl.gammaincc(2.0, 1e6, False) == sc.gammaincc(2.0, 1e6) * sc.gamma(2.0)
-
-    def test_13(self):
-        assert rl.gammaincc(5.0, 1e6, False) == sc.gammaincc(5.0, 1e6) * sc.gamma(5.0)
-
-    def test_14(self):
-        assert rl.gammaincc(1.0, 1.0, False) == pytest.approx(sc.gammaincc(1.0, 1.0) * sc.gamma(1.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_15(self):
-        assert rl.gammaincc(1.0, 10.0, False) == pytest.approx(sc.gammaincc(1.0, 10.0) * sc.gamma(1.0), abs=abs_thresh, rel=rel_thresh)
+        for x in [-0.000001]:
+            with pytest.raises(Exception):
+                rl.gamaincc(1, x)
 
 #-----------------------------------------------------------------------------#
 # ---- BETA(a, b)
 #-----------------------------------------------------------------------------#
 class Testbeta:
     def test_01(self):
-        assert rl.beta(2.0, 3.0) == sc.beta(2.0, 3.0)
+        As = np.array([2, 0.5, 1, 0.0001, 1000, 0.1, 1000, 0.000001, 1e6])
+        Bs = np.array([3, 0.5, 1, 0.0001, 1000, 1000, 0.1, 0.000001, 1e6])
+        outs = np.array([rl.beta(a, b) for (a, b) in zip(As, Bs)])
+        refs = sc.beta(As, Bs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.beta(0.5, 0.5) == sc.beta(0.5, 0.5)
+        As = np.random.RandomState(42).uniform(1e-10, 1000, 1000)
+        Bs = np.random.RandomState(101).uniform(1e-10, 1000, 1000)
+        outs = np.array([rl.beta(a, b) for (a, b) in zip(As, Bs)])
+        refs = sc.beta(As, Bs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.beta(1.0, 1.0) == sc.beta(1.0, 1.0)
+        As = np.array([10**(-6), 1, 10**(-6), 10**6, 1, 10**6, 0.1, 10, 0.5, 10**(-10)])
+        Bs = np.array([1, 10**(-6), 10**(-6), 1, 10**6, 10**6, 10, 0.1, 1, 1])
+        outs = np.array([])
+        refs = np.array([])
+        for a in As:
+            for b in Bs:
+                outs = np.append(outs, rl.beta(a, b))
+                refs = np.append(refs, float(mp.beta(a, b)))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.beta(0.0001, 0.0001) == pytest.approx(sc.beta(0.0001, 0.0001), abs=abs_thresh, rel=rel_thresh)
+        for a in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.beta(a, 1)
 
     def test_05(self):
-        assert rl.beta(1000.0, 1000.0) == sc.beta(1000.0, 1000.0)
-
-    def test_06(self):
-        assert rl.beta(0.1, 1000.0) == pytest.approx(sc.beta(0.1, 1000.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_07(self):
-        assert rl.beta(1000.0, 0.1) == pytest.approx(sc.beta(1000.0, 0.1), abs=abs_thresh, rel=rel_thresh)
-
-    def test_08(self):
-        assert rl.beta(0.000001, 0.000001) == pytest.approx(sc.beta(0.000001, 0.000001), abs=abs_thresh, rel=rel_thresh)
-
-    def test_09(self):
-        assert rl.beta(1e6, 1e6) == sc.beta(1e6, 1e6)
+        for b in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.beta(1, b)
 
 #-----------------------------------------------------------------------------#
 # ---- LBETA(a, b)
 #-----------------------------------------------------------------------------#
 class Testlbeta:
     def test_01(self):
-        assert rl.lbeta(2.0, 3.0) == pytest.approx(sc.betaln(2.0, 3.0), abs=abs_thresh, rel=rel_thresh)
+        As = np.array([2, 0.5, 1, 0.0001, 1000, 0.1, 1000, 0.000001, 1e6])
+        Bs = np.array([3, 0.5, 1, 0.0001, 1000, 1000, 0.1, 0.000001, 1e6])
+        outs = np.array([rl.lbeta(a, b) for (a, b) in zip(As, Bs)])
+        refs = sc.betaln(As, Bs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.lbeta(0.5, 0.5) == sc.betaln(0.5, 0.5)
+        As = np.random.RandomState(42).uniform(1e-10, 1000, 1000)
+        Bs = np.random.RandomState(101).uniform(1e-10, 1000, 1000)
+        outs = np.array([rl.lbeta(a, b) for (a, b) in zip(As, Bs)])
+        refs = sc.betaln(As, Bs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.lbeta(1.0, 1.0) == sc.betaln(1.0, 1.0)
+        As = np.array([10**(-6), 1, 10**(-6), 10**6, 1, 10**6, 0.1, 10, 0.5, 10**(-10)])
+        Bs = np.array([1, 10**(-6), 10**(-6), 1, 10**6, 10**6, 10, 0.1, 1, 1])
+        outs = np.array([])
+        refs = np.array([])
+        for a in As:
+            for b in Bs:
+                outs = np.append(outs, rl.lbeta(a, b))
+                refs = np.append(refs, float(mp.log(mp.beta(a, b))))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.lbeta(0.0001, 0.0001) == pytest.approx(sc.betaln(0.0001, 0.0001), abs=abs_thresh, rel=rel_thresh)
+        for a in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.lbeta(a, 1)
 
     def test_05(self):
-        assert rl.lbeta(1000.0, 1000.0) == sc.betaln(1000.0, 1000.0)
-
-    def test_06(self):
-        assert rl.lbeta(0.1, 1000.0) == pytest.approx(sc.betaln(0.1, 1000.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_07(self):
-        assert rl.lbeta(1000.0, 0.1) == pytest.approx(sc.betaln(1000.0, 0.1), abs=abs_thresh, rel=rel_thresh)
-
-    def test_08(self):
-        assert rl.lbeta(0.000001, 0.000001) == pytest.approx(sc.betaln(0.000001, 0.000001), abs=abs_thresh, rel=rel_thresh)
-
-    def test_09(self):
-        assert rl.lbeta(1e6, 1e6) == sc.betaln(1e6, 1e6)
+        for b in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.lbeta(1, b)
 
 #-----------------------------------------------------------------------------#
 # ---- BETAINC(a, b, x, regularized)
 #-----------------------------------------------------------------------------#
 class Testbetainc_reg:
     def test_01(self):
-        assert rl.betainc(1.0, 1.0, 0.0) == sc.betainc(1.0, 1.0, 0.0)
+        As = np.array([1, 1, 0.5, 2, 5, 3, 0.1, 10, 20, 0.01, 100, 0.5, 100, 25, 1e-6, 1e6, 25, 10, 10, 25, 25, 1e5, 1e4, 1025, 1000, 0.5, 1, 2.5, 123, 101, 1e8, 1e10, 3e10])
+        Bs = np.array([1, 1, 0.5, 3, 2, 3, 0.1, 20, 10, 0.01, 100, 100, 0.5, 25, 1e-6, 1e6+1, 25, 5, 5, 25, 25, 1e5+1, 1e4+1, 1000, 1000, 5, 20, 3, 456, 404, 1e8+1, 1e10+1, 3e10+1])
+        xs = np.array([0, 1, 0.5, 0.5, 0.3, 0.7, 0.9, 0.99, 0.01, 0.5, 0.5, 0.99, 0.01, 0.51, 0.5, 0.5, 0.49, 0.7, 0.3, 0.7, 0.3, 0.5, 0.5, 0.345, 0.49, 0.2, 0.1, 0.4, 0.789, 0.1337, 0.5, 0.5, 0.5])
+        outs = np.array([rl.betainc(a, b, x, True) for a, b, x in zip(As, Bs, xs)])
+        refs = sc.betainc(As, Bs, xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.betainc(1.0, 1.0, 1.0) == sc.betainc(1.0, 1.0, 1.0)
+        As = np.random.RandomState(42).uniform(0.0001, 1000, 1000)
+        Bs = np.random.RandomState(101).uniform(0.0001, 1000, 1000)
+        xs = np.random.RandomState(404).uniform(0, 1, 1000)
+        outs = np.array([rl.betainc(a, b, x, True) for a, b, x in zip(As, Bs, xs)])
+        refs = sc.betainc(As, Bs, xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.betainc(0.5, 0.5, 0.5) == pytest.approx(sc.betainc(0.5, 0.5, 0.5), abs=abs_thresh, rel=rel_thresh)
+        As = np.array([10**(-10), 10**6, 0.1, 1, 1, 1, 0.3, 2, 10**(-12), 10**6])
+        Bs = np.array([10**(-10), 10**6, 100, 1, 1, 100, 0.7, 3, 1, 1])
+        xs = np.array([0.5, 10**(-16), 1 - 10**(-16), 10**(-6)])
+        outs = np.array([])
+        refs = np.array([])
+        for a in As:
+            for b in Bs:
+                for x in xs:
+                    outs = np.append(outs, rl.betainc(a, b, x, True))
+                    refs = np.append(refs, sc.betainc(a, b, x))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.betainc(1e-6, 1e-6, 0.5) == pytest.approx(sc.betainc(1e-6, 1e-6, 0.5), abs=abs_thresh, rel=rel_thresh)
+        for a in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.betainc(a, 1, 0.5, True)
 
     def test_05(self):
-        assert rl.betainc(1e6, 1e6+1, 0.5) == pytest.approx(sc.betainc(1e6, 1e6+1, 0.5), abs=abs_thresh, rel=rel_thresh)
+        for b in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.betainc(1, b, 0.5, True)
 
     def test_06(self):
-        assert rl.betainc(2.0, 3.0, 0.5) == sc.betainc(2.0, 3.0, 0.5)
-
-    def test_07(self):
-        assert rl.betainc(5.0, 2.0, 0.3) == pytest.approx(sc.betainc(5.0, 2.0, 0.3), abs=abs_thresh, rel=rel_thresh)
-
-    def test_08(self):
-        assert rl.betainc(3.0, 3.0, 0.7) == pytest.approx(sc.betainc(3.0, 3.0, 0.7), abs=abs_thresh, rel=rel_thresh)
-
-    def test_09(self):
-        assert rl.betainc(0.1, 0.1, 0.9) == pytest.approx(sc.betainc(0.1, 0.1, 0.9), abs=abs_thresh, rel=rel_thresh)
-
-    def test_10(self):
-        assert rl.betainc(10.0, 20.0, 0.99) == sc.betainc(10.0, 20.0, 0.99)
-
-    def test_11(self):
-        assert rl.betainc(20.0, 10.0, 0.01) == pytest.approx(sc.betainc(20.0, 10.0, 0.01), abs=abs_thresh, rel=rel_thresh)
-
-    def test_12(self):
-        assert rl.betainc(0.01, 0.01, 0.5) == pytest.approx(sc.betainc(0.01, 0.01, 0.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_13(self):
-        assert rl.betainc(100.0, 100.0, 0.5) == pytest.approx(sc.betainc(100.0, 100.0, 0.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_14(self):
-        assert rl.betainc(0.5, 100.0, 0.99) == sc.betainc(0.5, 100.0, 0.99)
-
-    def test_15(self):
-        assert rl.betainc(100.0, 0.5, 0.01) == pytest.approx(sc.betainc(100.0, 0.5, 0.01), abs=abs_thresh, rel=rel_thresh)
-
-    def test_16(self):
-        assert rl.betainc(25, 25, 0.51) == pytest.approx(sc.betainc(25, 25, 0.51), abs=abs_thresh, rel=rel_thresh)
-
-    def test_17(self):
-        assert rl.betainc(25, 25, 0.49) == pytest.approx(sc.betainc(25, 25, 0.49), abs=abs_thresh, rel=rel_thresh)
-
-    def test_18(self):
-        assert rl.betainc(10, 5, 0.7) == pytest.approx(sc.betainc(10, 5, 0.7), abs=abs_thresh, rel=rel_thresh)
-
-    def test_19(self):
-        assert rl.betainc(10, 5, 0.3) == pytest.approx(sc.betainc(10, 5, 0.3), abs=abs_thresh, rel=rel_thresh)
-
-    def test_20(self):
-        assert rl.betainc(25, 25, 0.7) == pytest.approx(sc.betainc(25, 25, 0.7), abs=abs_thresh, rel=rel_thresh)
-
-    def test_21(self):
-        assert rl.betainc(25, 25, 0.3) == pytest.approx(sc.betainc(25, 25, 0.3), abs=abs_thresh, rel=rel_thresh)
-
-    def test_22(self):
-        assert rl.betainc(1e5, 1e5+1, 0.5) == pytest.approx(sc.betainc(1e5, 1e5+1, 0.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_23(self):
-        assert rl.betainc(1e4, 1e4+1, 0.5) == pytest.approx(sc.betainc(1e4, 1e4+1, 0.5), abs=abs_thresh, rel=rel_thresh)
-    
-    def test_24(self):
-        assert rl.betainc(1025, 1000, 0.345) == pytest.approx(sc.betainc(1025, 1000, 0.345), abs=abs_thresh, rel=rel_thresh)
-
-    def test_25(self):
-        assert rl.betainc(1000, 1000, 0.49) == pytest.approx(sc.betainc(1000, 1000, 0.49), abs=abs_thresh, rel=rel_thresh)
-
-    def test_26(self):
-        assert rl.betainc(0.5, 5.0, 0.2) == sc.betainc(0.5, 5.0, 0.2)
-
-    def test_27(self):
-        assert rl.betainc(1, 20, 0.1) == pytest.approx(sc.betainc(1, 20, 0.1), abs=abs_thresh, rel=rel_thresh)
-
-    def test_28(self):
-        assert rl.betainc(2.5, 3.0, 0.4) == pytest.approx(sc.betainc(2.5, 3.0, 0.4), abs=abs_thresh, rel=rel_thresh)
-
-    def test_29(self):
-        assert rl.betainc(123, 456, 0.789) == sc.betainc(123, 456, 0.789)
-
-    def test_30(self):
-        assert rl.betainc(101, 404, 0.1337) == pytest.approx(sc.betainc(101, 404, 0.1337), abs=abs_thresh, rel=rel_thresh)
-
-    def test_31(self):
-        assert rl.betainc(1e8, 1e8+1, 0.5) == pytest.approx(sc.betainc(1e8, 1e8+1, 0.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_32(self):
-        assert rl.betainc(1e10, 1e10+1, 0.5) == pytest.approx(sc.betainc(1e10, 1e10+1, 0.5), abs=abs_thresh, rel=rel_thresh)
-        
-    def test_33(self):
-        assert rl.betainc(3e10, 3e10+1, 0.5) == pytest.approx(sc.betainc(3e10, 3e10+1, 0.5), abs=abs_thresh, rel=rel_thresh)
+        for x in [-0.0001, 1.0001]:
+            with pytest.raises(Exception):
+                assert rl.betainc(1, 1, x, True)
 
 class Testbetainc_nonreg:
     def test_01(self):
-        assert rl.betainc(1.0, 1.0, 0.0, False) == sc.betainc(1.0, 1.0, 0.0) * sc.beta(1.0, 1.0)
+        As = np.array([1, 1, 0.5, 2, 5, 3, 0.1, 10, 20, 0.01, 100, 0.5, 100, 25, 1e-6, 1e6, 25, 10, 10, 25, 25, 1e5, 1e4, 1025, 1000, 0.5, 1, 2.5, 123, 101, 1e8, 1e10, 3e10])
+        Bs = np.array([1, 1, 0.5, 3, 2, 3, 0.1, 20, 10, 0.01, 100, 100, 0.5, 25, 1e-6, 1e6+1, 25, 5, 5, 25, 25, 1e5+1, 1e4+1, 1000, 1000, 5, 20, 3, 456, 404, 1e8+1, 1e10+1, 3e10+1])
+        xs = np.array([0, 1, 0.5, 0.5, 0.3, 0.7, 0.9, 0.99, 0.01, 0.5, 0.5, 0.99, 0.01, 0.51, 0.5, 0.5, 0.49, 0.7, 0.3, 0.7, 0.3, 0.5, 0.5, 0.345, 0.49, 0.2, 0.1, 0.4, 0.789, 0.1337, 0.5, 0.5, 0.5])
+        outs = np.array([rl.betainc(a, b, x, False) for a, b, x in zip(As, Bs, xs)])
+        refs = sc.betainc(As, Bs, xs) * sc.beta(As, Bs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.betainc(1.0, 1.0, 1.0, False) == sc.betainc(1.0, 1.0, 1.0) * sc.beta(1.0, 1.0)
+        As = np.random.RandomState(42).uniform(0.0001, 1000, 1000)
+        Bs = np.random.RandomState(101).uniform(0.0001, 1000, 1000)
+        xs = np.random.RandomState(404).uniform(0, 1, 1000)
+        outs = np.array([rl.betainc(a, b, x, False) for a, b, x in zip(As, Bs, xs)])
+        refs = sc.betainc(As, Bs, xs) * sc.beta(As, Bs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.betainc(0.5, 0.5, 0.5, False) == pytest.approx(sc.betainc(0.5, 0.5, 0.5) * sc.beta(0.5, 0.5), abs=abs_thresh, rel=rel_thresh)
+        As = np.array([1**(-10), 1**10, 0.1, 1, 1, 1, 0.3, 2, 1**(-12), 1**10])
+        Bs = np.array([1**(-10), 1**10, 100, 1, 1, 100, 0.7, 3, 1, 1])
+        xs = np.array([0.5, 1**(-6), 1 - 1**(6), 1**(-6)])
+        outs = np.array([])
+        refs = np.array([])
+        for a in As:
+            for b in Bs:
+                for x in xs:
+                    outs = np.append(outs, rl.betainc(a, b, x, False))
+                    refs = np.append(refs, float(mp.betainc(a, b, 0, x, False)))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.betainc(1e-6, 1e-6, 0.5, False) == pytest.approx(sc.betainc(1e-6, 1e-6, 0.5) * sc.beta(1e-6, 1e-6), abs=abs_thresh, rel=rel_thresh)
+        for a in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.betainc(a, 1, 0.5, False)
 
     def test_05(self):
-        assert rl.betainc(1e6, 1e6+1, 0.5, False) == sc.betainc(1e6, 1e6+1, 0.5) * sc.beta(1e6, 1e6+1)
+        for b in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.betainc(1, b, 0.5, False)
 
     def test_06(self):
-        assert rl.betainc(2.0, 3.0, 0.5, False) == sc.betainc(2.0, 3.0, 0.5) * sc.beta(2.0, 3.0)
-
-    def test_07(self):
-        assert rl.betainc(5.0, 2.0, 0.3, False) == pytest.approx(sc.betainc(5.0, 2.0, 0.3) * sc.beta(5.0, 2.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_08(self):
-        assert rl.betainc(3.0, 3.0, 0.7, False) == pytest.approx(sc.betainc(3.0, 3.0, 0.7) * sc.beta(3.0, 3.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_09(self):
-        assert rl.betainc(0.1, 0.1, 0.9, False) == pytest.approx(sc.betainc(0.1, 0.1, 0.9) * sc.beta(0.1, 0.1), abs=abs_thresh, rel=rel_thresh)
-
-    def test_10(self):
-        assert rl.betainc(10.0, 20.0, 0.99, False) == pytest.approx(sc.betainc(10.0, 20.0, 0.99) * sc.beta(10.0, 20.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_11(self):
-        assert rl.betainc(20.0, 10.0, 0.01, False) == pytest.approx(sc.betainc(20.0, 10.0, 0.01) * sc.beta(20.0, 10.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_12(self):
-        assert rl.betainc(0.01, 0.01, 0.5, False) == pytest.approx(sc.betainc(0.01, 0.01, 0.5) * sc.beta(0.01, 0.01), abs=abs_thresh, rel=rel_thresh)
-
-    def test_13(self):
-        assert rl.betainc(100.0, 100.0, 0.5, False) == pytest.approx(sc.betainc(100.0, 100.0, 0.5) * sc.beta(100.0, 100.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_14(self):
-        assert rl.betainc(0.5, 100.0, 0.99, False) == pytest.approx(sc.betainc(0.5, 100.0, 0.99) * sc.beta(0.5, 100.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_15(self):
-        assert rl.betainc(100.0, 0.5, 0.01, False) == pytest.approx(sc.betainc(100.0, 0.5, 0.01) * sc.beta(100.0, 0.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_16(self):
-        assert rl.betainc(25, 25, 0.51, False) == pytest.approx(sc.betainc(25, 25, 0.51) * sc.beta(25, 25), abs=abs_thresh, rel=rel_thresh)
-
-    def test_17(self):
-        assert rl.betainc(25, 25, 0.49, False) == pytest.approx(sc.betainc(25, 25, 0.49) * sc.beta(25, 25), abs=abs_thresh, rel=rel_thresh)
-
-    def test_18(self):
-        assert rl.betainc(10, 5, 0.7, False) == pytest.approx(sc.betainc(10, 5, 0.7) * sc.beta(10, 5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_19(self):
-        assert rl.betainc(10, 5, 0.3, False) == pytest.approx(sc.betainc(10, 5, 0.3) * sc.beta(10, 5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_20(self):
-        assert rl.betainc(25, 25, 0.7, False) == pytest.approx(sc.betainc(25, 25, 0.7) * sc.beta(25, 25), abs=abs_thresh, rel=rel_thresh)
-
-    def test_21(self):
-        assert rl.betainc(25, 25, 0.3, False) == pytest.approx(sc.betainc(25, 25, 0.3) * sc.beta(25, 25), abs=abs_thresh, rel=rel_thresh)
-
-    def test_22(self):
-        assert rl.betainc(1e5, 1e5+1, 0.5, False) == sc.betainc(1e5, 1e5+1, 0.5) * sc.beta(1e5, 1e5+1)
-
-    def test_23(self):
-        assert rl.betainc(1e4, 1e4+1, 0.5, False) == sc.betainc(1e4, 1e4+1, 0.5) * sc.beta(1e4, 1e4+1)
-
-    def test_24(self):
-        assert rl.betainc(1025, 1000, 0.345, False) == sc.betainc(1025, 1000, 0.345) * sc.beta(1025, 1000)
-
-    def test_25(self):
-        assert rl.betainc(1000, 1000, 0.49, False) == sc.betainc(1000, 1000, 0.49) * sc.beta(1000, 1000)
-
-    def test_26(self):
-        assert rl.betainc(0.5, 5.0, 0.2, False) == pytest.approx(sc.betainc(0.5, 5.0, 0.2) * sc.beta(0.5, 5.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_27(self):
-        assert rl.betainc(1, 20, 0.1, False) == pytest.approx(sc.betainc(1, 20, 0.1) * sc.beta(1, 20), abs=abs_thresh, rel=rel_thresh)
-
-    def test_28(self):
-        assert rl.betainc(2.5, 3.0, 0.4, False) == pytest.approx(sc.betainc(2.5, 3.0, 0.4) * sc.beta(2.5, 3.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_29(self):
-        assert rl.betainc(123, 456, 0.789, False) == pytest.approx(sc.betainc(123, 456, 0.789) * sc.beta(123, 456), abs=abs_thresh, rel=rel_thresh)
-
-    def test_30(self):
-        assert rl.betainc(101, 404, 0.1337, False) == pytest.approx(sc.betainc(101, 404, 0.1337) * sc.beta(101, 404), abs=abs_thresh, rel=rel_thresh)
-
-    def test_31(self):
-        assert rl.betainc(1e8, 1e8+1, 0.5, False) == sc.betainc(1e8, 1e8+1, 0.5) * sc.beta(1e8, 1e8+1)
-
-    def test_32(self):
-        assert rl.betainc(1e10, 1e10+1, 0.5, False) == sc.betainc(1e10, 1e10+1, 0.5) * sc.beta(1e10, 1e10+1)
-
-    def test_33(self):
-        assert rl.betainc(3e10, 3e10+1, 0.5, False) == sc.betainc(3e10, 3e10+1, 0.5) * sc.beta(1e10, 1e10+1)
+        for x in [-0.0001, 1.0001]:
+            with pytest.raises(Exception):
+                assert rl.betainc(1, 1, x, False)
 
 #-----------------------------------------------------------------------------#
 # ---- BETAINCC(a, b, x, regularized)
 #-----------------------------------------------------------------------------#
 class Testbetaincc_reg:
     def test_01(self):
-        assert rl.betaincc(1.0, 1.0, 0.0) == sc.betaincc(1.0, 1.0, 0.0)
+        As = np.array([1, 1, 0.5, 2, 5, 3, 0.1, 10, 20, 0.01, 100, 0.5, 100, 25, 1e-6, 1e6, 25, 10, 10, 25, 25, 1e5, 1e4, 1025, 1000, 0.5, 1, 2.5, 123, 101, 1e8, 1e10, 3e10])
+        Bs = np.array([1, 1, 0.5, 3, 2, 3, 0.1, 20, 10, 0.01, 100, 100, 0.5, 25, 1e-6, 1e6+1, 25, 5, 5, 25, 25, 1e5+1, 1e4+1, 1000, 1000, 5, 20, 3, 456, 404, 1e8+1, 1e10+1, 3e10+1])
+        xs = np.array([0, 1, 0.5, 0.5, 0.3, 0.7, 0.9, 0.99, 0.01, 0.5, 0.5, 0.99, 0.01, 0.51, 0.5, 0.5, 0.49, 0.7, 0.3, 0.7, 0.3, 0.5, 0.5, 0.345, 0.49, 0.2, 0.1, 0.4, 0.789, 0.1337, 0.5, 0.5, 0.5])
+        outs = np.array([rl.betaincc(a, b, x, True) for a, b, x in zip(As, Bs, xs)])
+        refs = sc.betaincc(As, Bs, xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.betaincc(1.0, 1.0, 1.0) == sc.betaincc(1.0, 1.0, 1.0)
+        As = np.random.RandomState(42).uniform(0.0001, 1000, 1000)
+        Bs = np.random.RandomState(101).uniform(0.0001, 1000, 1000)
+        xs = np.random.RandomState(404).uniform(0, 1, 1000)
+        outs = np.array([rl.betaincc(a, b, x, True) for a, b, x in zip(As, Bs, xs)])
+        refs = sc.betaincc(As, Bs, xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.betaincc(0.5, 0.5, 0.5) == sc.betaincc(0.5, 0.5, 0.5)
+        As = np.array([10**(-10), 10**6, 0.1, 1, 1, 1, 0.3, 2, 10**(-12), 10**6])
+        Bs = np.array([10**(-10), 10**6, 100, 1, 1, 100, 0.7, 3, 1, 1])
+        xs = np.array([0.5, 10**(-16), 1 - 10**(-16), 10**(-6)])
+        outs = np.array([])
+        refs = np.array([])
+        for a in As:
+            for b in Bs:
+                for x in xs:
+                    outs = np.append(outs, rl.betaincc(a, b, x, True))
+                    refs = np.append(refs, sc.betaincc(a, b, x))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.betaincc(1e-6, 1e-6, 0.5) == sc.betaincc(1e-6, 1e-6, 0.5)
+        for a in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.betaincc(a, 1, 0.5, True)
 
     def test_05(self):
-        assert rl.betaincc(1e6, 1e6+1, 0.5) == sc.betaincc(1e6, 1e6+1, 0.5)
+        for b in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.betaincc(1, b, 0.5, True)
 
     def test_06(self):
-        assert rl.betaincc(2.0, 3.0, 0.5) == sc.betaincc(2.0, 3.0, 0.5)
-
-    def test_07(self):
-        assert rl.betaincc(5.0, 2.0, 0.3) == sc.betaincc(5.0, 2.0, 0.3)
-
-    def test_08(self):
-        assert rl.betaincc(3.0, 3.0, 0.7) == pytest.approx(sc.betaincc(3.0, 3.0, 0.7), abs=abs_thresh, rel=rel_thresh)
-
-    def test_09(self):
-        assert rl.betaincc(0.1, 0.1, 0.9) == pytest.approx(sc.betaincc(0.1, 0.1, 0.9), abs=abs_thresh, rel=rel_thresh)
-
-    def test_10(self):
-        assert rl.betaincc(10.0, 20.0, 0.99) == pytest.approx(sc.betaincc(10.0, 20.0, 0.99), abs=abs_thresh, rel=rel_thresh)
-
-    def test_11(self):
-        assert rl.betaincc(20.0, 10.0, 0.01) == sc.betaincc(20.0, 10.0, 0.01)
-
-    def test_12(self):
-        assert rl.betaincc(0.01, 0.01, 0.5) == sc.betaincc(0.01, 0.01, 0.5)
-
-    def test_13(self):
-        assert rl.betaincc(100.0, 100.0, 0.5) == sc.betaincc(100.0, 100.0, 0.5)
-
-    def test_14(self):
-        assert rl.betaincc(0.5, 100.0, 0.99) == pytest.approx(sc.betaincc(0.5, 100.0, 0.99), abs=abs_thresh, rel=rel_thresh)
-
-    def test_15(self):
-        assert rl.betaincc(100.0, 0.5, 0.01) == sc.betaincc(100.0, 0.5, 0.01)
-
-    def test_16(self):
-        assert rl.betaincc(25, 25, 0.51) == pytest.approx(sc.betaincc(25, 25, 0.51), abs=abs_thresh, rel=rel_thresh)
-
-    def test_17(self):
-        assert rl.betaincc(25, 25, 0.49) == pytest.approx(sc.betaincc(25, 25, 0.49), abs=abs_thresh, rel=rel_thresh)
-
-    def test_18(self):
-        assert rl.betaincc(10, 5, 0.7) == pytest.approx(sc.betaincc(10, 5, 0.7), abs=abs_thresh, rel=rel_thresh)
-
-    def test_19(self):
-        assert rl.betaincc(10, 5, 0.3) == sc.betaincc(10, 5, 0.3)
-
-    def test_20(self):
-        assert rl.betaincc(25, 25, 0.7) == pytest.approx(sc.betaincc(25, 25, 0.7), abs=abs_thresh, rel=rel_thresh)
-
-    def test_21(self):
-        assert rl.betaincc(25, 25, 0.3) == pytest.approx(sc.betaincc(25, 25, 0.3), abs=abs_thresh, rel=rel_thresh)
-
-    def test_22(self):
-        assert rl.betaincc(1e5, 1e5+1, 0.5) == pytest.approx(sc.betaincc(1e5, 1e5+1, 0.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_23(self):
-        assert rl.betaincc(1e4, 1e4+1, 0.5) == pytest.approx(sc.betaincc(1e4, 1e4+1, 0.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_24(self):
-        assert rl.betaincc(1025, 1000, 0.345) == sc.betaincc(1025, 1000, 0.345)
-
-    def test_25(self):
-        assert rl.betaincc(1000, 1000, 0.49) == pytest.approx(sc.betaincc(1000, 1000, 0.49), abs=abs_thresh, rel=rel_thresh)
-
-    def test_26(self):
-        assert rl.betaincc(0.5, 5.0, 0.2) == sc.betaincc(0.5, 5.0, 0.2)
-
-    def test_27(self):
-        assert rl.betaincc(1, 20, 0.1) == pytest.approx(sc.betaincc(1, 20, 0.1), abs=abs_thresh, rel=rel_thresh)
-
-    def test_28(self):
-        assert rl.betaincc(2.5, 3.0, 0.4) == pytest.approx(sc.betaincc(2.5, 3.0, 0.4), abs=abs_thresh, rel=rel_thresh)
-
-    def test_29(self):
-        assert rl.betaincc(123, 456, 0.789) == pytest.approx(sc.betaincc(123, 456, 0.789), abs=abs_thresh, rel=rel_thresh)
-
-    def test_30(self):
-        assert rl.betaincc(101, 404, 0.1337) == pytest.approx(sc.betaincc(101, 404, 0.1337), abs=abs_thresh, rel=rel_thresh)
-
-    def test_31(self):
-        assert rl.betaincc(1e8, 1e8+1, 0.5) == pytest.approx(sc.betaincc(1e8, 1e8+1, 0.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_32(self):
-        assert rl.betaincc(1e10, 1e10+1, 0.5) == sc.betaincc(1e10, 1e10+1, 0.5)
-
-    def test_33(self):
-        assert rl.betaincc(3e10, 3e10+1, 0.5) == pytest.approx(sc.betaincc(3e10, 3e10+1, 0.5), abs=abs_thresh, rel=rel_thresh)
+        for x in [-0.0001, 1.0001]:
+            with pytest.raises(Exception):
+                assert rl.betaincc(1, 1, x, True)
 
 class Testbetaincc_nonreg:
     def test_01(self):
-        assert rl.betaincc(1.0, 1.0, 0.0, False) == sc.betaincc(1.0, 1.0, 0.0) * sc.beta(1.0, 1.0)
+        As = np.array([1, 1, 0.5, 2, 5, 3, 0.1, 10, 20, 0.01, 100, 0.5, 100, 25, 1e-6, 1e6, 25, 10, 10, 25, 25, 1e5, 1e4, 1025, 1000, 0.5, 1, 2.5, 123, 101, 1e8, 1e10, 3e10])
+        Bs = np.array([1, 1, 0.5, 3, 2, 3, 0.1, 20, 10, 0.01, 100, 100, 0.5, 25, 1e-6, 1e6+1, 25, 5, 5, 25, 25, 1e5+1, 1e4+1, 1000, 1000, 5, 20, 3, 456, 404, 1e8+1, 1e10+1, 3e10+1])
+        xs = np.array([0, 1, 0.5, 0.5, 0.3, 0.7, 0.9, 0.99, 0.01, 0.5, 0.5, 0.99, 0.01, 0.51, 0.5, 0.5, 0.49, 0.7, 0.3, 0.7, 0.3, 0.5, 0.5, 0.345, 0.49, 0.2, 0.1, 0.4, 0.789, 0.1337, 0.5, 0.5, 0.5])
+        outs = np.array([rl.betaincc(a, b, x, False) for a, b, x in zip(As, Bs, xs)])
+        refs = sc.betaincc(As, Bs, xs) * sc.beta(As, Bs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.betaincc(1.0, 1.0, 1.0, False) == sc.betaincc(1.0, 1.0, 1.0) * sc.beta(1.0, 1.0)
+        As = np.random.RandomState(42).uniform(0.0001, 1000, 1000)
+        Bs = np.random.RandomState(101).uniform(0.0001, 1000, 1000)
+        xs = np.random.RandomState(404).uniform(0, 1, 1000)
+        outs = np.array([rl.betaincc(a, b, x, False) for a, b, x in zip(As, Bs, xs)])
+        refs = sc.betaincc(As, Bs, xs) * sc.beta(As, Bs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.betaincc(0.5, 0.5, 0.5, False) == sc.betaincc(0.5, 0.5, 0.5) * sc.beta(0.5, 0.5)
+        As = np.array([1**(-10), 1**10, 0.1, 1, 1, 1, 0.3, 2, 1**(-12), 1**10])
+        Bs = np.array([1**(-10), 1**10, 100, 1, 1, 100, 0.7, 3, 1, 1])
+        xs = np.array([0.5, 1**(-6), 1 - 1**(6), 1**(-6)])
+        outs = np.array([])
+        refs = np.array([])
+        for a in As:
+            for b in Bs:
+                for x in xs:
+                    outs = np.append(outs, rl.betaincc(a, b, x, False))
+                    refs = np.append(refs, sc.betaincc(a, b, x) * sc.beta(a, b))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.betaincc(1e-6, 1e-6, 0.5, False) == pytest.approx(sc.betaincc(1e-6, 1e-6, 0.5) * sc.beta(1e-6, 1e-6), abs=abs_thresh, rel=rel_thresh)
+        for a in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.betaincc(a, 1, 0.5, False)
 
     def test_05(self):
-        assert rl.betaincc(1e6, 1e6+1, 0.5, False) == sc.betaincc(1e6, 1e6+1, 0.5) * sc.beta(1e6, 1e6+1)
+        for b in [0, -1]:
+            with pytest.raises(Exception):
+                assert rl.betaincc(1, b, 0.5, False)
 
     def test_06(self):
-        assert rl.betaincc(2.0, 3.0, 0.5, False) == sc.betaincc(2.0, 3.0, 0.5) * sc.beta(2.0, 3.0)
-
-    def test_07(self):
-        assert rl.betaincc(5.0, 2.0, 0.3, False) == sc.betaincc(5.0, 2.0, 0.3) * sc.beta(5.0, 2.0)
-
-    def test_08(self):
-        assert rl.betaincc(3.0, 3.0, 0.7, False) == pytest.approx(sc.betaincc(3.0, 3.0, 0.7) * sc.beta(3.0, 3.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_09(self):
-        assert rl.betaincc(0.1, 0.1, 0.9, False) == pytest.approx(sc.betaincc(0.1, 0.1, 0.9) * sc.beta(0.1, 0.1), abs=abs_thresh, rel=rel_thresh)
-
-    def test_10(self):
-        assert rl.betaincc(10.0, 20.0, 0.99, False) == pytest.approx(sc.betaincc(10.0, 20.0, 0.99) * sc.beta(10.0, 20.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_11(self):
-        assert rl.betaincc(20.0, 10.0, 0.01, False) == pytest.approx(sc.betaincc(20.0, 10.0, 0.01) * sc.beta(20.0, 10.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_12(self):
-        assert rl.betaincc(0.01, 0.01, 0.5, False) == sc.betaincc(0.01, 0.01, 0.5) * sc.beta(0.01, 0.01)
-
-    def test_13(self):
-        assert rl.betaincc(100.0, 100.0, 0.5, False) == pytest.approx(sc.betaincc(100.0, 100.0, 0.5) * sc.beta(100.0, 100.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_14(self):
-        assert rl.betaincc(0.5, 100.0, 0.99, False) == pytest.approx(sc.betaincc(0.5, 100.0, 0.99) * sc.beta(0.5, 100.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_15(self):
-        assert rl.betaincc(100.0, 0.5, 0.01, False) == pytest.approx(sc.betaincc(100.0, 0.5, 0.01) * sc.beta(100.0, 0.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_16(self):
-        assert rl.betaincc(25, 25, 0.51, False) == pytest.approx(sc.betaincc(25, 25, 0.51) * sc.beta(25, 25), abs=abs_thresh, rel=rel_thresh)
-
-    def test_17(self):
-        assert rl.betaincc(25, 25, 0.49, False) == pytest.approx(sc.betaincc(25, 25, 0.49) * sc.beta(25, 25), abs=abs_thresh, rel=rel_thresh)
-
-    def test_18(self):
-        assert rl.betaincc(10, 5, 0.7, False) == pytest.approx(sc.betaincc(10, 5, 0.7) * sc.beta(10, 5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_19(self):
-        assert rl.betaincc(10, 5, 0.3, False) == sc.betaincc(10, 5, 0.3) * sc.beta(10, 5)
-
-    def test_20(self):
-        assert rl.betaincc(25, 25, 0.7, False) == pytest.approx(sc.betaincc(25, 25, 0.7) * sc.beta(25, 25), abs=abs_thresh, rel=rel_thresh)
-
-    def test_21(self):
-        assert rl.betaincc(25, 25, 0.3, False) == pytest.approx(sc.betaincc(25, 25, 0.3) * sc.beta(25, 25), abs=abs_thresh, rel=rel_thresh)
-
-    def test_22(self):
-        assert rl.betaincc(1e5, 1e5+1, 0.5, False) == sc.betaincc(1e5, 1e5+1, 0.5) * sc.beta(1e5, 1e5+1)
-
-    def test_23(self):
-        assert rl.betaincc(1e4, 1e4+1, 0.5, False) == sc.betaincc(1e4, 1e4+1, 0.5) * sc.beta(1e4, 1e4+1)
-
-    def test_24(self):
-        assert rl.betaincc(1025, 1000, 0.345, False) == sc.betaincc(1025, 1000, 0.345) * sc.beta(1025, 1000)
-
-    def test_25(self):
-        assert rl.betaincc(1000, 1000, 0.49, False) == sc.betaincc(1000, 1000, 0.49) * sc.beta(1000, 1000)
-
-    def test_26(self):
-        assert rl.betaincc(0.5, 5.0, 0.2, False) == pytest.approx(sc.betaincc(0.5, 5.0, 0.2) * sc.beta(0.5, 5.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_27(self):
-        assert rl.betaincc(1, 20, 0.1, False) == pytest.approx(sc.betaincc(1, 20, 0.1) * sc.beta(1, 20), abs=abs_thresh, rel=rel_thresh)
-
-    def test_28(self):
-        assert rl.betaincc(2.5, 3.0, 0.4, False) == pytest.approx(sc.betaincc(2.5, 3.0, 0.4) * sc.beta(2.5, 3.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_29(self):
-        assert rl.betaincc(123, 456, 0.789, False) == sc.betaincc(123, 456, 0.789) * sc.beta(123, 456)
-
-    def test_30(self):
-        assert rl.betaincc(101, 404, 0.1337, False) == pytest.approx(sc.betaincc(101, 404, 0.1337) * sc.beta(101, 404), abs=abs_thresh, rel=rel_thresh)
-
-    def test_31(self):
-        assert rl.betaincc(1e8, 1e8+1, 0.5, False) == sc.betaincc(1e8, 1e8+1, 0.5) * sc.beta(1e8, 1e8+1)
-
-    def test_32(self):
-        assert rl.betaincc(1e10, 1e10+1, 0.5, False) == sc.betaincc(1e10, 1e10+1, 0.5) * sc.beta(1e10, 1e10+1)
-
-    def test_33(self):
-        assert rl.betaincc(3e10, 3e10+1, 0.5, False) == sc.betaincc(3e10, 3e10+1, 0.5) * sc.beta(1e10, 1e10+1)
+        for x in [-0.0001, 1.0001]:
+            with pytest.raises(Exception):
+                assert rl.betaincc(1, 1, x, False)
 
 #-----------------------------------------------------------------------------#
 # ---- FACTORIAL(n)
 #-----------------------------------------------------------------------------#
 class Testfactorial:
     def test_01(self):
-        assert rl.factorial(0) == sc.factorial(0)
+        xs = np.array([0, 1, 5, 10, 20, 50, 100, 170])
+        outs = np.array([rl.factorial(x) for x in xs])
+        refs = sc.factorial(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.factorial(1) == sc.factorial(1)
+        xs = np.random.RandomState(42).randint(0, 200, 1000)
+        outs = np.array([rl.factorial(x) for x in xs])
+        refs = sc.factorial(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.factorial(5) == sc.factorial(5)
-
-    def test_04(self):
-        assert rl.factorial(10) == sc.factorial(10)
-
-    def test_05(self):
-        assert rl.factorial(20) == sc.factorial(20)
-
-    def test_06(self):
-        assert rl.factorial(50) == pytest.approx(sc.factorial(50), abs=abs_thresh, rel=rel_thresh)
-
-    def test_07(self):
-        assert rl.factorial(100) == pytest.approx(sc.factorial(100), abs=abs_thresh, rel=rel_thresh)
-
-    def test_08(self):
-        assert rl.factorial(170) == pytest.approx(sc.factorial(170), abs=abs_thresh, rel=rel_thresh)
+        for x in [-1, 0.5, -0.5]:
+            with pytest.raises(Exception):
+                rl.factorial(x)
 
 #-----------------------------------------------------------------------------#
 # ---- LFACTORIAL(n)
 #-----------------------------------------------------------------------------#
 class Testlfactorial:
     def test_01(self):
-        assert rl.lfactorial(0) == sc.gammaln(0 + 1)
+        xs = np.array([0, 1, 5, 10, 20, 50, 100, 170, 500])
+        outs = np.array([rl.lfactorial(x) for x in xs])
+        refs = sc.gammaln(xs + 1)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.lfactorial(1) == sc.gammaln(1 + 1)
+        xs = np.random.RandomState(42).randint(1, 1000, 1000)
+        outs = np.array([rl.lfactorial(x) for x in xs])
+        refs = sc.gammaln(xs + 1)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.lfactorial(5) == sc.gammaln(5 + 1)
+        xs = [2, 10e2, 10e3, 10e4, 10e5, 10e6, 10e7, 10e8, 10e9, 1754]
+        outs = np.array([])
+        refs = np.array([])
+        for x in xs:
+            outs = np.append(outs, rl.lfactorial(x))
+            refs = np.append(refs, sc.gammaln(x + 1))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        assert rl.lfactorial(10) == pytest.approx(sc.gammaln(10 + 1), abs=abs_thresh, rel=rel_thresh)
-
-    def test_05(self):
-        assert rl.lfactorial(20) == sc.gammaln(20 + 1)
-
-    def test_06(self):
-        assert rl.lfactorial(50) == sc.gammaln(50 + 1)
-
-    def test_07(self):
-        assert rl.lfactorial(100) == sc.gammaln(100 + 1)
-
-    def test_08(self):
-        assert rl.lfactorial(170) == pytest.approx(sc.gammaln(170 + 1), abs=abs_thresh, rel=rel_thresh)
-
-    def test_09(self):
-        assert rl.lfactorial(500) == pytest.approx(sc.gammaln(500 + 1), abs=abs_thresh, rel=rel_thresh)
+        for x in [-1, 0.5, -0.5]:
+            with pytest.raises(Exception):
+                rl.lfactorial(x)
 
 #-----------------------------------------------------------------------------#
 # ---- ERROR FUNCTION(n)
 #-----------------------------------------------------------------------------#
 class Testerf:
     def test_01(self):
-        assert rl.erf(0.0) == sc.erf(0.0)
+        xs = np.array([0, -0, 1e-10, -1e-10, 0.1, -0.1, 0.5, -0.5, 1, -1, 2, -2, 5, -5, 10, -10, 1e-300, -1e-300, 0.35, 0.46875, 0.469, 0.467, 3.9, 4, 4.1, 6, 7, 8, 9, 1e-11])
+        outs = np.array([rl.erf(x) for x in xs])
+        refs = sc.erf(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.erf(-0.0) == sc.erf(-0.0)
+        xs = np.random.RandomState(42).uniform(-1000, 1000, 1000)
+        outs = np.array([rl.erf(x) for x in xs])
+        refs = sc.erf(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.erf(1e-10) == pytest.approx(sc.erf(1e-10), abs=abs_thresh, rel=rel_thresh)
-
-    def test_04(self):
-        assert rl.erf(-1e-10) == pytest.approx(sc.erf(-1e-10), abs=abs_thresh, rel=rel_thresh)
-
-    def test_05(self):
-        assert rl.erf(0.1) == sc.erf(0.1)
-
-    def test_06(self):
-        assert rl.erf(-0.1) == sc.erf(-0.1)
-
-    def test_07(self):
-        assert rl.erf(0.5) == sc.erf(0.5)
-
-    def test_08(self):
-        assert rl.erf(-0.5) == sc.erf(-0.5)
-
-    def test_09(self):
-        assert rl.erf(1.0) == pytest.approx(sc.erf(1.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_10(self):
-        assert rl.erf(-1.0) == pytest.approx(sc.erf(-1.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_11(self):
-        assert rl.erf(2.0) == sc.erf(2.0)
-
-    def test_12(self):
-        assert rl.erf(-2.0) == sc.erf(-2.0)
-
-    def test_13(self):
-        assert rl.erf(5.0) == sc.erf(5.0)
-
-    def test_14(self):
-        assert rl.erf(-5.0) == sc.erf(-5.0)
-
-    def test_15(self):
-        assert rl.erf(10.0) == sc.erf(10.0)
-
-    def test_16(self):
-        assert rl.erf(-10.0) == sc.erf(-10.0)
-
-    def test_17(self):
-        assert rl.erf(1e-300) == pytest.approx(sc.erf(1e-300), abs=abs_thresh, rel=rel_thresh)
-
-    def test_18(self):
-        assert rl.erf(-1e-300) == pytest.approx(sc.erf(-1e-300), abs=abs_thresh, rel=rel_thresh)
-
-    def test_19(self):
-        assert rl.erf(0.35) == pytest.approx(sc.erf(0.35), abs=abs_thresh, rel=rel_thresh)
-
-    def test_20(self):
-        assert rl.erf(0.46875) == pytest.approx(sc.erf(0.46875), abs=abs_thresh, rel=rel_thresh)
-
-    def test_21(self):
-        assert rl.erf(0.469) == sc.erf(0.469)
-
-    def test_22(self):
-        assert rl.erf(0.467) == pytest.approx(sc.erf(0.467), abs=abs_thresh, rel=rel_thresh)
-
-    def test_23(self):
-        assert rl.erf(3.9) == sc.erf(3.9)
-
-    def test_24(self):
-        assert rl.erf(4.0) == sc.erf(4.0)
-
-    def test_25(self):
-        assert rl.erf(4.1) == sc.erf(4.1)
-
-    def test_26(self):
-        assert rl.erf(6) == sc.erf(6)
-
-    def test_27(self):
-        assert rl.erf(7) == sc.erf(7)
-
-    def test_28(self):
-        assert rl.erf(8) == sc.erf(8)
-
-    def test_29(self):
-        assert rl.erf(9) == sc.erf(9)
-
-    def test_30(self):
-        assert rl.erf(1e-11) == pytest.approx(sc.erf(1e-11), abs=abs_thresh, rel=rel_thresh)
+        xs = [1e-5, -1e-5, 1e5, -1e5, 100, -100, 1e6, -1e6, 3, -3, 4, -4, 1+1e-15, 10+1e-10, 1/np.sqrt(2), np.sqrt(2), np.sqrt(math.pi / 2)]
+        outs = np.array([])
+        refs = np.array([])
+        for x in xs:
+            outs = np.append(outs, rl.erf(x))
+            refs = np.append(refs, sc.erf(x))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
 class Testerfc:
     def test_01(self):
-        assert rl.erfc(0.0) == sc.erfc(0.0)
+        xs = np.array([0, -0, 1e-10, -1e-10, 0.1, -0.1, 0.5, -0.5, 1, -1, 2, -2, 5, -5, 10, -10, 1e-300, -1e-300, 0.35, 0.46875, 0.469, 0.467, 3.9, 4, 4.1, 6, 7, 8, 9, 1e-11])
+        outs = np.array([rl.erfc(x) for x in xs])
+        refs = sc.erfc(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.erfc(-0.0) == sc.erfc(-0.0)
+        xs = np.random.RandomState(42).uniform(-1000, 1000, 1000)
+        outs = np.array([rl.erfc(x) for x in xs])
+        refs = sc.erfc(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.erfc(1e-10) == sc.erfc(1e-10)
-
-    def test_04(self):
-        assert rl.erfc(-1e-10) == sc.erfc(-1e-10)
-
-    def test_05(self):
-        assert rl.erfc(0.1) == sc.erfc(0.1)
-
-    def test_06(self):
-        assert rl.erfc(-0.1) == sc.erfc(-0.1)
-
-    def test_07(self):
-        assert rl.erfc(0.5) == pytest.approx(sc.erfc(0.5), abs=abs_thresh, rel=rel_thresh)
-
-    def test_08(self):
-        assert rl.erfc(-0.5) == sc.erfc(-0.5)
-
-    def test_09(self):
-        assert rl.erfc(1.0) == pytest.approx(sc.erfc(1.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_10(self):
-        assert rl.erfc(-1.0) == sc.erfc(-1.0)
-
-    def test_11(self):
-        assert rl.erfc(2.0) == pytest.approx(sc.erfc(2.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_12(self):
-        assert rl.erfc(-2.0) == sc.erfc(-2.0)
-
-    def test_13(self):
-        assert rl.erfc(5.0) == sc.erfc(5.0)
-
-    def test_14(self):
-        assert rl.erfc(-5.0) == sc.erfc(-5.0)
-
-    def test_15(self):
-        assert rl.erfc(10.0) == pytest.approx(sc.erfc(10.0), abs=abs_thresh, rel=rel_thresh)
-
-    def test_16(self):
-        assert rl.erfc(-10.0) == sc.erfc(-10.0)
-
-    def test_17(self):
-        assert rl.erfc(1e-300) == sc.erfc(1e-300)
-
-    def test_18(self):
-        assert rl.erfc(-1e-300) == sc.erfc(-1e-300)
-
-    def test_19(self):
-        assert rl.erfc(0.35) == sc.erfc(0.35)
-
-    def test_20(self):
-        assert rl.erfc(0.46875) == pytest.approx(sc.erfc(0.46875), abs=abs_thresh, rel=rel_thresh)
-
-    def test_21(self):
-        assert rl.erfc(0.469) == sc.erfc(0.469)
-
-    def test_22(self):
-        assert rl.erfc(0.467) == pytest.approx(sc.erfc(0.467), abs=abs_thresh, rel=rel_thresh)
-
-    def test_23(self):
-        assert rl.erfc(3.9) == sc.erfc(3.9)
-
-    def test_24(self):
-        assert rl.erfc(4.0) == sc.erfc(4.0)
-
-    def test_25(self):
-        assert rl.erfc(4.1) == pytest.approx(sc.erfc(4.1), abs=abs_thresh, rel=rel_thresh)
-
-    def test_26(self):
-        assert rl.erfc(6) == pytest.approx(sc.erfc(6), abs=abs_thresh, rel=rel_thresh)
-
-    def test_27(self):
-        assert rl.erfc(7) == sc.erfc(7)
-
-    def test_28(self):
-        assert rl.erfc(8) == pytest.approx(sc.erfc(8), abs=abs_thresh, rel=rel_thresh)
-
-    def test_29(self):
-        assert rl.erfc(9) == sc.erfc(9)
-
-    def test_30(self):
-        assert rl.erfc(1e-11) == sc.erfc(1e-11)
+        xs = [1e-5, -1e-5, 1e5, -1e5, 100, -100, 1e6, -1e6, 3, -3, 4, -4, 1+1e-15, 10+1e-10, 1/np.sqrt(2), np.sqrt(2), np.sqrt(math.pi / 2)]
+        outs = np.array([])
+        refs = np.array([])
+        for x in xs:
+            outs = np.append(outs, rl.erfc(x))
+            refs = np.append(refs, sc.erfc(x))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
