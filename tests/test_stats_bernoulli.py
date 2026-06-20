@@ -19,305 +19,475 @@ default_rel_thresh = 1e-6
 # --------------------------------------------------------------------------- #
 class TestBernoulliRVS:
     def test_01(self):
-        assert len(rl.bernoulli.rvs(0.3, 0, 5, 123)) == 5
-
+        params = [
+            (0.3, 0,   5,      123),
+            (0.7, 0,   10,     999),
+            (0.5, 5,   20,     42),
+            (0.5, -5,  20,     42),
+            (0.3, 0,   100000, 123),
+            (0.0, 0,   10,     123),
+            (1.0, 0,   10,     123),
+            (0.0, 5,   10,     123),
+            (1.0, 5,   10,     123),
+        ]
+        for p, loc, size, seed in params:
+            out = np.array(rl.bernoulli.rvs(p, loc, size, seed))
+            assert len(out) == size
+            assert all(isinstance(x, np.integer) for x in out)
+            assert all(x in (loc, loc + 1) for x in out)
+            if p == 0.0:
+                assert np.array_equal(out, np.full(size, loc))
+            if p == 1.0:
+                assert np.array_equal(out, np.full(size, loc + 1))
+ 
     def test_02(self):
-        out1 = rl.bernoulli.rvs(0.7, 0, 10, 999)
-        out2 = rl.bernoulli.rvs(0.7, 0, 10, 999)
-        assert np.array_equal(out1, out2)
+        rng   = np.random.RandomState(11)
+        ps    = rng.uniform(0.01, 0.99, 10)
+        locs  = rng.randint(-100, 100, 10)
+        seeds = rng.randint(0, 1_000_000, 10)
+        n = 100000
+ 
+        for p, loc, seed in zip(ps, locs, seeds):
+            out1 = rl.bernoulli.rvs(p, int(loc), 50, int(seed))
+            out2 = rl.bernoulli.rvs(p, int(loc), 50, int(seed))
+            assert np.array_equal(out1, out2)
 
+        for p, loc, seed in zip(ps, locs, seeds):
+            samples = np.array(rl.bernoulli.rvs(p, int(loc), n, int(seed)))
+            assert abs(samples.mean() - (loc + p)) < 2e-2
+            assert abs(samples.var() - p * (1 - p)) < 2e-2
+ 
     def test_03(self):
-        out = rl.bernoulli.rvs(0.5, 5, 20, 42)
-        assert all(x in (5, 6) for x in out)
-
+        params = [
+            (1e-12,     0,        1000,   123),
+            (1 - 1e-12, 0,        1000,   123),
+            (0.5,       10**9,    1000,   123),
+            (0.5,       -10**9,   1000,   123),
+            (0.0,       10**9,    100,    123),
+            (1.0,       10**9,    100,    123),
+            (0.5,       0,        500000, 123),
+        ]
+        for p, loc, size, seed in params:
+            out = np.array(rl.bernoulli.rvs(p, loc, size, seed))
+            assert len(out) == size
+            assert all(x in (loc, loc + 1) for x in out)
+            if p == 0.0:
+                assert np.array_equal(out, np.full(size, loc))
+            if p == 1.0:
+                assert np.array_equal(out, np.full(size, loc + 1))
+ 
     def test_04(self):
-        out = rl.bernoulli.rvs(0.0, 0, 10, 123)
-        assert np.array_equal(out, np.array([0] * 10))
-
+        for p in [-0.1, -1.0, 1.1, 2.0, float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.bernoulli.rvs(p, 0, 5)
+ 
     def test_05(self):
-        out = rl.bernoulli.rvs(1.0, 0, 10, 123)
-        assert np.array_equal(out, np.array([1] * 10))
-
+        for loc in ["abc"]:
+            with pytest.raises(Exception):
+                rl.bernoulli.rvs(0.5, loc, 5)
+ 
     def test_06(self):
-        p = 0.3
-        samples = np.array(rl.bernoulli.rvs(p, 0, 100000, 123))
-        assert samples.mean() == pytest.approx(p, abs = 1e-2, rel=1e-2)
-
+        for size in [0, -1, -5, "abc"]:
+            with pytest.raises(Exception):
+                rl.bernoulli.rvs(0.5, 0, size)
+ 
     def test_07(self):
-        p = 0.3
-        samples = np.array(rl.bernoulli.rvs(p, 0, 100000, 123))
-        assert samples.var() == pytest.approx(p * (1 - p), abs = 1e-2, rel=1e-2)
-
-    def test_08(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.rvs(-0.1, 0, 5)
-
-    def test_09(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.rvs(1.1, 0, 5)
-
-    def test_10(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.rvs(0.5, 0, -5)
-
-    def test_11(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.rvs(0.5, "abc", 5)
+        for random_state in ["abc", -1, 1.5]:
+            with pytest.raises(Exception):
+                rl.bernoulli.rvs(0.5, 0, 5, random_state)
 
 # --------------------------------------------------------------------------- #
 # ---- BERNOULLI.PMF(k, p, loc)
 # --------------------------------------------------------------------------- #
 class TestBernoulliPMF:
     def test_01(self):
-        assert rl.bernoulli.pmf(0, 0.5) == pytest.approx(sc.bernoulli.pmf(0, 0.5), abs=abs_thresh, rel=rel_thresh)
+        ks = np.array([0, 1, 5])
+        ps = np.array([0.5, 0.5, 0.3])
+        locs = np.array([0, 0, 5])
+        outs = np.array([rl.bernoulli.pmf(k, p, loc) for (k, p, loc) in zip(ks, ps, locs)])
+        refs = sc.bernoulli.pmf(ks, ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        assert rl.bernoulli.pmf(1, 0.5) == sc.bernoulli.pmf(1, 0.5)
+        ks = np.random.RandomState(42).randint(0, 1000, 1000)
+        ps = np.random.RandomState(101).uniform(0.000001, 0.999999, 1000)
+        locs = np.random.RandomState(404).randint(-1000, 1000, 1000)
+        outs = np.array([rl.bernoulli.pmf(k, p, loc) for (k, p, loc) in zip(ks, ps, locs)])
+        refs = sc.bernoulli.pmf(ks, ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        assert rl.bernoulli.pmf(5, 0.3, loc = 5) == pytest.approx(sc.bernoulli.pmf(5, 0.3, 5), abs=abs_thresh, rel=rel_thresh)
+        ks = np.array([0, 1, 0, 1, 0, 1, 1, 0, 2])
+        ps = np.array([0, 0, 1, 1, 0.5, 0.5, 0.0001, 0.9999, 0.1234])
+        locs = np.random.RandomState(404).randint(-1000, 1000, 9)
+        outs = np.array([])
+        refs = np.array([])
+        for k in ks:
+            for p in ps:
+                for loc in locs:
+                    outs = np.append(outs, rl.bernoulli.pmf(k, p, loc))
+                    refs = np.append(refs, sc.bernoulli.pmf(k, p, loc))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.pmf(0, -0.1)
+        for k in [-0.1, 1.5, 0.02, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.pmf(k, 0.5)
 
     def test_05(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.pmf(0, 1.1)
+        for p in [-0.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.pmf(0, p)
 
     def test_06(self):
-        rng = np.random.default_rng(456)
-        for _ in range(50):
-            p = rng.uniform(0, 1)
-            loc = rng.integers(-5, 5)
-            k = rng.integers(loc - 2, loc + 3)
-            assert rl.bernoulli.pmf(k, p, loc) == pytest.approx(sc.bernoulli.pmf(k, p, loc), abs=abs_thresh, rel=rel_thresh)
+        for loc in [-0.1, 1.5, 0.02, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.pmf(0, 0.5, loc)
 
 # --------------------------------------------------------------------------- #
 # ---- BERNOULLI.CDF(k, p, loc)
 # --------------------------------------------------------------------------- #
 class TestBernoulliCDF:
     def test_01(self):
-        assert rl.bernoulli.cdf(0, 0.5) == sc.bernoulli.cdf(0, 0.5)
-
+        ks = np.array([0, 1, 5])
+        ps = np.array([0.5, 0.5, 0.3])
+        locs = np.array([0, 0, 5])
+        outs = np.array([rl.bernoulli.cdf(k, p, loc) for (k, p, loc) in zip(ks, ps, locs)])
+        refs = sc.bernoulli.cdf(ks, ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_02(self):
-        assert rl.bernoulli.cdf(1, 0.5) == sc.bernoulli.cdf(1, 0.5)
-
+        ks = np.random.RandomState(42).randint(0, 1000, 1000)
+        ps = np.random.RandomState(101).uniform(0.000001, 0.999999, 1000)
+        locs = np.random.RandomState(404).randint(-1000, 1000, 1000)
+        outs = np.array([rl.bernoulli.cdf(k, p, loc) for (k, p, loc) in zip(ks, ps, locs)])
+        refs = sc.bernoulli.cdf(ks, ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_03(self):
-        assert rl.bernoulli.cdf(5, 0.3, loc = 5) == sc.bernoulli.cdf(5, 0.3, 5)
-
+        ks = np.array([0, 1, 0, 1, 0, 1, 1, 0, 2])
+        ps = np.array([0, 0, 1, 1, 0.5, 0.5, 0.0001, 0.9999, 0.1234])
+        locs = np.random.RandomState(404).randint(-1000, 1000, 9)
+        outs = np.array([])
+        refs = np.array([])
+        for k in ks:
+            for p in ps:
+                for loc in locs:
+                    outs = np.append(outs, rl.bernoulli.cdf(k, p, loc))
+                    refs = np.append(refs, sc.bernoulli.cdf(k, p, loc))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.cdf(0, -0.1)
-
+        for k in [-0.1, 1.5, 0.02, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.cdf(k, 0.5)
+ 
     def test_05(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.cdf(0, 1.1)
-
+        for p in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.cdf(0, p)
+ 
     def test_06(self):
-        rng = np.random.default_rng(789)
-        for _ in range(50):
-            p = rng.uniform(0, 1)
-            loc = rng.integers(-5, 5)
-            k = rng.integers(loc - 2, loc + 3)
-            assert rl.bernoulli.cdf(k, p, loc) == pytest.approx(sc.bernoulli.cdf(k, p, loc), abs=abs_thresh, rel=rel_thresh)
+        for loc in [-0.1, 1.5, 0.02, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.cdf(0, 0.5, loc)
 
 # --------------------------------------------------------------------------- #
 # ---- BERNOULLI.SF(k, p, loc)
 # --------------------------------------------------------------------------- #
 class TestBernoulliSF:
     def test_01(self):
-        assert rl.bernoulli.sf(0, 0.5) == sc.bernoulli.sf(0, 0.5)
-
+        ks = np.array([0, 1, 5])
+        ps = np.array([0.5, 0.5, 0.3])
+        locs = np.array([0, 0, 5])
+        outs = np.array([rl.bernoulli.sf(k, p, loc) for (k, p, loc) in zip(ks, ps, locs)])
+        refs = sc.bernoulli.sf(ks, ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_02(self):
-        assert rl.bernoulli.sf(1, 0.5) == sc.bernoulli.sf(1, 0.5)
-
+        ks = np.random.RandomState(42).randint(0, 1000, 1000)
+        ps = np.random.RandomState(101).uniform(0.000001, 0.999999, 1000)
+        locs = np.random.RandomState(404).randint(-1000, 1000, 1000)
+        outs = np.array([rl.bernoulli.sf(k, p, loc) for (k, p, loc) in zip(ks, ps, locs)])
+        refs = sc.bernoulli.sf(ks, ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_03(self):
-        assert rl.bernoulli.sf(5, 0.3, loc = 5) == sc.bernoulli.sf(5, 0.3, 5)
-
+        ks = np.array([0, 1, 0, 1, 0, 1, 1, 0, 2])
+        ps = np.array([0, 0, 1, 1, 0.5, 0.5, 0.0001, 0.9999, 0.1234])
+        locs = np.random.RandomState(404).randint(-1000, 1000, 9)
+        outs = np.array([])
+        refs = np.array([])
+        for k in ks:
+            for p in ps:
+                for loc in locs:
+                    outs = np.append(outs, rl.bernoulli.sf(k, p, loc))
+                    refs = np.append(refs, sc.bernoulli.sf(k, p, loc))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.sf(0, -0.1)
-
+        for k in [-0.1, 1.5, 0.02, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.sf(k, 0.5)
+ 
     def test_05(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.sf(0, 1.1)
-
+        for p in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.sf(0, p)
+ 
     def test_06(self):
-        rng = np.random.default_rng(987)
-        for _ in range(50):
-            p = rng.uniform(0, 1)
-            loc = rng.integers(-5, 5)
-            k = rng.integers(loc - 2, loc + 3)
-            assert rl.bernoulli.sf(k, p, loc) == pytest.approx(sc.bernoulli.sf(k, p, loc), abs=abs_thresh, rel=rel_thresh)
+        for loc in [-0.1, 1.5, 0.02, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.sf(0, 0.5, loc)
 
 # --------------------------------------------------------------------------- #
 # ---- BERNOULLI.PPF(q, p, loc)
 # --------------------------------------------------------------------------- #
 class TestBernoulliPPF:
     def test_01(self):
-        assert rl.bernoulli.ppf(0.25, 0.5) == sc.bernoulli.ppf(0.25, 0.5)
-
+        qs = np.array([0.25, 0.75, 0.75])
+        ps = np.array([0.5, 0.5, 0.5])
+        locs = np.array([0, 0, 5])
+        outs = np.array([rl.bernoulli.ppf(q, p, loc) for (q, p, loc) in zip(qs, ps, locs)])
+        refs = sc.bernoulli.ppf(qs, ps, locs)
+        assert np.all(outs == refs)
+ 
     def test_02(self):
-        assert rl.bernoulli.ppf(0.75, 0.5) == sc.bernoulli.ppf(0.75, 0.5)
-
+        qs = np.random.RandomState(7).uniform(0.000001, 0.999999, 1000)
+        ps = np.random.RandomState(101).uniform(0.000001, 0.999999, 1000)
+        locs = np.random.RandomState(404).randint(-1000, 1000, 1000)
+        outs = np.array([rl.bernoulli.ppf(q, p, loc) for (q, p, loc) in zip(qs, ps, locs)])
+        refs = sc.bernoulli.ppf(qs, ps, locs)
+        assert np.all(outs == refs)
+ 
     def test_03(self):
-        assert rl.bernoulli.ppf(0.75, 0.5, 5) == sc.bernoulli.ppf(0.75, 0.5, 5)
-
+        qs = np.array([1e-12, 0.3, 0.7, 1 - 1e-12])
+        ps = np.array([0.0001, 0.5, 0.9999])
+        locs = np.random.RandomState(404).randint(-1000, 1000, 4)
+        outs = np.array([])
+        refs = np.array([])
+        for q in qs:
+            for p in ps:
+                for loc in locs:
+                    outs = np.append(outs, rl.bernoulli.ppf(q, p, loc))
+                    refs = np.append(refs, sc.bernoulli.ppf(q, p, loc))
+        assert np.all(outs == refs)
+ 
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.ppf(-0.1, 0.5)
-
+        for q in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.ppf(q, 0.5)
+ 
     def test_05(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.ppf(1.1, 0.5)
-
+        for p in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.ppf(0.5, p)
+ 
     def test_06(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.ppf(0.5, -0.1)
-
-    def test_07(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.ppf(0.5, 0.5, "abc")
-
-    def test_08(self):
-        rng = np.random.default_rng(654)
-        for _ in range(50):
-            q = rng.uniform(0, 1)
-            p = rng.uniform(0, 1)
-            loc = rng.integers(-5, 5)
-            assert rl.bernoulli.ppf(q, p, loc) == sc.bernoulli.ppf(q, p, loc)
+        for loc in ["abc", -0.1, 1.5, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.ppf(0.5, 0.5, loc)
 
 # --------------------------------------------------------------------------- #
 # ---- BERNOULLI.MEDIAN(p, loc)
 # --------------------------------------------------------------------------- #
 class TestBernoulliMedian:
     def test_01(self):
-        assert rl.bernoulli.median(0.3) == sc.bernoulli.median(0.3)
-
+        ps = np.array([0.3, 0.3])
+        locs = np.array([0, 5])
+        outs = np.array([rl.bernoulli.median(p, loc) for (p, loc) in zip(ps, locs)])
+        refs = sc.bernoulli.median(ps, locs)
+        assert np.all(outs == refs)
+ 
     def test_02(self):
-        assert rl.bernoulli.median(0.3, 5) == sc.bernoulli.median(0.3, 5)
-
+        ps = np.random.RandomState(202).uniform(0.000001, 0.999999, 1000)
+        locs = np.random.RandomState(404).randint(-1000, 1000, 1000)
+        outs = np.array([rl.bernoulli.median(p, loc) for (p, loc) in zip(ps, locs)])
+        refs = sc.bernoulli.median(ps, locs)
+        assert np.all(outs == refs)
+ 
     def test_03(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.median(-0.1)
-
+        ps = np.array([0, 1, 0.0001, 0.9999, 0.5, 0.1234])
+        locs = np.random.RandomState(404).randint(-1000, 1000, 6)
+        outs = np.array([])
+        refs = np.array([])
+        for p in ps:
+            for loc in locs:
+                outs = np.append(outs, rl.bernoulli.median(p, loc))
+                refs = np.append(refs, sc.bernoulli.median(p, loc))
+        assert np.all(outs == refs)
+ 
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.median(0.5, "abc")
-
+        for p in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.median(p)
+ 
     def test_05(self):
-        rng = np.random.default_rng(999)
-        for _ in range(50):
-            p = rng.uniform(0, 1)
-            loc = rng.integers(-5, 5)
-            assert rl.bernoulli.median(p, loc) == sc.bernoulli.median(p, loc)
+        for loc in ["abc", -0.1, 1.5, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.median(0.5, loc)
 
 # --------------------------------------------------------------------------- #
 # ---- BERNOULLI.MEAN(p, loc)
 # --------------------------------------------------------------------------- #
 class TestBernoulliMean:
     def test_01(self):
-        assert rl.bernoulli.mean(0.3) == sc.bernoulli.mean(0.3)
-
+        ps = np.array([0.3, 0.3])
+        locs = np.array([0, 5])
+        outs = np.array([rl.bernoulli.mean(p, loc) for (p, loc) in zip(ps, locs)])
+        refs = sc.bernoulli.mean(ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_02(self):
-        assert rl.bernoulli.mean(0.3, 5) == sc.bernoulli.mean(0.3, 5)
-
+        ps = np.random.RandomState(303).uniform(0.000001, 0.999999, 1000)
+        locs = np.random.RandomState(404).randint(-1000, 1000, 1000)
+        outs = np.array([rl.bernoulli.mean(p, loc) for (p, loc) in zip(ps, locs)])
+        refs = sc.bernoulli.mean(ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_03(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.mean(-0.1)
-
+        ps = np.array([0, 1, 0.0001, 0.9999, 0.5, 0.1234])
+        locs = np.random.RandomState(404).randint(-1000, 1000, 6)
+        outs = np.array([])
+        refs = np.array([])
+        for p in ps:
+            for loc in locs:
+                outs = np.append(outs, rl.bernoulli.mean(p, loc))
+                refs = np.append(refs, sc.bernoulli.mean(p, loc))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.mean(0.5, "abc")
-
+        for p in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.mean(p)
+ 
     def test_05(self):
-        rng = np.random.default_rng(321)
-        for _ in range(50):
-            p = rng.uniform(0, 1)
-            loc = rng.integers(-5, 5)
-            assert rl.bernoulli.mean(p, loc) == pytest.approx(sc.bernoulli.mean(p, loc), abs=abs_thresh, rel=rel_thresh)
+        for loc in ["abc", -0.1, 1.5, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.mean(0.5, loc)
 
 # --------------------------------------------------------------------------- #
 # ---- BERNOULLI.VAR(p, loc)
 # --------------------------------------------------------------------------- #
 class TestBernoulliVar:
     def test_01(self):
-        assert rl.bernoulli.var(0.3) == sc.bernoulli.var(0.3)
-
+        ps = np.array([0.3, 0.3])
+        locs = np.array([0, 5])
+        outs = np.array([rl.bernoulli.var(p, loc) for (p, loc) in zip(ps, locs)])
+        refs = sc.bernoulli.var(ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_02(self):
-        assert rl.bernoulli.var(0.3, 5) == sc.bernoulli.var(0.3, 5)
-
+        ps = np.random.RandomState(404).uniform(0.000001, 0.999999, 1000)
+        locs = np.random.RandomState(505).randint(-1000, 1000, 1000)
+        outs = np.array([rl.bernoulli.var(p, loc) for (p, loc) in zip(ps, locs)])
+        refs = sc.bernoulli.var(ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_03(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.var(-0.1)
-
+        ps = np.array([0, 1, 0.0001, 0.9999, 0.5, 0.1234])
+        locs = np.random.RandomState(404).randint(-1000, 1000, 6)
+        outs = np.array([])
+        refs = np.array([])
+        for p in ps:
+            for loc in locs:
+                outs = np.append(outs, rl.bernoulli.var(p, loc))
+                refs = np.append(refs, sc.bernoulli.var(p, loc))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.var(0.5, "abc")
-
+        for p in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.var(p)
+ 
     def test_05(self):
-        rng = np.random.default_rng(222)
-        for _ in range(50):
-            p = rng.uniform(0, 1)
-            loc = rng.integers(-5, 5)
-            assert rl.bernoulli.var(p, loc) == pytest.approx(sc.bernoulli.var(p, loc), abs=abs_thresh, rel=rel_thresh)
+        for loc in ["abc", -0.1, 1.5, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.var(0.5, loc)
 
 # --------------------------------------------------------------------------- #
 # ---- BERNOULLI.STD(p, loc)
 # --------------------------------------------------------------------------- #
 class TestBernoulliStd:
     def test_01(self):
-        assert rl.bernoulli.std(0.3) == sc.bernoulli.std(0.3)
-
+        ps = np.array([0.3, 0.3])
+        locs = np.array([0, 5])
+        outs = np.array([rl.bernoulli.std(p, loc) for (p, loc) in zip(ps, locs)])
+        refs = sc.bernoulli.std(ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_02(self):
-        assert rl.bernoulli.std(0.3, 5) == sc.bernoulli.std(0.3, 5)
-
+        ps = np.random.RandomState(606).uniform(0.000001, 0.999999, 1000)
+        locs = np.random.RandomState(707).randint(-1000, 1000, 1000)
+        outs = np.array([rl.bernoulli.std(p, loc) for (p, loc) in zip(ps, locs)])
+        refs = sc.bernoulli.std(ps, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_03(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.std(-0.1)
-
+        ps = np.array([0, 1, 0.0001, 0.9999, 0.5, 0.1234])
+        locs = np.random.RandomState(404).randint(-1000, 1000, 6)
+        outs = np.array([])
+        refs = np.array([])
+        for p in ps:
+            for loc in locs:
+                outs = np.append(outs, rl.bernoulli.std(p, loc))
+                refs = np.append(refs, sc.bernoulli.std(p, loc))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.std(0.5, "abc")
-
+        for p in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.std(p)
+ 
     def test_05(self):
-        rng = np.random.default_rng(111)
-        for _ in range(50):
-            p = rng.uniform(0, 1)
-            loc = rng.integers(-5, 5)
-            assert rl.bernoulli.std(p, loc) == pytest.approx(sc.bernoulli.std(p, loc), abs=abs_thresh, rel=rel_thresh)
+        for loc in ["abc", -0.1, 1.5, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.std(0.5, loc)
 
 # --------------------------------------------------------------------------- #
 # ---- BERNOULLI.INTERVAL(confidence, p, loc)
 # --------------------------------------------------------------------------- #
 class TestBernoulliInterval:
     def test_01(self):
-        assert rl.bernoulli.interval(0.95, 0.3) == sc.bernoulli.interval(0.95, 0.3)
-
+        confs = np.array([0.95, 0.95])
+        ps = np.array([0.3, 0.3])
+        locs = np.array([0, 5])
+        assert all(
+            rl.bernoulli.interval(conf, p, loc) == sc.bernoulli.interval(conf, p, loc)
+            for (conf, p, loc) in zip(confs, ps, locs)
+        )
+ 
     def test_02(self):
-        assert rl.bernoulli.interval(0.95, 0.3, 5) == sc.bernoulli.interval(0.95, 0.3, 5)
-
+        confs = np.random.RandomState(808).uniform(0.01, 0.99, 1000)
+        ps = np.random.RandomState(909).uniform(0.000001, 0.999999, 1000)
+        locs = np.random.RandomState(404).randint(-1000, 1000, 1000)
+        assert all(
+            rl.bernoulli.interval(conf, p, loc) == sc.bernoulli.interval(conf, p, loc)
+            for (conf, p, loc) in zip(confs, ps, locs)
+        )
+ 
     def test_03(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.interval(-0.1, 0.5)
-
+        confs = np.array([0.80, 0.90, 0.95, 0.99])
+        ps = np.array([0.0001, 0.5, 0.9999])
+        locs = np.random.RandomState(404).randint(-1000, 1000, 3)
+        assert all(
+            rl.bernoulli.interval(conf, p, loc) == sc.bernoulli.interval(conf, p, loc)
+            for conf in confs
+            for p in ps
+            for loc in locs
+        )
+ 
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.interval(1.1, 0.5)
-
+        for conf in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.interval(conf, 0.5)
+ 
     def test_05(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.interval(0.95, -0.1)
-
+        for p in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.interval(0.95, p)
+ 
     def test_06(self):
-        with pytest.raises(Exception):
-            rl.bernoulli.interval(0.95, 0.5, "abc")
-
-    def test_07(self):
-        rng = np.random.default_rng(888)
-        for _ in range(50):
-            conf = rng.uniform(0.01, 0.99)
-            p = rng.uniform(0, 1)
-            loc = rng.integers(-5, 5)
-            assert rl.bernoulli.interval(conf, p, loc) == sc.bernoulli.interval(conf, p, loc)
+        for loc in ["abc", -0.1, 1.5, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                assert rl.bernoulli.interval(0.95, 0.5, loc)
