@@ -811,10 +811,10 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
     }
 
     // Engine
-    let alpha: f64 = 1.0 - confidence;
-    let lower_q: f64 = alpha / 2.0;
+    let lower_q: f64 = (1.0 - confidence) / 2.0;
+    let upper_q: f64 = (1.0 + confidence) / 2.0;
     let lower: f64 = ppf(lower_q, loc, scale)?;
-    let upper: f64 = 2.0 * loc - lower; 
+    let upper: f64 = ppf(upper_q, loc, scale)?;
     let result: (f64, f64) = (lower, upper);
     
     // Output(s)
@@ -1255,7 +1255,7 @@ pub fn std_py(loc: f64, scale: f64) -> PMFResult<f64> {
 /// >>> from rustylab.stats import norm
 ///
 /// norm.interval(0.95, 0.0, 1.0)
-/// (-1.959963984540054, 1.959963984540054)
+/// (-1.9599639845400534, 1.9599639845400534)
 ///
 /// norm.interval(0.99, 5.0, 2.0)
 /// (-0.15165860709780077, 10.1516586070978)

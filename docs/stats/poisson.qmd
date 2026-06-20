@@ -80,10 +80,10 @@ The probability of observing `k` events (after applying the location shift), giv
 >>> from rustylab.stats import poisson
 
 >>> poisson.pmf(3, 2, 0)
-0.18044704431548356
+0.1804470443154836
 
 >>> poisson.pmf(5, 4, 1)
-0.19536681481316462
+0.19536681481316456
 
 >>> poisson.pmf(0, 0, 0)
 1.0
@@ -123,13 +123,13 @@ The probability `P(X ≤ k)` for a Poisson random variable with mean `μ`, optio
 >>> from rustylab.stats import poisson
  
 >>> poisson.cdf(0, 1, 0)
-0.3678794411714422
+0.36787944117144245
 
 >>> poisson.cdf(-1, 1, 0)
 0.0
 
 >>> poisson.cdf(2, 1, 1)
-0.7357588823428847
+0.7357588823428846
 ```
 
 **References**
@@ -167,7 +167,7 @@ The probability `P(X > k)` for a Poisson random variable with mean `μ`, optiona
 >>> from rustylab.stats import poisson
 
 >>> poisson.sf(0, 1, 0)
-0.6321205588285578
+0.6321205588285577
 
 >>> poisson.sf(-1, 1, 0)
 1.0

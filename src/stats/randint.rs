@@ -391,8 +391,8 @@ pub fn cdf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// 
 /// ## Arguments
 /// * `k` — Threshold value at which the survival probability is evaluated.
-/// * `low` — Lower bound of the discrete uniform support.
-/// * `high` — Upper bound of the discrete uniform support.
+/// * `low` — Lower bound of the discrete uniform support (inclusive).
+/// * `high` — Upper bound of the discrete uniform support (inclusive).
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
 /// When non‑zero, the SF is evaluated at `k - loc`.
 ///
@@ -442,8 +442,8 @@ pub fn sf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
-/// * `low` — Lower bound of the discrete uniform support.
-/// * `high` — Upper bound of the discrete uniform support.
+/// * `low` — Lower bound of the discrete uniform support (inclusive).
+/// * `high` — Upper bound of the discrete uniform support (inclusive).
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///
 /// ## Returns
@@ -491,8 +491,8 @@ pub fn ppf_py(q: f64, low: i64, high: i64, loc: i64) -> PMFResult<i64> {
 /// ![randint.median(low, high, loc)](https://latex.codecogs.com/svg.image?m=\min\{k\in\mathbb{R}:P(X\le&space;k)\ge&space;1/2\})
 ///
 /// ## Arguments
-/// * `low` — Lower bound of the discrete uniform support.
-/// * `high` — Upper bound of the discrete uniform support.
+/// * `low` — Lower bound of the discrete uniform support (inclusive).
+/// * `high` — Upper bound of the discrete uniform support (inclusive).
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///
 /// ## Returns
@@ -537,8 +537,8 @@ pub fn median_py(low: i64, high: i64, loc: i64) -> PMFResult<i64> {
 /// ![randint.mean(low, high, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=%5Cfrac%7Blow&plus;high%7D%7B2%7D&plus;loc)
 ///
 /// ## Arguments
-/// * `low` — Lower bound of the discrete uniform support.
-/// * `high` — Upper bound of the discrete uniform support.
+/// * `low` — Lower bound of the discrete uniform support (inclusive).
+/// * `high` — Upper bound of the discrete uniform support (inclusive).
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///
 /// ## Returns
@@ -583,8 +583,8 @@ pub fn mean_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// ![randint.var(low, high, loc)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D)
 ///
 /// ## Arguments
-/// * `low` — Lower bound of the discrete uniform support.
-/// * `high` — Upper bound of the discrete uniform support.
+/// * `low` — Lower bound of the discrete uniform support (inclusive).
+/// * `high` — Upper bound of the discrete uniform support (inclusive).
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///           This parameter does not affect the variance.
 ///
@@ -630,8 +630,8 @@ pub fn var_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// ![randint.std(low, high, loc)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Csqrt%7B%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D%7D)
 ///
 /// ## Arguments
-/// * `low` — Lower bound of the discrete uniform support.
-/// * `high` — Upper bound of the discrete uniform support.
+/// * `low` — Lower bound of the discrete uniform support (inclusive).
+/// * `high` — Upper bound of the discrete uniform support (inclusive).
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///           This parameter does not affect the standard deviation.
 ///
@@ -681,8 +681,8 @@ pub fn std_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// 
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.
-/// * `low` — Lower bound of the discrete uniform support.
-/// * `high` — Upper bound of the discrete uniform support.
+/// * `low` — Lower bound of the discrete uniform support (inclusive).
+/// * `high` — Upper bound of the discrete uniform support (inclusive).
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
 /// 
 /// ## Returns

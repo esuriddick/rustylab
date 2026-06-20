@@ -12,9 +12,9 @@ use crate::pyerr::{PMFError, PMFResult};
 use rayon::prelude::*;
 use core::f64::{INFINITY, consts::PI};
 use fastrand::Rng;
-use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2PI};
-use crate::utils::{splitmix64, two_sum, two_prod};
-use crate::special::{lgamma::lgamma, gammaincc::gammaincc, gammainc::gammainc};
+use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2PI, LN_2PI};
+use crate::utils::{splitmix64, two_sum, two_prod, cloader_stirlerr, cloader_bd0};
+use crate::special::{gammaincc::gammaincc, gammainc::gammainc};
 use crate::stats::norm;
 
 //-----------------------------------------------------------------------------#
@@ -247,8 +247,12 @@ pub fn pmf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
         
         _ if mu == 0.0 || k_shifted < 0.0 => 0.0,
 
+        _ if k_shifted == 0.0 => (-mu).exp(),
+
         _ => {
-            (k_shifted * mu.ln() - mu - lgamma(k_shifted + 1.0)?).exp()
+            let lc: f64 = -cloader_stirlerr(k_shifted) - cloader_bd0(k_shifted, mu);
+            let lf: f64 = LN_2PI + k_shifted.ln();
+            (lc - 0.5 * lf).exp()
         }
     };
 
@@ -517,10 +521,10 @@ pub fn rvs_py<'py>(py: Python<'py>, mu: f64, loc: i64, size: usize, random_state
 /// >>> from rustylab.stats import poisson
 /// 
 /// >>> poisson.pmf(3, 2, 0)
-/// 0.18044704431548356
+/// 0.1804470443154836
 ///
 /// >>> poisson.pmf(5, 4, 1)
-/// 0.19536681481316462
+/// 0.19536681481316456
 ///
 /// >>> poisson.pmf(0, 0, 0)
 /// 1.0
@@ -528,6 +532,7 @@ pub fn rvs_py<'py>(py: Python<'py>, mu: f64, loc: i64, size: usize, random_state
 ///
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Fast and Accurate Computation of Binomial Probabilities](https://www.r-project.org/doc/reports/CLoader-dbinom-2002.pdf)
 #[pyfunction(name = "pmf")]
 #[pyo3(signature = (k, mu, loc = 0))]
 pub fn pmf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
@@ -563,13 +568,13 @@ pub fn pmf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// >>> from rustylab.stats import poisson
 /// 
 /// >>> poisson.cdf(0, 1, 0)
-/// 0.3678794411714422
+/// 0.36787944117144245
 ///
 /// >>> poisson.cdf(-1, 1, 0)
 /// 0.0
 ///
 /// >>> poisson.cdf(2, 1, 1)
-/// 0.7357588823428847
+/// 0.7357588823428846
 /// ```
 /// 
 /// ## References
@@ -610,7 +615,7 @@ pub fn cdf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// >>> from rustylab.stats import poisson
 ///
 /// >>> poisson.sf(0, 1, 0)
-/// 0.6321205588285578
+/// 0.6321205588285577
 ///
 /// >>> poisson.sf(-1, 1, 0)
 /// 1.0

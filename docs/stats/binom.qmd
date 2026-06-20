@@ -83,18 +83,19 @@ The probability of observing exactly `k` (shifted) successes in `n` trials, give
 >>> from rustylab.stats import binom
 
 >>> binom.pmf(3, 20, 0.1)
-0.19011987137619907
+0.19011987137619893
 
 >>> binom.pmf(0, 20, 0)
 1.0
 
 >>> binom.pmf(300, 500, 0.5)
-1.5442550112229591e-06
+1.544255011223464e-06
 ```
 
 **References**
 
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Fast and Accurate Computation of Binomial Probabilities](https://www.r-project.org/doc/reports/CLoader-dbinom-2002.pdf)
 
 #### Cumulative Distribution Function [cdf(k, n, p, loc = 0)]
 
@@ -243,7 +244,7 @@ The smallest integer `k + loc` such that the Binomial CDF evaluated at `k + loc`
 
 Computes the median of the Binomial distribution, optionally shifted by a location parameter `loc`.
 
-The median of a discrete distribution is defined as the smallest integer `m` such that the cumulative distribution function (CDF) satisfies `P(X ≤ m) ≥ 0.5`. For the Binomial(`n`, `p`) distribution, the median may not be unique; when two medians exist, this function returns the **lower** one.
+The median of a discrete distribution is defined as the smallest integer `m` such that the cumulative distribution function (CDF) satisfies `P(X ≤ m) ≥ 0.5`.
 
 The optional `loc` parameter shifts the support of the distribution so that the random variable takes values in `{loc, loc+1, ..., loc+n}`. The returned median is therefore `m + loc`, where `m` is the unshifted median in `[0, n]`.
 
@@ -255,8 +256,8 @@ For a Binomial(`n`, `p`) distribution with location shift `loc`, the median is:
 
 Special cases handled explicitly:
 
-* If `p = 0.5`, the distribution is symmetric and the lower median is `floor(n/2) + loc`.
-* If `(n + 1) * p` is an integer, the Binomial distribution has two medians; this function returns the lower one, `(n + 1) * p - 1 + loc`.
+* If `p = 0.5`, the median is `floor(n/2) + loc`.
+* If `p = 0` or `p = 1`, the median is `(n * p) + loc`.
 * Otherwise, the median is computed exactly via the Binomial PPF at `q = 0.5`.
 
 **Arguments**

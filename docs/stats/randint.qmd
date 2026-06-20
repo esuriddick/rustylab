@@ -155,8 +155,8 @@ For a discrete uniform distribution over the integers `{low, low+1, …, high}` 
 **Arguments**
 
 * `k` — Threshold value at which the survival probability is evaluated.
-* `low` — Lower bound of the discrete uniform support.
-* `high` — Upper bound of the discrete uniform support.
+* `low` — Lower bound of the discrete uniform support (inclusive).
+* `high` — Upper bound of the discrete uniform support (inclusive).
 * `loc` — Location shift applied to the support of the distribution (default: 0). When non‑zero, the SF is evaluated at `k - loc`.
 
 **Returns**
@@ -199,8 +199,8 @@ For a discrete uniform distribution over the integers `{low, low+1, …, high}` 
 **Arguments**
 
 * `q` — Target cumulative probability.
-* `low` — Lower bound of the discrete uniform support.
-* `high` — Upper bound of the discrete uniform support.
+* `low` — Lower bound of the discrete uniform support (inclusive).
+* `high` — Upper bound of the discrete uniform support (inclusive).
 * `loc` — Location shift applied to the support of the distribution (default: 0).
 
 **Returns**
@@ -243,8 +243,8 @@ For a discrete uniform distribution over the integers `{low, low+1, …, high}` 
 
 **Arguments**
 
-* `low` — Lower bound of the discrete uniform support.
-* `high` — Upper bound of the discrete uniform support.
+* `low` — Lower bound of the discrete uniform support (inclusive).
+* `high` — Upper bound of the discrete uniform support (inclusive).
 * `loc` — Location shift applied to the support of the distribution (default: 0).
 
 **Returns**
@@ -286,8 +286,8 @@ For a discrete uniform distribution over the integers `{low, low+1, …, high}` 
 
 **Arguments**
 
-* `low` — Lower bound of the discrete uniform support.
-* `high` — Upper bound of the discrete uniform support.
+* `low` — Lower bound of the discrete uniform support (inclusive).
+* `high` — Upper bound of the discrete uniform support (inclusive).
 * `loc` — Location shift applied to the support of the distribution (default: 0).
 
 **Returns**
@@ -329,8 +329,8 @@ For a discrete uniform distribution over the integers `{low, low+1, …, high}` 
 
 **Arguments**
 
-* `low` — Lower bound of the discrete uniform support.
-* `high` — Upper bound of the discrete uniform support.
+* `low` — Lower bound of the discrete uniform support (inclusive).
+* `high` — Upper bound of the discrete uniform support (inclusive).
 * `loc` — Location shift applied to the support of the distribution (default: 0). This parameter does not affect the variance.
 
 **Returns**
@@ -372,8 +372,8 @@ For a discrete uniform distribution over the integers `{low, low+1, …, high}` 
 
 **Arguments**
 
-* `low` — Lower bound of the discrete uniform support.
-* `high` — Upper bound of the discrete uniform support.
+* `low` — Lower bound of the discrete uniform support (inclusive).
+* `high` — Upper bound of the discrete uniform support (inclusive).
 * `loc` — Location shift applied to the support of the distribution (default: 0). This parameter does not affect the standard deviation.
 
 **Returns**
@@ -420,8 +420,8 @@ Where `Q(q, low, high, loc)` is the discrete uniform distribution quantile funct
 **Arguments**
 
 * `confidence` — Desired confidence level in `[0, 1]`.
-* `low` — Lower bound of the discrete uniform support.
-* `high` — Upper bound of the discrete uniform support.
+* `low` — Lower bound of the discrete uniform support (inclusive).
+* `high` — Upper bound of the discrete uniform support (inclusive).
 * `loc` — Location shift applied to the support of the distribution (default: 0).
 
 **Returns**

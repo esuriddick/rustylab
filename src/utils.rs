@@ -202,3 +202,54 @@ pub fn igamc_series(s: f64, x: f64, lgamma_s: f64) -> PMFResult<f64> {
     let pref: f64 = s.mul_add(logx, -lgamma_s).exp();
     Ok(term1 - pref * sum)
 }
+
+//-----------------------------------------------------------------------------#
+// ---- BINOMIAL AND POISSON PMF HELPER FUNCTIONS
+//-----------------------------------------------------------------------------#
+// Stirling's approximation error:  stirlerr(n) = ln(n!) − [n·ln(n) − n + ½·ln(2πn)].
+// Values taken from the Saddle Point Algorithm in the paper "Fast and Accurate Computation of Binomial Probabilities"
+pub fn cloader_stirlerr(n: f64) -> f64 {
+    const SFE: [f64; 16] = [
+        0.0, 0.081061466795327258219670264,
+        0.041340695955409294093822081, 0.0276779256849983391487892927,
+        0.020790672103765093111522771, 0.0166446911898211921631948653,
+        0.013876128823070747998745727, 0.0118967099458917700950557241,
+        0.010411265261972096497478567, 0.0092554621827127329177286366,
+        0.008330563433362871256469318, 0.0075736754879518407949720242,
+        0.006942840107209529865664152, 0.0064089941880042070684396310,
+        0.005951370112758847735624416, 0.0055547335519628013710386899
+    ];
+    if n <= 15.0 {
+        return SFE[n as usize];
+    }
+    let nn: f64 = n * n;
+    const S0: f64 = 1.0 / 12.0;
+    const S1: f64 = 1.0 / 360.0;
+    const S2: f64 = 1.0 / 1260.0;
+    const S3: f64 = 1.0 / 1680.0;
+    const S4: f64 = 1.0 / 1188.0;
+    if n > 500.0       { (S0 - S1 / nn) / n }
+    else if n > 80.0   { (S0 - (S1 - S2 / nn) / nn) / n }
+    else if n > 35.0   { (S0 - (S1 - (S2 - S3 / nn) / nn) / nn) / n }
+    else               { (S0 - (S1 - (S2 - (S3 - S4 / nn) / nn) / nn) / nn) / n }
+}
+
+// Binomial deviance:  bd0(x, μ) = x·ln(x/μ) + μ − x.
+// Uses a rapidly-convergent series when x ≈ μ, where the naïve form cancels.
+pub fn cloader_bd0(x: f64, mu: f64) -> f64 {
+    if (x - mu).abs() < 0.1 * (x + mu) {
+        let v: f64 = (x - mu) / (x + mu);
+        let mut s: f64 = (x - mu) * v;
+        let mut ej: f64 = 2.0 * x * v;
+        let v2: f64 = v * v;
+        let mut denom: f64 = 3.0;
+        loop {
+            ej *= v2;
+            let s1: f64 = s + ej / denom;
+            if s1 == s { return s1; }
+            s = s1;
+            denom += 2.0;
+        }
+    }
+    x * (x / mu).ln() + mu - x
+}

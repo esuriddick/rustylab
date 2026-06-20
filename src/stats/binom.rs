@@ -11,12 +11,10 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use rayon::prelude::*;
 use fastrand::Rng;
-use crate::constants::CHUNK_SIZE;
-use crate::utils::splitmix64;
+use crate::constants::{CHUNK_SIZE, LN_2PI};
+use crate::utils::{splitmix64, cloader_stirlerr, cloader_bd0};
 use crate::special::betainc::betainc;
 use crate::special::betaincc::betaincc;
-use crate::special::factorial::factorial;
-use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
 // ---- BINOMIAL DISTRIBUTION
@@ -93,7 +91,7 @@ fn rvs_btpe_step5(n: u64, r: f64, q: f64, m: f64, x_m: f64, y: i64, v: f64) -> b
     } else {
         // Step 5.2: Squeezing
         let rho: f64 = (k  / (n as f64 * q * r)) * ((k * (k / 3.0  + 0.625) + 1.0 / 6.0) / (n as f64 * q * r) + 0.5);
-        let t: f64 = (k * k) / (2.0 * (n as f64 * q * r));
+        let t: f64 = -(k * k) / (2.0 * (n as f64 * q * r));
         let a: f64 = v.ln();
         if a < t - rho {
             return true;
@@ -302,19 +300,19 @@ pub fn pmf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
         return Ok(if k_shifted == n as i64 { 1.0 } else { 0.0 });
     }
 
-    let result: f64;
-    if k_shifted < 0 {
-        result = 0.0;
-    }
-    else if k_shifted > 170 || n > 170 {
-        let log_comb: f64 = lgamma((n + 1) as f64)? - lgamma((k_shifted + 1) as f64)? - lgamma((n as i64 - k_shifted + 1) as f64)?;
-        let log_pmf: f64 = (k_shifted as f64).mul_add( p.ln(), log_comb) + ((n as i64 - k_shifted) as f64) * (-p).ln_1p();
-        result = log_pmf.exp();
+    let result: f64 = if k_shifted < 0 {
+        0.0
+    } else if k_shifted == 0 {
+        (n as f64 * (-p).ln_1p()).exp()   // (1 − p)^n
+    } else if k_shifted == n as i64 {
+        (n as f64 * p.ln()).exp()         // p^n
     } else {
-        let num: f64 = factorial(n as f64)? * p.powf(k_shifted as f64) * (1.0 - p).powf((n as i64 - k_shifted) as f64);
-        let den: f64 = factorial(k_shifted as f64)? * factorial((n as i64 - k_shifted) as f64)?;
-        result = num / den;
-    }
+        let q:  f64 = 1.0 - p;
+        let lc: f64 = cloader_stirlerr(n as f64) - cloader_stirlerr(k_shifted as f64) - cloader_stirlerr(n as f64 - k_shifted as f64)
+                      - cloader_bd0(k_shifted as f64, (n as f64) * p) - cloader_bd0(n as f64 - k_shifted as f64, (n as f64) * q);
+        let lf: f64 = LN_2PI + (k_shifted as f64).ln() + (-(k_shifted as f64) / (n as f64)).ln_1p(); // Log of the prefactor √( n / (2π·k·(n−k)) )
+        (lc - 0.5 * lf).exp()
+    };
 
     // Output(s)
     return Ok(result);
@@ -438,7 +436,6 @@ pub fn median(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 
     // Engine
     let result: i64;
-    let t: f64 = (n as f64 + 1.0) * p;
 
     // Case 01: Edge cases
     if p == 0.0 || p == 1.0 {
@@ -449,13 +446,8 @@ pub fn median(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     else if p == 0.5 {
         result = ((n as f64) / 2.0).floor() as i64 + loc;
     }
-    
-    // Case 03: t is an integer
-    else if t.fract() == 0.0 {
-        result = t as i64 - 1 + loc;   
-    }
 
-    // Case 04: Exact computation
+    // Case 03: Exact computation
     else {
         result = ppf(0.5, n, p, loc)?;
     }
@@ -610,17 +602,18 @@ pub fn rvs_py<'py>(py: Python<'py>, n: u64, p: f64, loc: i64, size: usize, rando
 /// >>> from rustylab.stats import binom
 /// 
 /// >>> binom.pmf(3, 20, 0.1)
-/// 0.190119871376199
+/// 0.19011987137619893
 ///
 /// >>> binom.pmf(0, 20, 0)
 /// 1.0
 ///
 /// >>> binom.pmf(300, 500, 0.5)
-/// 1.5442550112229591e-06
+/// 1.544255011223464e-06
 /// ```
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Fast and Accurate Computation of Binomial Probabilities](https://www.r-project.org/doc/reports/CLoader-dbinom-2002.pdf)
 #[pyfunction(name = "pmf")]
 #[pyo3(signature = (k, n, p, loc = 0))]
 pub fn pmf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -784,9 +777,7 @@ pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 /// parameter `loc`.
 ///
 /// The median of a discrete distribution is defined as the smallest integer `m` such
-/// that the cumulative distribution function (CDF) satisfies `P(X ≤ m) ≥ 0.5`. For the
-/// Binomial(`n`, `p`) distribution, the median may not be unique; when two medians exist,
-/// this function returns the **lower** one.
+/// that the cumulative distribution function (CDF) satisfies `P(X ≤ m) ≥ 0.5`.
 ///
 /// The optional `loc` parameter shifts the support of the distribution so that the random
 /// variable takes values in `{loc, loc+1, ..., loc+n}`. The returned median is therefore
@@ -798,9 +789,8 @@ pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 /// ![binom.median(n, p, loc)](https://latex.codecogs.com/svg.image?m=%5Cmin%5Cleft%5C%7Bk%5Cin%5C%7Bloc,%5Cldots,loc&plus;n%5C%7D:P(X%5Cle%20k)%5Cge%201/2%5Cright%5C%7D)
 ///
 /// Special cases handled explicitly:
-/// * If `p = 0.5`, the distribution is symmetric and the lower median is `floor(n/2) + loc`.
-/// * If `(n + 1) * p` is an integer, the Binomial distribution has two medians; this function
-/// returns the lower one, `(n + 1) * p - 1 + loc`.
+/// * If `p = 0.5`, the median is `floor(n/2) + loc`.
+/// * If `p = 0` or `p = 1`, the median is `(n * p) + loc`.
 /// * Otherwise, the median is computed exactly via the Binomial PPF at `q = 0.5`.
 ///
 /// ## Arguments

@@ -434,7 +434,7 @@ A tuple `(L, U)` representing the lower and upper bounds of the central confiden
 >>> from rustylab.stats import norm
 
 norm.interval(0.95, 0.0, 1.0)
-(-1.959963984540054, 1.959963984540054)
+(-1.9599639845400534, 1.9599639845400534)
 
 norm.interval(0.99, 5.0, 2.0)
 (-0.15165860709780077, 10.1516586070978)
