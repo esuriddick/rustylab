@@ -282,10 +282,10 @@ class TestRandintSF:
 #-----------------------------------------------------------------------------#
 class TestRandintPPF:
     def test_01(self):
-        qs   = np.array([1.0, 0.5, 0.25, 0.75, 0.999999999, 0.000000001, 0.5, 0.5, 0.5])
-        lows = np.array([  1,   1,    1,    1,          10,          10,   0,  -10, -20])
-        highs= np.array([  6,   6,    6,    6,          20,          20,  10,   -1,  50])
-        locs = np.array([  0,   0,    2,   -3,           0,           0,  10,    5,   0])
+        qs   = np.array([1.0, 0.5, 0.25, 0.75, 0.999999999, 0.000000001, 0.5, 0.5, 0.5, 0.28, 0.56, 0.28, 7/29, 29/35])
+        lows = np.array([  1,   1,    1,    1,          10,          10,   0,  -10, -20, 0, 0, 3, 0, 0])
+        highs= np.array([  6,   6,    6,    6,          20,          20,  10,   -1,  50, 24, 24, 27, 28, 34])
+        locs = np.array([  0,   0,    2,   -3,           0,           0,  10,    5,   0, 0, 0, 0, 0, 0])
         outs = np.array([rl.randint.ppf(float(q), int(low), int(high), int(loc))
                          for (q, low, high, loc) in zip(qs, lows, highs, locs)])
         refs = sc.randint.ppf(qs, lows, highs + 1, locs)
