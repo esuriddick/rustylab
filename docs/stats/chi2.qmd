@@ -47,3 +47,4 @@ A vector of length `size` containing independent chi-squared random variates wit
 **References**
 
 * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+* [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)

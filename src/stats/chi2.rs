@@ -9,7 +9,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use crate::stats::gamma::rvs_rust as gamma_rvs_func;
+use crate::utils::rvs_gamma as gamma_rvs_func;
 
 //-----------------------------------------------------------------------------#
 // ---- CHI-SQUARED DISTRIBUTION
@@ -98,6 +98,7 @@ pub fn rvs<'py>(py: Python<'py>, df: u64, loc: f64, scale: f64, size: usize, ran
 ///
 /// ## References
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+/// * [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
 pub fn rvs_py<'py>(py: Python<'py>, df: u64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
