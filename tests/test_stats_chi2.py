@@ -19,90 +19,85 @@ default_rel_thresh = 1e-6
 #-----------------------------------------------------------------------------#
 class TestChi2RVS:
     def test_01(self):
-        out = rl.chi2.rvs(1, 0, 1, 10, 123)
-        assert len(out) == 10
-
+        params = [
+            (1,    0.0,    1.0,  3,      123),
+            (5,    0.0,    1.0,  100,    42),
+            (2,    5.0,    2.0,  5000,   123),
+            (10,  -2.0,    1.0,  5000,   123),
+            (1000, 0.0,    1.0,  5000,   123),
+            (20,   0.0,    4.0,  2000,   123),
+            (3,    10.0,   0.0,  10,     123),
+            (7,    2.0,    0.0,  10,     123),
+        ]
+        for df, loc, scale, size, seed in params:
+            out = np.array(rl.chi2.rvs(df, loc, scale, size, seed))
+            assert len(out) == size
+            assert all(isinstance(x, float) for x in out)
+            if scale == 0.0:
+                assert np.array_equal(out, np.full(size, loc))
+            else:
+                assert np.all(out >= loc)
+ 
     def test_02(self):
-        out1 = rl.chi2.rvs(2, 1, 5, 100, 999)
-        out2 = rl.chi2.rvs(2, 1, 5, 100, 999)
-        assert np.array_equal(out1, out2)
-
+        rng    = np.random.RandomState(11)
+        dfs    = rng.randint(1, 100, 10)
+        locs   = rng.uniform(-50.0, 50.0, 10)
+        scales = rng.uniform(0.5,  20.0, 10)
+        seeds  = rng.randint(0, 1_000_000, 10)
+        n = 50000
+ 
+        for df, loc, scale, seed in zip(dfs, locs, scales, seeds):
+            out1 = rl.chi2.rvs(int(df), loc, scale, 50, int(seed))
+            out2 = rl.chi2.rvs(int(df), loc, scale, 50, int(seed))
+            assert np.array_equal(out1, out2)
+ 
+        for df, loc, scale, seed in zip(dfs, locs, scales, seeds):
+            samples = np.array(rl.chi2.rvs(int(df), loc, scale, n, int(seed)))
+            var     = 2 * df * scale ** 2
+            mu4     = (3 + 12 / df) * var ** 2
+            se_mean = np.sqrt(var / n)
+            se_var  = np.sqrt(max(mu4 - var ** 2, 0.0) / n)
+            assert abs(samples.mean() - (loc + df * scale)) < 6 * se_mean
+            assert abs(samples.var() - var) < 6 * se_var
+ 
     def test_03(self):
-        out = rl.chi2.rvs(20, 0, 0, 10, 123)
-        assert np.array_equal(out, np.array([0] * 10))
-
+        params = [
+            (1,   1e10,   1.0,    1000,   123),
+            (1,  -1e10,   1.0,    1000,   123),
+            (5,   0.0,    1e-6,   1000,   123),
+            (5,   0.0,    1e6,    1000,   123),
+            (10,  1e6,    1e3,    1000,   123),
+            (3,   1e10,   0.0,    100,    123),
+            (2,   0.0,    1.0,    200000, 123),
+        ]
+        for df, loc, scale, size, seed in params:
+            out = np.array(rl.chi2.rvs(df, loc, scale, size, seed))
+            assert len(out) == size
+            assert np.all(np.isfinite(out))
+            if scale == 0.0:
+                assert np.array_equal(out, np.full(size, loc))
+ 
     def test_04(self):
-        out = rl.chi2.rvs(5, 10.0, 0, 10, 123)
-        assert np.array_equal(out, np.array([10] * 10))
-
+        for df in [0, -1, -5, 1.5, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.rvs(df, 0, 1, 5)
+ 
     def test_05(self):
-        out = rl.chi2.rvs(2, 2.0, 0, 10, 123)
-        assert np.array_equal(out, np.array([2] * 10))
-
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.rvs(2, loc, 1, 5)
+ 
     def test_06(self):
-        df, loc, scale = 2, 5, 2
-        samples = np.array(rl.chi2.rvs(df, loc, scale, 100000, 123))
-        assert samples.mean() == pytest.approx(loc + df * scale, abs = 1e-2, rel=1e-2)
-
+        for scale in [-1.0, -0.5, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.rvs(2, 0, scale, 5)
+ 
     def test_07(self):
-        df, loc, scale = 5, -2, 1
-        samples = np.array(rl.chi2.rvs(df, loc, scale, 100000, 123))
-        assert samples.mean() == pytest.approx(loc + df * scale, abs = 1e-2, rel=1e-2)
-
+        for size in [0, -1, -5, "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.rvs(2, 0, 1, size)
+ 
     def test_08(self):
-        df, loc, scale = 10, 5, 2
-        samples = np.array(rl.chi2.rvs(df, loc, scale, 100000, 123))
-        assert samples.var() == pytest.approx(2 * df * scale ** 2, abs = 1e-2, rel=1e-2)
-
-    def test_09(self):
-        df, loc, scale = 7, -3, 1
-        samples = np.array(rl.chi2.rvs(df, loc, scale, 100000, 123))
-        assert samples.var() == pytest.approx(2 * df * scale ** 2, abs = 1e-2, rel=1e-2)
-
-    def test_10(self):
-        out = rl.chi2.rvs(20, 3.0, 2.0, 5000, 123)
-        assert all(isinstance(x, float) for x in out)
-
-    def test_11(self):
-        out = rl.chi2.rvs(1000, 1000, 10, 5000, 123)
-        assert all(isinstance(x, float) for x in out)
-
-    def test_13(self):
-        with pytest.raises(Exception):
-            rl.chi2.rvs(0, 2, 1, 5)
-
-    def test_14(self):
-        with pytest.raises(Exception):
-            rl.chi2.rvs("abc", 2, 1, 5)
-
-    def test_15(self):
-        with pytest.raises(Exception):
-            rl.chi2.rvs(float("inf"), 2, 1, 5)
-
-    def test_16(self):
-        with pytest.raises(Exception):
-            rl.chi2.rvs(float("nan"), 2, 1, 5)
-
-    def test_17(self):
-        with pytest.raises(Exception):
-            rl.chi2.rvs(5, "abc", 1, 5)
-
-    def test_18(self):
-        with pytest.raises(Exception):
-            rl.chi2.rvs(5, float("inf"), 1, 5)
-
-    def test_19(self):
-        with pytest.raises(Exception):
-            rl.chi2.rvs(5, float("nan"), 1, 5)
-
-    def test_20(self):
-        with pytest.raises(Exception):
-            rl.chi2.rvs(5, 2, -1, 5)
-
-    def test_21(self):
-        with pytest.raises(Exception):
-            rl.chi2.rvs(5, 2, float("inf"), 5)
-
-    def test_22(self):
-        with pytest.raises(Exception):
-            rl.chi2.rvs(5, 2, float("nan"), 5)
+        for random_state in ["abc", -1, 1.5]:
+            with pytest.raises(Exception):
+                rl.chi2.rvs(2, 0, 1, 5, random_state)

@@ -15,77 +15,84 @@ default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
 #-----------------------------------------------------------------------------#
-# ---- EXPON.RVS(df, loc, scale, size, random_state)
+# ---- EXPON.RVS(loc, scale, size, random_state)
 #-----------------------------------------------------------------------------#
 class TestExponRVS:
     def test_01(self):
-        assert len(rl.expon.rvs(0, 1, 10, 123)) == 10
-
+        params = [
+            (0.0,    1.0,  3,    123),
+            (5.0,    2.0,  100,  42),
+            (-2.0,   1.0,  5000, 123),
+            (3.0,    2.0,  5000, 123),
+            (1000.0, 10.0, 5000, 123),
+            (20.0,   4.0,  2000, 123),
+            (0.0,    0.0,  10,   123),
+            (10.0,   0.0,  10,   123),
+            (2.0,    0.0,  10,   123),
+        ]
+        for loc, scale, size, seed in params:
+            out = np.array(rl.expon.rvs(loc, scale, size, seed))
+            assert len(out) == size
+            assert all(isinstance(x, float) for x in out)
+            if scale == 0.0:
+                assert np.array_equal(out, np.full(size, loc))
+            else:
+                assert np.all(out >= loc)
+ 
     def test_02(self):
-        out1 = rl.expon.rvs(1, 5, 100, 999)
-        out2 = rl.expon.rvs(1, 5, 100, 999)
-        assert np.array_equal(out1, out2)
-
+        rng    = np.random.RandomState(11)
+        locs   = rng.uniform(-50.0, 50.0, 10)
+        scales = rng.uniform(0.5,  20.0, 10)
+        seeds  = rng.randint(0, 1_000_000, 10)
+        n = 50000
+ 
+        for loc, scale, seed in zip(locs, scales, seeds):
+            out1 = rl.expon.rvs(loc, scale, 50, int(seed))
+            out2 = rl.expon.rvs(loc, scale, 50, int(seed))
+            assert np.array_equal(out1, out2)
+ 
+        for loc, scale, seed in zip(locs, scales, seeds):
+            samples = np.array(rl.expon.rvs(loc, scale, n, int(seed)))
+            var     = scale ** 2
+            mu4     = 9 * var ** 2
+            se_mean = scale / np.sqrt(n)
+            se_var  = np.sqrt(max(mu4 - var ** 2, 0.0) / n)
+            assert abs(samples.mean() - (loc + scale)) < 6 * se_mean
+            assert abs(samples.var() - var) < 6 * se_var
+ 
     def test_03(self):
-        out = rl.expon.rvs(0, 0, 10, 123)
-        assert np.array_equal(out, np.array([0] * 10))
-
+        params = [
+            (1e10,  1.0,     1000,   123),
+            (-1e10, 1.0,     1000,   123),
+            (0.0,   1e-6,    1000,   123),
+            (0.0,   1e6,     1000,   123),
+            (1e6,   1e3,     1000,   123),
+            (1e10,  0.0,     100,    123),
+            (0.0,   1.0,     200000, 123),
+        ]
+        for loc, scale, size, seed in params:
+            out = np.array(rl.expon.rvs(loc, scale, size, seed))
+            assert len(out) == size
+            assert np.all(np.isfinite(out))
+            if scale == 0.0:
+                assert np.array_equal(out, np.full(size, loc))
+ 
     def test_04(self):
-        out = rl.expon.rvs(10, 0, 10, 123)
-        assert np.array_equal(out, np.array([10] * 10))
-
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.rvs(loc, 1, 5)
+ 
     def test_05(self):
-        out = rl.expon.rvs(2, 0, 10, 123)
-        assert np.array_equal(out, np.array([2] * 10))
-
+        for scale in [-1.0, -0.5, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.rvs(0, scale, 5)
+ 
     def test_06(self):
-        loc, scale = 3, 0.25
-        samples = np.array(rl.expon.rvs(loc, scale, 100000, 123))
-        assert samples.mean() == pytest.approx(loc + scale, abs = 1e-2, rel=1e-2)
-
+        for size in [0, -1, -5, "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.rvs(0, 1, size)
+ 
     def test_07(self):
-        loc, scale = -6, 0.5
-        samples = np.array(rl.expon.rvs(loc, scale, 100000, 123))
-        assert samples.mean() == pytest.approx(loc + scale, abs = 1e-2, rel=1e-2)
-
-    def test_08(self):
-        loc, scale = 3, 0.25
-        samples = np.array(rl.expon.rvs(loc, scale, 100000, 123))
-        assert samples.var() == pytest.approx(scale ** 2, abs = 1e-2, rel=1e-2)
-
-    def test_09(self):
-        loc, scale = -6, 0.5
-        samples = np.array(rl.expon.rvs(loc, scale, 100000, 123))
-        assert samples.var() == pytest.approx(scale ** 2, abs = 1e-2, rel=1e-2)
-
-    def test_10(self):
-        out = rl.expon.rvs(3.0, 2.0, 5000, 123)
-        assert all(isinstance(x, float) for x in out)
-
-    def test_11(self):
-        out = rl.expon.rvs(1000, 10, 5000, 123)
-        assert all(isinstance(x, float) for x in out)
-
-    def test_12(self):
-        with pytest.raises(Exception):
-            rl.expon.rvs("abc", 1, 5)
-
-    def test_13(self):
-        with pytest.raises(Exception):
-            rl.expon.rvs(float("inf"), 1, 5)
-
-    def test_14(self):
-        with pytest.raises(Exception):
-            rl.expon.rvs(float("nan"), 1, 5)
-
-    def test_15(self):
-        with pytest.raises(Exception):
-            rl.expon.rvs(2, "abc", 5)
-
-    def test_16(self):
-        with pytest.raises(Exception):
-            rl.expon.rvs(2, float("inf"), 5)
-
-    def test_17(self):
-        with pytest.raises(Exception):
-            rl.expon.rvs(2, float("nan"), 5)
+        for random_state in ["abc", -1, 1.5]:
+            with pytest.raises(Exception):
+                rl.expon.rvs(0, 1, 5, random_state)
