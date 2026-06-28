@@ -420,6 +420,56 @@ If `regularized = False`, it returns the value of the non-regularized complement
 * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 
+## Inverse of the Regularized Incomplete Beta [betaincinv(a, b, y)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/betaincinv.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Calculates the inverse of the regularized incomplete beta function (i.e., the value `x` for which `betainc(a, b, x) == y`). The root is obtained with a safeguarded Newton-Raphson iteration (Newton steps bracketed by bisection over `[0, 1]`), seeded from the tail asymptotic of the incomplete beta function so that convergence is both guaranteed and fast.
+ 
+**Mathematical Definition**
+
+The function `betaincinv(a, b, y)` returns the unique `x` in `[0, 1]` satisfying:
+
+![betaincinv(a, b, y)](https://latex.codecogs.com/svg.image?\text{betaincinv}(a,b,y)=I^{-1}_{y}(a,b)=x\quad\text{such&space;that}\quad&space;I_x(a,b)=\frac{1}{B(a,b)}\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt=y)
+
+It is the inverse, with respect to `x`, of the regularized incomplete beta function `betainc(a, b, x)`.
+
+**Arguments**
+
+* `a` — Input value of type `f64` (must be `> 0`).
+* `b` — Input value of type `f64` (must be `> 0`).
+* `y` — Input value of type `f64` (must be within `[0; 1]`).
+
+**Returns**
+
+The value `x` within `[0; 1]` such that `betainc(a, b, x) == y`, as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.betaincinv(2, 3, 0.5)
+0.38572756813238956
+
+>>> sp.betaincinv(0.5, 0.5, 0.6)
+0.6545084971874733
+
+>>> sp.betaincinv(20, 1, 1e-06)
+0.5011872336272722
+```
+
+**References**
+
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+* [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
+* [Algorithm 708: Significant Digit Computation of the Incomplete Beta Function Ratios](https://doi.org/10.1145/131766.131776)
+* [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
+* [Bisection method](https://en.wikipedia.org/wiki/Bisection_method)
+
 ## Factorial [factorial(n)]
 <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/factorial.rs" target="_blank">
     <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
