@@ -85,7 +85,7 @@ where
             let delta: f64 = f_x / denom;
 
             // Check whether update is no longer relevant
-            if f_x.abs() < tol || delta.abs() < tol + rtol * x.abs() {
+            if delta.abs() < tol + rtol * x.abs() {
                 break result = x - delta;
             }
 
@@ -114,7 +114,7 @@ where
             let delta: f64 = f_x / f1;
 
             // Check whether update is no longer relevant
-            if f_x.abs() < tol || delta.abs() < tol + rtol * x.abs() {
+            if delta.abs() < tol + rtol * x.abs() {
                 break result = x - delta;
             }
 
