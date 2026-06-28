@@ -30,17 +30,17 @@ A vector of length `size` containing independent Student's t-distributed random 
 ```python
 >>> from rustylab.stats import t
 
->>> t.rvs(10.0, 0.0, 1.0, 5, 123)
+>>> t.rvs(10.0, 0.0, 1.0, 5, 123).tolist()
 [1.7814432206934414,
 1.3666908599972822,
 0.6633121606376262,
 0.13450806578119137,
 -1.14376342109923]
 
->>> t.rvs(5.0, -10.0, 1.0, 1, 123)
+>>> t.rvs(5.0, -10.0, 1.0, 1, 123).tolist()
 [-8.21592992286194]
 
->>> t.rvs(2, 0, 2, random_state = 123)
+>>> t.rvs(2, 0, 2, random_state = 123).tolist()
 [2.501753066244408]
 ```
 
@@ -240,18 +240,14 @@ The value `x` such that `P(X ≤ x) = q` for a Student's t-distribution with deg
 0.0
 
 >>> t.ppf(0.3331577611027119, 7.0, 5.0, 10.0)
-0.5000000000000051
+0.5000000000000077
 
 >>> t.ppf(0.578264733517196, 20.3, -2.5, 7.5)
--1.0000000000000353
+-1.0000000000000182
 ```
 
 **References**
 
 * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 * [Algorithm 396: Student's t-Quantiles](https://doi.org/10.1145/355598.355600)
-* [Cornish-Fisher expansion](https://en.wikipedia.org/wiki/Cornish%E2%80%93Fisher_expansion)
-* [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
-* [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
-* [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
-* [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)

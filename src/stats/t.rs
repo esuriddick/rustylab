@@ -14,13 +14,11 @@ use core::f64::consts::FRAC_PI_2;
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
-use crate::optimize::newton::newton;
 use crate::special::betainc::betainc;
 use crate::special::betaincc::betaincc;
 use crate::special::lbeta::lbeta;
-use crate::stats::gamma::rvs_rust as gamma_rvs_func;
-use crate::stats::norm::{ziggurat_normal, ppf as norm_ppf_func};
-use crate::utils::{splitmix64, two_sum, two_prod};
+use crate::utils::rvs_gamma as gamma_rvs_func;
+use crate::utils::{splitmix64, ziggurat_normal};
 
 //-----------------------------------------------------------------------------#
 // ---- STUDENT'S T DISTRIBUTION
@@ -239,178 +237,88 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     else {
-        let args: (f64, f64, f64, f64) = (df, loc, scale, q);
-        fn opt_f(x: f64, args: &(f64, f64, f64, f64)) -> f64 {
-            let (df, loc, scale, q) = args;
-            cdf(x, *df, *loc, *scale).unwrap() - q
-        }
-        fn opt_fprime(x: f64, args: &(f64, f64, f64, f64)) -> f64 {
-            let (df, loc, scale, _q) = args;
-            pdf(x, *df, *loc, *scale).unwrap()
-        }
-        fn opt_fprime2(x: f64, args: &(f64, f64, f64, f64)) -> f64 {
-            let (df, loc, scale, _q) = args;
-            let x_std = (x - loc) / scale;
-            -pdf(x, *df, *loc, *scale).unwrap() * (df + 1.0) * x_std / ((df + x_std * x_std) * scale)
-        }
-    
-        // df < 1: Algorithm 396 is invalid in this region
-        if df < 1.0 {        
-            // Initial guess - Cornish-Fisher expansion
-            let z: f64 = norm_ppf_func(q, 0.0, 1.0)?;
-            let z2: f64 = z * z;
-            let g1: f64 = (z2 + 1.0) * z / (4.0 * df);
-            let g2: f64 = ((5.0 * z2 + 16.0) * z2 + 3.0) * z / (96.0 * df * df);
-            let g3: f64 = (((3.0 * z2 + 19.0) * z2 + 17.0) * z2 - 15.0) * z / (384.0 * df * df * df);
-            let g4: f64 = ((((79.0 * z2 + 776.0) * z2 + 1482.0) * z2 - 1920.0) * z2 - 945.0) * z / (92160.0 * df * df * df * df);
-            let x0: f64 = (z + g1 + g2 + g3 + g4) * scale + loc;
-            
-            // Halley's Method
-            result = newton(
-                opt_f,
-                x0,
-                Some(opt_fprime),
-                args,
-                1e-12,
-                100,
-                Some(opt_fprime2),
-                None,
-                1e-8,
-                false
-            )?;
+        let sign: f64   = if q > 0.5 { 1.0 } else { -1.0 };
+        let target: f64 = if q > 0.5 { 1.0 - q } else { q };  // tail probability in (0, 0.5)
+        let p: f64      = 2.0 * target;                       // two-tail probability in (0, 1)
+
+        // df = 1: exact closed form  t = cot(p·π/2)
+        if (df - 1.0).abs() < EPSILON {
+            let angle: f64 = p * FRAC_PI_2;
+            result = (sign * scale).mul_add(angle.cos() / angle.sin(), loc);
         }
 
-        // Algorithm 396
+        // df = 2: exact closed form  t = sqrt(2 / (p·(2−p)) − 2)
+        else if (df - 2.0).abs() < EPSILON {
+            result = (sign * scale).mul_add((2.0 / (p * (2.0 - p)) - 2.0).sqrt(), loc);
+        }
+
+        // General case: invert the regularised incomplete beta function directly
         else {
-            // Convert lower-tail probability q to the two-tail probability p
-            // expected by Algorithm 396, and track the sign separately.
-            let p: f64 = if q <= 0.5 { 2.0 * q } else { 2.0 * (1.0 - q) };
-            let sign: f64 = if q < 0.5 { -1.0 } else { 1.0 };
+             let ln_bv: f64 = lbeta(df / 2.0, 0.5)?;  // ln B(df/2, 1/2) = ln B(1/2, df/2)
 
-            // Exact result for df = 2: t^2 = 2/(p*(2-p)) - 2
-            if (df - 2.0).abs() < EPSILON {
-                // Initial guess
-                let x0: f64 = (sign * scale).mul_add((2.0 / (p * (2.0 - p)) - 2.0).sqrt(), loc);
+             // Asymptotic log-space seeds: ln w₀ = (ln qq + ln a + ln B(a,b)) / a
+            let lt_d: f64 = (p.ln()           + (df / 2.0).ln() + ln_bv) / (df / 2.0);
+            let lt_c: f64 = ((1.0 - p).ln()   + (0.5_f64).ln()  + ln_bv) / 0.5;
 
-                // Halley's Method
-                result = newton(
-                    opt_f,
-                    x0,
-                    Some(opt_fprime),
-                    args,
-                    1e-12,
-                    100,
-                    Some(opt_fprime2),
-                    None,
-                    1e-8,
-                    false
-                )?;
+            // Use the complement branch when its seed is more negative (smaller w,
+            // better asymptotic regime).  This also handles the p > 0.5 near-centre
+            // case and guards against seeds that would overshoot w = 1.
+            let use_complement: bool = lt_c < lt_d;
+            let (a, b, qq): (f64, f64, f64) = if use_complement {
+                (0.5, df / 2.0, 1.0 - p)
+            } else {
+                (df / 2.0, 0.5, p)
+            };
+            let mut lt: f64 = if use_complement { lt_c } else { lt_d };
+
+            // Log-space Newton: solve I_w(a, b) = qq in ln(w)
+            for _ in 0..100 {
+                if lt >= 0.0 { lt = -1e-15; }  // guard: w must stay in (0, 1)
+                let w: f64 = lt.exp();
+                if w <= 0.0 {
+                    // w underflowed → I_w ≈ w^a/(a·B) exactly; one log-Newton step.
+                    lt -= (a * lt - (a.ln() + ln_bv) - qq.ln()) / a;
+                    break;
+                }
+                let f: f64  = betainc(a, b, w, true)? - qq;
+                let g1: f64 = (a * lt + (b - 1.0) * (-w).ln_1p() - ln_bv).exp();
+                if !g1.is_finite() || g1 == 0.0 {
+                    // Density degenerate here; fall back to one log-Newton step.
+                    lt -= (a * lt - (a.ln() + ln_bv) - qq.ln()) / a;
+                    break;
+                }
+                let step: f64 = (f / g1).clamp(-3.0, 3.0);
+                let mut lt_new: f64 = lt - step;
+                if lt_new >= 0.0 { lt_new = 0.5 * lt; }  // bisect instead of crossing w = 1
+                if (lt_new - lt).abs() <= 8.0 * EPSILON * lt.abs() + 1e-300 {
+                    lt = lt_new;
+                    break;
+                }
+                lt = lt_new;
             }
 
-            // Exact result for df = 1: t = cos(p*π/2) / sin(p*π/2) = cot(p*π/2)
-            else if (df - 1.0).abs() < EPSILON {
-                // Initial guess
-                let angle: f64 = p * FRAC_PI_2;
-                let x0: f64 = (sign * scale).mul_add(angle.cos() / angle.sin(), loc);
-
-                // Halley's Method
-                result = newton(
-                    opt_f,
-                    x0,
-                    Some(opt_fprime),
-                    args,
-                    1e-12,
-                    100,
-                    Some(opt_fprime2),
-                    None,
-                    1e-8,
-                    false
-                )?;
+            // Newton polish in w-space
+            let mut w: f64 = lt.exp();
+            for _ in 0..3 {
+                if w <= 0.0 || w >= 1.0 { break; }
+                let f: f64    = betainc(a, b, w, true)? - qq;
+                let dens: f64 = ((a - 1.0) * w.ln() + (b - 1.0) * (-w).ln_1p() - ln_bv).exp();
+                if !dens.is_finite() || dens == 0.0 { break; }
+                let mut wn: f64 = w - f / dens;
+                if wn <= 0.0 { wn = 0.5 * w; } else if wn >= 1.0 { wn = 0.5 * (w + 1.0); }
+                if (wn - w).abs() <= 8.0 * EPSILON * w { w = wn; break; }
+                w = wn;
             }
 
-            // General case: asymptotic and series methods
-            else {
-                let a: f64 = 1.0 / (df - 0.5);
-                let b: f64 = 48.0 / (a * a);
-                let c: f64 = ((20700.0 * a / b - 98.0) * a - 16.0) * a + 96.36;
-                let d: f64 = ((94.5 / (b + c) - 3.0) / b + 1.0) * (a * FRAC_PI_2).sqrt() * df;
-                let x_init: f64 = d * p;
-                let y_init: f64 = (x_init).powf(2.0 / df);
+            // Recover x_std and apply loc / scale
+            let x2: f64   = if use_complement { df * w / (1.0 - w) } else { df * (1.0 - w) / w };
+            let x_std: f64 = x2.sqrt();
+            result = if !x_std.is_finite() {
+                sign * INFINITY   // true quantile overflows f64; ±∞ is correct
+            } else {
+                x_std.mul_add(sign * scale, loc)
+            };
 
-                let y: f64 = if (df < 2.1 && p > 0.5) || y_init > 0.05 + a {
-                    // Asymptotic inverse expansion (Cornish-Fisher)
-                    let x: f64 = norm_ppf_func(p / 2.0, 0.0, 1.0)?;
-                    let x2: f64 = x * x;
-                    let mut c_adj: f64 = c;
-                    if df < 5.0 {
-                        c_adj += 0.3 * (df - 4.5) * (x + 0.6);
-                    }
-
-                    // Compensated Horner Scheme
-                    let mut chs_s: f64 = 0.05 * d;
-                    let mut chs_c: f64 = 0.0;
-                    for &coeff in &[-5.0, -7.0, -2.0, b + c_adj] {
-                        let (p2, p_err) = two_prod(chs_s, x);
-                        let (s, s_err) = two_sum(p2, coeff);
-                        chs_s = s;
-                        let (c_prod, c_prod_err) = two_prod(chs_c, x);
-                        let (c_sum,  c_sum_err)  = two_sum(c_prod, p_err + s_err);
-                        chs_c = c_sum + (c_prod_err + c_sum_err);
-                    }
-                    c_adj = chs_s + chs_c;
-
-                    // Compensated Horner Scheme
-                    let mut chs_s: f64 = 0.4;
-                    let mut chs_c: f64 = 0.0;
-                    for &coeff in &[6.3, 36.0, 94.5] {
-                        let (p2, p_err) = two_prod(chs_s, x2);
-                        let (s, s_err) = two_sum(p2, coeff);
-                        chs_s = s;
-                        let (c_prod, c_prod_err) = two_prod(chs_c, x2);
-                        let (c_sum,  c_sum_err)  = two_sum(c_prod, p_err + s_err);
-                        chs_c = c_sum + (c_prod_err + c_sum_err);
-                    }
-                    let num: f64 = chs_s + chs_c;
-                    let y_cf: f64 = (num / c_adj - x2 - 3.0) / b + 1.0;
-                    let y_scaled: f64 = a * (y_cf * x).powi(2);
-                    if y_scaled > 0.002 {
-                        y_scaled.exp() - 1.0
-                    } else {
-                        0.5 * y_scaled.powi(2) + y_scaled
-                    }
-                } else {
-                    // Series expansion for small q        
-                    let y: f64 = y_init;
-            
-                    // Approximate allowance for higher-order terms, empirically adjusted
-                    // (replaces -1.0 with -0.822 - 0.089*d as noted in the paper)
-                    ((1.0
-                        / (((df + 6.0) / (df * y) - 0.089 * d - 0.822) * (df + 2.0) * 3.0)
-                        + 0.5 / (df + 4.0))
-                        * y
-                        - 1.0)
-                        * (df + 1.0)
-                        / (df + 2.0)
-                        + 1.0 / y
-                };
-
-                // Initial guess
-                let x0: f64 = scale.mul_add(sign * (df * y).sqrt(), loc);
-
-                // Halley's method
-                result = newton(
-                    opt_f,
-                    x0,
-                    Some(opt_fprime),
-                    args,
-                    1e-12,
-                    100,
-                    Some(opt_fprime2),
-                    None,
-                    1e-8,
-                    false
-                )?;
-            }
         }
     }
 
@@ -449,17 +357,17 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// ```
 /// >>> from rustylab.stats import t
 /// 
-/// >>> t.rvs(10.0, 0.0, 1.0, 5, 123)
+/// >>> t.rvs(10.0, 0.0, 1.0, 5, 123).tolist()
 /// [1.7814432206934414,
 /// 1.3666908599972822,
 /// 0.6633121606376262,
 /// 0.13450806578119137,
 /// -1.14376342109923]
 ///
-/// >>> t.rvs(5.0, -10.0, 1.0, 1, 123)
+/// >>> t.rvs(5.0, -10.0, 1.0, 1, 123).tolist()
 /// [-8.21592992286194]
 ///
-/// >>> t.rvs(2, 0, 2, random_state = 123)
+/// >>> t.rvs(2, 0, 2, random_state = 123).tolist()
 /// [2.501753066244408]
 /// ```
 ///
@@ -671,19 +579,16 @@ pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 0.0
 ///
 /// >>> t.ppf(0.3331577611027119, 7.0, 5.0, 10.0)
-/// 0.5000000000000051
+/// 0.5000000000000077
 ///
 /// >>> t.ppf(0.578264733517196, 20.3, -2.5, 7.5)
-/// -1.0000000000000353
+/// -1.0000000000000182
 /// ```
 /// 
 /// ## References
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 /// * [Algorithm 396: Student's t-Quantiles](https://doi.org/10.1145/355598.355600)
-/// * [Cornish-Fisher expansion](https://en.wikipedia.org/wiki/Cornish%E2%80%93Fisher_expansion)
-/// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
-/// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
-/// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "ppf")]
 #[pyo3(signature = (q, df, loc = 0.0, scale = 1.0))]
 pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
