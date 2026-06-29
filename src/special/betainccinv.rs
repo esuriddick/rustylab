@@ -35,7 +35,11 @@ pub fn betainccinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = 1.0 - betaincinv(b, a, y)?;
+    let result: f64 = if y <= 0.5 {
+        1.0 - betaincinv(b, a, y)?
+    } else {
+        betaincinv(a, b, 1.0 - y)?
+    };
 
     // Output(s)
     return Ok(result);
