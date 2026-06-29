@@ -16,6 +16,8 @@ use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
 use crate::special::betainc::betainc;
 use crate::special::betaincc::betaincc;
+use crate::special::betaincinv::betaincinv;
+use crate::special::betainccinv::betainccinv;
 use crate::special::lbeta::lbeta;
 use crate::utils::rvs_gamma as gamma_rvs_func;
 use crate::utils::{splitmix64, ziggurat_normal};
@@ -252,73 +254,36 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
             result = (sign * scale).mul_add((2.0 / (p * (2.0 - p)) - 2.0).sqrt(), loc);
         }
 
-        // General case: invert the regularised incomplete beta function directly
+        // General case: invert the regularised incomplete beta function
         else {
-             let ln_bv: f64 = lbeta(df / 2.0, 0.5)?;  // ln B(df/2, 1/2) = ln B(1/2, df/2)
+            let a:     f64 = df / 2.0;
+            let pstar: f64 = betainc(a, 0.5, 0.5, true)?;          // I_½(ν/2, 1/2)
 
-             // Asymptotic log-space seeds: ln w₀ = (ln qq + ln a + ln B(a,b)) / a
-            let lt_d: f64 = (p.ln()           + (df / 2.0).ln() + ln_bv) / (df / 2.0);
-            let lt_c: f64 = ((1.0 - p).ln()   + (0.5_f64).ln()  + ln_bv) / 0.5;
-
-            // Use the complement branch when its seed is more negative (smaller w,
-            // better asymptotic regime).  This also handles the p > 0.5 near-centre
-            // case and guards against seeds that would overshoot w = 1.
-            let use_complement: bool = lt_c < lt_d;
-            let (a, b, qq): (f64, f64, f64) = if use_complement {
-                (0.5, df / 2.0, 1.0 - p)
+            let x_std: f64 = if p <= pstar {
+                // |x| ≥ √ν : t is the small variable.
+                // Tail asymptotic  ln t ≈ (ln p + ln a + ln B(a, ½)) / a.  The linear-space
+                // betaincinv saturates at the f64 underflow cliff; below it the true root is
+                // unrepresentable, so recover x_std from the asymptotic directly — exp() then
+                // yields +∞ exactly when the true quantile overflows f64 (the correct result).
+                let ln_t: f64 = (p.ln() + a.ln() + lbeta(a, 0.5)?) / a;
+                if ln_t < f64::MIN_POSITIVE.ln() {
+                    (0.5 * (df.ln() - ln_t)).exp()
+                } else {
+                    let t: f64 = betaincinv(a, 0.5, p)?;
+                    (df * (1.0 - t) / t).sqrt()
+                }
             } else {
-                (df / 2.0, 0.5, p)
+                // |x| < √ν : u = 1 − t is the small variable.  Feed p directly through the
+                // complement inverse to avoid forming (1 − p) and losing digits near q = ½.
+                let u: f64 = betainccinv(0.5, a, p)?;
+                (df * u / (1.0 - u)).sqrt()
             };
-            let mut lt: f64 = if use_complement { lt_c } else { lt_d };
 
-            // Log-space Newton: solve I_w(a, b) = qq in ln(w)
-            for _ in 0..100 {
-                if lt >= 0.0 { lt = -1e-15; }  // guard: w must stay in (0, 1)
-                let w: f64 = lt.exp();
-                if w <= 0.0 {
-                    // w underflowed → I_w ≈ w^a/(a·B) exactly; one log-Newton step.
-                    lt -= (a * lt - (a.ln() + ln_bv) - qq.ln()) / a;
-                    break;
-                }
-                let f: f64  = betainc(a, b, w, true)? - qq;
-                let g1: f64 = (a * lt + (b - 1.0) * (-w).ln_1p() - ln_bv).exp();
-                if !g1.is_finite() || g1 == 0.0 {
-                    // Density degenerate here; fall back to one log-Newton step.
-                    lt -= (a * lt - (a.ln() + ln_bv) - qq.ln()) / a;
-                    break;
-                }
-                let step: f64 = (f / g1).clamp(-3.0, 3.0);
-                let mut lt_new: f64 = lt - step;
-                if lt_new >= 0.0 { lt_new = 0.5 * lt; }  // bisect instead of crossing w = 1
-                if (lt_new - lt).abs() <= 8.0 * EPSILON * lt.abs() + 1e-300 {
-                    lt = lt_new;
-                    break;
-                }
-                lt = lt_new;
-            }
-
-            // Newton polish in w-space
-            let mut w: f64 = lt.exp();
-            for _ in 0..3 {
-                if w <= 0.0 || w >= 1.0 { break; }
-                let f: f64    = betainc(a, b, w, true)? - qq;
-                let dens: f64 = ((a - 1.0) * w.ln() + (b - 1.0) * (-w).ln_1p() - ln_bv).exp();
-                if !dens.is_finite() || dens == 0.0 { break; }
-                let mut wn: f64 = w - f / dens;
-                if wn <= 0.0 { wn = 0.5 * w; } else if wn >= 1.0 { wn = 0.5 * (w + 1.0); }
-                if (wn - w).abs() <= 8.0 * EPSILON * w { w = wn; break; }
-                w = wn;
-            }
-
-            // Recover x_std and apply loc / scale
-            let x2: f64   = if use_complement { df * w / (1.0 - w) } else { df * (1.0 - w) / w };
-            let x_std: f64 = x2.sqrt();
             result = if !x_std.is_finite() {
-                sign * INFINITY   // true quantile overflows f64; ±∞ is correct
+                sign * INFINITY                 // true quantile overflows f64; ±∞ is correct
             } else {
                 x_std.mul_add(sign * scale, loc)
             };
-
         }
     }
 
@@ -579,10 +544,10 @@ pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 0.0
 ///
 /// >>> t.ppf(0.3331577611027119, 7.0, 5.0, 10.0)
-/// 0.5000000000000077
+/// 0.5000000000000082
 ///
 /// >>> t.ppf(0.578264733517196, 20.3, -2.5, 7.5)
-/// -1.0000000000000182
+/// -1.000000000000018
 /// ```
 /// 
 /// ## References
