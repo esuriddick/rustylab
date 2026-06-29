@@ -49,11 +49,13 @@ pub fn betainccinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 //-----------------------------------------------------------------------------#
 /// # betainccinv
 /// Calculates the inverse of the regularized complemented incomplete beta function (i.e., the
-/// value `x` for which `betaincc(a, b, x) == y`). The root is obtained from the symmetry identity
-/// `I_x^c(a, b) = I_{1 - x}(b, a)`, which reduces the problem to a single call to `betaincinv`
-/// with its parameters swapped. Routing the solve this way (instead of inverting `1 - betainc`
-/// directly) avoids catastrophic cancellation and preserves full precision when `y` is small and
-/// the root sits close to `1`.
+/// value `x` for which `betaincc(a, b, x) == y`). The root is obtained by exploiting the
+/// symmetry identity `I_x^c(a, b) = I_{1 - x}(b, a)`, which reduces the problem to a single
+/// call to `betaincinv`. To preserve full precision across the entire range of `y`, two
+/// complementary branches are used: for `y ≤ 0.5`, the call is `1 − betaincinv(b, a, y)`
+/// (parameters swapped, avoids cancellation when the root is near 1); for `y > 0.5`, the call
+/// is `betaincinv(a, b, 1 − y)` (complement taken on `y`, avoids cancellation when the root
+/// is near 0). Both branches reduce to a single delegate call with no iteration of its own.
 ///
 /// ## Mathematical Definition
 /// The function `betainccinv(a, b, y)` returns the unique `x` in `[0, 1]` satisfying:
@@ -81,7 +83,7 @@ pub fn betainccinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// 0.3857275681323895
 ///
 /// >>> sp.betainccinv(0.5, 0.5, 0.6)
-/// 0.3454915028125267
+/// 0.3454915028125266
 ///
 /// >>> sp.betainccinv(20, 1, 1e-06)
 /// 0.9999999499999762
@@ -91,6 +93,7 @@ pub fn betainccinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
 /// * [Algorithm 708: Significant Digit Computation of the Incomplete Beta Function Ratios](https://doi.org/10.1145/131766.131776)
+/// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 /// * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
 /// * [Bisection method](https://en.wikipedia.org/wiki/Bisection_method)
 #[pyfunction(name = "betainccinv")]
