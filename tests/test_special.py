@@ -509,16 +509,16 @@ class Testbetaincinv:
     def test_02(self):
         As  = np.random.RandomState(42).uniform(0.0001, 1000, 1000)
         Bs  = np.random.RandomState(101).uniform(0.0001, 1000, 1000)
-        ys  = np.random.RandomState(404).uniform(0.001, 0.999, 1000)
+        ys  = np.random.RandomState(404).uniform(0.001, 0.99999, 1000)
         outs = np.array([rl.betaincinv(a, b, y) for a, b, y in zip(As, Bs, ys)])
         refs = sc.betaincinv(As, Bs, ys)
         interior = (refs > 0.0) & (refs < 1.0)
         assert np.all(outs[interior] == pytest.approx(refs[interior], abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        As   = np.array([0.5, 1, 2, 5, 10, 25, 100])
-        Bs   = np.array([0.5, 1, 2, 5, 10, 25, 100])
-        ys   = np.array([0.05, 0.2, 0.4, 0.6, 0.8, 0.95])
+        As   = np.array([0.5, 1, 2, 5, 10, 25, 100, 0.1])
+        Bs   = np.array([0.5, 1, 2, 5, 10, 25, 100, 100])
+        ys   = np.array([0.05, 0.2, 0.4, 0.6, 0.8, 0.95, 0.99999])
         outs = np.array([])
         refs = np.array([])
         for a in As:
@@ -585,6 +585,98 @@ class Testbetaincinv:
         for y in [-0.0001, 1.0001]:
             with pytest.raises(Exception):
                 rl.betaincinv(1, 1, y)
+
+#-----------------------------------------------------------------------------#
+# ---- BETAINCCINV(a, b, y)
+#-----------------------------------------------------------------------------#
+class Testbetainccinv:
+    def test_01(self):
+        As  = np.array([2,   5,   0.5, 0.1, 20,    1.5, 10,  3,   100,  0.01, 25,   0.5, 100,   10,  25,   1e-4, 1e4,  0.3, 2.5,  123  ])
+        Bs  = np.array([3,   2,   0.5, 100, 10,    5,   20,  3,   100,  0.01, 25,   5,   0.5,   5,   25,   1e-4, 1e4,  0.7, 3,    456  ])
+        ys  = np.array([0.5, 0.3, 0.6, 0.9, 0.001, 0.2, 0.99,0.7, 0.5,  0.5, 0.51, 0.2, 0.01,  0.3, 0.7,  0.5,  0.5,  0.8, 0.4,  0.789])
+        outs = np.array([rl.betainccinv(a, b, y) for a, b, y in zip(As, Bs, ys)])
+        refs = sc.betainccinv(As, Bs, ys)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        As  = np.random.RandomState(42).uniform(0.0001, 1000, 1000)
+        Bs  = np.random.RandomState(101).uniform(0.0001, 1000, 1000)
+        ys  = np.random.RandomState(404).uniform(0.001, 0.99999, 1000)
+        outs = np.array([rl.betainccinv(a, b, y) for a, b, y in zip(As, Bs, ys)])
+        refs = sc.betainccinv(As, Bs, ys)
+        interior = (refs > 0.0) & (refs < 1.0)
+        assert np.all(outs[interior] == pytest.approx(refs[interior], abs=abs_thresh, rel=rel_thresh))
+
+    def test_03(self):
+        As   = np.array([0.5, 1, 2, 5, 10, 25, 100, 0.1])
+        Bs   = np.array([0.5, 1, 2, 5, 10, 25, 100, 100])
+        ys   = np.array([0.05, 0.2, 0.4, 0.6, 0.8, 0.95, 0.99999])
+        outs = np.array([])
+        refs = np.array([])
+        for a in As:
+            for b in Bs:
+                for y in ys:
+                    outs = np.append(outs, rl.betainccinv(a, b, y))
+                    refs = np.append(refs, sc.betainccinv(a, b, y))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_04(self):
+        As    = np.array([2, 5, 0.5, 0.1, 20, 1.5, 10, 3, 100, 25, 0.5, 10, 25, 0.3, 2.5, 123])
+        Bs    = np.array([3, 2, 0.5, 100, 10, 5,   20, 3, 100, 25, 5,   5,  25, 0.7, 3,   456])
+        ys    = np.array([0.5, 0.3, 0.6, 0.1, 0.001, 0.2, 0.99, 0.7, 0.5, 0.51, 0.2, 0.3, 0.7, 0.8, 0.4, 0.789])
+        xs    = np.array([rl.betainccinv(a, b, y) for a, b, y in zip(As, Bs, ys)])
+        backs = np.array([rl.betaincc(a, b, x, True) for a, b, x in zip(As, Bs, xs)])
+        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+
+    def test_05(self):
+        As    = np.random.RandomState(7).uniform(0.5, 50, 500)
+        Bs    = np.random.RandomState(8).uniform(0.5, 50, 500)
+        ys    = np.random.RandomState(9).uniform(0.05, 0.95, 500)
+        xs    = np.array([rl.betainccinv(a, b, y) for a, b, y in zip(As, Bs, ys)])
+        backs = np.array([rl.betaincc(a, b, x, True) for a, b, x in zip(As, Bs, xs)])
+        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+
+    def test_06(self):
+        As  = np.array([2, 5, 0.5, 10, 0.1, 20, 3, 100, 25, 1.5])
+        Bs  = np.array([3, 2, 0.5, 20, 100, 10, 3, 100, 25, 5  ])
+        ys  = np.array([0.5, 0.3, 0.6, 0.99, 0.9, 0.001, 0.7, 0.5, 0.51, 0.2])
+        direct     = np.array([rl.betainccinv(a, b, y)       for a, b, y in zip(As, Bs, ys)])
+        complement = np.array([rl.betainccinv(b, a, 1.0 - y) for a, b, y in zip(As, Bs, ys)])
+        assert np.all(direct + complement == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh))
+
+    def test_07(self):
+        As   = np.array([0.5, 1, 2, 5, 10, 20, 100, 0.1, 0.05, 1000])
+        ys   = np.array([0.1, 0.3, 0.5, 0.7, 0.9, 0.99, 0.001, 0.5, 0.5, 0.5])
+        outs = np.array([rl.betainccinv(a, 1.0, y) for a, y in zip(As, ys)])
+        refs = sc.betainccinv(As, np.ones_like(As), ys)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_08(self):
+        Bs   = np.array([0.5, 1, 2, 5, 10, 20, 100, 0.1, 0.05, 1000])
+        ys   = np.array([0.1, 0.3, 0.5, 0.7, 0.9, 0.99, 0.001, 0.5, 0.5, 0.5])
+        outs = np.array([rl.betainccinv(1.0, b, y) for b, y in zip(Bs, ys)])
+        refs = sc.betainccinv(np.ones_like(Bs), Bs, ys)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_09(self):
+        for a, b in [(1, 1), (2, 3), (0.5, 0.5), (10, 5), (100, 100)]:
+            assert rl.betainccinv(a, b, 0.0) == 1.0
+            assert rl.betainccinv(a, b, 1.0) == 0.0
+
+    def test_10(self):
+        for a in [0, -1]:
+            with pytest.raises(Exception):
+                rl.betainccinv(a, 1, 0.5)
+
+    def test_11(self):
+        for b in [0, -1]:
+            with pytest.raises(Exception):
+                rl.betainccinv(1, b, 0.5)
+
+    def test_12(self):
+        for y in [-0.0001, 1.0001]:
+            with pytest.raises(Exception):
+                rl.betainccinv(1, 1, y)
 
 #-----------------------------------------------------------------------------#
 # ---- FACTORIAL(n)

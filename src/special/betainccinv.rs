@@ -1,0 +1,96 @@
+//-----------------------------------------------------------------------------#
+// ---- CRATES (PYTHON)
+//-----------------------------------------------------------------------------#
+use pyo3::prelude::*;
+use crate::pyerr::{PMFError, PMFResult};
+
+//-----------------------------------------------------------------------------#
+// ---- CRATES (RUST)
+//-----------------------------------------------------------------------------#
+use core::f64::NAN;
+use crate::special::betaincinv::betaincinv;
+
+//-----------------------------------------------------------------------------#
+// ---- INVERSE OF THE COMPLEMENTED REGULARIZED INCOMPLETE BETA FUNCTION
+//-----------------------------------------------------------------------------#
+
+// RUST
+//-----------------------------------------------------------------------------#
+pub fn betainccinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
+    // Input(s)
+    if a <= 0.0 {
+        return Err(PMFError::value("Parameter 'a' must be > 0.0."));
+    }
+
+    if b <= 0.0 {
+        return Err(PMFError::value("Parameter 'b' must be > 0.0."));
+    }
+
+    if y < 0.0 || y > 1.0 {
+        return Err(PMFError::value("Parameter 'y' must be within [0; 1]"));
+    }
+
+    if !(a.is_finite() && b.is_finite() && y.is_finite()) {
+        return Ok(NAN);
+    }
+
+    // Engine
+    let result: f64 = 1.0 - betaincinv(b, a, y)?;
+
+    // Output(s)
+    return Ok(result);
+}
+
+// PYTHON
+//-----------------------------------------------------------------------------#
+/// # betainccinv
+/// Calculates the inverse of the regularized complemented incomplete beta function (i.e., the
+/// value `x` for which `betaincc(a, b, x) == y`). The root is obtained from the symmetry identity
+/// `I_x^c(a, b) = I_{1 - x}(b, a)`, which reduces the problem to a single call to `betaincinv`
+/// with its parameters swapped. Routing the solve this way (instead of inverting `1 - betainc`
+/// directly) avoids catastrophic cancellation and preserves full precision when `y` is small and
+/// the root sits close to `1`.
+///
+/// ## Mathematical Definition
+/// The function `betainccinv(a, b, y)` returns the unique `x` in `[0, 1]` satisfying:
+///
+/// ![betainccinv(a, b, y)](https://latex.codecogs.com/svg.image?\text{betainccinv}(a,b,y)=\left(I^{\mathrm{c}}\right)^{-1}_{y}(a,b)=x\quad\text{such&space;that}\quad&space;I_x^{\mathrm{c}}(a,b)=1-I_x(a,b)=y)
+///
+/// It is the inverse, with respect to `x`, of the regularized complemented incomplete beta
+/// function `betaincc(a, b, x)`. It is obtained via the symmetry identity:
+///
+/// ![betainccinv(a, b, y)](https://latex.codecogs.com/svg.image?I_x^{\mathrm{c}}(a,b)=I_{1-x}(b,a)\;\Longrightarrow\;\text{betainccinv}(a,b,y)=1-\text{betaincinv}(b,a,y))
+///
+/// ## Arguments
+/// * `a` — Input value of type `f64`.
+/// * `b` — Input value of type `f64`.
+/// * `y` — Input value of type `f64`.
+///
+/// ## Returns
+/// The value `x` within `[0; 1]` such that `betaincc(a, b, x) == y`, as a `f64`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab import special as sp
+///
+/// >>> sp.betainccinv(2, 3, 0.5)
+/// 0.3857275681323895
+///
+/// >>> sp.betainccinv(0.5, 0.5, 0.6)
+/// 0.3454915028125267
+///
+/// >>> sp.betainccinv(20, 1, 1e-06)
+/// 0.9999999499999762
+/// ```
+///
+/// ## References
+/// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+/// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
+/// * [Algorithm 708: Significant Digit Computation of the Incomplete Beta Function Ratios](https://doi.org/10.1145/131766.131776)
+/// * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
+/// * [Bisection method](https://en.wikipedia.org/wiki/Bisection_method)
+#[pyfunction(name = "betainccinv")]
+#[pyo3(signature = (a, b, y))]
+pub fn betainccinv_py(a: f64, b: f64, y: f64) -> PMFResult<f64> {
+    betainccinv(a, b, y)
+}
