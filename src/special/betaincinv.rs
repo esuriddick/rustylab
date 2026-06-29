@@ -164,9 +164,9 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// It is the inverse, with respect to `x`, of the regularized incomplete beta function `betainc(a, b, x)`.
 ///
 /// ## Arguments
-/// * `a` — Input value of type `f64` (must be `> 0`).
-/// * `b` — Input value of type `f64` (must be `> 0`).
-/// * `y` — Input value of type `f64` (must be within `[0; 1]`).
+/// * `a` — Input value of type `f64`.
+/// * `b` — Input value of type `f64`.
+/// * `y` — Input value of type `f64`.
 ///
 /// ## Returns
 /// The value `x` within `[0; 1]` such that `betainc(a, b, x) == y`, as a `f64`.
