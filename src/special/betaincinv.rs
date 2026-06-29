@@ -60,49 +60,64 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
         // ln B(a, b) = ln B(b, a)
         let ln_beta: f64 = lbeta(a, b)?;
 
-        // Pick the orientation with the smaller (more negative) log-space seed: the
-        // tail asymptotic I_x(α, β) ≈ x^α / (α · B) is most accurate for the
-        // smaller root, which also keeps the evaluations in a well-conditioned
-        // regime.
-        //   direct      seed:  ln x  = (ln y      + ln a + ln B) / a
-        //   complement  seed:  ln x' = (ln(1 - y) + ln b + ln B) / b ,  answer = 1 - x'
+        // Orientation: solve on the better-conditioned side (smaller tail seed);
+        // report 1 - x when working on the complement.
         let ld: f64 = (y.ln()       + a.ln() + ln_beta) / a;
         let lc: f64 = ((-y).ln_1p() + b.ln() + ln_beta) / b;
         let use_complement: bool = lc < ld;
-        let (aa, bb, yy, lseed): (f64, f64, f64, f64) = if use_complement {
-            (b, a, 1.0 - y, lc)
+        let (aa, bb, yy): (f64, f64, f64) = if use_complement {
+            (b, a, 1.0 - y)
         } else {
-            (a, b, y, ld)
+            (a, b, y)
         };
 
-        // Initial guess from the log-space seed, clamped to the open interval (0, 1).
-        let mut x: f64 = if lseed < 0.0 { lseed.exp() } else { 0.5 };
+        // Initial guess (Numerical Recipes `invbetai`): a Wilson-Hilferty / normal
+        // approximation when aa, bb >= 1, otherwise the tail power law. Far closer
+        // to the root than the log-space tail seed across the bulk of the domain,
+        // which is what cuts the number of (expensive) betainc evaluations.
+        let mut x: f64 = if aa >= 1.0 && bb >= 1.0 {
+            let pp: f64 = if yy < 0.5 { yy } else { 1.0 - yy };
+            let t: f64 = (-2.0 * pp.ln()).sqrt();
+            let mut xn: f64 =
+                (2.30753 + t * 0.27061) / (1.0 + t * (0.99229 + t * 0.04481)) - t;
+            if yy < 0.5 { xn = -xn; }
+            let al: f64 = (xn * xn - 3.0) / 6.0;
+            let h:  f64 = 2.0 / (1.0 / (2.0 * aa - 1.0) + 1.0 / (2.0 * bb - 1.0));
+            let w:  f64 = xn * (al + h).sqrt() / h
+                - (1.0 / (2.0 * bb - 1.0) - 1.0 / (2.0 * aa - 1.0))
+                    * (al + 5.0 / 6.0 - 2.0 / (3.0 * h));
+            aa / (aa + bb * (2.0 * w).exp())
+        } else {
+            let lna: f64 = (aa / (aa + bb)).ln();
+            let lnb: f64 = (bb / (aa + bb)).ln();
+            let t:   f64 = (aa * lna).exp() / aa;
+            let u:   f64 = (bb * lnb).exp() / bb;
+            let w:   f64 = t + u;
+            if yy < t / w {
+                (aa * w * yy).powf(1.0 / aa)
+            } else {
+                1.0 - (bb * w * (1.0 - yy)).powf(1.0 / bb)
+            }
+        };
         if !(x > 0.0 && x < 1.0) {
             x = 0.5;
         }
 
-        // Density of Beta(aa, bb):  f(x) = x^(aa-1) (1-x)^(bb-1) / B(aa, bb).
-        // Evaluated in log space; `.exp()` naturally returns +inf or 0.0 at the
-        // extremes, which the loop below detects and treats as a request to fall
-        // back to bisection. `(-x).ln_1p()` evaluates ln(1 - x) accurately.
+        // Density of Beta(aa, bb): f'(x) = x^(aa-1)(1-x)^(bb-1) / B(aa, bb).
         let density = |x: f64| -> f64 {
             ((aa - 1.0) * x.ln() + (bb - 1.0) * (-x).ln_1p() - ln_beta).exp()
         };
 
-        // Safeguarded Newton–Raphson (Newton steps bracketed by bisection).
-        // F(x) = I_x(aa, bb) - yy is strictly increasing on [0, 1] with
-        //   F(0) = -yy < 0   and   F(1) = 1 - yy > 0,
-        // so the root stays bracketed and convergence is guaranteed.
+        // Safeguarded Halley iteration (Halley/Newton steps bracketed by bisection).
         let mut xlo: f64 = 0.0;     // F(xlo) <= 0
         let mut xhi: f64 = 1.0;     // F(xhi) >= 0
         let mut dx_old: f64 = 1.0;
         let mut dx: f64 = 1.0;
 
-        let mut f: f64  = betainc(aa, bb, x, true)? - yy;
+        let mut f:  f64 = betainc(aa, bb, x, true)? - yy;
         let mut df: f64 = density(x);
 
         for _ in 0..1000 {
-            // Does the Newton iterate leave the bracket, or converge too slowly?
             let out_of_range: bool = ((x - xhi) * df - f) * ((x - xlo) * df - f) > 0.0;
             let too_slow:     bool = (2.0 * f).abs() > (dx_old * df).abs();
 
@@ -116,9 +131,14 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
                 }
                 x = xnew;
             } else {
-                // Newton–Raphson
+                // Halley step. f'' = f' * ((aa-1)/x - (bb-1)/(1-x)), so the
+                // curvature term needs no extra betainc evaluation. Fall back to
+                // the plain Newton step if the Halley denominator is ill-behaved.
                 dx_old = dx;
-                dx = f / df;
+                let t:     f64 = f / df;
+                let d2:    f64 = df * ((aa - 1.0) / x - (bb - 1.0) / (1.0 - x));
+                let denom: f64 = 1.0 - 0.5 * t * (d2 / df);
+                dx = if denom > 0.5 && denom.is_finite() { t / denom } else { t };
                 let xnew: f64 = x - dx;
                 if xnew == x {
                     break;          // step has fallen below f64 resolution
@@ -126,12 +146,10 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
                 x = xnew;
             }
 
-            // Convergence: relative step size with a tiny absolute floor.
             if dx.abs() <= 4.0 * EPSILON * x.abs() + 1e-300 {
                 break;
             }
 
-            // Re-evaluate and tighten the bracket.
             f  = betainc(aa, bb, x, true)? - yy;
             df = density(x);
             if f < 0.0 {
@@ -152,9 +170,10 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 //-----------------------------------------------------------------------------#
 /// # betaincinv
 /// Calculates the inverse of the regularized incomplete beta function (i.e., the value `x`
-/// for which `betainc(a, b, x) == y`). The root is obtained with a safeguarded Newton-Raphson
-/// iteration (Newton steps bracketed by bisection over `[0, 1]`), seeded from the tail
-/// asymptotic of the incomplete beta function so that convergence is both guaranteed and fast.
+/// for which `betainc(a, b, x) == y`). The root is obtained with a safeguarded Halley
+/// iteration (Halley/Newton steps bracketed by bisection over `[0, 1]`), seeded from the
+/// Wilson-Hilferty normal approximation to the beta quantile so that convergence is both
+/// guaranteed and fast.
 ///
 /// ## Mathematical Definition
 /// The function `betaincinv(a, b, y)` returns the unique `x` in `[0, 1]` satisfying:
@@ -179,7 +198,7 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// 0.38572756813238956
 ///
 /// >>> sp.betaincinv(0.5, 0.5, 0.6)
-/// 0.6545084971874733
+/// 0.6545084971874734
 ///
 /// >>> sp.betaincinv(20, 1, 1e-06)
 /// 0.5011872336272722
@@ -189,6 +208,7 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
 /// * [Algorithm 708: Significant Digit Computation of the Incomplete Beta Function Ratios](https://doi.org/10.1145/131766.131776)
+/// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 /// * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
 /// * [Bisection method](https://en.wikipedia.org/wiki/Bisection_method)
 #[pyfunction(name = "betaincinv")]
