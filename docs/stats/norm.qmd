@@ -248,7 +248,7 @@ The median of a normal distribution is equal to its mean (`loc`), as the normal 
 
 For a normal distribution with mean `loc` and standard deviation `scale`, the median is:
 
-![norm.median(loc, scale) = μ](https://latex.codecogs.com/svg.image?m%3D%5Cmu)
+![norm.median(loc, scale)](https://latex.codecogs.com/svg.image?m%3D%5Cmu)
 
 **Arguments**
 

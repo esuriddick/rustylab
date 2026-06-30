@@ -707,7 +707,7 @@ pub fn ppf_py(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// For a normal distribution with mean `loc` and standard deviation `scale`,
 /// the median is:
 ///
-/// ![norm.median(loc, scale) = μ](https://latex.codecogs.com/svg.image?m%3D%5Cmu)
+/// ![norm.median(loc, scale)](https://latex.codecogs.com/svg.image?m%3D%5Cmu)
 ///
 /// ## Arguments
 /// * `loc` — Mean (μ) of the distribution (default: 0).
