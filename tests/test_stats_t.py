@@ -322,3 +322,240 @@ class TestTPPF:
         for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.t.ppf(0.5, 2.0, 0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- T.MEDIAN(df, loc, scale)
+#-----------------------------------------------------------------------------#
+class TestTMedian:
+    def test_01(self):
+        dfs    = np.array([0.5,  1.0, 1.5,  2.0, 2.5,  5.0, 10.0,   30.0, 100.0])
+        locs   = np.array([0.0,  1.0, 0.0,  5.0, -10.0, 1000.0, 0.0,  0.0,   3.7])
+        scales = np.array([1.0,  1.0, 2.0,  0.5,  1.0,   10.0, 1e-6,  1e6,   2.1])
+        outs = np.array([rl.t.median(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = sc.t.median(dfs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_02(self):
+        rng    = np.random.RandomState(909)
+        dfs    = rng.uniform(0.001, 100.0, 500)
+        locs   = rng.uniform(-1000.0, 1000.0, 500)
+        scales = rng.uniform(0.001, 1000.0, 500)
+        outs = np.array([rl.t.median(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = sc.t.median(dfs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        dfs    = np.array([ 5.0,   5.0,  0.5, 100.0, 2.0,     3.0])
+        locs   = np.array([1e10, -1e10,  0.0,   0.0, 1e-300, -1e-300])
+        scales = np.array([ 1.0,   1.0, 1e-10, 1e10,    1.0,     1.0])
+        outs = np.array([rl.t.median(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = sc.t.median(dfs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.t.median(5.0, 0.0, float('inf')) == 0.0
+ 
+    def test_04(self):
+        for df in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.median(df, 0.0, 1.0)
+ 
+    def test_05(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.median(5.0, loc, 1.0)
+ 
+    def test_06(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.median(5.0, 0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- T.MEAN(df, loc, scale)
+#-----------------------------------------------------------------------------#
+class TestTMean:
+    def test_01(self):
+        dfs    = np.array([0.5,  1.0, 1.5,  2.0, 2.5,  5.0, 10.0,   30.0, 100.0])
+        locs   = np.array([3.0, -2.0, 0.0,  5.0, -10.0, 1000.0, 0.0,  0.0,   3.7])
+        scales = np.array([2.0,  1.0, 2.0,  0.5,  1.0,   10.0, 1e-6,  1e6,   2.1])
+        outs = np.array([rl.t.mean(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = np.where(dfs > 1.0, sc.t.mean(dfs, locs, scales), np.nan)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh, nan_ok=True))
+ 
+    def test_02(self):
+        rng    = np.random.RandomState(1010)
+        dfs    = rng.uniform(1.5, 100.0, 500)
+        locs   = rng.uniform(-1000.0, 1000.0, 500)
+        scales = rng.uniform(0.001, 1000.0, 500)
+        outs = np.array([rl.t.mean(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = sc.t.mean(dfs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        dfs    = np.array([ 5.0,   5.0,  2.0, 100.0, 0.5,    1.0])
+        locs   = np.array([1e10, -1e10,  0.0,   0.0, 1e-300, -1e-300])
+        scales = np.array([ 1.0,   1.0, 1e-10, 1e10,    1.0,     1.0])
+        outs = np.array([rl.t.mean(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = np.where(dfs > 1.0, sc.t.mean(dfs, locs, scales), np.nan)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh, nan_ok=True))
+        assert rl.t.mean(5.0, 0.0, float('inf')) == 0.0
+        assert np.isnan(rl.t.mean(1.0, 3.0))
+        assert np.isnan(rl.t.mean(0.5, -7.0))
+ 
+    def test_04(self):
+        for df in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.mean(df, 0.0, 1.0)
+ 
+    def test_05(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.mean(5.0, loc, 1.0)
+ 
+    def test_06(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.mean(5.0, 0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- T.VAR(df, loc, scale)
+#-----------------------------------------------------------------------------#
+class TestTVar:
+    def test_01(self):
+        dfs    = np.array([0.5,  1.0, 1.5,  2.0, 2.5,  3.0,  5.0, 10.0, 30.0, 100.0])
+        locs   = np.array([3.0, -2.0, 0.0,  5.0, 1.0,  0.0, -4.0,  2.0,  0.0,  10.0])
+        scales = np.array([2.0,  1.0, 3.0,  0.5, 2.0,  1.0,  1.5,  4.0,  0.1, 100.0])
+        outs = np.array([rl.t.var(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = sc.t.var(dfs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh, nan_ok=True))
+ 
+    def test_02(self):
+        rng    = np.random.RandomState(1111)
+        dfs    = rng.uniform(2.5, 100.0, 500)
+        locs   = rng.uniform(-1000.0, 1000.0, 500)
+        scales = rng.uniform(0.001, 1000.0, 500)
+        outs = np.array([rl.t.var(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = sc.t.var(dfs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        dfs    = np.array([ 3.0,    3.0,   5.0, 50.0,  2.5,    2.5])
+        locs   = np.array([ 0.0,    0.0,   0.0,  0.0,  1e10, -1e10])
+        scales = np.array([1e-150, 1e150,  1.0,  1.0,   1.0,   1.0])
+        outs = np.array([rl.t.var(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = sc.t.var(dfs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.t.var(5.0, 0.0, float('inf')) == float('inf')
+        assert rl.t.var(1.5) == float('inf')
+        assert rl.t.var(2.0) == float('inf')
+        assert np.isnan(rl.t.var(1.0))
+        assert np.isnan(rl.t.var(0.5))
+ 
+    def test_04(self):
+        for df in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.var(df, 0.0, 1.0)
+ 
+    def test_05(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.var(5.0, 0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- T.STD(df, loc, scale)
+#-----------------------------------------------------------------------------#
+class TestTStd:
+    def test_01(self):
+        dfs    = np.array([0.5,  1.0, 1.5,  2.0, 2.5,  3.0,  5.0, 10.0, 30.0, 100.0])
+        locs   = np.array([3.0, -2.0, 0.0,  5.0, 1.0,  0.0, -4.0,  2.0,  0.0,  10.0])
+        scales = np.array([2.0,  1.0, 3.0,  0.5, 2.0,  1.0,  1.5,  4.0,  0.1, 100.0])
+        outs = np.array([rl.t.std(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = sc.t.std(dfs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh, nan_ok=True))
+ 
+    def test_02(self):
+        rng    = np.random.RandomState(1212)
+        dfs    = rng.uniform(2.5, 100.0, 500)
+        locs   = rng.uniform(-1000.0, 1000.0, 500)
+        scales = rng.uniform(0.001, 1000.0, 500)
+        outs = np.array([rl.t.std(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = sc.t.std(dfs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        dfs    = np.array([ 3.0,    3.0,   5.0, 50.0,  2.5,    2.5])
+        locs   = np.array([ 0.0,    0.0,   0.0,  0.0,  1e10, -1e10])
+        scales = np.array([1e-300, 1e150,  1.0,  1.0,   1.0,   1.0])
+        outs = np.array([rl.t.std(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
+        refs = sc.t.std(dfs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.t.std(5.0, 0.0, float('inf')) == float('inf')
+        assert rl.t.std(1.5) == float('inf')
+        assert rl.t.std(2.0) == float('inf')
+        assert np.isnan(rl.t.std(1.0))
+        assert np.isnan(rl.t.std(0.5))
+        assert rl.t.std(3.0, 0.0, 1e300) == pytest.approx(1e300 * np.sqrt(3.0), abs=abs_thresh, rel=rel_thresh)
+        assert rl.t.std(7.0, 0.0, 3.0) == pytest.approx(np.sqrt(rl.t.var(7.0, 0.0, 3.0)), abs=abs_thresh, rel=rel_thresh)
+ 
+    def test_04(self):
+        for df in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.std(df, 0.0, 1.0)
+ 
+    def test_05(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.std(5.0, 0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- T.INTERVAL(confidence, df, loc, scale)
+#-----------------------------------------------------------------------------#
+class TestTInterval:
+    def test_01(self):
+        confs  = np.array([0.95, 0.90, 0.99, 0.50, 0.80, 0.95, 0.95, 0.75, 0.95, 0.99, 0.0])
+        dfs    = np.array([10.0,  5.0,  3.0, 20.0,  2.5,  1.0,  0.5, 30.0, 15.0,  4.0, 5.0])
+        locs   = np.array([ 0.0,  5.0, -3.0,  0.0,  1.0,  0.0,  0.0, -5.0, 10.0, 50.0, 2.0])
+        scales = np.array([ 1.0,  2.0,  1.0,  1.0,  0.5,  1.0,  1.0,  2.0,  3.0, 10.0, 3.0])
+        outs = np.array([rl.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
+        refs = np.array([sc.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.t.interval(1.0, 5.0, 0.0, 1.0) == sc.t.interval(1.0, 5.0, 0.0, 1.0)
+ 
+    def test_02(self):
+        rng    = np.random.RandomState(1313)
+        confs  = rng.uniform(0.001, 0.999, 300)
+        dfs    = rng.uniform(0.5, 100.0, 300)
+        locs   = rng.uniform(-100.0, 100.0, 300)
+        scales = rng.uniform(0.001, 100.0, 300)
+        outs = np.array([rl.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
+        refs = np.array([sc.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        confs  = np.array([1e-10, 1 - 1e-10, 0.999999, 0.000001, 0.95,  0.95, 0.95])
+        dfs    = np.array([  5.0,        5.0,     10.0,     10.0,  5.0,   5.0,  5.0])
+        locs   = np.array([  0.0,        0.0,      0.0,      0.0,  1e6,  -1e6,  0.0])
+        scales = np.array([  1.0,        1.0,      1.0,      1.0, 1e-6,   1e6,  1e6])
+        outs = np.array([rl.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
+        refs = np.array([sc.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.t.interval(1.0, 2.0, 0.0, 1.0) == sc.t.interval(1.0, 2.0, 0.0, 1.0)
+        assert rl.t.interval(0.0, 5.0, 3.0, 2.0) == pytest.approx((3.0, 3.0), abs=abs_thresh, rel=rel_thresh)
+ 
+    def test_04(self):
+        for conf in [-0.1, -1.0, 1.1, 2.0, float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.interval(conf, 5.0, 0.0, 1.0)
+ 
+    def test_05(self):
+        for df in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.interval(0.95, df, 0.0, 1.0)
+ 
+    def test_06(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.interval(0.95, 5.0, loc, 1.0)
+ 
+    def test_07(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.t.interval(0.95, 5.0, 0.0, scale)

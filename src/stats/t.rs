@@ -9,7 +9,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NEG_INFINITY, EPSILON};
+use core::f64::{INFINITY, NEG_INFINITY, EPSILON, NAN};
 use core::f64::consts::FRAC_PI_2;
 use rayon::prelude::*;
 use fastrand::Rng;
@@ -291,6 +291,127 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(result);
 }
 
+pub fn median(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = loc;
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn mean(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = if df > 1.0 {
+        loc
+    } else {
+        NAN
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn var(df: f64, _loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = if df > 2.0 {
+        (scale * scale) * (df / (df - 2.0))
+    } else if df > 1.0 {
+        INFINITY
+    } else {
+        NAN
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn std(df: f64, _loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = if df > 2.0 {
+        scale * (df / (df - 2.0)).sqrt()
+    } else if df > 1.0 {
+        INFINITY
+    } else {
+        NAN
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> {
+    // Input(s)
+    if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+        return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+    }
+
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let lower_q: f64 = (1.0 - confidence) / 2.0;
+    let upper_q: f64 = (1.0 + confidence) / 2.0;
+    let lower: f64 = ppf(lower_q, df, loc, scale)?;
+    let upper: f64 = ppf(upper_q, df, loc, scale)?;
+    let result: (f64, f64) = (lower, upper);
+
+    // Output(s)
+    return Ok(result);
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -309,8 +430,8 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 
 /// ## Arguments
 /// * `df` — Degrees of freedom (ν) of the distribution.
-/// * `loc` — Mean (μ) of the distribution (default: 0).
-/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
 /// * `size` — Number of random variates to generate (default: 1).
 /// * `random_state` — Seed for reproducible sampling (default: None).
 ///
@@ -359,19 +480,13 @@ pub fn rvs_py<'py>(py: Python<'py>, df: f64, loc: f64, scale: f64, size: usize, 
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`,
 /// the PDF is:
 ///
-/// ![t.pdf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?f%28x%7C%5Cnu%2C%5Cmu%2C%5Csigma%29%3D%5Cfrac%7B%5CGamma%5Cleft%28%5Cfrac%7B%5Cnu%2B1%7D%7B2%7D%5Cright%29%7D%7B%5Csigma%5Csqrt%7B%5Cnu%5Cpi%7D%5CGamma%5Cleft%28%5Cfrac%7B%5Cnu%7D%7B2%7D%5Cright%29%7D%5Cleft%281%2B%5Cfrac%7B1%7D%7B%5Cnu%7D%5Cleft%28%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%7D%5Cright%29%5E2%5Cright%29%5E%7B-%5Cfrac%7B%5Cnu%2B1%7D%7B2%7D%7D)
-///
-/// Where:
-/// - `ν` is the degrees of freedom (`df`).
-/// - `μ` is the location parameter (`loc`).
-/// - `σ` is the scale parameter (`scale`).
-/// - `Γ` is the gamma function.
+/// ![t.pdf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?f(x%7C%5Cnu,loc,scale)=%5Cfrac%7B%5CGamma%5Cleft(%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%5Cright)%7D%7Bscale%5Csqrt%7B%5Cnu%5Cpi%7D%5CGamma%5Cleft(%5Cfrac%7B%5Cnu%7D%7B2%7D%5Cright)%7D%5Cleft(1&plus;%5Cfrac%7B1%7D%7B%5Cnu%7D%5Cleft(%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cright)%5E2%5Cright)%5E%7B-%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%7D)
 /// 
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
 /// * `df` — Degrees of freedom (ν) of the distribution.
-/// * `loc` — Mean (μ) of the distribution (default: 0).
-/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
 /// 
 /// ## Returns
 /// The value of the PDF at `x` for a Student's t-distribution with degrees of freedom `df`,
@@ -412,19 +527,13 @@ pub fn pdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`, the CDF is:
 ///
-/// ![t.cdf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?F%28x%7C%5Cnu%2C%5Cmu%2C%5Csigma%29%3D%5Cint_%7B-%5Cinfty%7D%5E%7B%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%7D%7D%5Cfrac%7B%5CGamma%5Cleft%28%5Cfrac%7B%5Cnu%2B1%7D%7B2%7D%5Cright%29%7D%7B%5Csqrt%7B%5Cnu%5Cpi%7D%5CGamma%5Cleft%28%5Cfrac%7B%5Cnu%7D%7B2%7D%5Cright%29%7D%5Cleft%281%2B%5Cfrac%7Bt%5E%7B2%7D%7D%7B%5Cnu%7D%5Cright%29%5E%7B-%5Cfrac%7B%5Cnu%2B1%7D%7B2%7D%7Ddt)
-/// 
-/// Where:
-/// - `ν` is the degrees of freedom (`df`).
-/// - `μ` is the location parameter (`loc`).
-/// - `σ` is the scale parameter (`scale`).
-/// - `Γ` is the gamma function.
+/// ![t.cdf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?F(x%7C%5Cnu,loc,scale)=%5Cint_%7B-%5Cinfty%7D%5E%7B%5Cfrac%7Bx-loc%7D%7Bscale%7D%7D%5Cfrac%7B%5CGamma%5Cleft(%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%5Cright)%7D%7B%5Csqrt%7B%5Cnu%5Cpi%7D%5CGamma%5Cleft(%5Cfrac%7B%5Cnu%7D%7B2%7D%5Cright)%7D%5Cleft(1&plus;%5Cfrac%7Bt%5E%7B2%7D%7D%7B%5Cnu%7D%5Cright)%5E%7B-%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%7Ddt)
 /// 
 /// ## Arguments
 /// * `x` — Evaluation point of the CDF.
 /// * `df` — Degrees of freedom (ν) of the distribution.
-/// * `loc` — Mean (μ) of the distribution (default: 0).
-/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
 /// 
 /// ## Returns
 /// The value of the CDF at `x` for a Student's t-distribution with `df` degrees of freedom,
@@ -465,19 +574,13 @@ pub fn cdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`, the SF is:
 ///
-/// ![t.sf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?S%28x%7C%5Cnu%2C%5Cmu%2C%5Csigma%29%3D1-F%28x%7C%5Cnu%2C%5Cmu%2C%5Csigma%29%3D%5Cint_%7B%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%7D%7D%5E%7B%5Cinfty%7D%5Cfrac%7B%5CGamma%5Cleft%28%5Cfrac%7B%5Cnu%2B1%7D%7B2%7D%5Cright%29%7D%7B%5Csqrt%7B%5Cnu%5Cpi%7D%5CGamma%5Cleft%28%5Cfrac%7B%5Cnu%7D%7B2%7D%5Cright%29%7D%5Cleft%281%2B%5Cfrac%7Bt%5E%7B2%7D%7D%7B%5Cnu%7D%5Cright%29%5E%7B-%5Cfrac%7B%5Cnu%2B1%7D%7B2%7D%7Ddt)
-/// 
-/// Where:
-/// - `ν` is the degrees of freedom (`df`).
-/// - `μ` is the location parameter (`loc`).
-/// - `σ` is the scale parameter (`scale`).
-/// - `Γ` is the gamma function.
+/// ![t.sf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?S(x%7C%5Cnu,loc,scale)=1-F(x%7C%5Cnu,loc,scale)=%5Cint_%7B%5Cfrac%7Bx-loc%7D%7Bscale%7D%7D%5E%7B%5Cinfty%7D%5Cfrac%7B%5CGamma%5Cleft(%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%5Cright)%7D%7B%5Csqrt%7B%5Cnu%5Cpi%7D%5CGamma%5Cleft(%5Cfrac%7B%5Cnu%7D%7B2%7D%5Cright)%7D%5Cleft(1&plus;%5Cfrac%7Bt%5E%7B2%7D%7D%7B%5Cnu%7D%5Cright)%5E%7B-%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%7Ddt)
 /// 
 /// ## Arguments
 /// * `x` — Evaluation point of the SF.
 /// * `df` — Degrees of freedom (ν) of the distribution.
-/// * `loc` — Mean (μ) of the distribution (default: 0).
-/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
 /// 
 /// ## Returns
 /// The value of the SF at `x` for a Student's t-distribution with `df` degrees of freedom,
@@ -519,18 +622,13 @@ pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`, the PPF is:
 ///
-/// ![t.ppf(q, df, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D%28q%7C%5Cnu%2C%5Cmu%2C%5Csigma%29%3D%5Cinf%5C%7Bk%5Cin%5Cmathbb%7BR%7D%3AP%28X%5Cleq%20k%29%5Cgeq%20q%5C%7D)
-/// 
-/// Where:
-/// - `ν` is the degrees of freedom (`df`).
-/// - `μ` is the location parameter (`loc`).
-/// - `σ` is the scale parameter (`scale`).
+/// ![t.ppf(q, df, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7C%5Cnu,loc,scale)=%5Cinf%5C%7Bk%5Cin%5Cmathbb%7BR%7D:P(X%5Cleq%20k)%5Cgeq%20q%5C%7D)
 /// 
 /// ## Arguments
 /// * `q` — Target cumulative probability.
 /// * `df` — Degrees of freedom (ν) of the distribution.
-/// * `loc` — Mean (μ) of the distribution (default: 0).
-/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
 /// 
 /// ## Returns
 /// The value `x` such that `P(X ≤ x) = q` for a Student's t-distribution with degrees of freedom `df`,
@@ -560,6 +658,228 @@ pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     ppf(q, df, loc, scale)
 }
 
+/// # median
+/// Computes the median of the Student's t-distribution, parameterized by
+/// degrees of freedom (`df`), location (`loc`), and scale (`scale`).
+///
+/// By symmetry about `loc`, the median of the Student's t-distribution equals its
+/// location parameter for every `df > 0`, regardless of whether the mean exists.
+///
+/// ## Mathematical Definition
+/// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`,
+/// the median is:
+///
+/// ![t.median(df, loc, scale)](https://latex.codecogs.com/svg.image?%20m=loc)
+///
+/// ## Arguments
+/// * `df` — Degrees of freedom (ν) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The median of the Student's t-distribution.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import t
+///
+/// >>> t.median(5.0)
+/// 0.0
+///
+/// >>> t.median(10.0, 2.0, 3.0)
+/// 2.0
+///
+/// >>> t.median(2.5, -1.0, 0.5)
+/// -1.0
+/// ```
+///
+/// ## References
+/// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+#[pyfunction(name = "median")]
+#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
+pub fn median_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    median(df, loc, scale)
+}
+
+/// # mean
+/// Computes the mean of the Student's t-distribution, parameterized by
+/// degrees of freedom (`df`), location (`loc`), and scale (`scale`).
+///
+/// The mean of the Student's t-distribution exists only when `df > 1`, in which case
+/// it equals the location parameter `loc`. For `df ≤ 1` the defining integral does not
+/// converge and the mean is undefined.
+///
+/// ## Mathematical Definition
+/// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`,
+/// the mean is:
+///
+/// ![t.mean(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=loc,%5Cquad%5Cnu%3E1)
+///
+/// ## Arguments
+/// * `df` — Degrees of freedom (ν) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The mean of the Student's t-distribution: `loc` when `df > 1`, otherwise `NaN` (undefined).
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import t
+///
+/// >>> t.mean(5.0)
+/// 0.0
+///
+/// >>> t.mean(10.0, 2.0, 3.0)
+/// 2.0
+///
+/// >>> t.mean(0.5, 3.0)
+/// nan
+/// ```
+///
+/// ## References
+/// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+#[pyfunction(name = "mean")]
+#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
+pub fn mean_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    mean(df, loc, scale)
+}
+
+/// # var
+/// Computes the variance of the Student's t-distribution, parameterized by
+/// degrees of freedom (`df`), location (`loc`), and scale (`scale`).
+///
+/// The variance depends on the degrees of freedom: it is finite only for `df > 2`,
+/// infinite for `1 < df ≤ 2` (heavy tails), and undefined for `df ≤ 1`.
+///
+/// ## Mathematical Definition
+/// For a Student's t-distribution with `df` degrees of freedom and scale `scale`,
+/// the variance is:
+///
+/// ![t.var(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=%5Cbegin%7Bcases%7Dscale%5E2%5Cdfrac%7B%5Cnu%7D%7B%5Cnu-2%7D&%5Cnu%3E2%5C%5C%5B2mm%5D&plus;%5Cinfty&1%3C%5Cnu%5Cleq2%5C%5C%5B2mm%5D%5Ctext%7Bundefined%7D&%5Cnu%5Cleq1%5Cend%7Bcases%7D)
+///
+/// ## Arguments
+/// * `df` — Degrees of freedom (ν) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The variance of the Student's t-distribution: `scale² · ν/(ν−2)` when `df > 2`,
+/// `+∞` when `1 < df ≤ 2`, and `NaN` (undefined) when `df ≤ 1`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import t
+///
+/// >>> t.var(5.0)
+/// 1.6666666666666667
+///
+/// >>> t.var(2.5, 3.0, 2.0)
+/// 20.0
+///
+/// >>> t.var(1.5)
+/// inf
+/// ```
+///
+/// ## References
+/// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+#[pyfunction(name = "var")]
+#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
+pub fn var_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    var(df, loc, scale)
+}
+
+/// # std
+/// Computes the standard deviation of the Student's t-distribution, parameterized by
+/// degrees of freedom (`df`), location (`loc`), and scale (`scale`).
+///
+/// The standard deviation is the square root of the variance, and follows the same
+/// existence conditions: finite only for `df > 2`, infinite for `1 < df ≤ 2`, and
+/// undefined for `df ≤ 1`.
+///
+/// ## Mathematical Definition
+/// For a Student's t-distribution with `df` degrees of freedom and scale `scale`,
+/// the standard deviation is:
+///
+/// ![t.std(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Ctext%7Bsd%7D(X)=%5Cbegin%7Bcases%7Dscale%5Csqrt%7B%5Cdfrac%7B%5Cnu%7D%7B%5Cnu-2%7D%7D&%5Cnu%3E2%5C%5C%5B2mm%5D&plus;%5Cinfty&1%3C%5Cnu%5Cleq2%5C%5C%5B2mm%5D%5Ctext%7Bundefined%7D&%5Cnu%5Cleq1%5Cend%7Bcases%7D)
+///
+/// ## Arguments
+/// * `df` — Degrees of freedom (ν) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The standard deviation of the Student's t-distribution: `scale · √(ν/(ν−2))` when `df > 2`,
+/// `+∞` when `1 < df ≤ 2`, and `NaN` (undefined) when `df ≤ 1`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import t
+///
+/// >>> t.std(5.0)
+/// 1.2909944487358056
+///
+/// >>> t.std(2.5, 3.0, 2.0)
+/// 4.47213595499958
+///
+/// >>> t.std(1.5)
+/// inf
+/// ```
+///
+/// ## References
+/// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+#[pyfunction(name = "std")]
+#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
+pub fn std_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    std(df, loc, scale)
+}
+
+/// # interval
+/// Computes the central confidence interval of the Student's t-distribution, parameterized by
+/// degrees of freedom (`df`), location (`loc`), and scale (`scale`).
+///
+/// ## Mathematical Definition
+/// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`,
+/// the central confidence interval at confidence level `confidence` is:
+///
+/// ![t.interval(confidence, df, loc, scale)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5C!%5Cleft(%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,%5Cnu,loc,scale%5Cright),Q%5C!%5Cleft(1-%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,%5Cnu,loc,scale%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+///
+/// Where `Q(q | ν, loc, scale)` is the Student's t-distribution quantile function (PPF).
+///
+/// ## Arguments
+/// * `confidence` — Desired confidence level in `[0, 1]`.
+/// * `df` — Degrees of freedom (ν) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// A tuple `(L, U)` representing the lower and upper bounds of the
+/// central confidence interval for the Student's t-distribution.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import t
+///
+/// >>> t.interval(0.95, 10.0)
+/// (-2.2281388519862744, 2.2281388519862744)
+///
+/// >>> t.interval(0.99, 5.0, 5.0, 2.0)
+/// (-3.0642859671104556, 13.064285967110456)
+///
+/// >>> t.interval(0.90, 3.0, 0.0, 2.0)
+/// (-4.7067268696036475, 4.706726869603645)
+/// ```
+///
+/// ## References
+/// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "interval")]
+#[pyo3(signature = (confidence, df, loc = 0.0, scale = 1.0))]
+pub fn interval_py(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> {
+    interval(confidence, df, loc, scale)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -569,10 +889,10 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(median_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(mean_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(var_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(std_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(interval_py, m)?)?;
+    m.add_function(wrap_pyfunction!(median_py, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_py, m)?)?;
+    m.add_function(wrap_pyfunction!(var_py, m)?)?;
+    m.add_function(wrap_pyfunction!(std_py, m)?)?;
+    m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
 }
