@@ -203,6 +203,104 @@ If `regularized = False`, it returns the value of the non-regularized upper inco
 * [Continued Fraction](https://en.wikipedia.org/wiki/Continued_fraction)
 * [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
 
+## Inverse of the Regularized Lower Incomplete Gamma [gammaincinv(a, y)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/gammaincinv.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Calculates the inverse of the regularized lower incomplete gamma function (i.e., the value `x` for which `gammainc(a, x) == y`). The root is obtained with a safeguarded Halley iteration (Halley/Newton steps bracketed by bisection over `[0, ∞)`), seeded from the Wilson-Hilferty normal approximation to the gamma quantile so that convergence is both guaranteed and fast.
+ 
+**Mathematical Definition**
+
+The function `gammaincinv(a, y)` returns the unique `x` in `[0, ∞)` satisfying:
+
+![gammaincinv(a, y)](https://latex.codecogs.com/svg.image?%5Ctext%7Bgammaincinv%7D%28a%2Cy%29%3DP%5E%7B-1%7D%28a%2Cy%29%3Dx%5Cquad%5Ctext%7Bsuch%26space%3Bthat%7D%5Cquad%26space%3BP%28a%2Cx%29%3D%5Cfrac%7B1%7D%7B%5CGamma%28a%29%7D%5Cint_%7B0%7D%5E%7Bx%7Dt%5E%7Ba-1%7De%5E%7B-t%7D%5C%2Cdt%3Dy)
+
+**Arguments**
+
+* `a` — Input value of type `f64`.
+* `y` — Input value of type `f64`.
+
+**Returns**
+
+The value `x` within `[0; ∞)` such that `gammainc(a, x) == y`, as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.gammaincinv(2, 0.5)
+1.678346990016661
+
+>>> sp.gammaincinv(0.5, 0.9)
+1.3527717270477082
+
+>>> sp.gammaincinv(3, 1e-06)
+0.0182542829632793
+```
+
+**References**
+
+* [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+* [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.11)
+* [Wilson-Hilferty transformation](https://en.wikipedia.org/wiki/Chi-squared_distribution#Approximation)
+* [Computation of the Incomplete Gamma Function Ratios and their Inverse](https://doi.org/10.1145/22721.23109)
+* [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
+* [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
+* [Bisection method](https://en.wikipedia.org/wiki/Bisection_method)
+
+## Inverse of the Regularized Upper Incomplete Gamma [gammainccinv(a, y)]
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/gammainccinv.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+**Description**
+
+Calculates the inverse of the regularized complemented (upper) incomplete gamma function (i.e., the value `x` for which `gammaincc(a, x) == y`). The root is obtained with a safeguarded Halley iteration (Halley/Newton steps bracketed by bisection over `[0, ∞)`), seeded from the Wilson-Hilferty normal approximation. The upper-tail probability `y` is driven through the residual directly, so `1 - y` is never formed for small `y` and the deep survival tail retains full relative precision.
+ 
+**Mathematical Definition**
+
+The function `gammainccinv(a, y)` returns the unique `x` in `[0, ∞)` satisfying:
+
+![gammainccinv(a, y)](https://latex.codecogs.com/svg.image?%5Ctext%7Bgammainccinv%7D%28a%2Cy%29%3D%5Cleft%28Q%5Cright%29%5E%7B-1%7D_%7By%7D%28a%29%3Dx%5Cquad%5Ctext%7Bsuch%26space%3Bthat%7D%5Cquad%26space%3BQ%28a%2Cx%29%3D1-P%28a%2Cx%29%3D%5Cfrac%7B1%7D%7B%5CGamma%28a%29%7D%5Cint_%7Bx%7D%5E%7B%5Cinfty%7Dt%5E%7Ba-1%7De%5E%7B-t%7D%5C%2Cdt%3Dy)
+
+**Arguments**
+
+* `a` — Input value of type `f64`.
+* `y` — Input value of type `f64`.
+
+**Returns**
+
+The value `x` within `[0; ∞)` such that `gammaincc(a, x) == y`, as a `f64`.
+
+**Examples**
+
+```python
+>>> from rustylab import special as sp
+
+>>> sp.gammainccinv(2, 0.5)
+1.6783469900166608
+
+>>> sp.gammainccinv(0.5, 0.1)
+1.352771727047709
+
+>>> sp.gammainccinv(3, 1e-06)
+19.12916818860484
+```
+
+**References**
+
+* [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+* [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.11)
+* [Wilson-Hilferty transformation](https://en.wikipedia.org/wiki/Chi-squared_distribution#Approximation)
+* [Computation of the Incomplete Gamma Function Ratios and their Inverse](https://doi.org/10.1145/22721.23109)
+* [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
+* [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
+* [Bisection method](https://en.wikipedia.org/wiki/Bisection_method)
+
 ## Beta [beta(a, b)]
 <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/beta.rs" target="_blank">
     <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
@@ -433,9 +531,7 @@ Calculates the inverse of the regularized incomplete beta function (i.e., the va
 
 The function `betaincinv(a, b, y)` returns the unique `x` in `[0, 1]` satisfying:
 
-![betaincinv(a, b, y)](https://latex.codecogs.com/svg.image?\text{betaincinv}(a,b,y)=I^{-1}_{y}(a,b)=x\quad\text{such&space;that}\quad&space;I_x(a,b)=\frac{1}{B(a,b)}\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt=y)
-
-It is the inverse, with respect to `x`, of the regularized incomplete beta function `betainc(a, b, x)`.
+![betaincinv(a, b, y)](https://latex.codecogs.com/svg.image?%5Ctext%7Bbetaincinv%7D%28a%2Cb%2Cy%29%3DI%5E%7B-1%7D_%7By%7D%28a%2Cb%29%3Dx%5Cquad%5Ctext%7Bsuch%26space%3Bthat%7D%5Cquad%26space%3B%20I_x%28a%2Cb%29%3D%5Cfrac%7B1%7D%7BB%28a%2Cb%29%7D%5Cint_%7B0%7D%5E%7Bx%7Dt%5E%7Ba-1%7D%281-t%29%5E%7Bb-1%7D%5C%2Cdt%3Dy)
 
 **Arguments**
 
@@ -484,11 +580,7 @@ Calculates the inverse of the regularized complemented incomplete beta function 
 
 The function `betainccinv(a, b, y)` returns the unique `x` in `[0, 1]` satisfying:
 
-![betainccinv(a, b, y)](https://latex.codecogs.com/svg.image?\text{betainccinv}(a,b,y)=\left(I^{\mathrm{c}}\right)^{-1}_{y}(a,b)=x\quad\text{such&space;that}\quad&space;I_x^{\mathrm{c}}(a,b)=1-I_x(a,b)=y)
-
-It is the inverse, with respect to `x`, of the regularized complemented incomplete beta function `betaincc(a, b, x)`. It is obtained via the symmetry identity:
-
-![betainccinv(a, b, y)](https://latex.codecogs.com/svg.image?I_x^{\mathrm{c}}(a,b)=I_{1-x}(b,a)\;\Longrightarrow\;\text{betainccinv}(a,b,y)=1-\text{betaincinv}(b,a,y))
+![betainccinv(a, b, y)](https://latex.codecogs.com/svg.image?%5Ctext%7Bbetainccinv%7D%28a%2Cb%2Cy%29%3D%5Cleft%28I%5E%7B%5Cmathrm%7Bc%7D%7D%5Cright%29%5E%7B-1%7D_%7By%7D%28a%2Cb%29%3Dx%5Cquad%5Ctext%7Bsuch%26space%3Bthat%7D%5Cquad%26space%3B%20I_x%5E%7B%5Cmathrm%7Bc%7D%7D%28a%2Cb%29%3D1-I_x%28a%2Cb%29%3Dy)
 
 **Arguments**
 

@@ -177,9 +177,7 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `betaincinv(a, b, y)` returns the unique `x` in `[0, 1]` satisfying:
 ///
-/// ![betaincinv(a, b, y)](https://latex.codecogs.com/svg.image?\text{betaincinv}(a,b,y)=I^{-1}_{y}(a,b)=x\quad\text{such&space;that}\quad&space;I_x(a,b)=\frac{1}{B(a,b)}\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt=y)
-///
-/// It is the inverse, with respect to `x`, of the regularized incomplete beta function `betainc(a, b, x)`.
+/// ![betaincinv(a, b, y)](https://latex.codecogs.com/svg.image?%5Ctext%7Bbetaincinv%7D%28a%2Cb%2Cy%29%3DI%5E%7B-1%7D_%7By%7D%28a%2Cb%29%3Dx%5Cquad%5Ctext%7Bsuch%26space%3Bthat%7D%5Cquad%26space%3B%20I_x%28a%2Cb%29%3D%5Cfrac%7B1%7D%7BB%28a%2Cb%29%7D%5Cint_%7B0%7D%5E%7Bx%7Dt%5E%7Ba-1%7D%281-t%29%5E%7Bb-1%7D%5C%2Cdt%3Dy)
 ///
 /// ## Arguments
 /// * `a` — Input value of type `f64`.

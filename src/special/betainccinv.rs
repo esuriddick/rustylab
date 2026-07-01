@@ -66,12 +66,7 @@ pub fn betainccinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `betainccinv(a, b, y)` returns the unique `x` in `[0, 1]` satisfying:
 ///
-/// ![betainccinv(a, b, y)](https://latex.codecogs.com/svg.image?\text{betainccinv}(a,b,y)=\left(I^{\mathrm{c}}\right)^{-1}_{y}(a,b)=x\quad\text{such&space;that}\quad&space;I_x^{\mathrm{c}}(a,b)=1-I_x(a,b)=y)
-///
-/// It is the inverse, with respect to `x`, of the regularized complemented incomplete beta
-/// function `betaincc(a, b, x)`. It is obtained via the symmetry identity:
-///
-/// ![betainccinv(a, b, y)](https://latex.codecogs.com/svg.image?I_x^{\mathrm{c}}(a,b)=I_{1-x}(b,a)\;\Longrightarrow\;\text{betainccinv}(a,b,y)=1-\text{betaincinv}(b,a,y))
+/// ![betainccinv(a, b, y)](https://latex.codecogs.com/svg.image?%5Ctext%7Bbetainccinv%7D%28a%2Cb%2Cy%29%3D%5Cleft%28I%5E%7B%5Cmathrm%7Bc%7D%7D%5Cright%29%5E%7B-1%7D_%7By%7D%28a%2Cb%29%3Dx%5Cquad%5Ctext%7Bsuch%26space%3Bthat%7D%5Cquad%26space%3B%20I_x%5E%7B%5Cmathrm%7Bc%7D%7D%28a%2Cb%29%3D1-I_x%28a%2Cb%29%3Dy)
 ///
 /// ## Arguments
 /// * `a` — Input value of type `f64`.
