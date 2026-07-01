@@ -230,6 +230,171 @@ class Testgammaincc_nonreg:
             with pytest.raises(Exception):
                 rl.gamaincc(1, x)
 
+class Testgammaincinv:
+    def test_01(self):
+        As  = np.array([2,   5,   0.5, 0.1, 20,    1.5, 10,  3,   100, 0.01, 25,   0.5, 100,  10,  25,  0.02, 1e4, 0.3, 2.5, 123  ])
+        ys  = np.array([0.5, 0.3, 0.6, 0.9, 0.001, 0.2, 0.99,0.7, 0.5, 0.5,  0.51, 0.2, 0.01, 0.3, 0.7, 0.4,  0.5, 0.8, 0.4, 0.789])
+        outs = np.array([rl.gammaincinv(a, y) for a, y in zip(As, ys)])
+        refs = sc.gammaincinv(As, ys)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_02(self):
+        As  = np.random.RandomState(42).uniform(0.00001, 1000, 1000)
+        ys  = np.random.RandomState(404).uniform(0.00001, 0.99999, 1000)
+        outs = np.array([rl.gammaincinv(a, y) for a, y in zip(As, ys)])
+        refs = sc.gammaincinv(As, ys)
+        interior = np.isfinite(refs) & (refs > 0.0)
+        assert np.all(outs[interior] == pytest.approx(refs[interior], abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        As   = np.array([0.5, 1, 2, 5, 10, 25, 100, 0.1, 1e-4, 0.1, 1e-4, 2e-4, 5e-4])
+        ys   = np.array([0.05, 0.2, 0.4, 0.6, 0.8, 0.95, 0.99999, 0.5, 0.00001, 0.9, 0.5, 0.5])
+        outs = np.array([])
+        refs = np.array([])
+        for a in As:
+            for y in ys:
+                outs = np.append(outs, rl.gammaincinv(a, y))
+                refs = np.append(refs, sc.gammaincinv(a, y))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_04(self):
+        As    = np.array([2, 5, 0.5, 0.1, 20, 1.5, 10, 3, 100, 25, 0.5, 10, 25, 0.3, 2.5, 123])
+        ys    = np.array([0.5, 0.3, 0.6, 0.9, 0.001, 0.2, 0.99, 0.7, 0.5, 0.51, 0.2, 0.3, 0.7, 0.8, 0.4, 0.789])
+        xs    = np.array([rl.gammaincinv(a, y) for a, y in zip(As, ys)])
+        backs = np.array([rl.gammainc(a, x, True) for a, x in zip(As, xs)])
+        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+ 
+    def test_05(self):
+        As    = np.random.RandomState(7).uniform(0.5, 50, 500)
+        ys    = np.random.RandomState(9).uniform(0.05, 0.95, 500)
+        xs    = np.array([rl.gammaincinv(a, y) for a, y in zip(As, ys)])
+        backs = np.array([rl.gammainc(a, x, True) for a, x in zip(As, xs)])
+        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+ 
+    def test_06(self):
+        As     = np.array([0.5, 1, 2, 3, 5, 10, 25, 100, 0.1, 50])
+        ys     = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.05])
+        lower  = np.array([rl.gammaincinv(a, y)        for a, y in zip(As, ys)])
+        upper  = np.array([rl.gammainccinv(a, 1.0 - y) for a, y in zip(As, ys)])
+        assert np.all(lower == pytest.approx(upper, abs=default_abs_thresh, rel=rel_thresh))
+ 
+    def test_07(self):
+        ys   = np.array([0.1, 0.3, 0.5, 0.7, 0.9, 0.99, 0.001, 1e-10])
+        outs = np.array([rl.gammaincinv(1.0, y) for y in ys])
+        refs = sc.gammaincinv(np.ones_like(ys), ys)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert np.all(outs == pytest.approx(-np.log1p(-ys), abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_08(self):
+        As   = np.array([0.5, 1, 2, 5, 10, 50, 200])
+        ys   = np.array([1e-15, 1e-12, 1e-8, 1e-4, 1 - 1e-8, 1 - 1e-12])
+        outs = np.array([])
+        refs = np.array([])
+        for a in As:
+            for y in ys:
+                outs = np.append(outs, rl.gammaincinv(a, y))
+                refs = np.append(refs, sc.gammaincinv(a, y))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_09(self):
+        for a in [0.5, 1, 2, 10, 100]:
+            assert rl.gammaincinv(a, 0.0) == 0.0
+            assert rl.gammaincinv(a, 1.0) == np.inf
+ 
+    def test_10(self):
+        for a in [0, -1]:
+            with pytest.raises(Exception):
+                rl.gammaincinv(a, 0.5)
+ 
+    def test_11(self):
+        for y in [-0.0001, 1.0001]:
+            with pytest.raises(Exception):
+                rl.gammaincinv(1, y)
+
+#-----------------------------------------------------------------------------#
+# ---- GAMMAINCCINV(a, y)
+#-----------------------------------------------------------------------------#
+class Testgammainccinv:
+    def test_01(self):
+        As  = np.array([2,   5,   0.5, 0.1, 20,    1.5, 10,  3,   100, 0.01, 25,   0.5, 100,  10,  25,  0.02, 1e4, 0.3, 2.5, 123  ])
+        ys  = np.array([0.5, 0.3, 0.6, 0.9, 0.001, 0.2, 0.99,0.7, 0.5, 0.5,  0.51, 0.2, 0.01, 0.3, 0.7, 0.4,  0.5, 0.8, 0.4, 0.789])
+        outs = np.array([rl.gammainccinv(a, y) for a, y in zip(As, ys)])
+        refs = sc.gammainccinv(As, ys)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_02(self):
+        As  = np.random.RandomState(42).uniform(0.00001, 1000, 1000)
+        ys  = np.random.RandomState(404).uniform(0.00001, 0.99999, 1000)
+        outs = np.array([rl.gammainccinv(a, y) for a, y in zip(As, ys)])
+        refs = sc.gammainccinv(As, ys)
+        interior = np.isfinite(refs) & (refs > 0.0)
+        assert np.all(outs[interior] == pytest.approx(refs[interior], abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        As   = np.array([0.5, 1, 2, 5, 10, 25, 100, 0.1, 1e-4, 0.1, 1e-4, 2e-4, 5e-4])
+        ys   = np.array([0.05, 0.2, 0.4, 0.6, 0.8, 0.95, 0.99999, 0.5, 0.00001, 0.9, 0.5, 0.5])
+        outs = np.array([])
+        refs = np.array([])
+        for a in As:
+            for y in ys:
+                outs = np.append(outs, rl.gammainccinv(a, y))
+                refs = np.append(refs, sc.gammainccinv(a, y))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_04(self):
+        As    = np.array([2, 5, 0.5, 0.1, 20, 1.5, 10, 3, 100, 25, 0.5, 10, 25, 0.3, 2.5, 123])
+        ys    = np.array([0.5, 0.3, 0.6, 0.9, 0.001, 0.2, 0.99, 0.7, 0.5, 0.51, 0.2, 0.3, 0.7, 0.8, 0.4, 0.789])
+        xs    = np.array([rl.gammainccinv(a, y) for a, y in zip(As, ys)])
+        backs = np.array([rl.gammaincc(a, x, True) for a, x in zip(As, xs)])
+        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+ 
+    def test_05(self):
+        As    = np.random.RandomState(7).uniform(0.5, 50, 500)
+        ys    = np.random.RandomState(9).uniform(0.05, 0.95, 500)
+        xs    = np.array([rl.gammainccinv(a, y) for a, y in zip(As, ys)])
+        backs = np.array([rl.gammaincc(a, x, True) for a, x in zip(As, xs)])
+        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+ 
+    def test_06(self):
+        As     = np.array([0.5, 1, 2, 3, 5, 10, 25, 100, 0.1, 50])
+        ys     = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.05])
+        upper  = np.array([rl.gammainccinv(a, y)       for a, y in zip(As, ys)])
+        lower  = np.array([rl.gammaincinv(a, 1.0 - y)  for a, y in zip(As, ys)])
+        assert np.all(upper == pytest.approx(lower, abs=default_abs_thresh, rel=rel_thresh))
+ 
+    def test_07(self):
+        ys   = np.array([0.1, 0.3, 0.5, 0.7, 0.9, 0.99, 0.001, 1e-10])
+        outs = np.array([rl.gammainccinv(1.0, y) for y in ys])
+        refs = sc.gammainccinv(np.ones_like(ys), ys)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert np.all(outs == pytest.approx(-np.log(ys), abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_08(self):
+        As   = np.array([0.5, 1, 2, 5, 10, 50, 200])
+        ys   = np.array([1e-15, 1e-12, 1e-8, 1e-4, 1 - 1e-8, 1 - 1e-12])
+        outs = np.array([])
+        refs = np.array([])
+        for a in As:
+            for y in ys:
+                outs = np.append(outs, rl.gammainccinv(a, y))
+                refs = np.append(refs, sc.gammainccinv(a, y))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_09(self):
+        for a in [0.5, 1, 2, 10, 100]:
+            assert rl.gammainccinv(a, 0.0) == np.inf
+            assert rl.gammainccinv(a, 1.0) == 0.0
+ 
+    def test_10(self):
+        for a in [0, -1]:
+            with pytest.raises(Exception):
+                rl.gammainccinv(a, 0.5)
+ 
+    def test_11(self):
+        for y in [-0.0001, 1.0001]:
+            with pytest.raises(Exception):
+                rl.gammainccinv(1, y)
+
 #-----------------------------------------------------------------------------#
 # ---- BETA(a, b)
 #-----------------------------------------------------------------------------#

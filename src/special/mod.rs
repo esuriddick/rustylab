@@ -10,6 +10,8 @@ pub mod gamma;
 pub mod lgamma;
 pub mod gammainc;
 pub mod gammaincc;
+pub mod gammaincinv;
+pub mod gammainccinv;
 pub mod beta;
 pub mod lbeta;
 pub mod betainc;
@@ -29,6 +31,8 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(lgamma::lgamma_py, m)?)?;
     m.add_function(wrap_pyfunction!(gammainc::gammainc_py, m)?)?;
     m.add_function(wrap_pyfunction!(gammaincc::gammaincc_py, m)?)?;
+    m.add_function(wrap_pyfunction!(gammaincinv::gammaincinv_py, m)?)?;
+    m.add_function(wrap_pyfunction!(gammainccinv::gammainccinv_py, m)?)?;
     m.add_function(wrap_pyfunction!(beta::beta_py, m)?)?;
     m.add_function(wrap_pyfunction!(lbeta::lbeta_py, m)?)?;
     m.add_function(wrap_pyfunction!(betainc::betainc_py, m)?)?;
