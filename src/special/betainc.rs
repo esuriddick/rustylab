@@ -7,13 +7,10 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY};
-use core::f64::consts::LN_2;
-use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, LOG10_2, PIOV4, TWO_POWER_MINUS_3_OVER_TWO};
+use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY, consts::LN_2};
+use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, LOG10_2, PIOV4, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
 use crate::utils::{two_sum, two_prod, betainc_engine};
-use crate::special::lbeta::lbeta;
-use crate::special::erf::erf;
-use crate::special::erfc::erfc;
+use crate::special::{lbeta::lbeta, erf::erf, erfc::erfc};
 
 //-----------------------------------------------------------------------------#
 // ---- INCOMPLETE BETA FUNCTION
@@ -1701,16 +1698,86 @@ fn rlog1(x: f64) -> f64 {
 fn erfc1(ind: i32, x: f64) -> f64 {
     /* ----------------------------------------------------------------------- */
     /*         EVALUATION OF THE COMPLEMENTARY ERROR FUNCTION */
-
+ 
     /*          ERFC1(IND,X) = ERFC(X)            IF IND = 0 */
     /*          ERFC1(IND,X) = EXP(X*X)*ERFC(X)   OTHERWISE */
     /* ----------------------------------------------------------------------- */
-
+ 
     if ind == 0 {
         return erfc(x).unwrap();
-    } else {
-        return (x * x).exp() * erfc(x).unwrap()
     }
+ 
+    // Scaled complementary error function  erfcx(x) = exp(x^2) * erfc(x).
+    //
+    // The naive `(x*x).exp() * erfc(x)` breaks for large x: exp(x^2) overflows
+    // to +inf (x^2 > 709.78, i.e. x > ~26.6) while erfc(x) underflows to 0,
+    // giving inf * 0 = NaN.  This routine is called from grat_r() and basym()
+    // exactly in that large-argument regime (e.g. bgrat with a = df/2 large),
+    // so the scaled value must be formed *directly*, never via exp(x^2).
+    //
+    // For x < 0 use the reflection erfcx(x) = 2*exp(x^2) - erfcx(-x); this may
+    // overflow to +inf for very negative x, which is the correct value.
+    if x < 0.0 {
+        return 2.0 * (x * x).exp() - erfc1(ind, -x);
+    }
+ 
+    // 0 <= x <= 26 : exp(x^2) is finite (<= exp(676) ~ 1e293) and erfc(x) has
+    // not underflowed, so the direct product is accurate and cannot overflow.
+    if x <= 26.0 {
+        return (x * x).exp() * erfc(x).unwrap();
+    }
+ 
+    // x > 26 : evaluate the scaled tail directly using Cody's region-3 rational
+    // approximation (|x| > 4).  This is `erfc`'s region-3 expression with the
+    // exp(-x^2) factor omitted, so no overflow/underflow ever occurs:
+    //     erfcx(x) = (1/x) * ( (1/x^2) * xnum/xden + 1/sqrt(pi) ).
+    // Region-3 coefficients (identical to those in special::erfc).
+    const P: [f64; 6] = [
+        -6.587_491_615_298_378_031_57e-4,
+        -1.608_378_514_874_227_662_78e-2,
+        -1.257_817_261_112_292_462_04e-1,
+        -3.603_448_999_498_044_394_29e-1,
+        -3.053_266_349_612_323_440_35e-1,
+        -1.631_538_713_730_209_784_98e-2,
+    ];
+    const Q: [f64; 6] = [
+        2.335_204_976_268_691_854_43e-3,
+        6.051_834_131_244_131_911_78e-2,
+        5.279_051_029_514_284_122_48e-1,
+        1.872_952_849_923_460_472_09e00,
+        2.568_520_192_289_822_420_72e00,
+        1.000_000_000_000_000_000_00e00,
+    ];
+ 
+    let t: f64 = 1.0 / (x * x);
+ 
+    // Compensated Horner Scheme
+    let mut chs_s: f64 = P[5];
+    let mut chs_c: f64 = 0.0;
+    for &coeff in &[P[4], P[3], P[2], P[1], P[0]] {
+        let (p, p_err) = two_prod(chs_s, t);
+        let (s, s_err) = two_sum(p, coeff);
+        chs_s = s;
+        let (c_prod, c_prod_err) = two_prod(chs_c, t);
+        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+        chs_c = c_sum + (c_prod_err + c_sum_err);
+    }
+    let xnum: f64 = chs_s + chs_c;
+ 
+    // Compensated Horner Scheme
+    let mut chs_s: f64 = Q[5];
+    let mut chs_c: f64 = 0.0;
+    for &coeff in &[Q[4], Q[3], Q[2], Q[1], Q[0]] {
+        let (p, p_err) = two_prod(chs_s, t);
+        let (s, s_err) = two_sum(p, coeff);
+        chs_s = s;
+        let (c_prod, c_prod_err) = two_prod(chs_c, t);
+        let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+        chs_c = c_sum + (c_prod_err + c_sum_err);
+    }
+    let xden: f64 = chs_s + chs_c;
+ 
+    (1.0 / x) * t.mul_add(xnum / xden, ONE_OVER_SQRT_PI)
 }
 
 fn gam1(a: f64) -> f64 {

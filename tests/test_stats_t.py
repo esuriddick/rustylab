@@ -184,10 +184,10 @@ class TestTCDF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        xs     = np.array([1e10, -1e10, 100.0, -100.0, 0.0,   0.0,  0.0,  0.0])
-        dfs    = np.array([25.0,  25.0,  25.0,   25.0,  5.0,   5.0, 10.3, 85.7])
-        locs   = np.array([ 0.0,   0.0,   0.0,    0.0,  0.0,   0.0,  0.0,  0.0])
-        scales = np.array([ 1.0,   1.0,   1.0,    1.0, 100.0, 0.01, 1e-6,  1e6])
+        xs     = np.array([1e10, -1e10, 100.0, -100.0, 0.0,   0.0,  0.0,   0.0, 1e6])
+        dfs    = np.array([25.0,  25.0,  25.0,   25.0,  5.0,   5.0, 10.3, 85.7, 1e6])
+        locs   = np.array([ 0.0,   0.0,   0.0,    0.0,  0.0,   0.0,  0.0,  0.0, 0.0])
+        scales = np.array([ 1.0,   1.0,   1.0,    1.0, 100.0, 0.01, 1e-6,  1e6, 1.0])
         outs = np.array([rl.t.cdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
         refs = sc.t.cdf(xs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -238,10 +238,10 @@ class TestTSF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        xs     = np.array([1e10, -1e10, 100.0, -100.0, 0.0,   0.0,  0.0,  0.0])
-        dfs    = np.array([25.0,  25.0,  25.0,   25.0,  5.0,   5.0, 10.3, 85.7])
-        locs   = np.array([ 0.0,   0.0,   0.0,    0.0,  0.0,   0.0,  0.0,  0.0])
-        scales = np.array([ 1.0,   1.0,   1.0,    1.0, 100.0, 0.01, 1e-6,  1e6])
+        xs     = np.array([1e10, -1e10, 100.0, -100.0, 0.0,   0.0,  0.0,   0.0, 1e6])
+        dfs    = np.array([25.0,  25.0,  25.0,   25.0,  5.0,   5.0, 10.3, 85.7, 1e6])
+        locs   = np.array([ 0.0,   0.0,   0.0,    0.0,  0.0,   0.0,  0.0,  0.0, 0.0])
+        scales = np.array([ 1.0,   1.0,   1.0,    1.0, 100.0, 0.01, 1e-6,  1e6, 1.0])
         outs = np.array([rl.t.sf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
         refs = sc.t.sf(xs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -292,10 +292,10 @@ class TestTPPF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        qs     = np.array([1e-6, 1 - 1e-6, 0.00001, 0.99999, 0.0001,   0.5])
-        dfs    = np.array([ 5.0,      5.0,    10.0,    10.0,    0.05, 100.0])
-        locs   = np.array([ 0.0,      0.0,     0.0,     0.0,  1000.0,   0.0])
-        scales = np.array([ 1.0,      1.0,     1.0,     1.0,   100.0,   1e6])
+        qs     = np.array([1e-6, 1 - 1e-6, 0.00001, 0.99999, 0.0001,   0.5, 0.9999])
+        dfs    = np.array([ 5.0,      5.0,    10.0,    10.0,    0.05, 100.0,   1e6])
+        locs   = np.array([ 0.0,      0.0,     0.0,     0.0,  1000.0,   0.0,   0.0])
+        scales = np.array([ 1.0,      1.0,     1.0,     1.0,   100.0,   1e6,   1.0])
         outs = np.array([rl.t.ppf(q, df, loc, scale) for (q, df, loc, scale) in zip(qs, dfs, locs, scales)])
         refs = sc.t.ppf(qs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))

@@ -8,7 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::NAN;
-use crate::special::betaincinv::betaincinv;
+use crate::special::{betaincinv::betaincinv, lbeta::lbeta};
 
 //-----------------------------------------------------------------------------#
 // ---- INVERSE OF THE COMPLEMENTED REGULARIZED INCOMPLETE BETA FUNCTION
@@ -35,9 +35,15 @@ pub fn betainccinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = if y <= 0.5 {
+    let ln_beta: f64 = lbeta(a, b)?;
+    let l_small: f64 = ((-y).ln_1p() + a.ln() + ln_beta) / a; // ln(1 - y) via ln_1p(-y)
+    let l_near1: f64 = (y.ln()       + b.ln() + ln_beta) / b;
+ 
+    let result: f64 = if l_near1 < l_small {
+        // root near 1: keep 1 - x as the small variable, feed y in directly
         1.0 - betaincinv(b, a, y)?
     } else {
+        // root near 0: compute x directly (no outer complement -> no cancellation)
         betaincinv(a, b, 1.0 - y)?
     };
 
