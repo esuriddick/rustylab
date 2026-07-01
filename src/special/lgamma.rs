@@ -7,8 +7,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{NAN, INFINITY};
-use core::f64::consts::PI;
+use core::f64::{NAN, INFINITY, consts::PI};
 use crate::constants::{LN_PI, LN_2_SQRT_E_OVER_PI, LN_2PI};
 
 //-----------------------------------------------------------------------------#

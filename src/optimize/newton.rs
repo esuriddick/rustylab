@@ -9,8 +9,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- NEWTON-RAPHSON, HALLEY'S AND SECANT METHODS
 //-----------------------------------------------------------------------------#
-use core::f64::EPSILON;
-use core::cell::Cell;
+use core::{f64::EPSILON, cell::Cell};
 use std::rc::Rc;
 
 // RUST

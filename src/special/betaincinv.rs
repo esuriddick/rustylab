@@ -8,8 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::{EPSILON, NAN};
-use crate::special::betainc::betainc;
-use crate::special::lbeta::lbeta;
+use crate::special::{betainc::betainc, lbeta::lbeta};
 
 //-----------------------------------------------------------------------------#
 // ---- INVERSE OF THE REGULARIZED INCOMPLETE BETA FUNCTION

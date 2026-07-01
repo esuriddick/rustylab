@@ -9,18 +9,12 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NEG_INFINITY, EPSILON, NAN};
-use core::f64::consts::FRAC_PI_2;
+use core::f64::{INFINITY, NEG_INFINITY, EPSILON, NAN, consts::FRAC_PI_2};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
-use crate::special::betainc::betainc;
-use crate::special::betaincc::betaincc;
-use crate::special::betaincinv::betaincinv;
-use crate::special::betainccinv::betainccinv;
-use crate::special::lbeta::lbeta;
-use crate::utils::rvs_gamma as gamma_rvs_func;
-use crate::utils::{splitmix64, ziggurat_normal};
+use crate::special::{betainc::betainc, betaincc::betaincc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::lbeta};
+use crate::utils::{rvs_gamma as gamma_rvs_func, splitmix64, ziggurat_normal};
 
 //-----------------------------------------------------------------------------#
 // ---- STUDENT'S T DISTRIBUTION

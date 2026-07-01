@@ -8,8 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::NAN;
-use crate::special::lfactorial::lfactorial;
-use crate::special::lgamma::lgamma;
+use crate::special::{lfactorial::lfactorial, lgamma::lgamma};
 
 //-----------------------------------------------------------------------------#
 // ---- NATURAL LOGARITHM BETA FUNCTION

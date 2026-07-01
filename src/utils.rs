@@ -1,16 +1,12 @@
 //-----------------------------------------------------------------------------#
 // ---- CRATES
 //-----------------------------------------------------------------------------#
-use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE};
-use core::f64::consts::{LN_2};
+use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::constants::{LN_2PI, EULER_MASCHERONI, CHUNK_SIZE, POW2_63};
-use crate::special::beta::beta;
-use crate::special::betainc::bratio;
-use crate::special::lbeta::lbeta;
-use crate::special::lgamma::lgamma;
+use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta, lgamma::lgamma};
 
 //-----------------------------------------------------------------------------#
 // ---- ERROR-FREE TRANSFORMATION FUNCTIONS

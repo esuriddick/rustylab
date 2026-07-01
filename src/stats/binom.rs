@@ -13,8 +13,7 @@ use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::{CHUNK_SIZE, LN_2PI};
 use crate::utils::{splitmix64, cloader_stirlerr, cloader_bd0};
-use crate::special::betainc::betainc;
-use crate::special::betaincc::betaincc;
+use crate::special::{betainc::betainc, betaincc::betaincc};
 
 //-----------------------------------------------------------------------------#
 // ---- BINOMIAL DISTRIBUTION

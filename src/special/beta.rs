@@ -8,8 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::NAN;
-use crate::special::lgamma::lgamma;
-use crate::special::factorial::factorial;
+use crate::special::{lgamma::lgamma, factorial::factorial};
 
 //-----------------------------------------------------------------------------#
 // ---- BETA FUNCTION

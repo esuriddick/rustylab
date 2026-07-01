@@ -7,11 +7,9 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{NAN, INFINITY};
-use core::f64::consts::{E, PI};
+use core::f64::{NAN, INFINITY, consts::{E, PI}};
 use crate::constants::TWO_SQRT_E_OVER_PI;
-use crate::special::factorial::factorial;
-use crate::special::lgamma::lgamma;
+use crate::special::{factorial::factorial, lgamma::lgamma};
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA FUNCTION
