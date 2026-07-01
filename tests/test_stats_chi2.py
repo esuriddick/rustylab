@@ -20,14 +20,16 @@ default_rel_thresh = 1e-6
 class TestChi2RVS:
     def test_01(self):
         params = [
-            (1,    0.0,    1.0,  3,      123),
-            (5,    0.0,    1.0,  100,    42),
-            (2,    5.0,    2.0,  5000,   123),
-            (10,  -2.0,    1.0,  5000,   123),
-            (1000, 0.0,    1.0,  5000,   123),
-            (20,   0.0,    4.0,  2000,   123),
-            (3,    10.0,   0.0,  10,     123),
-            (7,    2.0,    0.0,  10,     123),
+            (1.0,    0.0,    1.0,  3,      123),
+            (5.0,    0.0,    1.0,  100,    42),
+            (2.0,    5.0,    2.0,  5000,   123),
+            (10.0,  -2.0,    1.0,  5000,   123),
+            (1000.0, 0.0,    1.0,  5000,   123),
+            (20.0,   0.0,    4.0,  2000,   123),
+            (3.0,    10.0,   0.0,  10,     123),
+            (7.0,    2.0,    0.0,  10,     123),
+            (2.5,    0.0,    1.0,  5000,   123),
+            (0.5,    1.0,    2.0,  5000,   123),
         ]
         for df, loc, scale, size, seed in params:
             out = np.array(rl.chi2.rvs(df, loc, scale, size, seed))
@@ -40,19 +42,19 @@ class TestChi2RVS:
  
     def test_02(self):
         rng    = np.random.RandomState(11)
-        dfs    = rng.randint(1, 100, 10)
+        dfs    = rng.uniform(0.5, 100.0, 10)
         locs   = rng.uniform(-50.0, 50.0, 10)
         scales = rng.uniform(0.5,  20.0, 10)
         seeds  = rng.randint(0, 1_000_000, 10)
         n = 50000
  
         for df, loc, scale, seed in zip(dfs, locs, scales, seeds):
-            out1 = rl.chi2.rvs(int(df), loc, scale, 50, int(seed))
-            out2 = rl.chi2.rvs(int(df), loc, scale, 50, int(seed))
+            out1 = rl.chi2.rvs(df, loc, scale, 50, int(seed))
+            out2 = rl.chi2.rvs(df, loc, scale, 50, int(seed))
             assert np.array_equal(out1, out2)
  
         for df, loc, scale, seed in zip(dfs, locs, scales, seeds):
-            samples = np.array(rl.chi2.rvs(int(df), loc, scale, n, int(seed)))
+            samples = np.array(rl.chi2.rvs(df, loc, scale, n, int(seed)))
             var     = 2 * df * scale ** 2
             mu4     = (3 + 12 / df) * var ** 2
             se_mean = np.sqrt(var / n)
@@ -62,13 +64,14 @@ class TestChi2RVS:
  
     def test_03(self):
         params = [
-            (1,   1e10,   1.0,    1000,   123),
-            (1,  -1e10,   1.0,    1000,   123),
-            (5,   0.0,    1e-6,   1000,   123),
-            (5,   0.0,    1e6,    1000,   123),
-            (10,  1e6,    1e3,    1000,   123),
-            (3,   1e10,   0.0,    100,    123),
-            (2,   0.0,    1.0,    200000, 123),
+            (1.0,   1e10,   1.0,    1000,   123),
+            (1.0,  -1e10,   1.0,    1000,   123),
+            (5.0,   0.0,    1e-6,   1000,   123),
+            (5.0,   0.0,    1e6,    1000,   123),
+            (10.0,  1e6,    1e3,    1000,   123),
+            (3.0,   1e10,   0.0,    100,    123),
+            (2.0,   0.0,    1.0,    200000, 123),
+            (0.25,  0.0,    1.0,    1000,   123),
         ]
         for df, loc, scale, size, seed in params:
             out = np.array(rl.chi2.rvs(df, loc, scale, size, seed))
@@ -78,7 +81,7 @@ class TestChi2RVS:
                 assert np.array_equal(out, np.full(size, loc))
  
     def test_04(self):
-        for df in [0, -1, -5, 1.5, float('inf'), float('nan'), "abc"]:
+        for df in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.chi2.rvs(df, 0, 1, 5)
  
@@ -101,3 +104,193 @@ class TestChi2RVS:
         for random_state in ["abc", -1, 1.5]:
             with pytest.raises(Exception):
                 rl.chi2.rvs(2, 0, 1, 5, random_state)
+
+#-----------------------------------------------------------------------------#
+# ---- CHI2.PDF(x, df, loc, scale)
+#-----------------------------------------------------------------------------#
+class TestChi2PDF:
+    def test_01(self):
+        xs     = np.array([1.0, 3.0, 5.0, 2.0, 0.5, 6.0,  4.0, 0.7, 10.0, -3.0, 0.0, 0.0, 3.3, 50.0, 0.2])
+        dfs    = np.array([2.0, 4.0, 3.0, 2.5, 1.5, 10.0, 0.5, 7.7, 100.0, 4.0, 2.0, 4.0, 5.0, 20.0, 3.0])
+        locs   = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 0.0,  0.0, 0.0,  0.0, -5.0, 0.0, 0.0, 0.5,  0.0, 0.0])
+        scales = np.array([1.0, 1.0, 2.0, 1.0, 1.0, 1.0,  3.0, 1.0,  1.0,  2.0, 5.0, 1.0, 1.7,  4.0, 1.0])
+        outs = np.array([rl.chi2.pdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
+        refs = sc.chi2.pdf(xs, dfs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_02(self):
+        rng    = np.random.RandomState(42)
+        xs     = rng.uniform(0.0, 500.0, 1000)
+        dfs    = rng.uniform(0.001, 100.0, 1000)
+        locs   = rng.uniform(-100.0, 100.0, 1000)
+        scales = rng.uniform(0.001, 100.0, 1000)
+        outs = np.array([rl.chi2.pdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
+        refs = sc.chi2.pdf(xs, dfs, loc=locs, scale=scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        # Extreme x/loc/scale together with extreme degrees of freedom (tiny and large)
+        xs     = np.array([1e6,  1e6,  0.0,  1e-300, 200.0, 0.0,  0.0, 1e-3, 1e-4,  0.5, 500.0, 1000.0, 2000.0, 10000.0])
+        dfs    = np.array([5.0, 50.0, 3.0,     5.0,   4.0, 2.0, 20.0, 1e-3, 1e-4, 1e-3,  500.0, 1000.0, 2000.0, 10000.0])
+        locs   = np.array([0.0,  0.0, 0.0,     0.0,   0.0, 0.0,  0.0,  0.0,  0.0,  0.0,    0.0,    0.0,    0.0,     0.0])
+        scales = np.array([1.0,  1.0, 1.0,     1.0,   1.0, 5.0,  1.0,  1.0,  1.0,  1.0,    1.0,    1.0,    1.0,     1.0])
+        outs = np.array([rl.chi2.pdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
+        refs = sc.chi2.pdf(xs, dfs, loc=locs, scale=scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        # Below support: f(x) = 0 for x < loc
+        assert rl.chi2.pdf(-1.0, 4.0, 0.0, 1.0) == 0.0
+        assert rl.chi2.pdf(1.0, 3.0, 2.0, 1.0) == 0.0
+        # Lower boundary x = loc: +inf for df < 2, 0.5/scale for df = 2, 0 for df > 2
+        assert rl.chi2.pdf(0.0, 1.0) == float('inf')
+        assert rl.chi2.pdf(0.0, 0.5) == float('inf')
+        assert rl.chi2.pdf(5.0, 1.5, 5.0, 2.0) == float('inf')
+        assert rl.chi2.pdf(0.0, 2.0) == pytest.approx(0.5, abs=abs_thresh, rel=rel_thresh)
+        assert rl.chi2.pdf(3.0, 2.0, 3.0, 4.0) == pytest.approx(0.5 / 4.0, abs=abs_thresh, rel=rel_thresh)
+        assert rl.chi2.pdf(0.0, 3.0) == 0.0
+        assert rl.chi2.pdf(2.0, 5.0, 2.0, 1.0) == 0.0
+        # Degenerate scale = +inf
+        assert rl.chi2.pdf(1.0, 3.0, 0.0, float('inf')) == 0.0
+ 
+    def test_04(self):
+        for x in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.pdf(x, 2.0, 0.0, 1.0)
+ 
+    def test_05(self):
+        for df in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.pdf(1.0, df, 0.0, 1.0)
+ 
+    def test_06(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.pdf(1.0, 2.0, loc, 1.0)
+ 
+    def test_07(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.pdf(1.0, 2.0, 0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- CHI2.CDF(x, df, loc, scale)
+#-----------------------------------------------------------------------------#
+class TestChi2CDF:
+    def test_01(self):
+        xs     = np.array([2.0, 3.0, 5.0, 1.0, 4.0, 0.7,  12.0, 0.0, -3.0, 8.0, 3.3, 100.0, 0.2, 6.0,  20.0])
+        dfs    = np.array([2.0, 4.0, 3.0, 1.5, 2.5, 7.7,   3.0, 2.0,  4.0, 0.5, 5.0,   2.0, 3.0, 10.0, 20.0])
+        locs   = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 0.0,   0.0, 0.0, -5.0, 0.0, 0.5,   0.0, 0.0, 0.0,  0.0])
+        scales = np.array([1.0, 1.0, 2.0, 1.0, 1.0, 1.0,   1.0, 5.0,  2.0, 3.0, 1.7,  0.01, 1.0, 4.0,  1.0])
+        outs = np.array([rl.chi2.cdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
+        refs = sc.chi2.cdf(xs, dfs, loc=locs, scale=scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_02(self):
+        rng    = np.random.RandomState(101)
+        xs     = rng.uniform(0.0, 300.0, 500)
+        dfs    = rng.uniform(0.001, 100.0, 500)
+        locs   = rng.uniform(-100.0, 100.0, 500)
+        scales = rng.uniform(0.001, 100.0, 500)
+        outs = np.array([rl.chi2.cdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
+        refs = sc.chi2.cdf(xs, dfs, loc=locs, scale=scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        # Extreme x/scale together with extreme degrees of freedom (tiny and large)
+        xs     = np.array([1e10, 1e6,  1e-6, 0.5,  200.0, 0.001, 1e-3, 1e-4, 900.0,  2000.0, 5000.0])
+        dfs    = np.array([25.0, 5.0, 100.0, 0.5,    2.5,  50.0, 1e-3, 1e-4, 1000.0, 2000.0, 5000.0])
+        locs   = np.array([ 0.0, 0.0,   0.0, 0.0,    0.0,   0.0,  0.0,  0.0,   0.0,     0.0,    0.0])
+        scales = np.array([ 1.0, 1e6,   1.0, 1.0,    1.0,   1.0,  1.0,  1.0,   1.0,     1.0,    1.0])
+        outs = np.array([rl.chi2.cdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
+        refs = sc.chi2.cdf(xs, dfs, loc=locs, scale=scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        # Complement relationship with the survival function
+        assert rl.chi2.cdf(7.5, 4.0) == pytest.approx(1.0 - rl.chi2.sf(7.5, 4.0), abs=abs_thresh, rel=rel_thresh)
+        # At/below the lower support F(x) = 0
+        assert rl.chi2.cdf(0.0, 3.0) == 0.0
+        assert rl.chi2.cdf(-5.0, 2.0) == 0.0
+        assert rl.chi2.cdf(2.0, 5.0, 2.0, 1.0) == 0.0
+        # Degenerate scale = +inf collapses to the lower support (z = 0)
+        assert rl.chi2.cdf(1.0, 3.0, 0.0, float('inf')) == 0.0
+ 
+    def test_04(self):
+        for x in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.cdf(x, 2.0, 0.0, 1.0)
+ 
+    def test_05(self):
+        for df in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.cdf(1.0, df, 0.0, 1.0)
+ 
+    def test_06(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.cdf(1.0, 2.0, loc, 1.0)
+ 
+    def test_07(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.cdf(1.0, 2.0, 0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- CHI2.SF(x, df, loc, scale)
+#-----------------------------------------------------------------------------#
+class TestChi2SF:
+    def test_01(self):
+        xs     = np.array([2.0, 3.0, 5.0, 1.0, 4.0, 0.7,  12.0, 0.0, -3.0, 8.0, 3.3, 100.0, 0.2, 6.0,  20.0])
+        dfs    = np.array([2.0, 4.0, 3.0, 1.5, 2.5, 7.7,   3.0, 2.0,  4.0, 0.5, 5.0,   2.0, 3.0, 10.0, 20.0])
+        locs   = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 0.0,   0.0, 0.0, -5.0, 0.0, 0.5,   0.0, 0.0, 0.0,  0.0])
+        scales = np.array([1.0, 1.0, 2.0, 1.0, 1.0, 1.0,   1.0, 5.0,  2.0, 3.0, 1.7,  0.01, 1.0, 4.0,  1.0])
+        outs = np.array([rl.chi2.sf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
+        refs = sc.chi2.sf(xs, dfs, loc=locs, scale=scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_02(self):
+        rng    = np.random.RandomState(202)
+        xs     = rng.uniform(0.0, 300.0, 500)
+        dfs    = rng.uniform(0.001, 100.0, 500)
+        locs   = rng.uniform(-100.0, 100.0, 500)
+        scales = rng.uniform(0.001, 100.0, 500)
+        outs = np.array([rl.chi2.sf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
+        refs = sc.chi2.sf(xs, dfs, loc=locs, scale=scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        # Extreme x/scale together with extreme degrees of freedom (tiny and large)
+        xs     = np.array([1e10, 1e6,  1e-6, 0.5,  200.0, 0.001, 1e-3, 1e-4, 1100.0, 2000.0, 5000.0])
+        dfs    = np.array([25.0, 5.0, 100.0, 0.5,    2.5,  50.0, 1e-3, 1e-4, 1000.0, 2000.0, 5000.0])
+        locs   = np.array([ 0.0, 0.0,   0.0, 0.0,    0.0,   0.0,  0.0,  0.0,   0.0,    0.0,     0.0])
+        scales = np.array([ 1.0, 1e6,   1.0, 1.0,    1.0,   1.0,  1.0,  1.0,   1.0,    1.0,     1.0])
+        outs = np.array([rl.chi2.sf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
+        refs = sc.chi2.sf(xs, dfs, loc=locs, scale=scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        # Complement relationship with the cumulative distribution function
+        assert rl.chi2.sf(7.5, 4.0) == pytest.approx(1.0 - rl.chi2.cdf(7.5, 4.0), abs=abs_thresh, rel=rel_thresh)
+        # Far upper tail computed directly stays accurate (does not clamp to 0)
+        assert rl.chi2.sf(200.0, 4.0) > 0.0
+        # At/below the lower support S(x) = 1
+        assert rl.chi2.sf(0.0, 3.0) == 1.0
+        assert rl.chi2.sf(-5.0, 2.0) == 1.0
+        assert rl.chi2.sf(2.0, 5.0, 2.0, 1.0) == 1.0
+        # Degenerate scale = +inf collapses to the lower support (z = 0)
+        assert rl.chi2.sf(1.0, 3.0, 0.0, float('inf')) == 1.0
+ 
+    def test_04(self):
+        for x in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.sf(x, 2.0, 0.0, 1.0)
+ 
+    def test_05(self):
+        for df in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.sf(1.0, df, 0.0, 1.0)
+ 
+    def test_06(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.sf(1.0, 2.0, loc, 1.0)
+ 
+    def test_07(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.chi2.sf(1.0, 2.0, 0.0, scale)
