@@ -252,6 +252,112 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(result);
 }
 
+pub fn median(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+ 
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+ 
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+ 
+    // Engine
+    let result: f64 = ppf(0.5, df, loc, scale)?;
+ 
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn mean(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+ 
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+ 
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+ 
+    // Engine
+    //   E[X] = loc + scale·k  (the standard chi-squared has mean k = df)
+    let result: f64 = df.mul_add(scale, loc);
+ 
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn var(df: f64, _loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+ 
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+ 
+    // Engine
+    let result: f64 = ((2.0 * df) * scale) * scale;
+ 
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn std(df: f64, _loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+ 
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+ 
+    // Engine
+    let result: f64 = scale * (2.0 * df).sqrt();
+ 
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> {
+    // Input(s)
+    if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+        return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+    }
+ 
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+ 
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+ 
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+ 
+    // Engine
+    let lower_q: f64 = (1.0 - confidence) / 2.0;
+    let upper_q: f64 = (1.0 + confidence) / 2.0;
+    let lower: f64 = ppf(lower_q, df, loc, scale)?;
+    let upper: f64 = ppf(upper_q, df, loc, scale)?;
+    let result: (f64, f64) = (lower, upper);
+ 
+    // Output(s)
+    return Ok(result);
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -557,6 +663,238 @@ pub fn isf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     isf(q, df, loc, scale)
 }
 
+/// # median
+/// Computes the median of the chi-squared distribution, parameterized by degrees of freedom
+/// (`df`), location (`loc`), and scale (`scale`).
+///
+/// The chi-squared distribution has no closed-form median. It is obtained as the `0.5`-quantile
+/// of the distribution, i.e. the value `x` for which `F(x) = 0.5`, by inverting the regularized
+/// lower incomplete gamma function.
+///
+/// ## Mathematical Definition
+/// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
+/// `scale`, the median is:
+///
+/// ![chi2.median(df, loc, scale)](https://latex.codecogs.com/svg.image?m=loc+2%5C,scale%5C,P%5E%7B-1%7D%5C!%5Cleft(%5Cfrac%7Bk%7D%7B2%7D,%5Ctfrac%7B1%7D%7B2%7D%5Cright))
+///
+/// Where `P⁻¹` is the inverse of the regularized lower incomplete gamma function.
+///
+/// ## Arguments
+/// * `df` — Degrees of freedom (k) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The median of the chi-squared distribution with `df` degrees of freedom, location `loc`,
+/// and scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import chi2
+///
+/// >>> chi2.median(2.0)
+/// 1.3862943611198906
+///
+/// >>> chi2.median(4.0)
+/// 3.356693980033322
+///
+/// >>> chi2.median(3.0, 1.0, 2.0)
+/// 5.7319477687506835
+/// ```
+///
+/// ## References
+/// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+/// * [Median](https://en.wikipedia.org/wiki/Median)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+#[pyfunction(name = "median")]
+#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
+pub fn median_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    median(df, loc, scale)
+}
+
+/// # mean
+/// Computes the mean of the chi-squared distribution, parameterized by degrees of freedom
+/// (`df`), location (`loc`), and scale (`scale`).
+///
+/// The mean of the chi-squared distribution always exists for any `df > 0`.
+///
+/// ## Mathematical Definition
+/// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
+/// `scale`, the mean is:
+///
+/// ![chi2.mean(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=loc+scale%5C,k)
+///
+/// ## Arguments
+/// * `df` — Degrees of freedom (k) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The mean of the chi-squared distribution with `df` degrees of freedom, location `loc`,
+/// and scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import chi2
+///
+/// >>> chi2.mean(2.0)
+/// 2.0
+///
+/// >>> chi2.mean(4.0)
+/// 4.0
+///
+/// >>> chi2.mean(3.0, 1.0, 2.0)
+/// 7.0
+/// ```
+///
+/// ## References
+/// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+/// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
+#[pyfunction(name = "mean")]
+#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
+pub fn mean_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    mean(df, loc, scale)
+}
+
+/// # var
+/// Computes the variance of the chi-squared distribution, parameterized by degrees of freedom
+/// (`df`), location (`loc`), and scale (`scale`).
+///
+/// The variance of the chi-squared distribution always exists and is finite for any `df > 0`.
+/// The variance is independent of the location parameter `loc`.
+///
+/// ## Mathematical Definition
+/// For a chi-squared distribution with `df` degrees of freedom (k) and scale `scale`,
+/// the variance is:
+///
+/// ![chi2.var(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=scale%5E2%5C,2k)
+///
+/// ## Arguments
+/// * `df` — Degrees of freedom (k) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The variance of the chi-squared distribution with `df` degrees of freedom and scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import chi2
+///
+/// >>> chi2.var(2.0)
+/// 4.0
+///
+/// >>> chi2.var(4.0)
+/// 8.0
+///
+/// >>> chi2.var(3.0, 1.0, 2.0)
+/// 24.0
+/// ```
+///
+/// ## References
+/// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+/// * [Variance](https://en.wikipedia.org/wiki/Variance)
+#[pyfunction(name = "var")]
+#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
+pub fn var_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    var(df, loc, scale)
+}
+
+/// # std
+/// Computes the standard deviation of the chi-squared distribution, parameterized by degrees
+/// of freedom (`df`), location (`loc`), and scale (`scale`).
+///
+/// The standard deviation is the square root of the variance and always exists and is finite
+/// for any `df > 0`. It is independent of the location parameter `loc`.
+///
+/// ## Mathematical Definition
+/// For a chi-squared distribution with `df` degrees of freedom (k) and scale `scale`,
+/// the standard deviation is:
+///
+/// ![chi2.std(df, loc, scale)](https://latex.codecogs.com/svg.image?%20%5Csigma(X)=scale%5C,%5Csqrt%7B2k%7D)
+///
+/// ## Arguments
+/// * `df` — Degrees of freedom (k) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The standard deviation of the chi-squared distribution with `df` degrees of freedom and
+/// scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import chi2
+///
+/// >>> chi2.std(2.0)
+/// 2.0
+///
+/// >>> chi2.std(4.0)
+/// 2.8284271247461903
+///
+/// >>> chi2.std(3.0, 1.0, 2.0)
+/// 4.898979485566356
+/// ```
+///
+/// ## References
+/// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+/// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
+#[pyfunction(name = "std")]
+#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
+pub fn std_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    std(df, loc, scale)
+}
+
+/// # interval
+/// Computes the central confidence interval of the chi-squared distribution, parameterized by
+/// degrees of freedom (`df`), location (`loc`), and scale (`scale`).
+///
+/// The interval is symmetric in probability: it places equal tail mass `α/2 = (1 − confidence)/2`
+/// below the lower bound and above the upper bound, so that the enclosed probability equals
+/// `confidence`.
+///
+/// ## Mathematical Definition
+/// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
+/// `scale`, the central confidence interval at confidence level `confidence` is:
+///
+/// ![chi2.interval(confidence, df, loc, scale)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5C!%5Cleft(%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,k,loc,scale%5Cright),Q%5C!%5Cleft(1-%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,k,loc,scale%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+///
+/// Where `Q(q | k, loc, scale)` is the chi-squared quantile function (PPF).
+///
+/// ## Arguments
+/// * `confidence` — Desired confidence level in `[0, 1]`.
+/// * `df` — Degrees of freedom (k) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// A tuple `(L, U)` representing the lower and upper bounds of the central confidence interval
+/// for the chi-squared distribution.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import chi2
+///
+/// >>> chi2.interval(0.95, 4.0)
+/// (0.48441855708793, 11.143286781877796)
+///
+/// >>> chi2.interval(0.99, 10.0, 2.0, 1.0)
+/// (4.15585648130464, 27.18817957197117)
+///
+/// >>> chi2.interval(0.90, 3.0, 0.0, 2.0)
+/// (0.7036926354985432, 15.629455806502351)
+/// ```
+///
+/// ## References
+/// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+/// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "interval")]
+#[pyo3(signature = (confidence, df, loc = 0.0, scale = 1.0))]
+pub fn interval_py(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> {
+    interval(confidence, df, loc, scale)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -567,10 +905,10 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
     m.add_function(wrap_pyfunction!(isf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(median_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(mean_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(var_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(std_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(interval_py, m)?)?;
+    m.add_function(wrap_pyfunction!(median_py, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_py, m)?)?;
+    m.add_function(wrap_pyfunction!(var_py, m)?)?;
+    m.add_function(wrap_pyfunction!(std_py, m)?)?;
+    m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
 }
