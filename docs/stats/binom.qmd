@@ -192,6 +192,7 @@ The probability of observing **at least** `k` (shifted) successes in `n` trials,
 **References**
 
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 
 #### Percent-Point Function [ppf(q, n, p, loc = 0)]
 

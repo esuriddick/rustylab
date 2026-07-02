@@ -181,6 +181,7 @@ The probability that a discrete uniform random variable (optionally shifted by `
 **References**
 
 * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 
 #### Percent-Point Function [ppf(q, low, high, loc = 0)]
 

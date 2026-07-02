@@ -419,6 +419,7 @@ pub fn cdf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 #[pyfunction(name = "sf")]
 #[pyo3(signature = (k, low, high, loc = 0))]
 pub fn sf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {

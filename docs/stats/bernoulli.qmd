@@ -183,6 +183,7 @@ The probability that a Bernoulli(`p`) random variable (optionally shifted by `lo
 **References**
 
 * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 
 #### Percent-Point Function [ppf(q, p, loc = 0)]
 

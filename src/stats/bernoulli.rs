@@ -401,6 +401,7 @@ pub fn cdf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 #[pyfunction(name = "sf")]
 #[pyo3(signature = (k, p, loc = 0))]
 pub fn sf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {

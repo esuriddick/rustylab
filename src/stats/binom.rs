@@ -716,6 +716,7 @@ pub fn cdf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 #[pyfunction(name = "sf")]
 #[pyo3(signature = (k, n, p, loc = 0))]
 pub fn sf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
