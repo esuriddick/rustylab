@@ -441,6 +441,7 @@ pub fn cdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "sf")]
 #[pyo3(signature = (x, df, loc = 0.0, scale = 1.0))]
@@ -548,8 +549,8 @@ pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
-/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 /// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "isf")]
 #[pyo3(signature = (q, df, loc = 0.0, scale = 1.0))]
 pub fn isf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
