@@ -13,7 +13,7 @@ use core::f64::{INFINITY, NEG_INFINITY, EPSILON, NAN, consts::FRAC_PI_2};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
-use crate::special::{betainc::betainc, betaincc::betaincc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::lbeta};
+use crate::special::{betainc::betainc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::lbeta};
 use crate::utils::{rvs_gamma as gamma_rvs_func, splitmix64, ziggurat_normal};
 
 //-----------------------------------------------------------------------------#
@@ -139,15 +139,21 @@ pub fn cdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = if scale == INFINITY {
         0.0
     } else {
-        let x: f64 = (x - loc) / scale;
-        let t: f64 = df / (x.mul_add(x, df));
-        if x == 0.0 {
-            0.5
-        }
-        else if x > 0.0 {
-            betaincc(df / 2.0, 0.5, t, true)?.mul_add(0.5, 0.5)
+        let z:  f64 = (x - loc) / scale;
+        let a:  f64 = df / 2.0;
+        let zz: f64 = z * z;
+        // Feed the incomplete beta the argument that is ≤ ½ (far from 1) so it never
+        // reconstructs 1 − arg from a rounded near-1 value (the source of the error).
+        if zz < df {
+            // Central region: u = z²/(z²+df) is the small, full-precision argument.
+            let u: f64 = zz / (zz + df);
+            let g: f64 = 0.5 * betainc(0.5, a, u, true)?; // ½·I_u(½, ν/2)
+            if z > 0.0 { 0.5 + g } else { 0.5 - g }
         } else {
-            0.5 * betainc(df / 2.0, 0.5, t, true)?
+            // Tail region: t = df/(z²+df) is the small argument.
+            let t: f64 = df / (zz + df);
+            let f: f64 = 0.5 * betainc(a, 0.5, t, true)?;   // ½·I_t(ν/2, ½)
+            if z > 0.0 { 1.0 - f } else { f }
         }
     };
 
@@ -177,15 +183,17 @@ pub fn sf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = if scale == INFINITY {
         0.0
     } else {
-        let x: f64 = (x - loc) / scale;
-        let t: f64 = df / (x.mul_add(x, df));
-        if x == 0.0 {
-            0.5
-        }
-        else if x > 0.0 {
-            0.5 * betainc(df / 2.0, 0.5, t, true)?
+        let z:  f64 = (x - loc) / scale;
+        let a:  f64 = df / 2.0;
+        let zz: f64 = z * z;
+        if zz < df {
+            let u: f64 = zz / (zz + df);
+            let g: f64 = 0.5 * betainc(0.5, a, u, true)?; // ½·I_u(½, ν/2)
+            if z > 0.0 { 0.5 - g } else { 0.5 + g }
         } else {
-            betaincc(df / 2.0, 0.5, t, true)?.mul_add(0.5, 0.5)
+            let t: f64 = df / (zz + df);
+            let f: f64 = 0.5 * betainc(a, 0.5, t, true)?;   // ½·I_t(ν/2, ½)
+            if z > 0.0 { f } else { 1.0 - f }
         }
     };
 

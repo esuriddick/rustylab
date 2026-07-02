@@ -123,9 +123,9 @@ class TestTPDF:
     def test_02(self):
         rng    = np.random.RandomState(42)
         xs     = rng.uniform(-1000.0, 1000.0, 1000)
-        dfs    = rng.uniform(0.001, 100.0, 1000)
-        locs   = rng.uniform(-100.0, 100.0, 1000)
-        scales = rng.uniform(0.001, 1000.0, 1000)
+        dfs    = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.t.pdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
         refs = sc.t.pdf(xs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -175,10 +175,10 @@ class TestTCDF:
  
     def test_02(self):
         rng    = np.random.RandomState(101)
-        xs     = rng.uniform(-200.0, 200.0, 500)
-        dfs    = rng.uniform(0.001, 100.0, 500)
-        locs   = rng.uniform(-100.0, 100.0, 500)
-        scales = rng.uniform(0.001, 100.0, 500)
+        xs     = rng.uniform(-1000.0, 1000.0, 1000)
+        dfs    = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.t.cdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
         refs = sc.t.cdf(xs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -229,10 +229,10 @@ class TestTSF:
  
     def test_02(self):
         rng    = np.random.RandomState(202)
-        xs     = rng.uniform(-200.0, 200.0, 500)
-        dfs    = rng.uniform(0.001, 100.0, 500)
-        locs   = rng.uniform(-100.0, 100.0, 500)
-        scales = rng.uniform(0.001, 100.0, 500)
+        xs     = rng.uniform(-1000.0, 1000.0, 1000)
+        dfs    = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.t.sf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
         refs = sc.t.sf(xs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -283,10 +283,10 @@ class TestTPPF:
  
     def test_02(self):
         rng    = np.random.RandomState(42)
-        qs     = rng.uniform(0.001, 0.999, 1000)
-        dfs    = rng.uniform(0.001, 100.0, 1000)
-        locs   = rng.uniform(-100.0, 100.0, 1000)
-        scales = rng.uniform(0.001, 1000.0, 1000)
+        qs     = rng.uniform(0.00001, 0.99999, 1000)
+        dfs    = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.t.ppf(q, df, loc, scale) for (q, df, loc, scale) in zip(qs, dfs, locs, scales)])
         refs = sc.t.ppf(qs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -337,9 +337,9 @@ class TestTMedian:
  
     def test_02(self):
         rng    = np.random.RandomState(909)
-        dfs    = rng.uniform(0.001, 100.0, 500)
-        locs   = rng.uniform(-1000.0, 1000.0, 500)
-        scales = rng.uniform(0.001, 1000.0, 500)
+        dfs    = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.t.median(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
         refs = sc.t.median(dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -382,12 +382,12 @@ class TestTMean:
  
     def test_02(self):
         rng    = np.random.RandomState(1010)
-        dfs    = rng.uniform(1.5, 100.0, 500)
-        locs   = rng.uniform(-1000.0, 1000.0, 500)
-        scales = rng.uniform(0.001, 1000.0, 500)
+        dfs    = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.t.mean(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
-        refs = sc.t.mean(dfs, locs, scales)
-        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        refs = np.where(dfs > 1.0, sc.t.mean(dfs, locs, scales), np.nan)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh, nan_ok=True))
  
     def test_03(self):
         dfs    = np.array([ 5.0,   5.0,  2.0, 100.0, 0.5,    1.0])
@@ -429,9 +429,9 @@ class TestTVar:
  
     def test_02(self):
         rng    = np.random.RandomState(1111)
-        dfs    = rng.uniform(2.5, 100.0, 500)
-        locs   = rng.uniform(-1000.0, 1000.0, 500)
-        scales = rng.uniform(0.001, 1000.0, 500)
+        dfs    = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.t.var(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
         refs = sc.t.var(dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -473,9 +473,9 @@ class TestTStd:
  
     def test_02(self):
         rng    = np.random.RandomState(1212)
-        dfs    = rng.uniform(2.5, 100.0, 500)
-        locs   = rng.uniform(-1000.0, 1000.0, 500)
-        scales = rng.uniform(0.001, 1000.0, 500)
+        dfs    = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.t.std(df, loc, scale) for (df, loc, scale) in zip(dfs, locs, scales)])
         refs = sc.t.std(dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -522,9 +522,9 @@ class TestTInterval:
     def test_02(self):
         rng    = np.random.RandomState(1313)
         confs  = rng.uniform(0.001, 0.999, 300)
-        dfs    = rng.uniform(0.5, 100.0, 300)
-        locs   = rng.uniform(-100.0, 100.0, 300)
-        scales = rng.uniform(0.001, 100.0, 300)
+        dfs    = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
         refs = np.array([sc.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
