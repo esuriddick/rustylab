@@ -145,7 +145,7 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
                 x = xnew;
             }
 
-            if dx.abs() <= 4.0 * EPSILON * x.abs() + 1e-300 {
+            if dx.abs() <= EPSILON * x.abs() + 1e-300 {
                 break;
             }
 
@@ -195,7 +195,7 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// 0.38572756813238956
 ///
 /// >>> sp.betaincinv(0.5, 0.5, 0.6)
-/// 0.6545084971874734
+/// 0.6545084971874733
 ///
 /// >>> sp.betaincinv(20, 1, 1e-06)
 /// 0.5011872336272722

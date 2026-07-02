@@ -81,10 +81,10 @@ pub fn betainccinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 ///
 /// >>> sp.betainccinv(2, 3, 0.5)
-/// 0.3857275681323895
+/// 0.38572756813238956
 ///
 /// >>> sp.betainccinv(0.5, 0.5, 0.6)
-/// 0.3454915028125266
+/// 0.34549150281252666
 ///
 /// >>> sp.betainccinv(20, 1, 1e-06)
 /// 0.9999999499999762

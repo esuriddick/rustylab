@@ -14,7 +14,7 @@ use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
 use crate::special::{betainc::betainc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::lbeta};
-use crate::utils::{rvs_gamma as gamma_rvs_func, splitmix64, ziggurat_normal};
+use crate::utils::{rvs_gamma as gamma_rvs_func, splitmix64, ziggurat_normal, student_quantile_refinement};
 
 //-----------------------------------------------------------------------------#
 // ---- STUDENT'S T DISTRIBUTION
@@ -281,6 +281,10 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
                 (df * u / (1.0 - u)).sqrt()
             };
 
+            // Shave the residual ~3–4 ULP left by the incomplete-beta inversion
+            // to < 1 ULP before the (possibly cancelling) affine map below.
+            let x_std: f64 = student_quantile_refinement(x_std, df, p)?;
+
             result = if !x_std.is_finite() {
                 sign * INFINITY                 // true quantile overflows f64; ±∞ is correct
             } else {
@@ -314,7 +318,7 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Engine
     let result: f64;
 
-    // Edge cases  (mirrored w.r.t. ppf: the tails swap sides)
+    // Edge cases
     if q == 0.5 {
         result = loc;
     }
@@ -374,6 +378,10 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
                 let u: f64 = betainccinv(0.5, a, p)?;
                 (df * u / (1.0 - u)).sqrt()
             };
+
+            // Shave the residual ~3–4 ULP left by the incomplete-beta inversion
+            // to < 1 ULP before the (possibly cancelling) affine map below.
+            let x_std: f64 = student_quantile_refinement(x_std, df, p)?;
 
             result = if !x_std.is_finite() {
                 sign * INFINITY                 // true quantile overflows f64; ±∞ is correct
@@ -739,10 +747,10 @@ pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 0.0
 ///
 /// >>> t.ppf(0.3331577611027119, 7.0, 5.0, 10.0)
-/// 0.5000000000000082
+/// 0.5000000000000088
 ///
 /// >>> t.ppf(0.578264733517196, 20.3, -2.5, 7.5)
-/// -1.000000000000018
+/// -1.0000000000000182
 /// ```
 /// 
 /// ## References
@@ -789,10 +797,10 @@ pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 0.0
 ///
 /// >>> t.isf(0.6668422388972883, 7.0, 5.0, 10.0)
-/// 0.5000000000000021
+/// 0.5000000000000027
 ///
 /// >>> t.isf(1e-12, 7.0)
-/// 104.0218292626472
+/// 104.02182926264722
 /// ```
 ///
 /// ## References
