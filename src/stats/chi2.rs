@@ -10,7 +10,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::{INFINITY, MIN_POSITIVE, consts::LN_2};
-use crate::special::{lgamma::lgamma, gammainc::gammainc, gammaincc::gammaincc};
+use crate::special::{lgamma::lgamma, gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
 use crate::utils::rvs_gamma as gamma_rvs_func;
 
 //-----------------------------------------------------------------------------#
@@ -176,6 +176,76 @@ pub fn sf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         1.0
     } else {
         gammaincc(a, 0.5 * z, true)?
+    };
+ 
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(q >= 0.0 && q <= 1.0) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+ 
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+ 
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+ 
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+ 
+    // Engine
+    let a: f64 = df / 2.0; // Shape parameter k/2
+ 
+    //   F(x) = P(k/2, z/2) = q  ⇒  z/2 = P⁻¹(k/2, q)  ⇒  x = loc + 2·scale·P⁻¹(k/2, q)
+    let result: f64 = if q == 0.0 {
+        loc            // Lower boundary of the support [loc, +∞)
+    } else if q == 1.0 || scale == INFINITY {
+        INFINITY
+    } else {
+        (2.0 * scale).mul_add(gammaincinv(a, q)?, loc)
+    };
+ 
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(q >= 0.0 && q <= 1.0) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+ 
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+ 
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+ 
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+ 
+    // Engine
+    let a: f64 = df / 2.0; // Shape parameter k/2
+ 
+    //   S(x) = Q(k/2, z/2) = q  ⇒  z/2 = Q⁻¹(k/2, q)  ⇒  x = loc + 2·scale·Q⁻¹(k/2, q)
+    //   The upper-tail probability q is fed straight into the inverse complemented incomplete
+    //   gamma, so no (1 − q) is ever formed and deep upper-tail quantiles keep full precision.
+    let result: f64 = if q == 1.0 {
+        loc            // Lower boundary of the support [loc, +∞): S(loc) = 1
+    } else if q == 0.0 || scale == INFINITY {
+        INFINITY
+    } else {
+        (2.0 * scale).mul_add(gammainccinv(a, q)?, loc)
     };
  
     // Output(s)
@@ -378,6 +448,114 @@ pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     sf(x, df, loc, scale)
 }
 
+/// # ppf
+/// Computes the Percent-Point Function (PPF), i.e. the inverse of the CDF (quantile function),
+/// of the chi-squared distribution, parameterized by degrees of freedom (`df`), location
+/// (`loc`), and scale (`scale`).
+///
+/// The PPF returns the value `x` such that the probability of the distribution being less than
+/// or equal to `x` equals `q`. It is obtained by inverting the regularized lower incomplete
+/// gamma function with respect to its second argument.
+///
+/// ## Mathematical Definition
+/// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
+/// `scale`, the PPF is:
+///
+/// ![chi2.ppf(q, df, loc, scale)](https://latex.codecogs.com/svg.image?x=F%5E%7B-1%7D(q%5Cmid%20k,loc,scale)=loc+2%5C,scale%5C,P%5E%7B-1%7D%5C!%5Cleft(%5Cfrac%7Bk%7D%7B2%7D,q%5Cright))
+///
+/// Where `P⁻¹` is the inverse of the regularized lower incomplete gamma function.
+///
+/// ## Arguments
+/// * `q` — Lower-tail probability at which to evaluate the quantile, within `[0; 1]`.
+/// * `df` — Degrees of freedom (k) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The quantile `x` for a chi-squared distribution with `df` degrees of freedom, location `loc`,
+/// and scale `scale`. Returns `loc` (the lower boundary of the support) for `q = 0` and `+∞`
+/// for `q = 1`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import chi2
+///
+/// >>> chi2.ppf(0.5, 2)
+/// 1.3862943611198906
+///
+/// >>> chi2.ppf(0.95, 4)
+/// 9.487729036781156
+///
+/// >>> chi2.ppf(0.5, 3, 1.0, 2.0)
+/// 5.7319477687506835
+/// ```
+///
+/// ## References
+/// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "ppf")]
+#[pyo3(signature = (q, df, loc = 0.0, scale = 1.0))]
+pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    ppf(q, df, loc, scale)
+}
+
+/// # isf
+/// Computes the Inverse Survival Function (ISF) of the chi-squared distribution, parameterized
+/// by degrees of freedom (`df`), location (`loc`), and scale (`scale`).
+///
+/// The ISF returns the value `x` such that the probability of the distribution being **greater
+/// than** `x` equals `q`; it is the inverse of the survival function and the quantile of the
+/// upper tail. It is obtained by inverting the regularized upper incomplete gamma function with
+/// respect to its second argument.
+///
+/// Unlike `ppf(1 − q)`, the ISF accepts the upper-tail probability `q` directly, so the
+/// complement `1 − q` is never formed. Deep upper-tail quantiles (small `q`, e.g. critical
+/// values for very small p-values) therefore retain full relative precision.
+///
+/// ## Mathematical Definition
+/// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
+/// `scale`, the ISF is:
+///
+/// ![chi2.isf(q, df, loc, scale)](https://latex.codecogs.com/svg.image?x=S%5E%7B-1%7D(q%5Cmid%20k,loc,scale)=loc+2%5C,scale%5C,Q%5E%7B-1%7D%5C!%5Cleft(%5Cfrac%7Bk%7D%7B2%7D,q%5Cright))
+///
+/// Where `Q⁻¹` is the inverse of the regularized upper incomplete gamma function.
+///
+/// ## Arguments
+/// * `q` — Upper-tail probability at which to evaluate the quantile, within `[0; 1]`.
+/// * `df` — Degrees of freedom (k) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The upper-tail quantile `x` for a chi-squared distribution with `df` degrees of freedom,
+/// location `loc`, and scale `scale`. Returns `loc` (the lower boundary of the support) for
+/// `q = 1` and `+∞` for `q = 0`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import chi2
+///
+/// >>> chi2.isf(0.05, 4)
+/// 9.487729036781158
+///
+/// >>> chi2.isf(1e-12, 3)
+/// 58.91975568320215
+///
+/// >>> chi2.isf(0.5, 3, 1.0, 2.0)
+/// 5.731947768750683
+/// ```
+///
+/// ## References
+/// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+#[pyfunction(name = "isf")]
+#[pyo3(signature = (q, df, loc = 0.0, scale = 1.0))]
+pub fn isf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    isf(q, df, loc, scale)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -386,7 +564,8 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(isf_py, m)?)?;
     // m.add_function(wrap_pyfunction!(median_py, m)?)?;
     // m.add_function(wrap_pyfunction!(mean_py, m)?)?;
     // m.add_function(wrap_pyfunction!(var_py, m)?)?;
