@@ -591,7 +591,7 @@ class TestTInterval:
  
     def test_02(self):
         rng    = np.random.RandomState(1313)
-        confs  = rng.uniform(0.001, 0.999, 300)
+        confs  = rng.uniform(0.00001, 0.99999, 1000)
         dfs    = rng.uniform(0.00001, 1000.0, 1000)
         locs   = rng.uniform(-1000.0, 1000.0, 1000)
         scales = rng.uniform(0.00001, 1000.0, 1000)

@@ -458,8 +458,8 @@ class TestBernoulliInterval:
         )
  
     def test_02(self):
-        confs = np.random.RandomState(808).uniform(0.01, 0.99, 1000)
-        ps = np.random.RandomState(909).uniform(0.000001, 0.999999, 1000)
+        confs = np.random.RandomState(808).uniform(0.00001, 0.99999, 1000)
+        ps = np.random.RandomState(909).uniform(0.00001, 0.99999, 1000)
         locs = np.random.RandomState(404).randint(-1000, 1000, 1000)
         assert all(
             rl.bernoulli.interval(conf, p, loc) == sc.bernoulli.interval(conf, p, loc)

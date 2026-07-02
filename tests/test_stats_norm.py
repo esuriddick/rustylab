@@ -109,9 +109,9 @@ class TestNormPDF:
  
     def test_02(self):
         rng    = np.random.RandomState(42)
-        xs     = rng.uniform(-200.0, 200.0, 500)
-        locs   = rng.uniform(-100.0, 100.0, 500)
-        scales = rng.uniform(0.001, 100.0, 500)
+        xs     = rng.uniform(-1000.0, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.norm.pdf(x, loc, scale) for (x, loc, scale) in zip(xs, locs, scales)])
         refs = sc.norm.pdf(xs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -156,9 +156,9 @@ class TestNormCDF:
  
     def test_02(self):
         rng    = np.random.RandomState(101)
-        xs     = rng.uniform(-200.0, 200.0, 500)
-        locs   = rng.uniform(-100.0, 100.0, 500)
-        scales = rng.uniform(0.001, 100.0, 500)
+        xs     = rng.uniform(-1000.0, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.norm.cdf(x, loc, scale) for (x, loc, scale) in zip(xs, locs, scales)])
         refs = sc.norm.cdf(xs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -203,9 +203,9 @@ class TestNormSF:
  
     def test_02(self):
         rng    = np.random.RandomState(202)
-        xs     = rng.uniform(-200.0, 200.0, 500)
-        locs   = rng.uniform(-100.0, 100.0, 500)
-        scales = rng.uniform(0.001, 100.0, 500)
+        xs     = rng.uniform(-1000.0, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.norm.sf(x, loc, scale) for (x, loc, scale) in zip(xs, locs, scales)])
         refs = sc.norm.sf(xs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -252,9 +252,9 @@ class TestNormPPF:
  
     def test_02(self):
         rng    = np.random.RandomState(303)
-        qs     = rng.uniform(0.0005, 0.9995, 500)
-        locs   = rng.uniform(-100.0, 100.0, 500)
-        scales = rng.uniform(0.001, 100.0, 500)
+        qs     = rng.uniform(0.00001, 0.99999, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.norm.ppf(q, loc, scale) for (q, loc, scale) in zip(qs, locs, scales)])
         refs = sc.norm.ppf(qs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -297,8 +297,8 @@ class TestNormMedian:
  
     def test_02(self):
         rng    = np.random.RandomState(404)
-        locs   = rng.uniform(-1000.0, 1000.0, 500)
-        scales = rng.uniform(0.001, 1000.0, 500)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.norm.median(loc, scale) for (loc, scale) in zip(locs, scales)])
         refs = sc.norm.median(locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -334,8 +334,8 @@ class TestNormMean:
  
     def test_02(self):
         rng    = np.random.RandomState(505)
-        locs   = rng.uniform(-1000.0, 1000.0, 500)
-        scales = rng.uniform(0.001, 1000.0, 500)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.norm.mean(loc, scale) for (loc, scale) in zip(locs, scales)])
         refs = sc.norm.mean(locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -371,8 +371,8 @@ class TestNormVar:
  
     def test_02(self):
         rng    = np.random.RandomState(606)
-        locs   = rng.uniform(-1000.0, 1000.0, 500)
-        scales = rng.uniform(0.001, 1000.0, 500)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.norm.var(loc, scale) for (loc, scale) in zip(locs, scales)])
         refs = sc.norm.var(locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -403,8 +403,8 @@ class TestNormStd:
  
     def test_02(self):
         rng    = np.random.RandomState(707)
-        locs   = rng.uniform(-1000.0, 1000.0, 500)
-        scales = rng.uniform(0.001, 1000.0, 500)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.norm.std(loc, scale) for (loc, scale) in zip(locs, scales)])
         refs = sc.norm.std(locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -437,9 +437,9 @@ class TestNormInterval:
  
     def test_02(self):
         rng    = np.random.RandomState(808)
-        confs  = rng.uniform(0.001, 0.999, 300)
-        locs   = rng.uniform(-100.0, 100.0, 300)
-        scales = rng.uniform(0.001, 100.0, 300)
+        confs  = rng.uniform(0.00001, 0.99999, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.norm.interval(conf, loc, scale) for (conf, loc, scale) in zip(confs, locs, scales)])
         refs = np.array([sc.norm.interval(conf, loc, scale) for (conf, loc, scale) in zip(confs, locs, scales)])
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))

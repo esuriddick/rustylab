@@ -572,10 +572,10 @@ class TestRandintInterval:
  
     def test_02(self):
         rng  = np.random.RandomState(123)
-        confs= rng.uniform(0.01, 0.99, 500)
-        lows = rng.randint(-100, 100, 500)
-        highs= lows + rng.randint(1, 201, 500)
-        locs = rng.randint(-20, 20, 500)
+        confs= rng.uniform(0.00001, 0.99999, 1000)
+        lows = rng.randint(-100, 100, 1000)
+        highs= lows + rng.randint(1, 201, 1000)
+        locs = rng.randint(-20, 20, 1000)
         assert all(
             rl.randint.interval(float(c), int(low), int(high), int(loc))
             == sc.randint.interval(c, low, high + 1, loc)

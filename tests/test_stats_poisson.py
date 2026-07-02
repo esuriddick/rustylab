@@ -441,7 +441,7 @@ class TestPoissonInterval:
  
     def test_02(self):
         rng   = np.random.RandomState(123)
-        confs = rng.uniform(0.5, 0.999, 1000)
+        confs = rng.uniform(0.00001, 0.99999, 1000)
         mus   = rng.uniform(0.1, 500.0, 1000)
         locs  = rng.randint(-100, 100, 1000)
         assert all(

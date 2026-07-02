@@ -522,9 +522,9 @@ class TestBinomInterval:
  
     def test_02(self):
         rng = np.random.RandomState(123)
-        confs = rng.uniform(0.5, 0.999, 1000)
-        ns = rng.randint(1, 500, 1000)
-        ps = rng.uniform(0.0001, 0.9999, 1000)
+        confs = rng.uniform(0.00001, 0.99999, 1000)
+        ns = rng.randint(1, 1000, 1000)
+        ps = rng.uniform(0.00001, 0.99999, 1000)
         locs = rng.randint(-100, 100, 1000)
         assert all(
             rl.binom.interval(float(c), int(n), p, int(loc)) == sc.binom.interval(c, n, p, loc)
