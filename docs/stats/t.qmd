@@ -318,6 +318,7 @@ The median of the Student's t-distribution.
 **References**
 
 * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+* [Median](https://en.wikipedia.org/wiki/Median)
 
 #### Mean [mean(df, loc = 0, scale = 1)]
 
@@ -361,6 +362,7 @@ nan
 **References**
 
 * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+* [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 
 #### Variance [var(df, loc = 0, scale = 1)]
 
@@ -404,6 +406,7 @@ inf
 **References**
 
 * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+* [Variance](https://en.wikipedia.org/wiki/Variance)
 
 #### Standard Deviation [std(df, loc = 0, scale = 1)]
 
@@ -447,6 +450,7 @@ inf
 **References**
 
 * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+* [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 
 #### Confidence Interval [interval(confidence, df, loc = 0, scale = 1)]
 

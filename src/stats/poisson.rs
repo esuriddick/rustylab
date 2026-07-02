@@ -726,6 +726,7 @@ pub fn ppf_py(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Median](https://en.wikipedia.org/wiki/Median)
 #[pyfunction(name = "median")]
 #[pyo3(signature = (mu, loc = 0))]
 pub fn median_py(mu: f64, loc: i64) -> PMFResult<i64> {
@@ -768,6 +769,7 @@ pub fn median_py(mu: f64, loc: i64) -> PMFResult<i64> {
 ///
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 #[pyfunction(name = "mean")]
 #[pyo3(signature = (mu, loc = 0))]
 pub fn mean_py(mu: f64, loc: i64) -> PMFResult<f64> {
@@ -809,6 +811,7 @@ pub fn mean_py(mu: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Variance](https://en.wikipedia.org/wiki/Variance)
 #[pyfunction(name = "var")]
 #[pyo3(signature = (mu, loc = 0))]
 pub fn var_py(mu: f64, loc: i64) -> PMFResult<f64> {
@@ -851,6 +854,7 @@ pub fn var_py(mu: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 #[pyfunction(name = "std")]
 #[pyo3(signature = (mu, loc = 0))]
 pub fn std_py(mu: f64, loc: i64) -> PMFResult<f64> {

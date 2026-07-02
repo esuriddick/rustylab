@@ -289,7 +289,7 @@ The smallest integer `m + loc` such that the Binomial CDF evaluated at `m + loc`
 **References**
 
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
-* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+* [Median](https://en.wikipedia.org/wiki/Median)
 
 #### Mean [mean(n, p, loc = 0)]
 
@@ -333,6 +333,7 @@ The expected value of the Binomial(`n`, `p`) distribution with the specified loc
 **References**
 
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 
 #### Variance [var(n, p, loc = 0)]
 
@@ -376,6 +377,7 @@ The variance of the Binomial(`n`, `p`) distribution. The result is unaffected by
 **References**
 
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Variance](https://en.wikipedia.org/wiki/Variance)
 
 #### Standard Deviation [std(n, p, loc = 0)]
 
@@ -419,6 +421,7 @@ The standard deviation of the Binomial(`n`, `p`) distribution. The result is una
 **References**
 
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 
 #### Confidence Interval [interval(confidence, n, p, loc = 0)]
 

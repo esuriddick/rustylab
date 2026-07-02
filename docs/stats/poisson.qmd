@@ -269,6 +269,7 @@ The smallest integer `m + loc` such that the cumulative distribution function of
 **References**
 
 * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+* [Median](https://en.wikipedia.org/wiki/Median)
 
 #### Mean [mean(mu, loc = 0)]
 
@@ -311,6 +312,7 @@ The mean of the Poisson distribution, shifted by the location offset `loc`.
 **References**
 
 * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+* [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 
 #### Variance [var(mu, loc = 0)]
 
@@ -353,6 +355,7 @@ The variance of the Poisson distribution. The result is unaffected by the locati
 **References**
 
 * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+* [Variance](https://en.wikipedia.org/wiki/Variance)
 
 #### Standard Deviation [std(mu, loc = 0)]
 
@@ -395,6 +398,7 @@ The standard deviation of the Poisson distribution. The result is unaffected by 
 **References**
 
 * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+* [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 
 #### Confidence Interval [interval(confidence, mu, loc = 0)]
 

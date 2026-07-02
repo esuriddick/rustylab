@@ -278,6 +278,7 @@ The median of the normal distribution with mean `loc` and standard deviation `sc
 **References**
 
 * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Median](https://en.wikipedia.org/wiki/Median)
 
 #### Mean [mean(loc = 0, scale = 1)]
 
@@ -320,6 +321,7 @@ The mean of the normal distribution with mean `loc` and standard deviation `scal
 **References**
 
 * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 
 #### Variance [var(loc = 0, scale = 1)]
 
@@ -362,6 +364,7 @@ The variance of the normal distribution with mean `loc` and standard deviation `
 **References**
 
 * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Variance](https://en.wikipedia.org/wiki/Variance)
 
 #### Standard Deviation [std(loc = 0, scale = 1)]
 
@@ -404,6 +407,7 @@ The standard deviation of the normal distribution with mean `loc` and standard d
 **References**
 
 * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 
 #### Confidence Interval [interval(confidence, loc = 0, scale = 1)]
 

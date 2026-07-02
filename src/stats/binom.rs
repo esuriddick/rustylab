@@ -818,6 +818,7 @@ pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Median](https://en.wikipedia.org/wiki/Median)
 #[pyfunction(name = "median")]
 #[pyo3(signature = (n, p, loc = 0))]
 pub fn median_py(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
@@ -862,6 +863,7 @@ pub fn median_py(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 #[pyfunction(name = "mean")]
 #[pyo3(signature = (n, p, loc = 0))]
 pub fn mean_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -907,6 +909,7 @@ pub fn mean_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Variance](https://en.wikipedia.org/wiki/Variance)
 #[pyfunction(name = "var")]
 #[pyo3(signature = (n, p, loc = 0))]
 pub fn var_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -952,6 +955,7 @@ pub fn var_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 #[pyfunction(name = "std")]
 #[pyo3(signature = (n, p, loc = 0))]
 pub fn std_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {

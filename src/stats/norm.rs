@@ -733,6 +733,7 @@ pub fn ppf_py(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Median](https://en.wikipedia.org/wiki/Median)
 #[pyfunction(name = "median")]
 #[pyo3(signature = (loc = 0.0, scale = 1.0))]
 pub fn median_py(loc: f64, scale: f64) -> PMFResult<f64> {
@@ -774,6 +775,7 @@ pub fn median_py(loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 #[pyfunction(name = "mean")]
 #[pyo3(signature = (loc = 0.0, scale = 1.0))]
 pub fn mean_py(loc: f64, scale: f64) -> PMFResult<f64> {
@@ -815,6 +817,7 @@ pub fn mean_py(loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Variance](https://en.wikipedia.org/wiki/Variance)
 #[pyfunction(name = "var")]
 #[pyo3(signature = (loc = 0.0, scale = 1.0))]
 pub fn var_py(loc: f64, scale: f64) -> PMFResult<f64> {
@@ -856,6 +859,7 @@ pub fn var_py(loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 #[pyfunction(name = "std")]
 #[pyo3(signature = (loc = 0.0, scale = 1.0))]
 pub fn std_py(loc: f64, scale: f64) -> PMFResult<f64> {

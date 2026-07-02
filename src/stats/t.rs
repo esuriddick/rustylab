@@ -843,6 +843,7 @@ pub fn isf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Median](https://en.wikipedia.org/wiki/Median)
 #[pyfunction(name = "median")]
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
 pub fn median_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
@@ -887,6 +888,7 @@ pub fn median_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 #[pyfunction(name = "mean")]
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
 pub fn mean_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
@@ -931,6 +933,7 @@ pub fn mean_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Variance](https://en.wikipedia.org/wiki/Variance)
 #[pyfunction(name = "var")]
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
 pub fn var_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
@@ -949,7 +952,7 @@ pub fn var_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// For a Student's t-distribution with `df` degrees of freedom and scale `scale`,
 /// the standard deviation is:
 ///
-/// ![t.std(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Ctext%7Bsd%7D(X)=%5Cbegin%7Bcases%7Dscale%5Csqrt%7B%5Cdfrac%7B%5Cnu%7D%7B%5Cnu-2%7D%7D&%5Cnu%3E2%5C%5C%5B2mm%5D&plus;%5Cinfty&1%3C%5Cnu%5Cleq2%5C%5C%5B2mm%5D%5Ctext%7Bundefined%7D&%5Cnu%5Cleq1%5Cend%7Bcases%7D)
+/// ![t.std(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Cbegin%7Bcases%7Dscale%5Csqrt%7B%5Cdfrac%7B%5Cnu%7D%7B%5Cnu-2%7D%7D&%5Cnu%3E2%5C%5C%5B2mm%5D&plus;%5Cinfty&1%3C%5Cnu%5Cleq2%5C%5C%5B2mm%5D%5Ctext%7Bundefined%7D&%5Cnu%5Cleq1%5Cend%7Bcases%7D)
 ///
 /// ## Arguments
 /// * `df` — Degrees of freedom (ν) of the distribution.
@@ -976,6 +979,7 @@ pub fn var_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 #[pyfunction(name = "std")]
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
 pub fn std_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {

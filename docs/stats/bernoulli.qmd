@@ -275,6 +275,7 @@ The smallest integer `m` in `{loc, loc + 1}` such that the Bernoulli CDF evaluat
 **References**
 
 * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+* [Median](https://en.wikipedia.org/wiki/Median)
 
 #### Mean [mean(p, loc = 0)]
 
@@ -317,6 +318,7 @@ The expected value of the Bernoulli(`p`) distribution with the specified locatio
 **References**
 
 * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+* [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 
 #### Variance [var(p, loc = 0)]
 
@@ -359,6 +361,7 @@ The variance of the Bernoulli(`p`) distribution. The result is unaffected by the
 **References**
 
 * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+* [Variance](https://en.wikipedia.org/wiki/Variance)
 
 #### Standard Deviation [std(p, loc = 0)]
 
@@ -401,6 +404,7 @@ The standard deviation of the Bernoulli(`p`) distribution. The result is unaffec
 **References**
 
 * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+* [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 
 #### Confidence Interval [interval(confidence, p, loc = 0)]
 

@@ -498,6 +498,7 @@ pub fn ppf_py(q: f64, p: f64, loc: i64) -> PMFResult<i64> {
 ///
 /// ## References
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+/// * [Median](https://en.wikipedia.org/wiki/Median)
 #[pyfunction(name = "median")]
 #[pyo3(signature = (p, loc = 0))]
 pub fn median_py(p: f64, loc: i64) -> PMFResult<i64> {
@@ -542,6 +543,7 @@ pub fn median_py(p: f64, loc: i64) -> PMFResult<i64> {
 ///
 /// ## References
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+/// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 #[pyfunction(name = "mean")]
 #[pyo3(signature = (p, loc = 0))]
 pub fn mean_py(p: f64, loc: i64) -> PMFResult<f64> {
@@ -586,6 +588,7 @@ pub fn mean_py(p: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+/// * [Variance](https://en.wikipedia.org/wiki/Variance)
 #[pyfunction(name = "var")]
 #[pyo3(signature = (p, loc = 0))]
 pub fn var_py(p: f64, loc: i64) -> PMFResult<f64> {
@@ -630,6 +633,7 @@ pub fn var_py(p: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+/// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 #[pyfunction(name = "std")]
 #[pyo3(signature = (p, loc = 0))]
 pub fn std_py(p: f64, loc: i64) -> PMFResult<f64> {

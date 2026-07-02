@@ -270,6 +270,7 @@ The smallest integer `m + loc` such that the discrete uniform CDF evaluated at `
 **References**
 
 * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
+* [Median](https://en.wikipedia.org/wiki/Median)
 
 #### Mean [mean(low, high, loc = 0)]
 
@@ -313,6 +314,7 @@ The expected value of the discrete uniform distribution with the specified locat
 **References**
 
 * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
+* [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 
 #### Variance [var(low, high, loc = 0)]
 
@@ -356,6 +358,7 @@ The variance of the discrete uniform distribution over `[low, high]`. The result
 **References**
 
 * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
+* [Variance](https://en.wikipedia.org/wiki/Variance)
 
 #### Standard Deviation [std(low, high, loc = 0)]
 
@@ -399,6 +402,7 @@ The standard deviation of the discrete uniform distribution over `[low, high]`. 
 **References**
 
 * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
+* [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 
 #### Confidence Interval [interval(confidence, low, high, loc = 0)]
 
