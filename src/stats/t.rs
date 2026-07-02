@@ -293,6 +293,100 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(result);
 }
 
+pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64;
+
+    // Edge cases  (mirrored w.r.t. ppf: the tails swap sides)
+    if q == 0.5 {
+        result = loc;
+    }
+    else if q == 0.0 {
+        result = INFINITY;
+    }
+    else if q == 1.0 {
+        result = NEG_INFINITY;
+    }
+    else if scale == INFINITY {
+        if q < 0.5 {
+            result = INFINITY;
+        } else {
+            result = -INFINITY;
+        }
+    }
+
+    else {
+        // Upper-tail convention: a small q lands in the right tail (x > loc), so q is used
+        // directly as the tail probability — never forming (1 − q) — preserving full
+        // precision for tiny survival probabilities where ppf(1 − q) would lose digits.
+        let sign: f64   = if q < 0.5 { 1.0 } else { -1.0 };
+        let target: f64 = if q < 0.5 { q } else { 1.0 - q };  // tail probability in (0, 0.5)
+        let p: f64      = 2.0 * target;                       // two-tail probability in (0, 1)
+
+        // df = 1: exact closed form  t = cot(p·π/2)
+        if (df - 1.0).abs() < EPSILON {
+            let angle: f64 = p * FRAC_PI_2;
+            result = (sign * scale).mul_add(angle.cos() / angle.sin(), loc);
+        }
+
+        // df = 2: exact closed form  t = sqrt(2 / (p·(2−p)) − 2)
+        else if (df - 2.0).abs() < EPSILON {
+            result = (sign * scale).mul_add((2.0 / (p * (2.0 - p)) - 2.0).sqrt(), loc);
+        }
+
+        // General case: invert the regularised incomplete beta function
+        else {
+            let a:     f64 = df / 2.0;
+            let pstar: f64 = betainc(a, 0.5, 0.5, true)?;          // I_½(ν/2, 1/2)
+
+            let x_std: f64 = if p <= pstar {
+                // |x| ≥ √ν : t is the small variable.
+                // Tail asymptotic  ln t ≈ (ln p + ln a + ln B(a, ½)) / a.  Below the f64
+                // underflow cliff the true root is unrepresentable, so recover x_std from the
+                // asymptotic directly — exp() then yields +∞ exactly when the quantile overflows.
+                let ln_t: f64 = (p.ln() + a.ln() + lbeta(a, 0.5)?) / a;
+                if ln_t < f64::MIN_POSITIVE.ln() {
+                    (0.5 * (df.ln() - ln_t)).exp()
+                } else {
+                    let t: f64 = betaincinv(a, 0.5, p)?;
+                    (df * (1.0 - t) / t).sqrt()
+                }
+            } else {
+                // |x| < √ν : u = 1 − t is the small variable.  Feed p directly through the
+                // complement inverse to avoid forming (1 − p) and losing digits near q = ½.
+                let u: f64 = betainccinv(0.5, a, p)?;
+                (df * u / (1.0 - u)).sqrt()
+            };
+
+            result = if !x_std.is_finite() {
+                sign * INFINITY                 // true quantile overflows f64; ±∞ is correct
+            } else {
+                x_std.mul_add(sign * scale, loc)
+            };
+        }
+    }
+
+    // Output(s)
+    return Ok(result);
+}
+
 pub fn median(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
     if df <= 0.0 || !(df.is_finite()) {
@@ -604,6 +698,7 @@ pub fn cdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 
 /// ## References
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 /// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 #[pyfunction(name = "sf")]
 #[pyo3(signature = (x, df, loc = 0.0, scale = 1.0))]
@@ -658,6 +753,57 @@ pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 #[pyo3(signature = (q, df, loc = 0.0, scale = 1.0))]
 pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     ppf(q, df, loc, scale)
+}
+
+/// # isf
+/// Computes the Inverse Survival Function (ISF) of the Student's t-distribution,
+/// parameterized by degrees of freedom (`df`), location (`loc`), and scale (`scale`).
+///
+/// The ISF is the inverse of the survival function: it returns the value `x` such that the
+/// probability of a random variable drawn from the distribution being **greater than** `x`
+/// equals `q`; equivalently `isf(q) = ppf(1 − q)`. Because the upper-tail probability `q` is
+/// consumed directly rather than as `1 − q`, the ISF keeps full precision for very small
+/// survival probabilities, where evaluating `ppf(1 − q)` would lose significant digits.
+///
+/// ## Mathematical Definition
+/// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`,
+/// the ISF is:
+///
+/// ![t.isf(q, df, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%7C%5Cnu,loc,scale)=F%5E%7B-1%7D(1-q%7C%5Cnu,loc,scale)=%5Csup%5C%7Bk%5Cin%5Cmathbb%7BR%7D:P(X%3Ek)%5Cgeq%20q%5C%7D)
+///
+/// ## Arguments
+/// * `q` — Target upper-tail (survival) probability.
+/// * `df` — Degrees of freedom (ν) of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The value `x` such that `P(X > x) = q` for a Student's t-distribution with degrees of freedom `df`,
+/// location `loc`, and scale `scale`. Returns `+∞` when `q = 0` and `-∞` when `q = 1`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import t
+///
+/// >>> t.isf(0.5, 2.0)
+/// 0.0
+///
+/// >>> t.isf(0.6668422388972883, 7.0, 5.0, 10.0)
+/// 0.5000000000000021
+///
+/// >>> t.isf(1e-12, 7.0)
+/// 104.0218292626472
+/// ```
+///
+/// ## References
+/// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+/// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+/// * [Algorithm 396: Student's t-Quantiles](https://doi.org/10.1145/355598.355600)
+#[pyfunction(name = "isf")]
+#[pyo3(signature = (q, df, loc = 0.0, scale = 1.0))]
+pub fn isf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    isf(q, df, loc, scale)
 }
 
 /// # median
@@ -891,6 +1037,7 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(isf_py, m)?)?;
     m.add_function(wrap_pyfunction!(median_py, m)?)?;
     m.add_function(wrap_pyfunction!(mean_py, m)?)?;
     m.add_function(wrap_pyfunction!(var_py, m)?)?;
