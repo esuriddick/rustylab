@@ -7,8 +7,8 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{NAN, MIN_POSITIVE, EPSILON, INFINITY};
-use crate::utils::log_prefactor;
+use core::f64::{NAN};
+use crate::utils::gammainc_with_lg;
 use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
@@ -33,106 +33,10 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
     // Engine
     let lgamma_s:f64 = lgamma(s)?;
-    let result: f64 = match x {
-        // x == 0
-        0.0 => 0.0,
-
-        // x > 0
-        _ => {
-            // Series Expansion (x <= s + 1)
-            if x <= s + 1.0 {
-                let mut sum: f64 = 1.0 / s;
-                let mut cs: f64 = 0.0;  // First-level compensation
-                let mut ccs: f64 = 0.0; // Second-level compensation
-                let mut term: f64 = sum;
-                let mut i: u64 = 1;     // Counter
-
-                loop {
-                    term *= x / (s + i as f64);
-
-                    // First-level compensation (Kahan-Babuška-Neumaier)
-                    let mut t: f64 = sum + term;
-                    let c: f64 = if sum.abs() >= term.abs() {
-                        (sum - t) + term
-                    } else {
-                        (term - t) + sum
-                    };
-                    sum = t;
-
-                    // Second-level compensation (iterative Kahan-Babuška)
-                    t = cs + c;
-                    let cc: f64 = if cs.abs() >= c.abs() {
-                        (cs - t) + c
-                    } else {
-                        (c - t) + cs
-                    };
-                    cs = t;
-                    ccs += cc;
-
-                    let comp: f64 = sum + cs + ccs;
-                    let r: f64 = x / (s + i as f64 + 1.0);
-                    let tail: f64 = if r < 1.0 {
-                        term.abs() * r / (1.0 - r)
-                    } else {
-                        INFINITY
-                    };
-                    if tail < EPSILON * comp.abs() {
-                        break;
-                    }
-                    i += 1;
-                }
-                let sum_compensated: f64 = sum + cs + ccs;
-                let exponent: f64 = log_prefactor(s, x, lgamma_s);
-                sum_compensated * exponent.exp()
-
-            } else {
-                // Continued Fraction (Lentz's Algorithm) for the upper incomplete gamma (x > s + 1)
-                let mut b: f64 = x + 1.0 - s;
-                let mut c: f64 = 1.0 / MIN_POSITIVE;
-                let mut d: f64 = 1.0 / b;
-                let mut h: f64 = d;
-                let mut i: u64 = 1; // Counter
-
-                loop {
-                    let an: f64 = i as f64 * (s - i as f64);
-                    b += 2.0;
-                    d = an * d + b;
-                    if d.abs() < MIN_POSITIVE {
-                        d = MIN_POSITIVE;
-                    }
-                    c = b + an / c;
-                    if c.abs() < MIN_POSITIVE {
-                        c = MIN_POSITIVE;
-                    }
-                    d = 1.0 / d;
-                    let delta: f64 = d * c;
-                    h *= delta;
-                    if (1.0 - delta).abs() < EPSILON * delta.abs().max(1.0) {
-                        break;
-                    }
-                    i += 1;
-                }
-
-                // Calculate upper incomplete gamma (same cancellation-free prefactor).
-                let exponent: f64 = log_prefactor(s, x, lgamma_s);
-                let upper: f64 = h * exponent.exp();
-
-                // Convert to lower incomplete gamma
-                1.0 - upper
-            }
-        }
-    };
+    let result: f64 = gammainc_with_lg(s, x, regularized, lgamma_s)?;
 
     // Output(s)
-    if regularized {
-        return Ok(result);
-    } else {
-        if result <= 0.0 {
-            return Ok(0.0);
-        } else {
-            return Ok((result.ln() + lgamma_s).exp());
-        }
-    }
+    return Ok(result);
 }
 
 // PYTHON

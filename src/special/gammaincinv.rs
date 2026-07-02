@@ -9,7 +9,8 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use core::f64::{EPSILON, INFINITY, NAN};
 use crate::constants::LN_MIN_POSITIVE;
-use crate::special::{gammainc::gammainc, gammaincc::gammaincc, lgamma::lgamma};
+use crate::special::lgamma::lgamma;
+use crate::utils::{gammainc_engine, gammaincc_engine};
 
 //-----------------------------------------------------------------------------#
 // ---- INVERSE OF THE REGULARIZED LOWER INCOMPLETE GAMMA FUNCTION
@@ -63,22 +64,23 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
             // formed from two same-magnitude small numbers near the root. This is the
             // gamma analogue of `betaincinv` solving on the better-conditioned side.
             let use_upper: bool = y > 0.5;
-            let resid = |x: f64| -> PMFResult<f64> {
-                Ok(if use_upper {
-                    (1.0 - y) - gammaincc(a, x, true)?
-                } else {
-                    gammainc(a, x, true)? - y
-                })
-            };
 
-            // Density of Gamma(a, 1): f'(x) = x^(a-1) e^(-x) / Γ(a). This is the
-            // derivative of BOTH residual orientations, since P'(a, x) = -Q'(a, x).
-            let density = |x: f64| -> f64 {
-                if x <= 0.0 {
-                    0.0
+            // Single evaluation returns BOTH the residual `f` and its derivative `df`,
+            // the Gamma(a, 1) density. The engine hands back the shared log-prefactor
+            //   log_pref = a·ln x − x − lnΓ(a)
+            // so the density  x^(a-1) e^(-x)/Γ(a) = exp(log_pref)/x  costs one `exp`
+            // and one divide instead of an independent evaluation. The density
+            // is the derivative of BOTH residual orientations since P'(a,x) = -Q'(a,x).
+            let eval = |x: f64| -> PMFResult<(f64, f64)> {
+                let (f, log_pref) = if use_upper {
+                    let (q, lp) = gammaincc_engine(a, x, ln_gamma_a)?;
+                    ((1.0 - y) - q, lp)
                 } else {
-                    ((a - 1.0) * x.ln() - x - ln_gamma_a).exp()
-                }
+                    let (p, lp) = gammainc_engine(a, x, ln_gamma_a)?;
+                    (p - y, lp)
+                };
+                let df: f64 = if x > 0.0 { log_pref.exp() / x } else { 0.0 };
+                Ok((f, df))
             };
 
             // Initial guess (Wilson-Hilferty): the standard high-quality seed for the
@@ -105,14 +107,15 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
 
             // Establish a finite bracket [xlo, xhi] with resid(xlo) <= 0 <= resid(xhi).
             // Unlike beta, the domain is [0, ∞): grow the upper bound geometrically.
+            // Bracket expansion only needs the residual, so the density is discarded.
             let mut xlo: f64 = 0.0;
             let mut xhi: f64 = x;
-            let mut fhi: f64 = resid(xhi)?;
+            let mut fhi: f64 = eval(xhi)?.0;
             let mut guard: usize = 0;
             while fhi < 0.0 {
                 xlo = xhi;
                 xhi *= 2.0;
-                fhi = resid(xhi)?;
+                fhi = eval(xhi)?.0;
                 guard += 1;
                 if guard > 100 || !xhi.is_finite() {
                     break;
@@ -132,14 +135,13 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
             // Safeguarded Halley iteration (Halley/Newton steps bracketed by bisection).
             let mut dx_old: f64 = xhi - xlo;
             let mut dx:     f64 = dx_old;
-
-            let mut f:  f64 = resid(x)?;
-            let mut df: f64 = density(x);
-
+ 
+            let (mut f, mut df) = eval(x)?;
+ 
             for _ in 0..1000 {
                 let out_of_range: bool = ((x - xhi) * df - f) * ((x - xlo) * df - f) > 0.0;
                 let too_slow:     bool = (2.0 * f).abs() > (dx_old * df).abs();
-
+ 
                 if !(df > 0.0 && df.is_finite()) || out_of_range || too_slow {
                     // Bisection
                     dx_old = dx;
@@ -151,8 +153,8 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                     x = xnew;
                 } else {
                     // Halley step. f'' = f' * ((a-1)/x - 1), so the curvature term needs
-                    // no extra gammainc evaluation. Fall back to the plain Newton step
-                    // if the Halley denominator is ill-behaved.
+                    // no extra gamma evaluation. Fall back to the plain Newton step if
+                    // the Halley denominator is ill-behaved.
                     dx_old = dx;
                     let t:     f64 = f / df;
                     let d2:    f64 = df * ((a - 1.0) / x - 1.0);
@@ -164,13 +166,14 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                     }
                     x = xnew;
                 }
-
+ 
                 if dx.abs() <= 4.0 * EPSILON * x.abs() + 1e-300 {
                     break;
                 }
-
-                f  = resid(x)?;
-                df = density(x);
+ 
+                let (fv, dfv) = eval(x)?;
+                f  = fv;
+                df = dfv;
                 if f < 0.0 {
                     xlo = x;
                 } else if f > 0.0 {

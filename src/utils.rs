@@ -1,7 +1,7 @@
 //-----------------------------------------------------------------------------#
 // ---- CRATES
 //-----------------------------------------------------------------------------#
-use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2};
+use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2, INFINITY, NEG_INFINITY};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::pyerr::{PMFError, PMFResult};
@@ -199,6 +199,223 @@ pub fn igamc_series(s: f64, x: f64, lgamma_s: f64) -> PMFResult<f64> {
     // prefactor x^s/Γ(s) = exp(s·ln x − lnΓ(s))
     let pref: f64 = s.mul_add(logx, -lgamma_s).exp();
     Ok(term1 - pref * sum)
+}
+
+pub fn gammainc_engine(s: f64, x: f64, lgamma_s: f64) -> PMFResult<(f64, f64)> {
+    // x == 0  =>  P(s, 0) = 0. The prefactor is unused by callers at x = 0
+    // (the density there is 0), so a sentinel is returned.
+    if x == 0.0 {
+        return Ok((0.0, NEG_INFINITY));
+    }
+ 
+    // Shared, cancellation-free prefactor — computed once, reused by both the
+    // series/continued-fraction value and (by the caller) the density.
+    let log_pref: f64 = log_prefactor(s, x, lgamma_s);
+    let pref: f64 = log_pref.exp();
+ 
+    let result: f64 = if x <= s + 1.0 {
+        // Series expansion for the lower incomplete gamma (x <= s + 1).
+        let mut sum: f64 = 1.0 / s;
+        let mut cs:  f64 = 0.0;  // First-level compensation
+        let mut ccs: f64 = 0.0;  // Second-level compensation
+        let mut term: f64 = sum;
+        let mut fi:  f64 = 1.0;  // Counter carried as f64
+ 
+        loop {
+            term *= x / (s + fi);
+ 
+            // First-level compensation (Kahan-Babuška-Neumaier)
+            let mut t: f64 = sum + term;
+            let c: f64 = if sum.abs() >= term.abs() {
+                (sum - t) + term
+            } else {
+                (term - t) + sum
+            };
+            sum = t;
+ 
+            // Second-level compensation (iterative Kahan-Babuška)
+            t = cs + c;
+            let cc: f64 = if cs.abs() >= c.abs() {
+                (cs - t) + c
+            } else {
+                (c - t) + cs
+            };
+            cs = t;
+            ccs += cc;
+ 
+            let comp: f64 = sum + cs + ccs;
+            let r: f64 = x / (s + fi + 1.0);
+            let tail: f64 = if r < 1.0 {
+                term.abs() * r / (1.0 - r)
+            } else {
+                INFINITY
+            };
+            if tail < EPSILON * comp.abs() {
+                break;
+            }
+            fi += 1.0;
+        }
+        let sum_compensated: f64 = sum + cs + ccs;
+        sum_compensated * pref
+ 
+    } else {
+        // Continued fraction (Lentz's algorithm) for the upper incomplete gamma
+        // (x > s + 1), converted to the lower tail by complement.
+        let mut b: f64 = x + 1.0 - s;
+        let mut c: f64 = 1.0 / MIN_POSITIVE;
+        let mut d: f64 = 1.0 / b;
+        let mut h: f64 = d;
+        let mut fi: f64 = 1.0; // Counter carried as f64
+ 
+        loop {
+            let an: f64 = fi * (s - fi);
+            b += 2.0;
+            d = an * d + b;
+            if d.abs() < MIN_POSITIVE {
+                d = MIN_POSITIVE;
+            }
+            c = b + an / c;
+            if c.abs() < MIN_POSITIVE {
+                c = MIN_POSITIVE;
+            }
+            d = 1.0 / d;
+            let delta: f64 = d * c;
+            h *= delta;
+            if (1.0 - delta).abs() < EPSILON * delta.abs().max(1.0) {
+                break;
+            }
+            fi += 1.0;
+        }
+ 
+        // Upper incomplete gamma, then convert to the lower incomplete gamma.
+        let upper: f64 = h * pref;
+        1.0 - upper
+    };
+ 
+    return Ok((result, log_pref))
+}
+
+pub fn gammainc_with_lg(s: f64, x: f64, regularized: bool, lgamma_s: f64) -> PMFResult<f64> {
+    let (result, _log_pref) = gammainc_engine(s, x, lgamma_s)?;
+ 
+    if regularized {
+        return Ok(result);
+    } else if result <= 0.0 {
+        return Ok(0.0);
+    } else {
+        return Ok((result.ln() + lgamma_s).exp());
+    }
+}
+
+pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: f64) -> PMFResult<(f64, f64)> {
+    // x == 0  =>  Q(s, 0) = 1. The prefactor is unused by callers at x = 0
+    // (the density there is 0), so a sentinel is returned.
+    if x == 0.0 {
+        return Ok((1.0, NEG_INFINITY));
+    }
+ 
+    // Shared, cancellation-free prefactor — computed once, reused by both the
+    // series/continued-fraction value and (by the caller) the density.
+    let log_pref: f64 = log_prefactor(s, x, lgamma_s);
+    let pref: f64 = log_pref.exp();
+ 
+    let result: f64 = if x <= s + 1.0 {
+        if x <= 1.1 {
+            // Direct upper-tail series (DLMF 8.7.3) — avoids forming 1 - P where
+            // the cancellation would otherwise destroy the deep tail.
+            igamc_series(s, x, lgamma_s)?
+        } else {
+            // Series expansion for the lower incomplete gamma, then Q = 1 - P.
+            let mut sum: f64 = 1.0 / s;
+            let mut cs:  f64 = 0.0;  // First-level compensation
+            let mut ccs: f64 = 0.0;  // Second-level compensation
+            let mut term: f64 = sum;
+            let mut fi:  f64 = 1.0;  // Counter carried as f64
+ 
+            loop {
+                term *= x / (s + fi);
+ 
+                // First-level compensation (Kahan-Babuška-Neumaier)
+                let mut t: f64 = sum + term;
+                let c: f64 = if sum.abs() >= term.abs() {
+                    (sum - t) + term
+                } else {
+                    (term - t) + sum
+                };
+                sum = t;
+ 
+                // Second-level compensation (iterative Kahan-Babuška)
+                t = cs + c;
+                let cc: f64 = if cs.abs() >= c.abs() {
+                    (cs - t) + c
+                } else {
+                    (c - t) + cs
+                };
+                cs = t;
+                ccs += cc;
+ 
+                let comp: f64 = sum + cs + ccs;
+                let r: f64 = x / (s + fi + 1.0);
+                let tail: f64 = if r < 1.0 {
+                    term.abs() * r / (1.0 - r)
+                } else {
+                    INFINITY
+                };
+                if tail < EPSILON * comp.abs() {
+                    break;
+                }
+                fi += 1.0;
+            }
+            let sum_compensated: f64 = sum + cs + ccs;
+            1.0 - sum_compensated * pref
+        }
+ 
+    } else {
+        // Continued fraction (Lentz's algorithm) for the upper incomplete gamma
+        // (x > s + 1) — returns Q directly.
+        let mut b: f64 = x + 1.0 - s;
+        let mut c: f64 = 1.0 / MIN_POSITIVE;
+        let mut d: f64 = 1.0 / b;
+        let mut h: f64 = d;
+        let mut fi: f64 = 1.0; // Counter carried as f64
+ 
+        loop {
+            let an: f64 = fi * (s - fi);
+            b += 2.0;
+            d = an * d + b;
+            if d.abs() < MIN_POSITIVE {
+                d = MIN_POSITIVE;
+            }
+            c = b + an / c;
+            if c.abs() < MIN_POSITIVE {
+                c = MIN_POSITIVE;
+            }
+            d = 1.0 / d;
+            let delta: f64 = d * c;
+            h *= delta;
+            if (1.0 - delta).abs() < EPSILON * delta.abs().max(1.0) {
+                break;
+            }
+            fi += 1.0;
+        }
+ 
+        // Value of the upper incomplete gamma.
+        h * pref
+    };
+ 
+    Ok((result, log_pref))
+}
+
+pub fn gammaincc_with_lg(s: f64, x: f64, regularized: bool, lgamma_s: f64) -> PMFResult<f64> {
+    let (result, _log_pref) = gammaincc_engine(s, x, lgamma_s)?;
+ 
+    if regularized {
+        return Ok(result);
+    } else if result <= 0.0 {
+        return Ok(0.0);
+    } else {
+        return Ok((result.ln() + lgamma_s).exp());
+    }
 }
 
 //-----------------------------------------------------------------------------#
