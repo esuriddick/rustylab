@@ -15,144 +15,144 @@ use std::rc::Rc;
 // RUST
 //-----------------------------------------------------------------------------#
 pub fn newton<F, FP, FPP, Args>(
-    func: F,
-    x0: f64,
-    fprime: Option<FP>,
-    args: Args,
-    tol: f64,
-    maxiter: usize,
-    fprime2: Option<FPP>,
-    x1: Option<f64>,
-    rtol: f64,
-    disp: bool
+    func: F, x0: f64, fprime: Option<FP>, args: Args,
+    tol: f64, maxiter: usize, fprime2: Option<FPP>,
+    x1: Option<f64>, rtol: f64, disp: bool,
 ) -> PMFResult<f64>
 where
     F:   Fn(f64, &Args) -> f64,
     FP:  Fn(f64, &Args) -> f64,
     FPP: Fn(f64, &Args) -> f64,
 {
-    // Engine
-    let result: f64;
+    // Setup
     let mut x: f64 = x0;
-    let mut x_prev: f64 = x1.unwrap_or(x0 * (1.0 + 1e-4));
-    let mut f_prev: f64 = func(x_prev, &args);
-    
-    // Iterations
-    let mut iters: usize = 0usize;
+
+    // 1. Halley's method
+    if let (Some(fp), Some(fpp)) = (&fprime, &fprime2) {
+        let mut iters = 0usize;
+        loop {
+            // Iterations Check
+            iters += 1;
+            if iters > maxiter {
+                if disp {
+                    return Err(PMFError::convergence("Convergence not achieved", Some(iters), Some(x)));
+                }
+                return Ok(x);
+            }
+
+            // Setup
+            let f_x = func(x, &args);
+            let f1  = fp(x, &args);
+            let f2  = fpp(x, &args);
+
+            // No further increment possible
+            if f1 == 0.0 {
+                if disp {
+                    return Err(PMFError::convergence("Convergence not achieved", Some(iters), Some(x)));
+                }
+                return Ok(x);
+            }
+
+            // Guard against a (near-)zero denominator
+            let denom = f1 - 0.5 * f_x * f2 / f1;
+            if denom == 0.0 || denom.abs() <= EPSILON * f1.abs() {
+                if disp {
+                    return Err(PMFError::convergence("Convergence not achieved", Some(iters), Some(x)));
+                }
+                return Ok(x);
+            }
+
+            // Result assessment
+            let delta = f_x / denom;
+            if delta.abs() < tol + rtol * x.abs() {
+                return Ok(x - delta);
+            }
+
+            // Carry state to the next iteration
+            x -= delta;
+        }
+    }
+
+    // 2. Newton–Raphson
+    if let Some(fp) = &fprime {
+        let mut iters = 0usize;
+        loop {
+            // Iterations Check
+            iters += 1;
+            if iters > maxiter {
+                if disp {
+                    return Err(PMFError::convergence("Convergence not achieved", Some(iters), Some(x)));
+                }
+                return Ok(x);
+            }
+
+            // Setup
+            let f_x = func(x, &args);
+            let f1  = fp(x, &args);
+
+            // No further increment possible
+            if f1 == 0.0 {
+                if disp {
+                    return Err(PMFError::convergence("Convergence not achieved", Some(iters), Some(x)));
+            }
+                return Ok(x);
+            }
+
+            // Result assessment
+            let delta = f_x / f1;
+            if delta.abs() < tol + rtol * x.abs() {
+                return Ok(x - delta);
+            }
+
+            // Carry state to the next iteration
+            x -= delta;
+        }
+    }
+
+    // 3. Secant method — only here do we need the second point / f_prev
+    let mut x_prev = x1.unwrap_or(x0 * (1.0 + 1e-4));
+    if x_prev == x0 {
+        x_prev = if x0 >= 0.0 {
+            1e-4
+        } else {
+            -1e-4
+        };
+    }
+    let mut f_prev = func(x_prev, &args);
+    let mut iters = 0usize;
     loop {
-        // Update iterations counter
+        // Iterations Check
         iters += 1;
-
-        // Check whether we have surpassed the loop maximum number of iterations
         if iters > maxiter {
-            if disp == true {
+            if disp {
                 return Err(PMFError::convergence("Convergence not achieved", Some(iters), Some(x)));
-            } else {
-                break result = x;
             }
+            return Ok(x);
         }
 
-        // Define function
-        let f_x: f64 = func(x, &args);
+        // Setup
+        let f_x = func(x, &args);
+        let denom = f_x - f_prev;
 
-        // -------------------------
-        // 1. Halley's method
-        // -------------------------
-        if let (Some(fp), Some(fpp)) = (&fprime, &fprime2) {
-            // Calculate first and second derivative
-            let f1: f64 = fp(x, &args);
-            let f2: f64 = fpp(x, &args);
-
-            // Check whether no further increment is possible
-            if f1 == 0.0 {
-                if disp == true {
-                    return Err(PMFError::convergence("Convergence not achieved", Some(iters), Some(x)));
-                } else {
-                    break result = x;
-                }
-            }
-
-            // Calculate update of the guess and check whether denom is not 0
-            let denom: f64 = f1 - 0.5 * f_x * f2 / f1;
-            if denom == 0.0 || denom.abs() <= EPSILON * f1.abs(){
-                if disp == true {
-                    return Err(PMFError::convergence("Convergence not achieved", Some(iters), Some(x)));
-                } else {
-                    break result = x;
-                }
-            }
-            let delta: f64 = f_x / denom;
-
-            // Check whether update is no longer relevant
-            if delta.abs() < tol + rtol * x.abs() {
-                break result = x - delta;
-            }
-
-            // Update guess
-            x -= delta;
-            continue;
-        }
-
-        // -------------------------
-        // 2. Newton–Raphson
-        // -------------------------
-        if let Some(fp) = &fprime {
-            // Calculate first derivative
-            let f1: f64 = fp(x, &args);
-
-            // Check whether no further increment is possible
-            if f1 == 0.0 {
-                if disp == true {
-                    return Err(PMFError::convergence("Convergence not achieved", Some(iters), Some(x)));
-                } else {
-                    break result = x;
-                }
-            }
-
-            // Calculate update of the guess
-            let delta: f64 = f_x / f1;
-
-            // Check whether update is no longer relevant
-            if delta.abs() < tol + rtol * x.abs() {
-                break result = x - delta;
-            }
-
-            // Update guess
-            x -= delta;
-            continue;
-        }
-
-        // -------------------------
-        // 3. Secant method
-        // -------------------------
-        // Calculate update of the guess
-        let denom: f64 = f_x - f_prev;
-
-        // Check whether no further increment is possible
+        // No further increment possible
         if denom == 0.0 {
-            if disp == true {
+            if disp {
                 return Err(PMFError::convergence("Convergence not achieved", Some(iters), Some(x)));
-            } else {
-                break result = x;
             }
+            return Ok(x);
         }
-
-        // Update guess
+        
+        // Result assessment
         let x_new: f64 = x - f_x * (x - x_prev) / denom;
-
-        // Check whether any further update is required
         if (x_new - x).abs() < tol + rtol * x.abs() {
-            break result = x_new;
+            return Ok(x_new);
         }
 
-        // Updates values for following iterations
+        // Carry state to the next iteration
         x_prev = x;
         f_prev = f_x;
         x = x_new;
     }
-
-    // Output(s)
-    return Ok(result);
 }
 
 // PYTHON
@@ -228,7 +228,7 @@ pub fn newton_py(
     rtol: f64,
     disp: bool,
 ) -> PMFResult<f64> {
-
+ 
     // Normalize args
     let args_vec: Vec<Py<PyAny>> = match &args {
         None => vec![],
@@ -241,15 +241,26 @@ pub fn newton_py(
             }
         }
     };
-
+ 
     // Shared error slot: if any Python call fails, we store the error here
-    // and return a dummy value; after newton returns we check and propagate it
+    // and return a dummy value; after newton returns we check and propagate it.
     let py_err: Rc<Cell<Option<PMFError>>> = Rc::new(Cell::new(None));
-
+ 
+    // Fast flag to short-circuit callbacks once a Python error has occurred, so
+    // we don't keep re-entering the interpreter with NaN for the remaining
+    // iterations (up to ~2*maxiter wasted calls otherwise).
+    let py_failed: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+ 
     // Helper: call a Python callable with (x, *args_vec)
     let call_py = {
-        let py_err = Rc::clone(&py_err);
+        let py_err    = Rc::clone(&py_err);
+        let py_failed = Rc::clone(&py_failed);
         Rc::new(move |callable: &Py<PyAny>, x: f64| -> f64 {
+            // A previous callback already failed — do not call Python again.
+            if py_failed.get() {
+                return f64::NAN;
+            }
+ 
             let result = (|| -> PyResult<f64> {
                 let mut items: Vec<Py<PyAny>> = Vec::with_capacity(1 + args_vec.len());
                 items.push(x.into_pyobject(py)?.into_any().unbind());
@@ -257,27 +268,27 @@ pub fn newton_py(
                 let full_args = PyTuple::new(py, items)?;
                 callable.call1(py, full_args)?.extract::<f64>(py)
             })();
-
+ 
             match result {
                 Ok(v)  => v,
                 Err(e) => {
-                    // Store the error and return a dummy — newton will be aborted
-                    // on the next iteration check, or we catch it after the call
+                    // Store the first error and stop further Python calls.
                     py_err.set(Some(PMFError::runtime(&e.to_string())));
+                    py_failed.set(true);
                     f64::NAN
                 }
             }
         })
     };
-
+ 
     let call_py_fp  = Rc::clone(&call_py);
     let call_py_fpp = Rc::clone(&call_py);
     let py_err_check = Rc::clone(&py_err);
-
+ 
     let func_rust    = move |x: f64, _: &()| -> f64 { call_py(&func, x) };
     let fprime_rust  = fprime.map( |fp|  move |x: f64, _: &()| -> f64 { call_py_fp(&fp,   x) });
     let fprime2_rust = fprime2.map(|fpp| move |x: f64, _: &()| -> f64 { call_py_fpp(&fpp, x) });
-
+ 
     let result = newton(
         func_rust,
         x0,
@@ -290,11 +301,11 @@ pub fn newton_py(
         rtol,
         disp,
     );
-
-    // Check whether a Python error was stored during the newton iterations
+ 
+    // Propagate the first Python error, if any occurred during the iterations.
     if let Some(err) = py_err_check.take() {
         return Err(err);
     }
-
+ 
     result
 }
