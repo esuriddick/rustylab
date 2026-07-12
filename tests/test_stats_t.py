@@ -2,6 +2,7 @@
 # ---- INSTALLED MODULES
 #-----------------------------------------------------------------------------#
 import pytest
+import math
 from rustylab import stats as rl
 import numpy as np
 import mpmath as mp
@@ -578,6 +579,69 @@ class TestTStd:
 #-----------------------------------------------------------------------------#
 # ---- T.INTERVAL(confidence, df, loc, scale)
 #-----------------------------------------------------------------------------#
+_LN_F64_MAX = math.log(np.finfo(np.float64).max)   # ~709.7827
+
+def _t_ln_halfwidth(p_tail, df, dps):
+    """Return ln|x_std| for lower-tail probability p_tail in (0, 0.5).
+
+    Solves I_y(df/2, 1/2) = 2*p_tail for L = ln(y) (y = df/(x^2+df)) with Newton
+    in log-space. scipy only seeds the iteration; the mpmath refinement is what
+    guarantees full precision, so accuracy never depends on scipy.
+    """
+    a, b = mp.mpf(df) / 2, mp.mpf(0.5)
+    target = 2 * mp.mpf(p_tail)
+    lnB = mp.log(mp.beta(a, b))
+    m0 = abs(float(sc.t.ppf(p_tail, df)))
+    if math.isfinite(m0) and m0 > 0.0:
+        L = mp.log(mp.mpf(df)) - mp.log(mp.mpf(m0) * m0 + mp.mpf(df))
+    else:
+        L = (mp.log(target) + mp.log(a) + lnB) / a          # deep-tail asymptotic seed
+    tol = mp.mpf(10) ** (-dps + 2)
+    for _ in range(12):
+        y = mp.e**L
+        h = mp.betainc(a, b, 0, y, regularized=True) - target
+        if abs(h) < tol:
+            break
+        hp = mp.e**(a * L + (b - 1) * mp.log1p(-y) - lnB)    # dh/dL > 0
+        L = L - h / hp
+        if L >= 0:                                           # keep y < 1
+            L = -mp.mpf('1e-30')
+    return 0.5 * (mp.log(mp.mpf(df)) + mp.log1p(-mp.e**L) - L)
+
+def _t_endpoint(ln_m, sign, loc, scale):
+    """Round loc + sign*scale*exp(ln_m) to f64; overflow collapses to sign*inf."""
+    if float(ln_m + mp.log(mp.mpf(scale))) >= _LN_F64_MAX:
+        return math.inf if sign > 0 else -math.inf
+    return float(mp.mpf(loc) + mp.mpf(scale) * (sign * mp.e**ln_m))
+
+def t_ppf_exact(q, df, loc=0.0, scale=1.0, dps=40):
+    q = float(q)
+    if q == 0.5:
+        return float(loc)
+    if q <= 0.0:
+        return -math.inf
+    if q >= 1.0:
+        return math.inf
+    if math.isinf(scale):
+        return math.inf if q > 0.5 else -math.inf
+    p_tail = q if q < 0.5 else float(1.0 - q)
+    sign = -1 if q < 0.5 else 1
+    with mp.workdps(dps):
+        return _t_endpoint(_t_ln_halfwidth(p_tail, df, dps), sign, loc, scale)
+
+def t_interval_exact(confidence, df, loc=0.0, scale=1.0, dps=40):
+    conf = float(confidence)
+    if conf <= 0.0:                                          # both tails meet at the median
+        return (float(loc), float(loc))
+    p_tail = float((1.0 - conf) / 2.0)
+    if p_tail <= 0.0 or math.isinf(scale):                  # confidence >= 1, or degenerate scale
+        return (-math.inf, math.inf)
+    with mp.workdps(dps):
+        ln_m = _t_ln_halfwidth(p_tail, df, dps)             # solved once; interval is symmetric
+        lower = _t_endpoint(ln_m, -1, loc, scale)
+        upper = _t_endpoint(ln_m, 1, loc, scale)
+        return (lower, upper)
+
 class TestTInterval:
     def test_01(self):
         confs  = np.array([0.95, 0.90, 0.99, 0.50, 0.80, 0.95, 0.95, 0.75, 0.95, 0.99, 0.0])
@@ -596,7 +660,7 @@ class TestTInterval:
         locs   = rng.uniform(-1000.0, 1000.0, 1000)
         scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
-        refs = np.array([sc.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
+        refs = np.array([t_interval_exact(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
