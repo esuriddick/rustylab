@@ -13,8 +13,9 @@ use core::f64::{INFINITY, NEG_INFINITY, EPSILON, NAN, consts::FRAC_PI_2};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
+use crate::optimize::newton::newton;
 use crate::special::{betainc::betainc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::lbeta};
-use crate::utils::{rvs_gamma as gamma_rvs_func, splitmix64, ziggurat_normal, student_quantile_refinement};
+use crate::utils::{rvs_gamma as gamma_rvs_func, splitmix64, ziggurat_normal};
 
 //-----------------------------------------------------------------------------#
 // ---- STUDENT'S T DISTRIBUTION
@@ -201,6 +202,45 @@ pub fn sf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(result);
 }
 
+fn quantile_refinement(x: f64, df: f64, two_tail_p: f64) -> PMFResult<f64> {
+    // Not needed / not safe near the centre, or non-finite seed
+    if two_tail_p > 0.9 || !x.is_finite() {
+        return Ok(x);
+    }
+
+    // Upper-tail probability at the root
+    let target: f64 = 0.5 * two_tail_p;
+
+    // g(x)   = SF(x) − target
+    let g = |x: f64, _: &()| -> f64 { sf(x, df, 0.0, 1.0).unwrap_or(NAN) - target };
+    // g'(x)  = −pdf(x)
+    let gp = |x: f64, _: &()| -> f64 { -pdf(x, df, 0.0, 1.0).unwrap_or(NAN) };
+    // g''(x) = −pdf'(x) = pdf(x)·(ν+1)·x / (ν + x²)
+    let gpp = |x: f64, _: &()| -> f64 {
+        pdf(x, df, 0.0, 1.0).unwrap_or(NAN) * (df + 1.0) * x / (df + x * x)
+    };
+    
+    let refined: f64 = newton(
+        g,               // func
+        x,               // x0  — the incomplete-beta seed
+        Some(gp),        // fprime  → enables Newton…
+        (),              // args
+        0.0,             // tol   (moot at maxiter = 1)
+        1,               // maxiter = 1 → exactly one step
+        Some(gpp),       // fprime2 → …promotes to Halley
+        None,            // x1  (secant seed, unused)
+        0.0,             // rtol  (moot at maxiter = 1)
+        false,           // disp = false → return last iterate instead of Err
+    )?;
+
+    // Polish must stay finite and positive; else keep x.
+    if refined.is_finite() && refined > 0.0 {
+        Ok(refined)
+    } else {
+        Ok(x)
+    }
+}
+
 pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
     if q < 0.0 || q > 1.0 || !(q.is_finite()) {
@@ -283,7 +323,7 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
             // Shave the residual ~3–4 ULP left by the incomplete-beta inversion
             // to < 1 ULP before the (possibly cancelling) affine map below.
-            let x_std: f64 = student_quantile_refinement(x_std, df, p)?;
+            let x_std: f64 = quantile_refinement(x_std, df, p)?;
 
             result = if !x_std.is_finite() {
                 sign * INFINITY                 // true quantile overflows f64; ±∞ is correct
@@ -381,7 +421,7 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
             // Shave the residual ~3–4 ULP left by the incomplete-beta inversion
             // to < 1 ULP before the (possibly cancelling) affine map below.
-            let x_std: f64 = student_quantile_refinement(x_std, df, p)?;
+            let x_std: f64 = quantile_refinement(x_std, df, p)?;
 
             result = if !x_std.is_finite() {
                 sign * INFINITY                 // true quantile overflows f64; ±∞ is correct
@@ -757,6 +797,8 @@ pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
 /// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 /// * [Algorithm 396: Student's t-Quantiles](https://doi.org/10.1145/355598.355600)
+/// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
+/// * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
 #[pyfunction(name = "ppf")]
 #[pyo3(signature = (q, df, loc = 0.0, scale = 1.0))]
 pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
@@ -808,6 +850,8 @@ pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 /// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 /// * [Algorithm 396: Student's t-Quantiles](https://doi.org/10.1145/355598.355600)
+/// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
+/// * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
 #[pyfunction(name = "isf")]
 #[pyo3(signature = (q, df, loc = 0.0, scale = 1.0))]
 pub fn isf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {

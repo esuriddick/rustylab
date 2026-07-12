@@ -7,7 +7,6 @@ use fastrand::Rng;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::constants::{LN_2PI, EULER_MASCHERONI, CHUNK_SIZE, POW2_63};
 use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta, lgamma::lgamma};
-use crate::stats::t::{pdf as t_pdf, sf as t_sf};
 
 //-----------------------------------------------------------------------------#
 // ---- ERROR-FREE TRANSFORMATION FUNCTIONS
@@ -1253,32 +1252,4 @@ pub fn rvs_gamma(a: f64, loc: f64, scale: f64, size: usize, random_state: Option
     
     // Output(s)
     return Ok(result);
-}
-
-//-----------------------------------------------------------------------------#
-// ---- STUDENT'S T-DISTRIBUTION PPF AND ISF HELPER FUNCTION
-//-----------------------------------------------------------------------------#
-pub fn student_quantile_refinement(x_std: f64, df: f64, two_tail_p: f64) -> PMFResult<f64> {
-    // Not needed / not safe near the centre, or non-finite input.
-    if two_tail_p > 0.9 || !x_std.is_finite() {
-        return Ok(x_std);
-    }
-
-    let dens: f64 = t_pdf(x_std, df, 0.0, 1.0)?;
-    if !(dens > 0.0) {
-        return Ok(x_std); // density underflow in the deep tail
-    }
-
-    let target:    f64 = 0.5 * two_tail_p;                               // upper-tail prob at x_std
-    let resid:     f64 = t_sf(x_std, df, 0.0, 1.0)? - target; // g(x) = SF(x) − target
-    let newton:    f64 = resid / (-dens);                                // d = g/g'  (g' = −pdf)
-    let log_deriv: f64 = -(df + 1.0) * x_std / (df + x_std * x_std);     // pdf'/pdf
-    let refined:   f64 = x_std - newton / (1.0 - newton * log_deriv / 2.0);
-
-    // Polish must stay finite and positive; else keep x_std.
-    if refined.is_finite() && refined > 0.0 {
-        Ok(refined)
-    } else {
-        Ok(x_std)
-    }
 }
