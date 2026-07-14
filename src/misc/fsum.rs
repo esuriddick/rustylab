@@ -3,7 +3,6 @@
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
 use pyo3::types::{PyList, PyIterator};
-use numpy::PyReadonlyArray1;
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -26,10 +25,10 @@ where
     let mut pos_inf: bool = false;
     let mut neg_inf: bool = false;
     let mut partials: Vec<f64> = Vec::with_capacity(64);
-
+ 
     // Engine
     for mut x in iter {
-
+ 
         // Edge cases
         if !x.is_finite() {
             if x.is_nan() {
@@ -42,13 +41,17 @@ where
             }
             continue;
         }
-
+ 
+        if partials.len() == partials.capacity() {
+            partials.reserve(1);
+        }
+ 
         // Main distillation loop
         unsafe {
             let len: usize = partials.len();
             let ptr: *mut f64 = partials.as_mut_ptr();
             let mut i: usize = 0usize;
-
+ 
             for j in 0..len {
                 let y: f64 = *ptr.add(j);
                 let (hi, lo) = two_sum(x, y);
@@ -62,7 +65,7 @@ where
             partials.set_len(i + 1);
         }
     }
-
+ 
     // Resolve infinities
     match (pos_inf, neg_inf) {
         (true, true)  => return Ok(NAN),
@@ -70,7 +73,7 @@ where
         (false, true) => return Ok(NEG_INFINITY),
         (false, false) => {}
     }
-
+ 
     // Final summation
     let n: usize = partials.len();
     let result: f64 = match n {
@@ -89,7 +92,7 @@ where
             }
         }
     };
-
+ 
     // Output(s)
     if result.is_nan() {
         return Err(PMFError::overflow("An overflow error was encountered."));
@@ -133,24 +136,46 @@ where
 /// * [Shewchuk (1997) — Adaptive Precision Floating-Point Arithmetic](https://doi.org/10.1007/PL00009321)
 #[pyfunction(name = "fsum")]
 pub fn fsum_py(iterable: &Bound<'_, PyAny>) -> PMFResult<f64> {
-
-    // Fast path: NumPy array — zero-copy slice, no per-element FFI crossing
-    if let Ok(arr) = iterable.extract::<PyReadonlyArray1<f64>>() {
-        let slice = arr.as_slice().map_err(|e| PMFError::value(e.to_string()))?;
-        return fsum(slice.iter().copied());
-    }
-
-    // Fast path: Python list — bulk-extract without iterator protocol overhead
+    // Fast path: Python list — stream elements straight into `fsum` instead of
+    // collecting a throwaway `Vec<f64>` first. This drops one O(n) allocation
+    // and the extra pass over that buffer. Extraction can fail, so the first
+    // error is captured out-of-band; `map_while` stops the iterator on that
+    // error (mirroring the short-circuit of the old `collect::<Result<_>>()?`),
+    // and it takes precedence over whatever `fsum` computed on the prefix.
     if let Ok(list) = iterable.cast::<PyList>() {
-        let extracted: Vec<f64> = list.iter()
-            .map(|item| item.extract::<f64>().map_err(PMFError::from))
-            .collect::<PMFResult<_>>()?;
-        return fsum(extracted);
+        let mut err: Option<PMFError> = None;
+        let result = fsum(list.iter().map_while(|item| {
+            match item.extract::<f64>() {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    err = Some(PMFError::from(e));
+                    None
+                }
+            }
+        }));
+        return match err {
+            Some(e) => Err(e),
+            None => result,
+        };
     }
-
-    // Slow path: arbitrary iterable — unavoidable per-element FFI crossing
-    let extracted: Vec<f64> = PyIterator::from_object(iterable)?
-        .map(|item| item?.extract::<f64>().map_err(PMFError::from))
-        .collect::<PMFResult<_>>()?;
-    fsum(extracted)
+ 
+    // Slow path: arbitrary iterable — unavoidable per-element FFI crossing, but
+    // still streamed (no intermediate Vec). Both the iteration step and the
+    // extraction can fail; either failure is captured and stops the iterator.
+    let mut err: Option<PMFError> = None;
+    let result = fsum(
+        PyIterator::from_object(iterable)?.map_while(|item| {
+            match item.and_then(|obj| obj.extract::<f64>()) {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    err = Some(PMFError::from(e));
+                    None
+                }
+            }
+        })
+    );
+    match err {
+        Some(e) => Err(e),
+        None => result,
+    }
 }

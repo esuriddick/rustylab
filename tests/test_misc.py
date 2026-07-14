@@ -66,17 +66,20 @@ class Testfsum:
         assert rl.fsum([1, -float('inf'), 2, 3]) == -float('inf')
 
     def test_17(self):
-        with pytest.raises(Exception):
-            rl.fsum([1, 2, 'string', 3])
+        assert rl.fsum([2.0**(-60*k) for k in range(200)]) == math.fsum([2.0**(-60*k) for k in range(200)])
 
     def test_18(self):
         with pytest.raises(Exception):
-            rl.fsum(1.0)
+            rl.fsum([1, 2, 'string', 3])
 
     def test_19(self):
         with pytest.raises(Exception):
-            rl.fsum([1e308, 1e308, -1e308])
+            rl.fsum(1.0)
 
     def test_20(self):
+        with pytest.raises(Exception):
+            rl.fsum([1e308, 1e308, -1e308])
+
+    def test_21(self):
         with pytest.raises(Exception):
             rl.fsum([1e308, 1e308, -1e308, 1e-308, -1e-308])
