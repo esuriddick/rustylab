@@ -23,18 +23,18 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
     if a <= 0.0 {
         return Err(PMFError::value("Parameter 'a' must be > 0.0."));
     }
-
+ 
     if y < 0.0 || y > 1.0 {
         return Err(PMFError::value("Parameter 'y' must be within [0; 1]"));
     }
-
+ 
     if !(a.is_finite() && y.is_finite()) {
         return Ok(NAN);
     }
-
+ 
     // Engine
     let result: f64;
-
+ 
     // Edge cases
     //   Q(a, x) = y  is monotone decreasing:  x = 0 at y = 1,  x -> +inf at y = 0.
     if y == 0.0 {
@@ -43,32 +43,31 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
     else if y == 1.0 {
         result = 0.0;
     }
-
+ 
     // Exact closed form
     //   Q(1, x) = e^(-x) = y   =>   x = -ln(y)
     else if a == 1.0 {
         result = -y.ln();
     }
-
+ 
     else {
         // ln Γ(a) — reused by both the density and the tail seed.
         let ln_gamma_a: f64 = lgamma(a)?;
-
+ 
         let ln_x0: f64 = ((-y).ln_1p() + ln_gamma_a + a.ln()) / a;
         if ln_x0 < LN_MIN_POSITIVE {
             result = 0.0;
         }
-
+ 
         else {
             // Orientation: `y` is the UPPER-tail probability. For y <= 1/2 the root is on
             // the large-x side and the residual is driven directly by Q — the survival
             // probability `y` is fed straight through, so 1 - y is never formed and the
             // deep tail keeps full relative precision. For y > 1/2 the root is near 0;
             // there 1 - y is small and representable, so the better-conditioned residual
-            // is the lower side P(a, x) - (1 - y). This mirrors `betainccinv` selecting
-            // the branch that avoids cancellation.
+            // is the lower side P(a, x) - (1 - y).
             let use_lower: bool = y > 0.5;
-
+ 
             // Single evaluation returns BOTH the residual `f` and its derivative `df`,
             // the Gamma(a, 1) density. The engine hands back the shared log-prefactor
             //   log_pref = a·ln x − x − lnΓ(a)
@@ -86,29 +85,30 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
                 let df: f64 = if x > 0.0 { log_pref.exp() / x } else { 0.0 };
                 Ok((f, df))
             };
-
-            // Initial guess (Wilson-Hilferty), evaluated at the lower probability 1 - y.
-            // The normal quantile Φ⁻¹(1 - y) reuses the same rational approximation as
-            // `betaincinv`; its sign is taken from `y < 0.5` so 1 - y is never formed here.
+ 
+            // Initial guess (Wilson-Hilferty), evaluated at the LOWER probability 1 - y:
+            //   x ≈ a·(1 - g + Φ⁻¹(1 - y)·√g)³,  g = 1/(9a).
+            // The normal quantile reuses the same A&S 26.2.22 rational approximation as
+            // `betaincinv`; the sign is taken from `y < 0.5` so 1 - y is never formed.
             let pp: f64 = if y < 0.5 { y } else { 1.0 - y };
             let t:  f64 = (-2.0 * pp.ln()).sqrt();
             let m:  f64 =
                 (2.30753 + t * 0.27061) / (1.0 + t * (0.99229 + t * 0.04481)) - t;
-            let z:  f64 = if y < 0.5 { m } else { -m };   // ≈ Φ⁻¹(1 - y)
+            let z:  f64 = if y < 0.5 { -m } else { m };   // = Φ⁻¹(1 - y)
  
             let g: f64 = 1.0 / (9.0 * a);
             let mut x: f64 = a * (1.0 - g + z * g.sqrt()).powi(3);
-
+ 
             // Fallbacks when Wilson-Hilferty is non-positive (small a): the lower-tail
             // power law  P(a, x) ≈ x^a / Γ(a+1) at probability 1 - y, else a crude
             // positive seed. Any of these is fine — the safeguarded loop guarantees it.
             if !(x > 0.0 && x.is_finite()) {
-                x = (((-y).ln_1p() + ln_gamma_a + a.ln()) / a).exp(); // ln(1 - y) via ln_1p(-y)
+                x = ln_x0.exp();    // ln(1 - y) already folded in via ln_1p(-y)
             }
             if !(x > 0.0 && x.is_finite()) {
                 x = a.max(1.0);
             }
-
+ 
             // Establish a finite bracket [xlo, xhi] with resid(xlo) <= 0 <= resid(xhi).
             // Domain is [0, ∞): grow the upper bound geometrically. Bracket expansion
             // only needs the residual, so the density is discarded.
@@ -135,14 +135,22 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
             if !(x > xlo && x < xhi) {
                 x = 0.5 * (xlo + xhi);
             }
-
+ 
             // Safeguarded Halley iteration (Halley/Newton steps bracketed by bisection).
             let mut dx_old: f64 = xhi - xlo;
             let mut dx:     f64 = dx_old;
  
             let (mut f, mut df) = eval(x)?;
  
-            for _ in 0..1000 {
+            // Reaching the cap means broken, not slow — report it rather than return an
+            // unrefined `x`. Every other exit below is a genuine convergence.
+            const MAX_ITER: usize = 1000;
+            let mut converged: bool = false;
+            let mut iters: usize = 0;
+ 
+            for i in 0..MAX_ITER {
+                iters = i + 1;
+ 
                 let out_of_range: bool = ((x - xhi) * df - f) * ((x - xlo) * df - f) > 0.0;
                 let too_slow:     bool = (2.0 * f).abs() > (dx_old * df).abs();
  
@@ -152,43 +160,68 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
                     dx = 0.5 * (xhi - xlo);
                     let xnew: f64 = xlo + dx;
                     if xnew == xlo {
-                        break;          // step has fallen below f64 resolution
+                        // Bracket is down to adjacent f64s — resolved to the limit of
+                        // the type. This is convergence, not failure.
+                        converged = true;
+                        break;
                     }
                     x = xnew;
                 } else {
-                    // Halley step. f'' = f' * ((a-1)/x - 1), so the curvature term needs
+                    // Halley step. f''/f' = (a-1)/x - 1, so the curvature term needs
                     // no extra gamma evaluation. Fall back to the plain Newton step if
-                    // the Halley denominator is ill-behaved.
+                    // the Halley denominator is ill-behaved or if the Halley step leaves
+                    // the bracket — `out_of_range` above vets the Newton iterate, which
+                    // `denom > 0.5` lets the Halley step exceed by up to 2x.
                     dx_old = dx;
-                    let t:     f64 = f / df;
-                    let d2:    f64 = df * ((a - 1.0) / x - 1.0);
-                    let denom: f64 = 1.0 - 0.5 * t * (d2 / df);
+                    let t:        f64 = f / df;
+                    let d2_ratio: f64 = (a - 1.0) / x - 1.0;
+                    let denom:    f64 = 1.0 - 0.5 * t * d2_ratio;
                     dx = if denom > 0.5 && denom.is_finite() { t / denom } else { t };
-                    let xnew: f64 = x - dx;
+                    let mut xnew: f64 = x - dx;
+                    if !(xnew > xlo && xnew < xhi) {
+                        dx = t;
+                        xnew = x - dx;
+                    }
+ 
                     if xnew == x {
-                        break;          // step has fallen below f64 resolution
+                        // Step has fallen below f64 resolution at `x`.
+                        converged = true;
+                        break;
                     }
                     x = xnew;
                 }
  
-                if dx.abs() <= 4.0 * EPSILON * x.abs() + 1e-300 {
+                // Tolerance reached — the normal exit.
+                if dx.abs() <= 4.0 * EPSILON * x.abs() {
+                    converged = true;
                     break;
                 }
  
                 let (fv, dfv) = eval(x)?;
                 f  = fv;
                 df = dfv;
-                if f < 0.0 {
+                if f == 0.0 {
+                    converged = true;
+                    break;
+                } else if f < 0.0 {
                     xlo = x;
-                } else if f > 0.0 {
+                } else {
                     xhi = x;
                 }
             }
-
+ 
+            if !converged {
+                return Err(PMFError::convergence(
+                    "gammainccinv failed to converge.",
+                    Some(iters),
+                    Some(x),
+                ));
+            }
+ 
             result = x;
         }
     }
-
+ 
     // Output(s)
     return Ok(result);
 }
@@ -220,10 +253,10 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 ///
 /// >>> sp.gammainccinv(2, 0.5)
-/// 1.6783469900166608
+/// 1.6783469900166605
 ///
 /// >>> sp.gammainccinv(0.5, 0.1)
-/// 1.352771727047709
+/// 1.3527717270477084
 ///
 /// >>> sp.gammainccinv(3, 1e-06)
 /// 19.12916818860484
