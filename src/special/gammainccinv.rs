@@ -170,8 +170,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
                     // Halley step. f''/f' = (a-1)/x - 1, so the curvature term needs
                     // no extra gamma evaluation. Fall back to the plain Newton step if
                     // the Halley denominator is ill-behaved or if the Halley step leaves
-                    // the bracket — `out_of_range` above vets the Newton iterate, which
-                    // `denom > 0.5` lets the Halley step exceed by up to 2x.
+                    // the bracket — `out_of_range`
                     dx_old = dx;
                     let t:        f64 = f / df;
                     let d2_ratio: f64 = (a - 1.0) / x - 1.0;
