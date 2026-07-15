@@ -525,7 +525,7 @@ If `regularized = False`, it returns the value of the non-regularized complement
 
 **Description**
 
-Calculates the inverse of the regularized incomplete beta function (i.e., the value `x` for which `betainc(a, b, x) == y`). The root is obtained with a safeguarded Halley iteration (Halley/Newton steps bracketed by bisection over `[0, 1]`), seeded from the Wilson-Hilferty normal approximation to the beta quantile so that convergence is both guaranteed and fast.
+Calculates the inverse of the regularized incomplete beta function (i.e., the value `x` for which `betainc(a, b, x) == y`). The root is obtained with a safeguarded Halley iteration (Halley/Newton steps bracketed by geometric/arithmetic bisection over `[0, 1]`), seeded from the Wilson-Hilferty normal approximation to the beta quantile so that convergence is both guaranteed and fast.
  
 **Mathematical Definition**
 

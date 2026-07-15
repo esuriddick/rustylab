@@ -166,7 +166,7 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
                 ((aa - 1.0) * x.ln() + (bb - 1.0) * (-x).ln_1p() - ln_beta).exp()
             };
  
-            // Safeguarded Halley iteration (Halley/Newton steps bracketed by bisection).
+            // Safeguarded Halley iteration (Halley/Newton steps bracketed by bisection)
             //
             // `xlo` is floored at MIN_POSITIVE rather than 0.0: I_x -> 0 as x -> 0, so
             // F(MIN_POSITIVE) = -yy < 0 and the bracket is still valid, but the bracket
@@ -277,9 +277,9 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// # betaincinv
 /// Calculates the inverse of the regularized incomplete beta function (i.e., the value `x`
 /// for which `betainc(a, b, x) == y`). The root is obtained with a safeguarded Halley
-/// iteration (Halley/Newton steps bracketed by bisection over `[0, 1]`), seeded from the
-/// Wilson-Hilferty normal approximation to the beta quantile so that convergence is both
-/// guaranteed and fast.
+/// iteration (Halley/Newton steps bracketed by geometric/arithmetic bisection over
+/// `[0, 1]`), seeded from the Wilson-Hilferty normal approximation to the beta quantile so
+/// that convergence is both guaranteed and fast.
 ///
 /// ## Mathematical Definition
 /// The function `betaincinv(a, b, y)` returns the unique `x` in `[0, 1]` satisfying:
