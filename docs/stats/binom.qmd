@@ -83,7 +83,7 @@ The probability of observing exactly `k` (shifted) successes in `n` trials, give
 >>> from rustylab.stats import binom
 
 >>> binom.pmf(3, 20, 0.1)
-0.19011987137619893
+0.1901198713761989
 
 >>> binom.pmf(0, 20, 0)
 1.0
@@ -95,6 +95,7 @@ The probability of observing exactly `k` (shifted) successes in `n` trials, give
 **References**
 
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Accurate Sum and Dot Product](https://doi.org/10.1137/030601818)
 * [Fast and Accurate Computation of Binomial Probabilities](https://www.r-project.org/doc/reports/CLoader-dbinom-2002.pdf)
 
 #### Cumulative Distribution Function [cdf(k, n, p, loc = 0)]
@@ -132,7 +133,7 @@ The probability of observing **at most** `k` (shifted) successes in `n` trials, 
 >>> from rustylab.stats import binom
 
 >>> binom.cdf(3, 20, 0.1)
-0.867046676565665
+0.8670466765656649
 
 >>> binom.cdf(0, 20, 0)
 1.0
@@ -144,6 +145,7 @@ The probability of observing **at most** `k` (shifted) successes in `n` trials, 
 **References**
 
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
 
 #### Survival Function [sf(k, n, p, loc = 0)]
 
@@ -180,7 +182,7 @@ The probability of observing **at least** `k` (shifted) successes in `n` trials,
 >>> from rustylab.stats import binom
 
 >>> binom.sf(3, 20, 0.1)
-0.13295332343433497
+0.1329533234343351
 
 >>> binom.sf(0, 20, 0)
 0.0
@@ -193,6 +195,7 @@ The probability of observing **at least** `k` (shifted) successes in `n` trials,
 
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+* [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
 
 #### Percent-Point Function [ppf(q, n, p, loc = 0)]
 
@@ -238,6 +241,51 @@ The smallest integer `k + loc` such that the Binomial CDF evaluated at `k + loc`
 
 * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+
+#### Inverse Survival Function [isf(q, n, p, loc = 0)]
+
+**Description**
+
+Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival Function (SF), of the Binomial distribution, optionally shifted by a location parameter `loc`.
+
+The optional `loc` parameter shifts the support of the distribution so that the random variable takes values in `{loc, loc+1, ..., loc+n}`. The returned quantile is therefore `k + loc`, where `k` is the unshifted binomial quantile in `[0, n]`.
+
+**Mathematical Definition**
+
+For a Binomial(`n`, `p`) distribution with location shift `loc`, the ISF is:
+
+![binom.isf(q, n, p, loc)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%7Cn,p,loc)%3D%5Cmin%20k%5Cin%5C%7Bloc,loc%2B1,%5Cldots,loc%2Bn%5C%7D:P(X%3Ek)%5Cle%20q)
+
+**Arguments**
+
+* `q` — Target upper‑tail (survival) probability.
+* `n` — Total number of independent trials.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0). The returned quantile is `loc + k`, where `k` is the unshifted quantile.
+
+**Returns**
+
+The smallest integer `k + loc` such that the Binomial SF evaluated at `k + loc` is less than or equal to `q`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import binom
+
+>>> binom.isf(0.25, 20, 0.75)
+16
+
+>>> binom.isf(0.1875, 5, 0.5)
+3
+
+>>> binom.isf(0.13295332343433997, 20, 0.1)
+3
+```
+
+**References**
+
+* [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 
 #### Median [median(n, p, loc = 0)]
 

@@ -12,8 +12,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::{CHUNK_SIZE, LN_2PI};
-use crate::utils::{splitmix64, cloader_stirlerr, cloader_bd0};
-use crate::special::{betainc::betainc, betaincc::betaincc};
+use crate::utils::{splitmix64, cloader_stirlerr, cloader_bd0, betainc_engine, two_sum, two_prod};
 
 //-----------------------------------------------------------------------------#
 // ---- BINOMIAL DISTRIBUTION
@@ -277,6 +276,10 @@ pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> 
     return Ok(result);
 }
 
+/// Largest n for which every binomial coefficient C(n, k) is exactly
+/// representable in f64 (C(56, 28) ≈ 7.6e15 < 2^53).
+const EXACT_COEFF_N_MAX: u64 = 56;
+
 pub fn pmf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
     if k > loc + n as i64 {
@@ -292,29 +295,109 @@ pub fn pmf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 
     // Engine
     let k_shifted: i64 = k - loc;
-    if p == 0.0 {
-        return Ok(if k_shifted == 0 { 1.0 } else { 0.0 });
-    }
-    if p == 1.0 {
-        return Ok(if k_shifted == n as i64 { 1.0 } else { 0.0 });
-    }
 
-    let result: f64 = if k_shifted < 0 {
-        0.0
+    let result: f64 = if p == 0.0 {
+        if k_shifted == 0 { 1.0 } else { 0.0 }
+    } else if p == 1.0 {
+        if k_shifted == n as i64 { 1.0 } else { 0.0 }
+    } else if n <= EXACT_COEFF_N_MAX {
+        // C(n,k) exactly, via the integer recurrence (use the symmetric
+        // side to halve the loop; intermediate products stay within u64).
+        let m: u64 = if (k_shifted as u64) > n / 2 {
+            n - k_shifted as u64
+        } else {
+            k_shifted as u64
+        };
+        let mut c: u64 = 1;
+        for j in 0..m {
+            c = c * (n - j) / (j + 1);
+        }
+ 
+        // q = 1 - p held as an exact double-double (qh + ql == 1 - p).
+        let (qh, ql): (f64, f64) = two_sum(1.0, -p);
+ 
+        // two_prod-compensated product (Ogita-Rump-Oishi): C(n,k) · p^k · q^(n-k).
+        let mut prod: f64 = c as f64;
+        let mut e:    f64 = 0.0;
+
+        for _ in 0..k_shifted {
+            // Error-free transformation: t + r == prod · p
+            let (t, r): (f64, f64) = two_prod(prod, p);
+
+            // Compensation: propagate the running error through the factor,
+            // then absorb this step's rounding error
+            e = e * p + r;
+            prod = t;
+        }
+
+        for _ in 0..(n as i64 - k_shifted) {
+            // Error-free transformation: t + r == prod · qh
+            let (t, r): (f64, f64) = two_prod(prod, qh);
+
+            // Compensation: `prod · ql` accounts for the low part of the
+            // double-double q = qh + ql (== 1 - p exactly)
+            e = e * qh + (r + prod * ql);
+            prod = t;
+        }
+
+        prod + e
     } else if k_shifted == 0 {
-        (n as f64 * (-p).ln_1p()).exp()   // (1 − p)^n
+        (n as f64 * (-p).ln_1p()).exp()   // (1 - p)^n
     } else if k_shifted == n as i64 {
         (n as f64 * p.ln()).exp()         // p^n
     } else {
         let q:  f64 = 1.0 - p;
         let lc: f64 = cloader_stirlerr(n as f64) - cloader_stirlerr(k_shifted as f64) - cloader_stirlerr(n as f64 - k_shifted as f64)
-                      - cloader_bd0(k_shifted as f64, (n as f64) * p) - cloader_bd0(n as f64 - k_shifted as f64, (n as f64) * q);
-        let lf: f64 = LN_2PI + (k_shifted as f64).ln() + (-(k_shifted as f64) / (n as f64)).ln_1p(); // Log of the prefactor √( n / (2π·k·(n−k)) )
+                    - cloader_bd0(k_shifted as f64, (n as f64) * p) - cloader_bd0(n as f64 - k_shifted as f64, (n as f64) * q);
+        let lf: f64 = LN_2PI + (k_shifted as f64).ln() + (-(k_shifted as f64) / (n as f64)).ln_1p();
         (lc - 0.5 * lf).exp()
     };
 
     // Output(s)
     return Ok(result);
+}
+
+/// Number of PMF terms below which the tail is summed directly instead of
+/// evaluated through bratio. In this regime TOMS708 computes the LARGE tail
+/// and derives the small one as 1 - w1, capping relative accuracy at ~1e-12;
+/// direct summation of the few terms is roughly an order of magnitude better.
+/// Beyond ~60 terms the two approaches converge, so 50 captures the worst
+/// region (verified empirically on an (n, p, k) grid vs 40-digit reference).
+const TAIL_SUM_CUTOFF: i64 = 50;
+
+/// Sums pmf(i, n, p) for i in [from; to] according to a
+/// two-level compensated summation (first-level Kahan-Babuška-Neumaier,
+/// second-level iterative Kahan-Babuška).
+fn tail_sum(from: i64, to: i64, n: u64, p: f64) -> PMFResult<f64> {
+    let mut sum: f64 = 0.0;
+    let mut cs:  f64 = 0.0;
+    let mut ccs: f64 = 0.0;
+ 
+    for i in from..=to {
+        let term: f64 = pmf(i, n, p, 0)?;
+ 
+        // First-level compensation (Kahan-Babuška-Neumaier)
+        let mut t: f64 = sum + term;
+        let c: f64 = if sum.abs() >= term.abs() {
+            (sum - t) + term
+        } else {
+            (term - t) + sum
+        };
+        sum = t;
+ 
+        // Second-level compensation (iterative Kahan-Babuška)
+        t = cs + c;
+        let cc: f64 = if cs.abs() >= c.abs() {
+            (cs - t) + c
+        } else {
+            (c - t) + cs
+        };
+        cs = t;
+        ccs += cc;
+    }
+ 
+    // Clamp: accumulated pmf error may push the sum a few ulps above 1.
+    return Ok(((sum + cs) + ccs).min(1.0));
 }
 
 pub fn cdf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -332,16 +415,21 @@ pub fn cdf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 
     // Engine
     let k_shifted: i64 = k - loc;
-    if k_shifted >= n as i64 {
-        return Ok(1.0);
-    }
+   
     let result: f64 = match k_shifted {
+        _ if k_shifted >= n as i64 => 1.0,
+
         _ if k_shifted < 0 => 0.0,
 
-        _ => betainc(
+        _ if k_shifted <= TAIL_SUM_CUTOFF - 1 => {
+            tail_sum(0, k_shifted, n, p)?
+        },
+
+        _ => betainc_engine(
             (n as i64 - k_shifted) as f64
             ,(k_shifted + 1) as f64
             ,1.0 - p
+            ,p
             ,true
         )?
     };
@@ -365,16 +453,20 @@ pub fn sf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 
     // Engine
     let k_shifted: i64 = k - loc;
-    if k_shifted >= n as i64 {
-        return Ok(0.0);
-    }
-
+    
     let result: f64 = match k_shifted {
+        _ if k_shifted >= n as i64 => 0.0,
+
         _ if k_shifted < 0 => 1.0,
 
-        _ => betaincc(
-            (n as i64 - k_shifted) as f64
-            ,(k_shifted + 1) as f64
+        _ if k_shifted <= TAIL_SUM_CUTOFF - 1 => {
+            tail_sum(k_shifted + 1, n as i64, n, p)?
+        },
+
+        _ => betainc_engine(
+            (k_shifted + 1) as f64
+            ,(n as i64 - k_shifted) as f64
+            ,p
             ,1.0 - p
             ,true
         )?
@@ -416,6 +508,49 @@ pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
         let mid: i64 = left + (right - left) / 2;
         let cur_cdf: f64 = cdf(mid, n, p, 0)?;
         if cur_cdf < q {
+            left = mid + 1
+        } else {
+            right = mid
+        }
+    }
+    let result: i64 = left + loc;
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn isf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    // Edge Cases
+    if q == 1.0 {
+        return Ok(loc);
+    }
+    else if q == 0.0 {
+        return Ok(loc + n as i64);
+    }
+    if p == 0.0 {
+        return Ok(loc);
+    }
+    else if p == 1.0 {
+        return Ok(loc + n as i64);
+    }
+
+    // Binary Search
+    let mut left: i64 = 0;
+    let mut right: i64 = n as i64;
+    while left < right {
+        let mid: i64 = left + (right - left) / 2;
+        let cur_sf: f64 = sf(mid, n, p, 0)?;
+        if cur_sf > q {
             left = mid + 1
         } else {
             right = mid
@@ -603,7 +738,7 @@ pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) 
 /// >>> from rustylab.stats import binom
 /// 
 /// >>> binom.pmf(3, 20, 0.1)
-/// 0.19011987137619893
+/// 0.1901198713761989
 ///
 /// >>> binom.pmf(0, 20, 0)
 /// 1.0
@@ -614,6 +749,7 @@ pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) 
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Accurate Sum and Dot Product](https://doi.org/10.1137/030601818)
 /// * [Fast and Accurate Computation of Binomial Probabilities](https://www.r-project.org/doc/reports/CLoader-dbinom-2002.pdf)
 #[pyfunction(name = "pmf")]
 #[pyo3(signature = (k, n, p, loc = 0))]
@@ -655,7 +791,7 @@ pub fn pmf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// >>> from rustylab.stats import binom
 /// 
 /// >>> binom.cdf(3, 20, 0.1)
-/// 0.867046676565665
+/// 0.8670466765656649
 ///
 /// >>> binom.cdf(0, 20, 0)
 /// 1.0
@@ -666,6 +802,7 @@ pub fn pmf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
 #[pyfunction(name = "cdf")]
 #[pyo3(signature = (k, n, p, loc = 0))]
 pub fn cdf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -707,7 +844,7 @@ pub fn cdf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// >>> from rustylab.stats import binom
 /// 
 /// >>> binom.sf(3, 20, 0.1)
-/// 0.13295332343433497
+/// 0.1329533234343351
 ///
 /// >>> binom.sf(0, 20, 0)
 /// 0.0
@@ -719,6 +856,7 @@ pub fn cdf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 /// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+/// * [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
 #[pyfunction(name = "sf")]
 #[pyo3(signature = (k, n, p, loc = 0))]
 pub fn sf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -772,6 +910,55 @@ pub fn sf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 #[pyo3(signature = (q, n, p, loc = 0))]
 pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
     ppf(q, n, p, loc)
+}
+
+/// # isf
+/// Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival
+/// Function (SF), of the Binomial distribution, optionally shifted by a location
+/// parameter `loc`.
+///
+/// The optional `loc` parameter shifts the support of the distribution so that
+/// the random variable takes values in `{loc, loc+1, ..., loc+n}`. The returned
+/// quantile is therefore `k + loc`, where `k` is the unshifted binomial
+/// quantile in `[0, n]`.
+///
+/// ## Mathematical Definition
+/// For a Binomial(`n`, `p`) distribution with location shift `loc`, the ISF is:
+///
+/// ![binom.isf(q, n, p, loc)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%7Cn,p,loc)%3D%5Cmin%20k%5Cin%5C%7Bloc,loc%2B1,%5Cldots,loc%2Bn%5C%7D:P(X%3Ek)%5Cle%20q)
+///
+/// ## Arguments
+/// * `q` — Target upper‑tail (survival) probability.
+/// * `n` — Total number of independent trials.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+/// The returned quantile is `loc + k`, where `k` is the unshifted quantile.
+///
+/// ## Returns
+/// The smallest integer `k + loc` such that the Binomial SF evaluated at `k + loc`
+/// is less than or equal to `q`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import binom
+///
+/// >>> binom.isf(0.25, 20, 0.75)
+/// 16
+///
+/// >>> binom.isf(0.1875, 5, 0.5)
+/// 3
+///
+/// >>> binom.isf(0.13295332343433997, 20, 0.1)
+/// 3
+/// ```
+///
+/// ## References
+/// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+#[pyfunction(name = "isf")]
+#[pyo3(signature = (q, n, p, loc = 0))]
+pub fn isf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
+    isf(q, n, p, loc)
 }
 
 /// # median
@@ -1025,6 +1212,7 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(isf_py, m)?)?;
     m.add_function(wrap_pyfunction!(median_py, m)?)?;
     m.add_function(wrap_pyfunction!(mean_py, m)?)?;
     m.add_function(wrap_pyfunction!(var_py, m)?)?;

@@ -24,17 +24,17 @@ class TestBinomExamples:
         assert rl.binom.rvs(500, 0.5, 0, 3, 123).to_list() == [253, 259, 245]
 
     def test_pmf(self):
-        assert rl.binom.pmf(3, 20, 0.1) == 0.19011987137619893
+        assert rl.binom.pmf(3, 20, 0.1) == 0.1901198713761989
         assert rl.binom.pmf(0, 20, 0) == 1.0
         assert rl.binom.pmf(300, 500, 0.5) == 1.544255011223464e-06
  
     def test_cdf(self):
-        assert rl.binom.cdf(3, 20, 0.1) == 0.867046676565665
+        assert rl.binom.cdf(3, 20, 0.1) == 0.8670466765656649
         assert rl.binom.cdf(0, 20, 0) == 1.0
         assert rl.binom.cdf(300, 500, 0.5) == 0.9999970742217401
  
     def test_sf(self):
-        assert rl.binom.sf(3, 20, 0.1) == 0.13295332343433497
+        assert rl.binom.sf(3, 20, 0.1) == 0.1329533234343351
         assert rl.binom.sf(0, 20, 0) == 0.0
         assert rl.binom.sf(300, 500, 0.5) == 2.9257782599031375e-06
  
@@ -42,6 +42,11 @@ class TestBinomExamples:
         assert rl.binom.ppf(0.86704667656566, 20, 0.1) == 3
         assert rl.binom.ppf(0.75, 20, 0.75) == 16
         assert rl.binom.ppf(0.8125, 5, 0.5) == 3
+
+    def test_isf(self):
+        assert rl.binom.isf(0.25, 20, 0.75) == 16
+        assert rl.binom.isf(0.1875, 5, 0.5) == 3
+        assert rl.binom.isf(0.132953323434335, 20, 0.1) == 4
  
     def test_median(self):
         assert rl.binom.median(20, 0.5) == 10
@@ -383,6 +388,57 @@ class TestBinomPPF:
         for n in [-1, -0.1, 1.5, "abc", float('inf'), float('nan')]:
             with pytest.raises(Exception):
                 rl.binom.ppf(0.5, n, 0.5)
+
+class TestBinomISF:
+    def test_01(self):
+        qs = np.array([0.8125, 0.8125, 0.5, 0.5, 0.5, 0.5, 0.75, 0.123456789, 0.999999, 0.000001, 0.8125])
+        ns = np.array([5, 5, 20, 20, 20, 20, 20, 50, 100, 100, 5])
+        ps = np.array([0.5, 0.5, 0.0, 1.0, 0.0, 1.0, 0.75, 0.33, 0.2, 0.2, 0.5])
+        locs = np.array([0, 1, 0, 0, 5, 5, 0, 0, 0, 0, 10])
+        outs = np.array([rl.binom.isf(q, int(n), p, int(loc)) for (q, n, p, loc) in zip(qs, ns, ps, locs)])
+        refs = sc.binom.isf(qs, ns, ps, locs)
+        assert np.all(outs == refs)
+        assert rl.binom.isf(1.0, 20, 0.3, 0) == 0.0
+ 
+    def test_02(self):
+        rng = np.random.RandomState(123)
+        qs = rng.uniform(0.000001, 0.999999, 1000)
+        ns = rng.randint(1, 300, 1000)
+        ps = rng.uniform(0.05, 0.95, 1000)
+        locs = rng.randint(-100, 100, 1000)
+        outs = np.array([rl.binom.isf(q, int(n), p, int(loc)) for (q, n, p, loc) in zip(qs, ns, ps, locs)])
+        refs = sc.binom.isf(qs, ns, ps, locs)
+        assert np.all(outs == refs)
+ 
+    def test_03(self):
+        qs = np.array([1e-12, 1 - 1e-12, 0.5, 0.999999, 0.000001, 0.123456789, 0.75, 0.0, 0.0])
+        ns = np.array([1000, 1000, 1000, 100, 100, 500, 1000, 20, 20])
+        ps = np.array([1e-6, 1 - 1e-6, 0.5, 0.2, 0.2, 0.33, 0.9, 0.3, 0.3])
+        locs = np.array([0, 0, 0, 0, 0, 0, -50, 0, 7])
+        outs = np.array([rl.binom.isf(q, int(n), p, int(loc)) for (q, n, p, loc) in zip(qs, ns, ps, locs)])
+        refs = sc.binom.isf(qs, ns, ps, locs)
+        assert np.all(outs == refs)
+        assert rl.binom.isf(1.0, 20, 0.3, 0) == 0
+ 
+    def test_04(self):
+        for q in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                rl.binom.isf(q, 10, 0.5)
+ 
+    def test_05(self):
+        for p in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                rl.binom.isf(0.5, 10, p)
+ 
+    def test_06(self):
+        for loc in ["abc", -0.1, 1.5, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                rl.binom.isf(0.5, 10, 0.5, loc)
+ 
+    def test_07(self):
+        for n in [-1, -0.1, 1.5, "abc", float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                rl.binom.isf(0.5, n, 0.5)
 
 #-----------------------------------------------------------------------------#
 # ---- BINOM.MEDIAN(n, p, loc)
