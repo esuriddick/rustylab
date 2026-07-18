@@ -2,8 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::Python;
-use numpy::{IntoPyArray, PyArray1};
+use polars::prelude::*;
+use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -20,7 +20,7 @@ use crate::utils::{splitmix64, ziggurat_exponential};
 
 // RUST
 //-----------------------------------------------------------------------------#
-pub fn rvs<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
+pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
     // Input(s)
     if !(loc.is_finite()) {
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
@@ -59,7 +59,7 @@ pub fn rvs<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state
     };
     
     // Output(s)
-    return Ok(result.into_pyarray(py));
+    return Ok(result);
 }
 
 // PYTHON
@@ -82,24 +82,24 @@ pub fn rvs<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state
 /// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
-/// A vector of length `size` containing independent exponential random variates with rate `1/scale`,
-/// shifted by `loc`. If `scale` is 0, the output is a vector of `loc` values.
+/// A Polars Series of length `size` containing independent exponential random variates with rate `1/scale`,
+/// shifted by `loc`. If `scale` is 0, the output is a Polars Series of `loc` values.
 /// 
 /// ## Examples
 /// ```
 /// >>> from rustylab.stats import expon
 /// 
-/// >>> expon.rvs(0, 1, 5, 123).tolist()
+/// >>> expon.rvs(0, 1, 5, 123).to_list()
 /// [2.7938613732359556,
 /// 0.813505434786042,
 /// 0.5854391226485987,
 /// 0.09099264060173368,
 /// 1.6999775197620859]
 ///
-/// >>> expon.rvs(1, random_state = 123).tolist()
+/// >>> expon.rvs(1, random_state = 123).to_list()
 /// [3.7938613732359556]
 ///
-/// >>> expon.rvs(0, 2, random_state = 123).tolist()
+/// >>> expon.rvs(0, 2, random_state = 123).to_list()
 /// [5.587722746471911]
 /// ```
 ///
@@ -112,8 +112,10 @@ pub fn rvs<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state
 /// * [Python implementation - Licence](https://opensource.org/license/MIT)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>>{
-    rvs(py, loc, scale, size, random_state)
+pub fn rvs_py(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<f64> = rvs(loc, scale, size, random_state)?;
+    let s: Series = Float64Chunked::from_vec("norm".into(), result).into_series();
+    return Ok(PySeries(s));
 }
 
 //-----------------------------------------------------------------------------#

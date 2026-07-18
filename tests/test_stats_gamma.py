@@ -14,6 +14,12 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
+class TestNormExamples:
+    def test_rvs(self):
+        assert rl.gamma.rvs(2.0, 0.0, 1.0, 5, 123).to_list() == [5.413095188277962, 2.63790245775032, 0.6304136917981381, 1.8977294387504955, 3.156351488722945]
+        assert rl.gamma.rvs(1.0, random_state = 123).to_list() == [0.9431259821128833]
+        assert rl.gamma.rvs(3.0, 0.0, 2.0, random_state = 123).to_list() == [14.02255661278178]
+
 #-----------------------------------------------------------------------------#
 # ---- GAMMA.RVS(a, loc, scale, size, random_state)
 #-----------------------------------------------------------------------------#
@@ -30,7 +36,7 @@ class TestGammaRVS:
             (0.5,    2.0,    0.0,  10,     123),
         ]
         for a, loc, scale, size, seed in params:
-            out = np.array(rl.gamma.rvs(a, loc, scale, size, seed))
+            out = rl.gamma.rvs(a, loc, scale, size, seed).to_numpy()
             assert len(out) == size
             assert all(isinstance(x, float) for x in out)
             if scale == 0.0:
@@ -47,8 +53,8 @@ class TestGammaRVS:
         n = 50000
  
         for a, loc, scale, seed in zip(a_s, locs, scales, seeds):
-            out1 = rl.gamma.rvs(a, loc, scale, 50, int(seed))
-            out2 = rl.gamma.rvs(a, loc, scale, 50, int(seed))
+            out1 = rl.gamma.rvs(a, loc, scale, 50, int(seed)).to_numpy()
+            out2 = rl.gamma.rvs(a, loc, scale, 50, int(seed)).to_numpy()
             assert np.array_equal(out1, out2)
  
         for a, loc, scale, seed in zip(a_s, locs, scales, seeds):
@@ -71,7 +77,7 @@ class TestGammaRVS:
             (2.0,  0.0,    1.0,    200000, 123),
         ]
         for a, loc, scale, size, seed in params:
-            out = np.array(rl.gamma.rvs(a, loc, scale, size, seed))
+            out = rl.gamma.rvs(a, loc, scale, size, seed).to_numpy()
             assert len(out) == size
             assert np.all(np.isfinite(out))
             if scale == 0.0:

@@ -15,6 +15,60 @@ default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
 # --------------------------------------------------------------------------- #
+# ---- EXAMPLES
+# --------------------------------------------------------------------------- #
+class TestBernoulliExamples:
+    def test_rvs(self):
+        assert rl.bernoulli.rvs(0.3, 0, 5, 123).to_list() == [0, 0, 1, 1, 0]
+        assert rl.bernoulli.rvs(1.0, 5, 3).to_list() == [6, 6, 6]
+        assert rl.bernoulli.rvs(0.0, -2, 4).to_list() == [-2, -2, -2, -2]
+
+    def test_pmf(self):
+        assert rl.bernoulli.pmf(0, 0.3, 0) == 0.7
+        assert rl.bernoulli.pmf(1, 0.3, 0) == 0.3
+        assert rl.bernoulli.pmf(5, 0.8, 5) == 0.19999999999999996
+
+    def test_cdf(self):
+        assert rl.bernoulli.cdf(0, 0.3) == 0.7
+        assert rl.bernoulli.cdf(-1, 0.3) == 0.0
+        assert rl.bernoulli.cdf(5, 0.3, 5) == 0.7
+
+    def test_sf(self):
+        assert rl.bernoulli.sf(-1, 0.3) == 1.0
+        assert rl.bernoulli.sf(0, 0.3) == 0.3
+        assert rl.bernoulli.sf(1, 0.3) == 0.0
+
+    def test_ppf(self):
+        assert rl.bernoulli.ppf(0.2, 0.3) == 0
+        assert rl.bernoulli.ppf(0.8, 0.3) == 1
+        assert rl.bernoulli.ppf(0.5, 0.7, loc = 5) == 6
+
+    def test_median(self):
+        assert rl.bernoulli.median(0.25) == 0
+        assert rl.bernoulli.median(0.75) == 1
+        assert rl.bernoulli.median(0.75, 10) == 11
+
+    def test_mean(self):
+        assert rl.bernoulli.mean(0.0) == 0.0
+        assert rl.bernoulli.mean(0.7) == 0.7
+        assert rl.bernoulli.mean(0.7, loc = 2) == 2.7
+
+    def test_var(self):
+        assert rl.bernoulli.var(0.5) == 0.25
+        assert rl.bernoulli.var(0.8) == 0.15999999999999998
+        assert rl.bernoulli.var(0.8, loc = 3) == 0.15999999999999998
+
+    def test_std(self):
+        assert rl.bernoulli.std(0.5) == 0.5
+        assert rl.bernoulli.std(0.75) == 0.4330127018922193
+        assert rl.bernoulli.std(0.75, loc = 3) == 0.4330127018922193
+
+    def test_interval(self):
+        assert rl.bernoulli.interval(0.95, 0.1) == (0, 1)
+        assert rl.bernoulli.interval(0.90, 0.75) == (0, 1)
+        assert rl.bernoulli.interval(0.80, 0.5, 5) == (5, 6)
+
+# --------------------------------------------------------------------------- #
 # ---- BERNOULLI.RVS(p, loc, size, random_state)
 # --------------------------------------------------------------------------- #
 class TestBernoulliRVS:
@@ -31,7 +85,7 @@ class TestBernoulliRVS:
             (1.0, 5,   10,     123),
         ]
         for p, loc, size, seed in params:
-            out = np.array(rl.bernoulli.rvs(p, loc, size, seed))
+            out = rl.bernoulli.rvs(p, loc, size, seed).to_numpy()
             assert len(out) == size
             assert all(isinstance(x, np.integer) for x in out)
             assert all(x in (loc, loc + 1) for x in out)
@@ -48,12 +102,12 @@ class TestBernoulliRVS:
         n = 100000
  
         for p, loc, seed in zip(ps, locs, seeds):
-            out1 = rl.bernoulli.rvs(p, int(loc), 50, int(seed))
-            out2 = rl.bernoulli.rvs(p, int(loc), 50, int(seed))
+            out1 = rl.bernoulli.rvs(p, int(loc), 50, int(seed)).to_numpy()
+            out2 = rl.bernoulli.rvs(p, int(loc), 50, int(seed)).to_numpy()
             assert np.array_equal(out1, out2)
 
         for p, loc, seed in zip(ps, locs, seeds):
-            samples = np.array(rl.bernoulli.rvs(p, int(loc), n, int(seed)))
+            samples = rl.bernoulli.rvs(p, int(loc), n, int(seed)).to_numpy()
             assert abs(samples.mean() - (loc + p)) < 2e-2
             assert abs(samples.var() - p * (1 - p)) < 2e-2
  
@@ -68,7 +122,7 @@ class TestBernoulliRVS:
             (0.5,       0,        500000, 123),
         ]
         for p, loc, size, seed in params:
-            out = np.array(rl.bernoulli.rvs(p, loc, size, seed))
+            out = rl.bernoulli.rvs(p, loc, size, seed).to_numpy()
             assert len(out) == size
             assert all(x in (loc, loc + 1) for x in out)
             if p == 0.0:

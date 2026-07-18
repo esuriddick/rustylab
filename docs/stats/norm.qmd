@@ -11,7 +11,7 @@ Generates random variates from the normal (Gaussian) distribution with mean `loc
 
 The normal distribution is a continuous probability distribution characterized by its symmetric bell-shaped curve.
 
-The returned values are sampled using the Box-Muller transform, which converts uniformly distributed random numbers into normally distributed random numbers.
+The returned values are sampled using the ziggurat algorithm, an efficient rejection-sampling method for generating normally distributed random numbers.
 
 **Arguments**
 
@@ -22,24 +22,24 @@ The returned values are sampled using the Box-Muller transform, which converts u
 
 **Returns**
 
-A vector of length `size` containing independent normal random variates with mean `loc` and standard deviation `scale`. If `scale` is 0, the output is a vector of `loc` values.
+A Polars Series of length `size` containing independent normal random variates with mean `loc` and standard deviation `scale`. If `scale` is 0, the output is a Polars Series of `loc` values.
 
 **Examples**
 
 ```python
 >>> from rustylab.stats import norm
 
->>> norm.rvs(0, 1, 5, 123).tolist()
+>>> norm.rvs(0, 1, 5, 123).to_list()
 [1.8626044811332674,
 0.9571388467500473,
 0.6405392791172208,
 0.08978668681853083,
 -1.0720382755177271]
 
->>> norm.rvs(-10, 1, random_state = 123).tolist()
+>>> norm.rvs(-10, 1, random_state = 123).to_list()
 [-8.137395518866732]
 
->>> norm.rvs(0, 2, random_state = 123).tolist()
+>>> norm.rvs(0, 2, random_state = 123).to_list()
 [3.7252089622665348]
 ```
 

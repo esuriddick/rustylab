@@ -2,8 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::Python;
-use numpy::{IntoPyArray, PyArray1};
+use polars::prelude::*;
+use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -20,7 +20,7 @@ use crate::utils::splitmix64;
 
 // RUST
 //-----------------------------------------------------------------------------#
-pub fn rvs<'py>(py: Python<'py>, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
+pub fn rvs(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
     // Input(s)
     if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
@@ -57,7 +57,7 @@ pub fn rvs<'py>(py: Python<'py>, p: f64, loc: i64, size: usize, random_state: Op
     }
     
     // Output(s)
-    return Ok(result.into_pyarray(py));
+    return Ok(result);
 }
 
 pub fn pmf(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -240,20 +240,20 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 /// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
-/// A vector of length `size` containing independent Bernoulli(`p`) random variates, each
+/// A Polars Series of length `size` containing independent Bernoulli(`p`) random variates, each
 /// shifted by `loc`.
 /// 
 /// ## Examples
 /// ```
 /// >>> from rustylab.stats import bernoulli
 /// 
-/// >>> bernoulli.rvs(0.3, 0, 5, 123).tolist()
+/// >>> bernoulli.rvs(0.3, 0, 5, 123).to_list()
 /// [0, 0, 1, 1, 0]
 ///
-/// >>> bernoulli.rvs(1.0, 5, 3).tolist()
+/// >>> bernoulli.rvs(1.0, 5, 3).to_list()
 /// [6, 6, 6]
 ///
-/// >>> bernoulli.rvs(0.0, -2, 4).tolist()
+/// >>> bernoulli.rvs(0.0, -2, 4).to_list()
 /// [-2, -2, -2, -2]
 /// ```
 ///
@@ -261,8 +261,10 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (p, loc = 0, size = 1, random_state = None))]
-pub fn rvs_py<'py>(py: Python<'py>, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
-    rvs(py, p, loc, size, random_state)
+pub fn rvs_py(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<i64> = rvs(p, loc, size, random_state)?;
+    let s: Series = Int64Chunked::from_vec("bernoulli".into(), result).into_series();
+    return Ok(PySeries(s));
 }
 
 /// # pmf
@@ -300,7 +302,7 @@ pub fn rvs_py<'py>(py: Python<'py>, p: f64, loc: i64, size: usize, random_state:
 /// 0.3
 ///
 /// >>> bernoulli.pmf(5, 0.8, 5)
-/// 0.2
+/// 0.19999999999999996
 /// ```
 ///
 /// ## References
@@ -580,10 +582,10 @@ pub fn mean_py(p: f64, loc: i64) -> PMFResult<f64> {
 /// 0.25
 ///
 /// >>> bernoulli.var(0.8)
-/// 0.16
+/// 0.15999999999999998
 ///
 /// >>> bernoulli.var(0.8, loc = 3)
-/// 0.16
+/// 0.15999999999999998
 /// ```
 ///
 /// ## References

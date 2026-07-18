@@ -2,8 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::Python;
-use numpy::{IntoPyArray, PyArray1};
+use polars::prelude::*;
+use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -23,7 +23,7 @@ use crate::utils::{rvs_gamma as gamma_rvs_func, splitmix64, ziggurat_normal};
 
 // RUST
 //-----------------------------------------------------------------------------#
-pub fn rvs<'py>(py: Python<'py>, df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
+pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
     // Input(s)
     if df <= 0.0 || !(df.is_finite()) {
         return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
@@ -78,7 +78,7 @@ pub fn rvs<'py>(py: Python<'py>, df: f64, loc: f64, scale: f64, size: usize, ran
     }
 
     // Output(s)
-    return Ok(result.into_pyarray(py));
+    return Ok(result);
 }
 
 pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
@@ -580,24 +580,24 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 /// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
-/// A vector of length `size` containing independent Student's t-distributed random variates.
-/// If `scale` is 0, the output is a vector of `loc` values.
+/// A Polars Series of length `size` containing independent Student's t-distributed random variates.
+/// If `scale` is 0, the output is a Polars Series of `loc` values.
 /// 
 /// ## Examples
 /// ```
 /// >>> from rustylab.stats import t
 /// 
-/// >>> t.rvs(10.0, 0.0, 1.0, 5, 123).tolist()
+/// >>> t.rvs(10.0, 0.0, 1.0, 5, 123).to_list()
 /// [1.7814432206934414,
 /// 1.3666908599972822,
 /// 0.6633121606376262,
 /// 0.13450806578119137,
 /// -1.14376342109923]
 ///
-/// >>> t.rvs(5.0, -10.0, 1.0, 1, 123).tolist()
+/// >>> t.rvs(5.0, -10.0, 1.0, 1, 123).to_list()
 /// [-8.21592992286194]
 ///
-/// >>> t.rvs(2, 0, 2, random_state = 123).tolist()
+/// >>> t.rvs(2, 0, 2, random_state = 123).to_list()
 /// [2.501753066244408]
 /// ```
 ///
@@ -605,8 +605,10 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 /// * [Student's t Distribution](https://en.wikipedia.org/wiki/Student%27s_t-distribution)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py<'py>(py: Python<'py>, df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
-    rvs(py, df, loc, scale, size, random_state)
+pub fn rvs_py(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<f64> = rvs(df, loc, scale, size, random_state)?;
+    let s: Series = Float64Chunked::from_vec("t".into(), result).into_series();
+    return Ok(PySeries(s));
 }
 
 /// # pdf
@@ -691,10 +693,10 @@ pub fn pdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 0.5
 ///
 /// >>> t.cdf(0.5, 7.0, 5.0, 10.0)
-/// 0.3331577611027119
+/// 0.33315776110271156
 ///
 /// >>> t.cdf(-1.0, 20.3, -2.5, 7.5)
-/// 0.578264733517196
+/// 0.5782647335171969
 /// ```
 /// 
 /// ## References
@@ -738,10 +740,10 @@ pub fn cdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 0.5
 ///
 /// >>> t.sf(0.5, 7.0, 5.0, 10.0)
-/// 0.6668422388972881
+/// 0.6668422388972884
 ///
 /// >>> t.sf(-1.0, 20.3, -2.5, 7.5)
-/// 0.421735266482804
+/// 0.4217352664828031
 /// ```
 /// 
 /// ## References
@@ -787,10 +789,10 @@ pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 0.0
 ///
 /// >>> t.ppf(0.3331577611027119, 7.0, 5.0, 10.0)
-/// 0.5000000000000088
+/// 0.5000000000000082
 ///
 /// >>> t.ppf(0.578264733517196, 20.3, -2.5, 7.5)
-/// -1.0000000000000182
+/// -1.000000000000018
 /// ```
 /// 
 /// ## References
@@ -839,7 +841,7 @@ pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 0.0
 ///
 /// >>> t.isf(0.6668422388972883, 7.0, 5.0, 10.0)
-/// 0.5000000000000027
+/// 0.5000000000000021
 ///
 /// >>> t.isf(1e-12, 7.0)
 /// 104.02182926264722

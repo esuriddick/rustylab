@@ -24,20 +24,20 @@ The Poisson distribution models the number of events occurring in a fixed interv
 
 **Returns**
 
-A vector of length `size` containing independent Poisson(`mu`) random variates, each shifted by `loc`.
+A Polars Series of length `size` containing independent Poisson(`mu`) random variates, each shifted by `loc`.
 
 **Examples**
 
 ```python
 >>> from rustylab.stats import poisson
 
->>> poisson.rvs(3.5, 0, 5, 123).tolist()
+>>> poisson.rvs(3.5, 0, 5, 123).to_list()
 [3, 3, 2, 1, 5]
 
->>> poisson.rvs(0, 10, 3).tolist()
+>>> poisson.rvs(0, 10, 3).to_list()
 [10, 10, 10]
 
->>> poisson.rvs(25, 0, 3, 123).tolist()
+>>> poisson.rvs(25, 0, 3, 123).to_list()
 [18, 26, 30]
 ```
 

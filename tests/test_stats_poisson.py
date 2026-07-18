@@ -15,6 +15,60 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
+# --------------------------------------------------------------------------- #
+# ---- EXAMPLES
+# --------------------------------------------------------------------------- #
+class TestPoissonExamples:
+    def test_rvs(self):
+        assert rl.poisson.rvs(3.5, 0, 5, 123).to_list() == [3, 3, 2, 1, 5]
+        assert rl.poisson.rvs(0, 10, 3).to_list() == [10, 10, 10]
+        assert rl.poisson.rvs(25, 0, 3, 123).to_list() == [18, 26, 30]
+
+    def test_pmf(self):
+        assert rl.poisson.pmf(3, 2, 0) == 0.1804470443154836
+        assert rl.poisson.pmf(5, 4, 1) == 0.19536681481316456
+        assert rl.poisson.pmf(0, 0, 0) == 1.0
+
+    def test_cdf(self):
+        assert rl.poisson.cdf(0, 1, 0) == 0.36787944117144245
+        assert rl.poisson.cdf(-1, 1, 0) == 0.0
+        assert rl.poisson.cdf(2, 1, 1) == 0.7357588823428846
+
+    def test_sf(self):
+        assert rl.poisson.sf(0, 1, 0) == 0.6321205588285577
+        assert rl.poisson.sf(-1, 1, 0) == 1.0
+        assert rl.poisson.sf(2, 1, 1) == 0.26424111765711533
+
+    def test_ppf(self):
+        assert rl.poisson.ppf(0.5, 1, 0) == 1.0
+        assert rl.poisson.ppf(0.0, 1, 0) == 0.0
+        assert rl.poisson.ppf(0.5, 1, 2) == 3.0
+
+    def test_median(self):
+        assert rl.poisson.median(1) == 1
+        assert rl.poisson.median(2) == 2
+        assert rl.poisson.median(0, 5) == 5
+
+    def test_mean(self):
+        assert rl.poisson.mean(1.0, 0) == 1.0
+        assert rl.poisson.mean(2.5, 3) == 5.5
+        assert rl.poisson.mean(0.0, 5) == 5.0
+
+    def test_var(self):
+        assert rl.poisson.var(1.0, 0) == 1.0
+        assert rl.poisson.var(2.5, 3) == 2.5
+        assert rl.poisson.var(0.0, 5) == 0.0
+
+    def test_std(self):
+        assert rl.poisson.std(1.0, 0) == 1.0
+        assert rl.poisson.std(2.5, 3) == 1.5811388300841898
+        assert rl.poisson.std(0.0, 5) == 0.0
+
+    def test_interval(self):
+        assert rl.poisson.interval(0.95, 5.0) == (1.0, 10.0)
+        assert rl.poisson.interval(0.99, 2.0, 1) == (1.0, 7.0)
+        assert rl.poisson.interval(0.27, 6.0) == (5.0, 7.0)
+
 #-----------------------------------------------------------------------------#
 # ---- POISSON.RVS(mu, loc, size, random_state)
 #-----------------------------------------------------------------------------#
@@ -32,7 +86,7 @@ class TestPoissonRVS:
             (0.0,  5,  10,     123),
         ]
         for mu, loc, size, seed in params:
-            out = np.array(rl.poisson.rvs(mu, loc, size, seed))
+            out = rl.poisson.rvs(mu, loc, size, seed).to_numpy()
             assert len(out) == size
             assert all(isinstance(x, np.integer) for x in out)
             assert np.all(out >= loc)
@@ -47,8 +101,8 @@ class TestPoissonRVS:
         n = 100000
  
         for mu, loc, seed in zip(mus, locs, seeds):
-            out1 = rl.poisson.rvs(mu, int(loc), 50, int(seed))
-            out2 = rl.poisson.rvs(mu, int(loc), 50, int(seed))
+            out1 = rl.poisson.rvs(mu, int(loc), 50, int(seed)).to_numpy()
+            out2 = rl.poisson.rvs(mu, int(loc), 50, int(seed)).to_numpy()
             assert np.array_equal(out1, out2)
  
         for mu, loc, seed in zip(mus, locs, seeds):
@@ -68,7 +122,7 @@ class TestPoissonRVS:
             (10.0,  0,       500000, 123),
         ]
         for mu, loc, size, seed in params:
-            out = np.array(rl.poisson.rvs(mu, loc, size, seed))
+            out = rl.poisson.rvs(mu, loc, size, seed).to_numpy()
             assert len(out) == size
             assert np.all(out >= loc)
             if mu == 0.0:

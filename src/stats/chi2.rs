@@ -2,8 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::Python;
-use numpy::{IntoPyArray, PyArray1};
+use polars::prelude::*;
+use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
  
 //-----------------------------------------------------------------------------#
@@ -19,7 +19,7 @@ use crate::utils::rvs_gamma as gamma_rvs_func;
 
 // RUST
 //-----------------------------------------------------------------------------#
-pub fn rvs<'py>(py: Python<'py>, df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
+pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
     // Input(s)
     if df <= 0.0 || !(df.is_finite()) {
         return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
@@ -52,7 +52,7 @@ pub fn rvs<'py>(py: Python<'py>, df: f64, loc: f64, scale: f64, size: usize, ran
     };
     
     // Output(s)
-    return Ok(result.into_pyarray(py));
+    return Ok(result);
 }
 
 pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
@@ -381,25 +381,25 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 /// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
-/// A vector of length `size` containing independent chi-squared random variates with `df`
+/// A Polars Series of length `size` containing independent chi-squared random variates with `df`
 /// degrees of freedom, shifted by `loc` and scaled by `scale`. If `scale` is 0, the output
-/// is a vector of `loc` values.
+/// is a Polars Series of `loc` values.
 /// 
 /// ## Examples
 /// ```
 /// >>> from rustylab.stats import chi2
 /// 
-/// >>> chi2.rvs(2, 0, 1, 5, 123).tolist()
+/// >>> chi2.rvs(2, 0, 1, 5, 123).to_list()
 /// [1.8862519642257667,
 /// 1.6018285247113024,
 /// 2.6254145698532843,
 /// 6.86196015992685,
 /// 0.5424686099786139]
 ///
-/// >>> chi2.rvs(1, random_state = 123).tolist()
+/// >>> chi2.rvs(1, random_state = 123).to_list()
 /// [0.6598725385759345]
 ///
-/// >>> chi2.rvs(3, 0, 2, random_state = 123).tolist()
+/// >>> chi2.rvs(3, 0, 2, random_state = 123).to_list()
 /// [18.22607323872389]
 /// ```
 ///
@@ -408,8 +408,10 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 /// * [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py<'py>(py: Python<'py>, df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
-    rvs(py, df, loc, scale, size, random_state)
+pub fn rvs_py(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<f64> = rvs(df, loc, scale, size, random_state)?;
+    let s: Series = Float64Chunked::from_vec("chi2".into(), result).into_series();
+    return Ok(PySeries(s));
 }
 
 /// # pdf
@@ -876,13 +878,13 @@ pub fn std_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// >>> from rustylab.stats import chi2
 ///
 /// >>> chi2.interval(0.95, 4.0)
-/// (0.48441855708793, 11.143286781877796)
+/// (0.4844185570879301, 11.143286781877796)
 ///
 /// >>> chi2.interval(0.99, 10.0, 2.0, 1.0)
 /// (4.15585648130464, 27.18817957197117)
 ///
 /// >>> chi2.interval(0.90, 3.0, 0.0, 2.0)
-/// (0.7036926354985432, 15.629455806502351)
+/// (0.7036926354985432, 15.629455806502353)
 /// ```
 ///
 /// ## References

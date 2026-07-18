@@ -22,24 +22,24 @@ The returned values are sampled using a modified version of the Ziggurat method.
 
 **Returns**
 
-A vector of length `size` containing independent exponential random variates with rate `1/scale`, shifted by `loc`. If `scale` is 0, the output is a vector of `loc` values.
+A Polars Series of length `size` containing independent exponential random variates with rate `1/scale`, shifted by `loc`. If `scale` is 0, the output is a Polars Series of `loc` values.
 
 **Examples**
 
 ```python
 >>> from rustylab.stats import expon
 
->>> expon.rvs(0, 1, 5, 123).tolist()
+>>> expon.rvs(0, 1, 5, 123).to_list()
 [2.7938613732359556,
 0.813505434786042,
 0.5854391226485987,
 0.09099264060173368,
 1.6999775197620859]
 
->>> expon.rvs(1, random_state = 123).tolist()
+>>> expon.rvs(1, random_state = 123).to_list()
 [3.7938613732359556]
 
->>> expon.rvs(0, 2, random_state = 123).tolist()
+>>> expon.rvs(0, 2, random_state = 123).to_list()
 [5.587722746471911]
 ```
 

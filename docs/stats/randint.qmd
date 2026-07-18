@@ -25,20 +25,20 @@ The discrete uniform distribution assigns equal probability to each integer in t
 
 **Returns**
 
-A vector of length `size` containing independent samples from the discrete uniform distribution on `[low, high]`, each shifted by `loc`.
+A Polars Series of length `size` containing independent samples from the discrete uniform distribution on `[low, high]`, each shifted by `loc`.
 
 **Examples**
 
 ```python
 >>> from rustylab.stats import randint
 
->>> randint.rvs(1, 6, 0, 5, 123).tolist()
+>>> randint.rvs(1, 6, 0, 5, 123).to_list()
 [3, 3, 2, 1, 5]
 
->>> randint.rvs(10, 10, 5, 3).tolist()
+>>> randint.rvs(10, 10, 5, 3).to_list()
 [15, 15, 15]
 
->>> randint.rvs(-3, 0, -2, 4, 101).tolist()
+>>> randint.rvs(-3, 0, -2, 4, 101).to_list()
 [-2, -5, -3, -2]
 ```
 

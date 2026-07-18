@@ -27,20 +27,20 @@ loc + 1   with probability p
 
 **Returns**
 
-A vector of length `size` containing independent Bernoulli(`p`) random variates, each shifted by `loc`.
+A Polars Series of length `size` containing independent Bernoulli(`p`) random variates, each shifted by `loc`.
 
 **Examples**
 
 ```python
 >>> from rustylab.stats import bernoulli
 
->>> bernoulli.rvs(0.3, 0, 5, 123).tolist()
+>>> bernoulli.rvs(0.3, 0, 5, 123).to_list()
 [0, 0, 1, 1, 0]
 
->>> bernoulli.rvs(1.0, 5, 3).tolist()
+>>> bernoulli.rvs(1.0, 5, 3).to_list()
 [6, 6, 6]
 
->>> bernoulli.rvs(0.0, -2, 4).tolist()
+>>> bernoulli.rvs(0.0, -2, 4).to_list()
 [-2, -2, -2, -2]
 ```
 
@@ -87,7 +87,7 @@ The probability of observing a `k` (shifted) success in a single trial, given th
 0.3
 
 >>> bernoulli.pmf(5, 0.8, 5)
-0.2
+0.19999999999999996
 ```
 
 **References**
@@ -352,10 +352,10 @@ The variance of the Bernoulli(`p`) distribution. The result is unaffected by the
 0.25
 
 >>> bernoulli.var(0.8)
-0.16
+0.15999999999999998
 
 >>> bernoulli.var(0.8, loc = 3)
-0.16
+0.15999999999999998
 ```
 
 **References**

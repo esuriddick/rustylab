@@ -2,8 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::Python;
-use numpy::{IntoPyArray, PyArray1};
+use polars::prelude::*;
+use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -242,7 +242,7 @@ fn rvs_btpe(n: u64, p: f64, rng: &mut Rng) -> u64 {
     }
 }
 
-pub fn rvs<'py>(py: Python<'py>, n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
+pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
     // Input(s)
     if p < 0.0 || p > 1.0 || !(p.is_finite()) {
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
@@ -274,7 +274,7 @@ pub fn rvs<'py>(py: Python<'py>, n: u64, p: f64, loc: i64, size: usize, random_s
             });
 
     // Output(s)
-    return Ok(result.into_pyarray(py));
+    return Ok(result);
 }
 
 pub fn pmf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
@@ -544,20 +544,20 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 /// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
-/// A vector of length `size` containing independent Binomial(`n`, `p`) random variates, each
+/// A Polars Series of length `size` containing independent Binomial(`n`, `p`) random variates, each
 /// shifted by `loc`.
 /// 
 /// ## Examples
 /// ```
 /// >>> from rustylab.stats import binom
 /// 
-/// >>> binom.rvs(20, 0.1, 0, 3, 123).tolist()
+/// >>> binom.rvs(20, 0.1, 0, 3, 123).to_list()
 /// [1, 2, 1]
 ///
-/// >>> binom.rvs(20, 0, 0, 1).tolist()
+/// >>> binom.rvs(20, 0, 0, 1).to_list()
 /// [0]
 ///
-/// >>> binom.rvs(500, 0.5, 0, 3, 123).tolist()
+/// >>> binom.rvs(500, 0.5, 0, 3, 123).to_list()
 /// [253, 259, 245]
 /// ```
 ///
@@ -567,8 +567,10 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 /// * [On the Average Runtime of an Open Source Binomial Random Variate Generation Algorithm](https://doi.org/10.48550/arXiv.2403.11018)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (n, p, loc = 0, size = 1, random_state = None))]
-pub fn rvs_py<'py>(py: Python<'py>, n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
-    rvs(py, n, p, loc, size, random_state)
+pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<i64> = rvs(n, p, loc, size, random_state)?;
+    let s: Series = Int64Chunked::from_vec("binom".into(), result).into_series();
+    return Ok(PySeries(s));
 }
 
 /// # pmf

@@ -2,8 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::Python;
-use numpy::{IntoPyArray, PyArray1};
+use polars::prelude::*;
+use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -23,7 +23,7 @@ use crate::stats::norm;
 
 // RUST
 //-----------------------------------------------------------------------------#
-pub fn rvs<'py>(py: Python<'py>, mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
+pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
     // Input(s)
     if mu < 0.0 || !(mu.is_finite()) {
         return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
@@ -231,7 +231,7 @@ pub fn rvs<'py>(py: Python<'py>, mu: f64, loc: i64, size: usize, random_state: O
     }
 
     // Output(s)
-    return Ok(result.into_pyarray(py));
+    return Ok(result);
 }
 
 pub fn pmf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
@@ -463,20 +463,20 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
-/// A vector of length `size` containing independent Poisson(`mu`) random variates,
+/// A Polars Series of length `size` containing independent Poisson(`mu`) random variates,
 /// each shifted by `loc`.
 /// 
 /// ## Examples
 /// ```
 /// >>> from rustylab.stats import poisson
 /// 
-/// >>> poisson.rvs(3.5, 0, 5, 123).tolist()
+/// >>> poisson.rvs(3.5, 0, 5, 123).to_list()
 /// [3, 3, 2, 1, 5]
 ///
-/// >>> poisson.rvs(0, 10, 3).tolist()
+/// >>> poisson.rvs(0, 10, 3).to_list()
 /// [10, 10, 10]
 ///
-/// >>> poisson.rvs(25, 0, 3, 123).tolist()
+/// >>> poisson.rvs(25, 0, 3, 123).to_list()
 /// [18, 26, 30]
 /// ```
 ///
@@ -489,8 +489,10 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (mu, loc = 0, size = 1, random_state = None))]
-pub fn rvs_py<'py>(py: Python<'py>, mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
-    rvs(py, mu, loc, size, random_state)
+pub fn rvs_py(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<i64> = rvs(mu, loc, size, random_state)?;
+    let s: Series = Int64Chunked::from_vec("poisson".into(), result).into_series();
+    return Ok(PySeries(s));
 }
 
 /// # pmf

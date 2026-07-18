@@ -2,8 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::Python;
-use numpy::{IntoPyArray, PyArray1};
+use polars::prelude::*;
+use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -21,7 +21,7 @@ use crate::utils::splitmix64;
 
 // RUST
 //-----------------------------------------------------------------------------#
-pub fn rvs<'py>(py: Python<'py>, low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
+pub fn rvs(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
     // Input(s)
     if low > high {
         return Err(PMFError::value("Parameter 'low' must be ≤ 'high'."));
@@ -58,7 +58,7 @@ pub fn rvs<'py>(py: Python<'py>, low: i64, high: i64, loc: i64, size: usize, ran
     }
     
     // Output(s)
-    return Ok(result.into_pyarray(py));
+    return Ok(result);
 }
 
 pub fn pmf(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
@@ -251,20 +251,20 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
 /// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
-/// A vector of length `size` containing independent samples from the discrete
+/// A Polars Series of length `size` containing independent samples from the discrete
 /// uniform distribution on `[low, high]`, each shifted by `loc`.
 /// 
 /// ## Examples
 /// ```
 /// >>> from rustylab.stats import randint
 /// 
-/// >>> randint.rvs(1, 6, 0, 5, 123).tolist()
+/// >>> randint.rvs(1, 6, 0, 5, 123).to_list()
 /// [3, 3, 2, 1, 5]
 ///
-/// >>> randint.rvs(10, 10, 5, 3).tolist()
+/// >>> randint.rvs(10, 10, 5, 3).to_list()
 /// [15, 15, 15]
 ///
-/// >>> randint.rvs(-3, 0, -2, 4, 101).tolist()
+/// >>> randint.rvs(-3, 0, -2, 4, 101).to_list()
 /// [-2, -5, -3, -2]
 /// ```
 ///
@@ -272,8 +272,10 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (low, high, loc = 0, size = 1, random_state = None))]
-pub fn rvs_py<'py>(py: Python<'py>, low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<i64>>> {
-    rvs(py, low, high, loc, size, random_state)
+pub fn rvs_py(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<i64> = rvs(low, high, loc, size, random_state)?;
+    let s: Series = Int64Chunked::from_vec("randint".into(), result).into_series();
+    return Ok(PySeries(s));
 }
 
 /// # pmf

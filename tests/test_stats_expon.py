@@ -14,6 +14,12 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
+class TestNormExamples:
+    def test_rvs(self):
+        assert rl.expon.rvs(0, 1, 5, 123).to_list() == [2.7938613732359556, 0.813505434786042, 0.5854391226485987, 0.09099264060173368, 1.6999775197620859]
+        assert rl.expon.rvs(1, random_state = 123).to_list() == [3.7938613732359556]
+        assert rl.expon.rvs(0, 2, random_state = 123).to_list() == [5.587722746471911]
+
 #-----------------------------------------------------------------------------#
 # ---- EXPON.RVS(loc, scale, size, random_state)
 #-----------------------------------------------------------------------------#
@@ -31,7 +37,7 @@ class TestExponRVS:
             (2.0,    0.0,  10,   123),
         ]
         for loc, scale, size, seed in params:
-            out = np.array(rl.expon.rvs(loc, scale, size, seed))
+            out = rl.expon.rvs(loc, scale, size, seed).to_numpy()
             assert len(out) == size
             assert all(isinstance(x, float) for x in out)
             if scale == 0.0:
@@ -47,8 +53,8 @@ class TestExponRVS:
         n = 50000
  
         for loc, scale, seed in zip(locs, scales, seeds):
-            out1 = rl.expon.rvs(loc, scale, 50, int(seed))
-            out2 = rl.expon.rvs(loc, scale, 50, int(seed))
+            out1 = rl.expon.rvs(loc, scale, 50, int(seed)).to_numpy()
+            out2 = rl.expon.rvs(loc, scale, 50, int(seed)).to_numpy()
             assert np.array_equal(out1, out2)
  
         for loc, scale, seed in zip(locs, scales, seeds):
@@ -71,7 +77,7 @@ class TestExponRVS:
             (0.0,   1.0,     200000, 123),
         ]
         for loc, scale, size, seed in params:
-            out = np.array(rl.expon.rvs(loc, scale, size, seed))
+            out = rl.expon.rvs(loc, scale, size, seed).to_numpy()
             assert len(out) == size
             assert np.all(np.isfinite(out))
             if scale == 0.0:

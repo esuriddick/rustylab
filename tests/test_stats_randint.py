@@ -14,6 +14,60 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
+# --------------------------------------------------------------------------- #
+# ---- EXAMPLES
+# --------------------------------------------------------------------------- #
+class TestRandintExamples:
+    def test_rvs(self):
+        assert rl.randint.rvs(1, 6, 0, 5, 123).to_list() == [3, 3, 2, 1, 5]
+        assert rl.randint.rvs(10, 10, 5, 3).to_list() == [15, 15, 15]
+        assert rl.randint.rvs(-3, 0, -2, 4, 101).to_list() == [-2, -5, -3, -2]
+
+    def test_pmf(self):
+        assert rl.randint.pmf(3, 1, 5, 0) == 0.2
+        assert rl.randint.pmf(10, 10, 10, 0) == 1.0
+        assert rl.randint.pmf(7, 0, 4, 3) == 0.2
+ 
+    def test_cdf(self):
+        assert rl.randint.cdf(2, 0, 4) == 0.6
+        assert rl.randint.cdf(-5, 0, 4) == 0.0
+        assert rl.randint.cdf(10, 3, 7, loc = 5) == 0.6
+ 
+    def test_sf(self):
+        assert rl.randint.sf(-1, 0, 4) == 1.0
+        assert rl.randint.sf(1, 0, 4) == 0.6
+        assert rl.randint.sf(4, 0, 4) == 0.0
+ 
+    def test_ppf(self):
+        assert rl.randint.ppf(0.0, 1, 6) == 1
+        assert rl.randint.ppf(0.5, 1, 6) == 3
+        assert rl.randint.ppf(0.9, 1, 6, loc = 10) == 16
+ 
+    def test_median(self):
+        assert rl.randint.median(0, 4) == 2
+        assert rl.randint.median(0, 3) == 1
+        assert rl.randint.median(10, 20, loc = 5) == 20
+ 
+    def test_mean(self):
+        assert rl.randint.mean(0, 0) == 0.0
+        assert rl.randint.mean(2, 4) == 3.0
+        assert rl.randint.mean(2, 4, loc = 10) == 13.0
+ 
+    def test_var(self):
+        assert rl.randint.var(0, 0) == 0.0
+        assert rl.randint.var(2, 4) == 0.6666666666666666
+        assert rl.randint.var(2, 4, loc = 10) == 0.6666666666666666
+ 
+    def test_std(self):
+        assert rl.randint.std(0, 0) == 0.0
+        assert rl.randint.std(2, 4) == 0.816496580927726
+        assert rl.randint.std(2, 4, loc = 10) == 0.816496580927726
+ 
+    def test_interval(self):
+        assert rl.randint.interval(0.95, 0, 10) == (0, 10)
+        assert rl.randint.interval(0.90, 2, 6) == (2, 6)
+        assert rl.randint.interval(0.80, 0, 3, 5) == (5, 8)
+
 #-----------------------------------------------------------------------------#
 # ---- RANDINT.RVS(low, high, loc, size, random_state)
 #-----------------------------------------------------------------------------#

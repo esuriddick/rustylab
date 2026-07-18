@@ -2,8 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::Python;
-use numpy::{IntoPyArray, PyArray1};
+use polars::prelude::*;
+use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -20,7 +20,7 @@ use crate::utils::{splitmix64, marsaglia_tsang_gamma};
 
 // RUST
 //-----------------------------------------------------------------------------#
-pub fn rvs<'py>(py: Python<'py>, a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
+pub fn rvs(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
     // Input(s)
     if a <= 0.0 || !(a.is_finite()) {
         return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
@@ -89,7 +89,7 @@ pub fn rvs<'py>(py: Python<'py>, a: f64, loc: f64, scale: f64, size: usize, rand
     }
     
     // Output(s)
-    return Ok(result.into_pyarray(py));
+    return Ok(result);
 }
 
 // PYTHON
@@ -114,25 +114,25 @@ pub fn rvs<'py>(py: Python<'py>, a: f64, loc: f64, scale: f64, size: usize, rand
 /// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
-/// A vector of length `size` containing independent gamma random variates with shape `a`,
-/// shifted by `loc` and scaled by `scale`. If `scale` is 0, the output is a vector of
+/// A Polars Series of length `size` containing independent gamma random variates with shape `a`,
+/// shifted by `loc` and scaled by `scale`. If `scale` is 0, the output is a Polars Series of
 /// `loc` values.
 /// 
 /// ## Examples
 /// ```
 /// >>> from rustylab.stats import gamma
 /// 
-/// >>> gamma.rvs(2.0, 0.0, 1.0, 5, 123).tolist()
+/// >>> gamma.rvs(2.0, 0.0, 1.0, 5, 123).to_list()
 /// [5.413095188277962,
 /// 2.63790245775032,
 /// 0.6304136917981381,
 /// 1.8977294387504955,
 /// 3.156351488722945]
 ///
-/// >>> gamma.rvs(1.0, random_state = 123).tolist()
+/// >>> gamma.rvs(1.0, random_state = 123).to_list()
 /// [0.9431259821128833]
 ///
-/// >>> gamma.rvs(3.0, 0.0, 2.0, random_state = 123).tolist()
+/// >>> gamma.rvs(3.0, 0.0, 2.0, random_state = 123).to_list()
 /// [14.02255661278178]
 /// ```
 ///
@@ -141,8 +141,10 @@ pub fn rvs<'py>(py: Python<'py>, a: f64, loc: f64, scale: f64, size: usize, rand
 /// * [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (a, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py<'py>(py: Python<'py>, a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
-    rvs(py, a, loc, scale, size, random_state)
+pub fn rvs_py(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<f64> = rvs(a, loc, scale, size, random_state)?;
+    let s: Series = Float64Chunked::from_vec("norm".into(), result).into_series();
+    return Ok(PySeries(s));
 }
 
 //-----------------------------------------------------------------------------#

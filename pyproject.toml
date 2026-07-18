@@ -8,7 +8,7 @@ description = "RustyLab is a high‑performance scientific computing and machine
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.10"
 dependencies = [
-    "numpy>=1.16.0" # https://github.com/PyO3/rust-numpy
+    "polars>=1.42.0,<1.43.0",
 ]
 authors = [
     { name = "esuriddick", email = "77727062+esuriddick@users.noreply.github.com" }

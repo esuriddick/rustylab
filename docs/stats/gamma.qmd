@@ -23,24 +23,24 @@ The returned values are sampled using the Marsaglia-Tsang algorithm, which effic
 
 **Returns**
 
-A vector of length `size` containing independent gamma random variates with shape `a`, shifted by `loc` and scaled by `scale`. If `scale` is 0, the output is a vector of `loc` values.
+A Polars Series of length `size` containing independent gamma random variates with shape `a`, shifted by `loc` and scaled by `scale`. If `scale` is 0, the output is a Polars Series of `loc` values.
 
 **Examples**
 
 ```python
 >>> from rustylab.stats import gamma
 
->>> gamma.rvs(2.0, 0.0, 1.0, 5, 123).tolist()
+>>> gamma.rvs(2.0, 0.0, 1.0, 5, 123).to_list()
 [5.413095188277962,
 2.63790245775032,
 0.6304136917981381,
 1.8977294387504955,
 3.156351488722945]
 
->>> gamma.rvs(1.0, random_state = 123).tolist()
-[0.24390217629604935]
+>>> gamma.rvs(1.0, random_state = 123).to_list()
+[0.9431259821128833]
 
->>> gamma.rvs(3.0, 0.0, 2.0, random_state = 123).tolist()
+>>> gamma.rvs(3.0, 0.0, 2.0, random_state = 123).to_list()
 [14.02255661278178]
 ```
 

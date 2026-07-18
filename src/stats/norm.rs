@@ -2,8 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::Python;
-use numpy::{IntoPyArray, PyArray1};
+use polars::prelude::*;
+use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -22,7 +22,7 @@ use crate::special::erfc::erfc;
 
 // RUST
 //-----------------------------------------------------------------------------#
-pub fn rvs<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
+pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<f64>> {
     // Input(s)
     if !(loc.is_finite()) {
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
@@ -60,7 +60,7 @@ pub fn rvs<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state
     }
 
     // Output(s)
-    return Ok(result.into_pyarray(py));
+    return Ok(result);
 }
 
 pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
@@ -462,8 +462,8 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// The normal distribution is a continuous probability distribution characterized by its
 /// symmetric bell-shaped curve.
 /// 
-/// The returned values are sampled using the Box-Muller transform, which converts uniformly
-/// distributed random numbers into normally distributed random numbers.
+/// The returned values are sampled using the ziggurat algorithm, an efficient
+/// rejection-sampling method for generating normally distributed random numbers.
 /// 
 /// ## Arguments
 /// * `loc` — Mean (μ) of the distribution (default: 0).
@@ -472,24 +472,24 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// * `random_state` — Seed for reproducible sampling (default: None).
 ///
 /// ## Returns
-/// A vector of length `size` containing independent normal random variates with mean `loc`
-/// and standard deviation `scale`. If `scale` is 0, the output is a vector of `loc` values.
+/// A Polars Series of length `size` containing independent normal random variates with mean `loc`
+/// and standard deviation `scale`. If `scale` is 0, the output is a Polars Series of `loc` values.
 /// 
 /// ## Examples
 /// ```
 /// >>> from rustylab.stats import norm
 /// 
-/// >>> norm.rvs(0, 1, 5, 123).tolist()
+/// >>> norm.rvs(0, 1, 5, 123).to_list()
 /// [1.8626044811332674,
 /// 0.9571388467500473,
 /// 0.6405392791172208,
 /// 0.08978668681853083,
 /// -1.0720382755177271]
 ///
-/// >>> norm.rvs(-10, 1, random_state = 123).tolist()
+/// >>> norm.rvs(-10, 1, random_state = 123).to_list()
 /// [-8.137395518866732]
 ///
-/// >>> norm.rvs(0, 2, random_state = 123).tolist()
+/// >>> norm.rvs(0, 2, random_state = 123).to_list()
 /// [3.7252089622665348]
 /// ```
 ///
@@ -502,8 +502,10 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// * [Python implementation - Licence](https://opensource.org/license/MIT)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py<'py>(py: Python<'py>, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<Bound<'py, PyArray1<f64>>> {
-    rvs(py, loc, scale, size, random_state)
+pub fn rvs_py(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<f64> = rvs(loc, scale, size, random_state)?;
+    let s: Series = Float64Chunked::from_vec("norm".into(), result).into_series();
+    return Ok(PySeries(s));
 }
 
 /// # pdf
