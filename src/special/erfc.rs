@@ -17,6 +17,12 @@ use crate::utils::{two_sum, two_prod};
 
 // RUST
 //-----------------------------------------------------------------------------#
+fn neg_sqr_exp (y: f64) -> f64 {
+    let (h, l) = two_prod(y, y);
+    let e: f64 = (-h).exp();
+    (-e).mul_add(l, e)
+}
+
 pub fn erfc(x: f64) -> PMFResult<f64> {
     // Input(s)
     if x.is_nan() {
@@ -168,7 +174,7 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
         }
         let xden: f64 = chs_s + chs_c;
 
-        let result: f64 = (-y * y).exp() * xnum / xden;
+        let result: f64 = neg_sqr_exp(y) * xnum / xden;
 
         if x < 0.0 {
             return Ok(2.0 - result);
@@ -209,7 +215,7 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
         }
         let xden: f64 = chs_s + chs_c;
 
-        let result: f64 = ((-y * y).exp() / y) * t.mul_add(xnum / xden, ONE_OVER_SQRT_PI);
+        let result: f64 = (neg_sqr_exp(y) / y) * t.mul_add(xnum / xden, ONE_OVER_SQRT_PI);
 
         if x < 0.0 {
             return Ok(2.0 - result);

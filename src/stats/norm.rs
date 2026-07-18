@@ -360,7 +360,25 @@ pub fn ppf(mut q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
                 num / den
             };
 
-            if q < 0.0 { -result } else { result }
+            let x: f64 = if q < 0.0 {
+                -result
+            } else {
+                result
+            };
+
+            // Halley refinement
+            let d: f64 = ONE_OVER_SQRT_2PI * (-0.5 * x * x).exp();
+            if d > 0.0 && x.is_finite() {
+                let g: f64 = if q < 0.0 {
+                    0.5 * erfc(-x * ONE_OVER_SQRT_2)? - p
+                } else {
+                    (1.0 - p) - 0.5 * erfc(x * ONE_OVER_SQRT_2)?
+                };
+                let u: f64 = g / d;
+                u.mul_add(-1.0 / (0.5f64.mul_add(x * u, 1.0)), x)  // x - u/(1 + x·u/2), Halley since φ'= -xφ
+            } else {
+                x
+            }
         }
     };
    
@@ -693,6 +711,7 @@ pub fn sf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Fortran90 - Licence](https://opensource.org/license/MIT)
 /// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 /// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
+/// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 #[pyfunction(name = "ppf")]
 #[pyo3(signature = (q, loc = 0.0, scale = 1.0))]
 pub fn ppf_py(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
@@ -894,10 +913,10 @@ pub fn std_py(loc: f64, scale: f64) -> PMFResult<f64> {
 /// >>> from rustylab.stats import norm
 ///
 /// norm.interval(0.95, 0.0, 1.0)
-/// (-1.9599639845400534, 1.9599639845400534)
+/// (-1.9599639845400538, 1.9599639845400538)
 ///
 /// norm.interval(0.99, 5.0, 2.0)
-/// (-0.15165860709780077, 10.1516586070978)
+/// (-0.15165860709779988, 10.1516586070978)
 ///
 /// norm.interval(0.27, 3.0, 0.5)
 /// (2.827437234264764, 3.172562765735236)
