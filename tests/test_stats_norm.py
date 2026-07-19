@@ -154,9 +154,9 @@ class TestNormRVS:
 #-----------------------------------------------------------------------------#
 class TestNormPDF:
     def test_01(self):
-        xs     = np.array([0.0, 1.0, -1.0, 2.0, 3.0, 6.0, 5.0, 7.0, -3.0, 0.0,  0.0,  0.0, 100.0, -100.0, 1e4])
-        locs   = np.array([0.0, 0.0,  0.0, 0.0, 0.0, 0.0, 5.0, 5.0, -5.0, 0.0,  0.0,  0.0,   0.0,    0.0, 1e4])
-        scales = np.array([1.0, 1.0,  1.0, 1.0, 1.0, 1.0, 1.0, 2.0,  2.0, 100.0, 0.01, 1e6,   1.0,    1.0, 1e3])
+        xs     = np.array([0.0, 1.0, -1.0, 2.0, 3.0, 6.0, 5.0, 7.0, -3.0, 0.0,  0.0,  0.0, 100.0, -100.0, 1e4, 3.79e-99])
+        locs   = np.array([0.0, 0.0,  0.0, 0.0, 0.0, 0.0, 5.0, 5.0, -5.0, 0.0,  0.0,  0.0,   0.0,    0.0, 1e4, 0.0])
+        scales = np.array([1.0, 1.0,  1.0, 1.0, 1.0, 1.0, 1.0, 2.0,  2.0, 100.0, 0.01, 1e6,   1.0,    1.0, 1e3, 1e-100])
         outs = np.array([rl.norm.pdf(x, loc, scale) for (x, loc, scale) in zip(xs, locs, scales)])
         refs = sc.norm.pdf(xs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))

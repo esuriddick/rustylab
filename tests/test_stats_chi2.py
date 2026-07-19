@@ -26,7 +26,7 @@ class TestChi2Examples:
     def test_pdf(self):
         assert rl.chi2.pdf(1.0, 2) == 0.3032653298563167
         assert rl.chi2.pdf(3.0, 4) == 0.16734762011132237
-        assert rl.chi2.pdf(5.0, 3, 1.0, 2.0) == 0.10377687435514855
+        assert rl.chi2.pdf(5.0, 3, 1.0, 2.0) == 0.10377687435514854
  
     def test_cdf(self):
         assert rl.chi2.cdf(2.0, 2) == 0.6321205588285577
@@ -169,10 +169,10 @@ class TestChi2RVS:
 #-----------------------------------------------------------------------------#
 class TestChi2PDF:
     def test_01(self):
-        xs     = np.array([1.0, 3.0, 5.0, 2.0, 0.5, 6.0,  4.0, 0.7, 10.0, -3.0, 0.0, 0.0, 3.3, 50.0, 0.2])
-        dfs    = np.array([2.0, 4.0, 3.0, 2.5, 1.5, 10.0, 0.5, 7.7, 100.0, 4.0, 2.0, 4.0, 5.0, 20.0, 3.0])
-        locs   = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 0.0,  0.0, 0.0,  0.0, -5.0, 0.0, 0.0, 0.5,  0.0, 0.0])
-        scales = np.array([1.0, 1.0, 2.0, 1.0, 1.0, 1.0,  3.0, 1.0,  1.0,  2.0, 5.0, 1.0, 1.7,  4.0, 1.0])
+        xs     = np.array([1.0, 3.0, 5.0, 2.0, 0.5, 6.0,  4.0, 0.7, 10.0, -3.0, 0.0, 0.0, 3.3, 50.0, 0.2, 1.44e-97])
+        dfs    = np.array([2.0, 4.0, 3.0, 2.5, 1.5, 10.0, 0.5, 7.7, 100.0, 4.0, 2.0, 4.0, 5.0, 20.0, 3.0, 2.0])
+        locs   = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 0.0,  0.0, 0.0,  0.0, -5.0, 0.0, 0.0, 0.5,  0.0, 0.0, 0.0])
+        scales = np.array([1.0, 1.0, 2.0, 1.0, 1.0, 1.0,  3.0, 1.0,  1.0,  2.0, 5.0, 1.0, 1.7,  4.0, 1.0, 1e-100])
         outs = np.array([rl.chi2.pdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
         refs = sc.chi2.pdf(xs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))

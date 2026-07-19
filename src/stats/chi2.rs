@@ -9,7 +9,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, MIN_POSITIVE, consts::LN_2};
+use core::f64::{INFINITY, consts::LN_2};
 use crate::special::{lgamma::lgamma, gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
 use crate::utils::rvs_gamma as gamma_rvs_func;
 
@@ -104,11 +104,7 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
             let log_pdf: f64 = z.ln().mul_add(a - 1.0, -lgamma(a)?) + z.mul_add(-0.5, -a * LN_2);
  
             // Safeguard: true density underflows the smallest representable positive f64
-            if log_pdf < MIN_POSITIVE.ln() {
-                0.0
-            } else {
-                log_pdf.exp() / scale
-            }
+            (log_pdf - scale.ln()).exp()
         }
     };
  
@@ -450,7 +446,7 @@ pub fn rvs_py(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u
 /// 0.16734762011132237
 ///
 /// >>> chi2.pdf(5.0, 3, 1.0, 2.0)
-/// 0.10377687435514855
+/// 0.10377687435514854
 /// ```
 ///
 /// ## References

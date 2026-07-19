@@ -9,10 +9,10 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NEG_INFINITY, MIN_POSITIVE};
+use core::f64::{INFINITY, NEG_INFINITY};
 use rayon::prelude::*;
 use fastrand::Rng;
-use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2, ONE_OVER_SQRT_2PI};
+use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2, ONE_OVER_SQRT_2PI, LN_SQRT_2PI};
 use crate::utils::{splitmix64, two_sum, two_prod, ziggurat_normal};
 use crate::special::erfc::erfc;
 
@@ -86,10 +86,10 @@ pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     let exponent: f64 = -0.5 * z * z;
 
     // Safeguard: true mathematical result is smaller than the smallest representable positive f64, so it underflows to zero
-    let result: f64 = if exponent < MIN_POSITIVE.ln() {
-        0.0
-    } else {
+    let result: f64 = if exponent > -700.0 {
         (ONE_OVER_SQRT_2PI / scale) * exponent.exp()
+    } else {
+        (exponent - scale.ln() - LN_SQRT_2PI).exp()
     };
     
     // Output(s)
