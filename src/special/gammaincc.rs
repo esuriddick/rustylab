@@ -66,7 +66,7 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 /// 
 /// >>> sp.gammaincc(0.1, 0.5)
-/// 0.05859755410986643
+/// 0.058597554109866445
 ///
 /// >>> sp.gammaincc(5, 1000)
 /// 0.0

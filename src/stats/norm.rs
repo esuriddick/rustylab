@@ -83,13 +83,16 @@ pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     } else {
         (x - loc) / scale
     };
-    let exponent: f64 = -0.5 * z * z;
 
     // Safeguard: true mathematical result is smaller than the smallest representable positive f64, so it underflows to zero
+    let (h, l): (f64, f64) = two_prod(z, z);
+    let exponent: f64 = -0.5 * h;
     let result: f64 = if exponent > -700.0 {
-        (ONE_OVER_SQRT_2PI / scale) * exponent.exp()
+        let e: f64 = exponent.exp();
+        let e_comp: f64 = (-e).mul_add(0.5 * l, e); // e·(1 − l/2) ≈ exp(-(h+l)/2)
+        (ONE_OVER_SQRT_2PI / scale) * e_comp
     } else {
-        (exponent - scale.ln() - LN_SQRT_2PI).exp()
+        ((-0.5_f64).mul_add(l, exponent) - scale.ln() - LN_SQRT_2PI).exp()
     };
     
     // Output(s)

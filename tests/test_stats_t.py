@@ -352,10 +352,10 @@ class TestTPPF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        qs     = np.array([1e-6, 1 - 1e-6, 0.00001, 0.99999, 0.0001,   0.5, 0.9999])
-        dfs    = np.array([ 5.0,      5.0,    10.0,    10.0,    0.05, 100.0,   1e6])
-        locs   = np.array([ 0.0,      0.0,     0.0,     0.0,  1000.0,   0.0,   0.0])
-        scales = np.array([ 1.0,      1.0,     1.0,     1.0,   100.0,   1e6,   1.0])
+        qs     = np.array([1e-6, 1 - 1e-6, 0.00001, 0.99999, 0.0001,   0.5, 0.9999, 0.5+1e-9, 0.5+1e-9])
+        dfs    = np.array([ 5.0,      5.0,    10.0,    10.0,    0.05, 100.0,   1e6, 1, 2])
+        locs   = np.array([ 0.0,      0.0,     0.0,     0.0,  1000.0,   0.0,   0.0, 0.0, 0.0])
+        scales = np.array([ 1.0,      1.0,     1.0,     1.0,   100.0,   1e6,   1.0, 1.0, 1.0])
         outs = np.array([rl.t.ppf(q, df, loc, scale) for (q, df, loc, scale) in zip(qs, dfs, locs, scales)])
         refs = sc.t.ppf(qs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -407,10 +407,10 @@ class TestTISF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        qs     = np.array([1 - 1e-6, 1e-6, 0.99999, 0.00001, 0.9999,   0.5, 0.0001])
-        dfs    = np.array([ 5.0,      5.0,    10.0,    10.0,    0.05, 100.0,   1e6])
-        locs   = np.array([ 0.0,      0.0,     0.0,     0.0,  1000.0,   0.0,   0.0])
-        scales = np.array([ 1.0,      1.0,     1.0,     1.0,   100.0,   1e6,   1.0])
+        qs     = np.array([1 - 1e-6, 1e-6, 0.99999, 0.00001, 0.9999,   0.5, 0.0001, 0.5+1e-9, 0.5+1e-9])
+        dfs    = np.array([ 5.0,      5.0,    10.0,    10.0,    0.05, 100.0,   1e6, 1, 2])
+        locs   = np.array([ 0.0,      0.0,     0.0,     0.0,  1000.0,   0.0,   0.0, 0.0, 0.0])
+        scales = np.array([ 1.0,      1.0,     1.0,     1.0,   100.0,   1e6,   1.0, 1.0, 1.0])
         outs = np.array([rl.t.isf(q, df, loc, scale) for (q, df, loc, scale) in zip(qs, dfs, locs, scales)])
         refs = sc.t.isf(qs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))

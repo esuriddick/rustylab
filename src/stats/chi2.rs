@@ -9,9 +9,9 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, consts::LN_2};
+use core::f64::INFINITY;
 use crate::special::{lgamma::lgamma, gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
-use crate::utils::rvs_gamma as gamma_rvs_func;
+use crate::utils::{rvs_gamma as gamma_rvs_func, log_prefactor};
 
 //-----------------------------------------------------------------------------#
 // ---- CHI-SQUARED DISTRIBUTION
@@ -99,9 +99,11 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         }
  
         // Interior z > 0: evaluate in log-space for numerical stability
-        //   ln f(z) = (k/2 - 1)·ln z − z/2 − (k/2)·ln 2 − lnΓ(k/2)
+        // The χ²(k) density is ½ · g(z/2; k/2) where g is the Gamma(k/2, 1) density,
+        // so route through the shared cancellation-free prefactor  log_prefactor(s, x) = ln(x^s·e^(−x)/Γ(s)):
+        //   f(z) = ½·exp(log_prefactor(a, z/2))/(z/2) = exp(log_prefactor(a, z/2))/z.
         else {
-            let log_pdf: f64 = z.ln().mul_add(a - 1.0, -lgamma(a)?) + z.mul_add(-0.5, -a * LN_2);
+            let log_pdf: f64 = log_prefactor(a, 0.5 * z, lgamma(a)?) - z.ln();
  
             // Safeguard: true density underflows the smallest representable positive f64
             (log_pdf - scale.ln()).exp()

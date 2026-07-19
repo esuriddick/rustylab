@@ -1,9 +1,11 @@
 #-----------------------------------------------------------------------------#
 # ---- INSTALLED MODULES
 #-----------------------------------------------------------------------------#
+import math
 import pytest
 from rustylab import stats as rl
 import numpy as np
+import mpmath as mp
 from scipy import stats as sc
 
 #-----------------------------------------------------------------------------#
@@ -167,6 +169,68 @@ class TestChi2RVS:
 #-----------------------------------------------------------------------------#
 # ---- CHI2.PDF(x, df, loc, scale)
 #-----------------------------------------------------------------------------#
+def _chi2_pdf_ref_scalar(x, df, loc=0.0, scale=1.0):
+    """Reference chi-squared pdf at a single point, returned as a Python float.
+    """
+    x = float(x)
+    df = float(df)
+    loc = float(loc)
+    scale = float(scale)
+ 
+    # Degenerate scale = +inf : the density is 0 everywhere.
+    if math.isinf(scale) and scale > 0.0:
+        return 0.0
+ 
+    z = (x - loc) / scale
+ 
+    # Below the support: f(x) = 0 for x < loc  (i.e. z < 0).
+    if z < 0.0:
+        return 0.0
+ 
+    # Lower boundary z = 0 (closed form; z^(k/2-1) is singular there):
+    #   +inf for df < 2,  0.5/scale for df == 2,  0 for df > 2.
+    if z == 0.0:
+        if df < 2.0:
+            return math.inf
+        elif df == 2.0:
+            return 0.5 / scale
+        else:
+            return 0.0
+ 
+    # Interior z > 0: evaluate the density exactly, then round once.
+    with mp.workdps(50):
+        a = mp.mpf(df) / 2                       # shape k/2
+        zz = mp.mpf(z)
+        # Standard chi2(df) density at z:  z^(a-1) e^(-z/2) / (2^a Gamma(a)),
+        # then the /scale Jacobian from the loc-scale transform.
+        val = (zz ** (a - 1)) * mp.e ** (-zz / 2) \
+            / (mp.mpf(2) ** a * mp.gamma(a)) / mp.mpf(scale)
+        try:
+            return float(val)               # underflow -> 0.0 automatically
+        except OverflowError:
+            return math.inf                 # overflow (e.g. df<2, z->0+) -> inf
+ 
+ 
+def chi2_pdf_ref(x, df, loc=0.0, scale=1.0):
+    """Vectorized reference. Accepts scalars or array-likes.
+     Returns a float for scalar input, else an ndarray of float64.
+    """
+    xb, dfb, locb, scaleb = np.broadcast_arrays(
+        np.asarray(x, dtype=float),
+        np.asarray(df, dtype=float),
+        np.asarray(loc, dtype=float),
+        np.asarray(scale, dtype=float),
+    )
+    out = np.empty(xb.shape, dtype=np.float64)
+    flat = out.ravel()
+    for i, (xi, di, li, si) in enumerate(
+        zip(xb.ravel(), dfb.ravel(), locb.ravel(), scaleb.ravel())
+    ):
+        flat[i] = _chi2_pdf_ref_scalar(xi, di, li, si)
+    if out.ndim == 0:
+        return float(out)
+    return out
+
 class TestChi2PDF:
     def test_01(self):
         xs     = np.array([1.0, 3.0, 5.0, 2.0, 0.5, 6.0,  4.0, 0.7, 10.0, -3.0, 0.0, 0.0, 3.3, 50.0, 0.2, 1.44e-97])
@@ -174,7 +238,7 @@ class TestChi2PDF:
         locs   = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 0.0,  0.0, 0.0,  0.0, -5.0, 0.0, 0.0, 0.5,  0.0, 0.0, 0.0])
         scales = np.array([1.0, 1.0, 2.0, 1.0, 1.0, 1.0,  3.0, 1.0,  1.0,  2.0, 5.0, 1.0, 1.7,  4.0, 1.0, 1e-100])
         outs = np.array([rl.chi2.pdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
-        refs = sc.chi2.pdf(xs, dfs, locs, scales)
+        refs = chi2_pdf_ref(xs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_02(self):
@@ -184,7 +248,7 @@ class TestChi2PDF:
         locs   = rng.uniform(-1000.0, 1000.0, 1000)
         scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.chi2.pdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
-        refs = sc.chi2.pdf(xs, dfs, loc=locs, scale=scales)
+        refs = chi2_pdf_ref(xs, dfs, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
@@ -193,7 +257,7 @@ class TestChi2PDF:
         locs   = np.array([0.0,  0.0, 0.0,     0.0,   0.0, 0.0,  0.0,  0.0,  0.0,  0.0,    0.0,    0.0,    0.0,     0.0])
         scales = np.array([1.0,  1.0, 1.0,     1.0,   1.0, 5.0,  1.0,  1.0,  1.0,  1.0,    1.0,    1.0,    1.0,     1.0])
         outs = np.array([rl.chi2.pdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
-        refs = sc.chi2.pdf(xs, dfs, loc=locs, scale=scales)
+        refs = chi2_pdf_ref(xs, dfs, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         # Below support: f(x) = 0 for x < loc
         assert rl.chi2.pdf(-1.0, 4.0, 0.0, 1.0) == 0.0

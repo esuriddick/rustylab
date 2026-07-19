@@ -285,15 +285,15 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         let target: f64 = if q > 0.5 { 1.0 - q } else { q };  // tail probability in (0, 0.5)
         let p: f64      = 2.0 * target;                       // two-tail probability in (0, 1)
 
-        // df = 1: exact closed form  t = cot(p·π/2)
+        // df = 1: exact closed form  t = cot(p·π/2) = tan((1 − p)·π/2)
         if (df - 1.0).abs() < EPSILON {
-            let angle: f64 = p * FRAC_PI_2;
-            result = (sign * scale).mul_add(angle.cos() / angle.sin(), loc);
+            result = (sign * scale).mul_add(((1.0 - p) * FRAC_PI_2).tan(), loc);
         }
 
-        // df = 2: exact closed form  t = sqrt(2 / (p·(2−p)) − 2)
+        // df = 2: exact closed form  t = sqrt[2 / (p·(2−p)) − 2] = sqrt[2·(1 − p)² / (p·(2 − p))]
         else if (df - 2.0).abs() < EPSILON {
-            result = (sign * scale).mul_add((2.0 / (p * (2.0 - p)) - 2.0).sqrt(), loc);
+            let t2: f64 = (1.0 - p).abs() * (2.0 / (p * (2.0 - p))).sqrt();
+            result = (sign * scale).mul_add(t2, loc);
         }
 
         // General case: invert the regularised incomplete beta function
@@ -384,15 +384,15 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         let target: f64 = if q < 0.5 { q } else { 1.0 - q };  // tail probability in (0, 0.5)
         let p: f64      = 2.0 * target;                       // two-tail probability in (0, 1)
 
-        // df = 1: exact closed form  t = cot(p·π/2)
+        // df = 1: exact closed form  t = cot(p·π/2) = tan((1 − p)·π/2)
         if (df - 1.0).abs() < EPSILON {
-            let angle: f64 = p * FRAC_PI_2;
-            result = (sign * scale).mul_add(angle.cos() / angle.sin(), loc);
+            result = (sign * scale).mul_add(((1.0 - p) * FRAC_PI_2).tan(), loc);
         }
 
-        // df = 2: exact closed form  t = sqrt(2 / (p·(2−p)) − 2)
+        // df = 2: exact closed form  t = sqrt[2 / (p·(2−p)) − 2] = sqrt[2·(1 − p)² / (p·(2 − p))]
         else if (df - 2.0).abs() < EPSILON {
-            result = (sign * scale).mul_add((2.0 / (p * (2.0 - p)) - 2.0).sqrt(), loc);
+            let t2: f64 = (1.0 - p).abs() * (2.0 / (p * (2.0 - p))).sqrt();
+            result = (sign * scale).mul_add(t2, loc);
         }
 
         // General case: invert the regularised incomplete beta function
@@ -799,6 +799,7 @@ pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
 /// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 /// * [Algorithm 396: Student's t-Quantiles](https://doi.org/10.1145/355598.355600)
+/// * [Sterbenz's lemma](https://en.wikipedia.org/wiki/Sterbenz_lemma)
 /// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 /// * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
 #[pyfunction(name = "ppf")]
@@ -852,6 +853,7 @@ pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 /// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 /// * [Algorithm 396: Student's t-Quantiles](https://doi.org/10.1145/355598.355600)
+/// * [Sterbenz's lemma](https://en.wikipedia.org/wiki/Sterbenz_lemma)
 /// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 /// * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
 #[pyfunction(name = "isf")]

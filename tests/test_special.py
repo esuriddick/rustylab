@@ -71,7 +71,7 @@ class TestExamples:
         assert rl.factorial(5) == 120.0
  
     def test_lfactorial(self):
-        assert rl.lfactorial(10) == 15.104412573075518
+        assert rl.lfactorial(10) == 15.104412573075516
         assert rl.lfactorial(30) == 74.65823634883016
         assert rl.lfactorial(5) == 4.787491742782046
  
@@ -86,7 +86,7 @@ class TestExamples:
         assert rl.gammainc(1.5, 2.5) == 0.8282028557032658
  
     def test_gammaincc(self):
-        assert rl.gammaincc(0.1, 0.5) == 0.05859755410986643
+        assert rl.gammaincc(0.1, 0.5) == 0.058597554109866445
         assert rl.gammaincc(5, 1000) == 0.0
         assert rl.gammaincc(1.5, 2.5) == 0.17179714429673326
  
