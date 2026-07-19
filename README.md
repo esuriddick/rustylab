@@ -65,20 +65,20 @@ Once installed, you can import the **RustyLab** library, any of its modules, or 
 
 RustyLab is designed to deliver **highly accurate and reproducible numerical results**. In practice, this means that values produced by RustyLab agree with trusted reference implementations to approximately **13–15 significant decimal digits** (≈ 99.999999999999% accuracy, where relative error is meaningful, or with a difference smaller or equal to 1e-15). This level of precision is consistent with the practical limits of double‑precision (f64) floating‑point arithmetic.
 
-To validate this level of accuracy:
-
-- Outputs are tested via **tolerance‑based comparisons** using `pytest.approx`.
-- The tolerance‑based checks make use of the following strict thresholds:
-  - Relative tolerance (rel): 1e-12
-  - Absolute tolerance (abs): 1e-15
-
-The tolerance‑based checks make use of both **relative** and **absolute** tolerances simultaneously, following the semantics of `pytest.approx`: a comparison passes if **either** the relative error or the absolute error is within the specified bounds. In practice, this means that values with a meaningful scale are validated to many significant digits via the relative tolerance, while near‑zero or scale‑free quantities are validated via a strict absolute error bound. In all cases, the tolerances are chosen to reflect the limits of double‑precision floating‑point arithmetic and to ensure numerically correct results.
-
-In addition, **every RustyLab function is systematically benchmarked against a trusted Python alternative** (such as mpmath, NumPy, SciPy, or equivalent reference implementations). This ensures that:
+**RustyLab functions are systematically benchmarked against a trusted Python alternative**, such as mpmath, NumPy, SciPy, or equivalent reference implementations. This ensures that:
 
 - Numerical results closely match established Python scientific computing standards.
 - Edge cases, including near‑zero values, very large magnitudes, and numerically sensitive operations, are handled consistently.
 - Any deviations from reference implementations are intentional, well‑understood, and documented.
+
+To validate this level of accuracy:
+
+- Outputs are tested via **tolerance‑based comparisons** using `pytest.approx`.
+- The tolerance‑based checks make use of the following strict thresholds:
+  - Relative tolerance: 1e-12
+  - Absolute tolerance: 1e-15
+
+The tolerance‑based checks make use of both **relative** and **absolute** tolerances simultaneously, following the semantics of `pytest.approx`: a comparison passes if **either** the relative error or the absolute error is within the specified bounds. In practice, this means that values with a meaningful scale are validated to many significant digits via the relative tolerance, while near‑zero or scale‑free quantities are validated via a strict absolute error bound. In all cases, the tolerances are chosen to reflect the limits of double‑precision floating‑point arithmetic and to ensure numerically correct results.
 
 By combining high‑precision testing, strict absolute and relative error bounds, and direct comparison against well‑known Python libraries, **RustyLab provides transparent and verifiable numerical accuracy** suitable for both general‑purpose computation and demanding scientific workloads.
 
