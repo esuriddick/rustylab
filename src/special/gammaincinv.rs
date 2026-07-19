@@ -186,7 +186,7 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                 }
  
                 // Tolerance reached — the normal exit.
-                if dx.abs() <= 4.0 * EPSILON * x.abs() {
+                if dx.abs() <= EPSILON * x.abs() {
                     converged = true;
                     break;
                 }
@@ -246,13 +246,13 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 ///
 /// >>> sp.gammaincinv(2, 0.5)
-/// 1.678346990016661
+/// 1.6783469900166605
 ///
 /// >>> sp.gammaincinv(0.5, 0.9)
-/// 1.3527717270477084
+/// 1.3527717270477055
 ///
 /// >>> sp.gammaincinv(3, 1e-06)
-/// 0.0182542829632793
+/// 0.01825428296327929
 /// ```
 ///
 /// ## References

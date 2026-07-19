@@ -72,7 +72,7 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// 0.0
 ///
 /// >>> sp.gammaincc(1.5, 2.5)
-/// 0.1717971442967342
+/// 0.17179714429673326
 /// ```
 /// 
 /// ## References

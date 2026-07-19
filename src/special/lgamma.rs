@@ -9,6 +9,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use core::f64::{NAN, INFINITY, consts::PI};
 use crate::constants::{LN_PI, LN_2_SQRT_E_OVER_PI, LN_2PI};
+use crate::utils::lgam1p;
 
 //-----------------------------------------------------------------------------#
 // ---- NATURAL LOGARITHM GAMMA FUNCTION
@@ -81,6 +82,14 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
             }
             s += cs + ccs;
             s
+        }
+
+        // Near the zeros, route through the lnΓ(1+a) series for full relative accuracy when x≈1 (almost full for x≈2)
+        // NOTE: this 0.25 must stay ≤ lgam1p's series domain (|a| ≤ 0.25, utils.rs); a wider bound makes lgam1p fall back to lgamma(1+a) and recurse on the same x.
+        _ if (x - 1.0).abs() <= 0.25 => lgam1p(x - 1.0)?,
+        _ if (x - 2.0).abs() <= 0.25 => {
+            let e: f64 = x - 2.0;
+            e.ln_1p() + lgam1p(e)?   // lnΓ(2+e) = ln(1+e) + lnΓ(1+e)
         }
 
         // Sterling's approximation (x > 171.6243769563027 -> SciPy's threshold)

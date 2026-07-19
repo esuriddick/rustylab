@@ -153,7 +153,7 @@ pub fn log1pmx(t: f64) -> f64 {
 // catastrophic cancellation when `s` and `x` are both large and close.
 pub fn log_prefactor(s: f64, x: f64, lgamma_s: f64) -> f64 {
     // For moderate sizes of s and x, the direct form is fine.
-    if s < 64.0 || x < 64.0 {
+    if s < 32.0 || x < 32.0 {
         s.mul_add(x.ln(), -x) - lgamma_s
     } else {
         // s·ln(x) - x - lnΓ(s)
@@ -168,7 +168,8 @@ pub fn log_prefactor(s: f64, x: f64, lgamma_s: f64) -> f64 {
             - inv_s / 12.0
             + inv_s * inv_s2 / 360.0
             - inv_s * inv_s2 * inv_s2 / 1260.0
-            + inv_s * inv_s2 * inv_s2 * inv_s2 / 1680.0;
+            + inv_s * inv_s2 * inv_s2 * inv_s2 / 1680.0
+            - inv_s * inv_s2 * inv_s2 * inv_s2 * inv_s2 / 1188.0;
  
         s.mul_add(log1pmx(t), stirling_corr)
     }
@@ -313,72 +314,26 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: f64) -> PMFResult<(f64, f64)> 
     if x == 0.0 {
         return Ok((1.0, NEG_INFINITY));
     }
- 
+
     // Shared, cancellation-free prefactor — computed once, reused by both the
     // series/continued-fraction value and (by the caller) the density.
     let log_pref: f64 = log_prefactor(s, x, lgamma_s);
     let pref: f64 = log_pref.exp();
- 
-    let result: f64 = if x <= s + 1.0 {
-        if x <= 1.1 {
-            // Direct upper-tail series (DLMF 8.7.3) — avoids forming 1 - P where
-            // the cancellation would otherwise destroy the deep tail.
-            igamc_series(s, x, lgamma_s)?
-        } else {
-            // Series expansion for the lower incomplete gamma, then Q = 1 - P.
-            let mut sum: f64 = 1.0 / s;
-            let mut cs:  f64 = 0.0;  // First-level compensation
-            let mut ccs: f64 = 0.0;  // Second-level compensation
-            let mut term: f64 = sum;
-            let mut fi:  f64 = 1.0;  // Counter carried as f64
- 
-            loop {
-                term *= x / (s + fi);
- 
-                // First-level compensation (Kahan-Babuška-Neumaier)
-                let mut t: f64 = sum + term;
-                let c: f64 = if sum.abs() >= term.abs() {
-                    (sum - t) + term
-                } else {
-                    (term - t) + sum
-                };
-                sum = t;
- 
-                // Second-level compensation (iterative Kahan-Babuška)
-                t = cs + c;
-                let cc: f64 = if cs.abs() >= c.abs() {
-                    (cs - t) + c
-                } else {
-                    (c - t) + cs
-                };
-                cs = t;
-                ccs += cc;
- 
-                let comp: f64 = sum + cs + ccs;
-                let r: f64 = x / (s + fi + 1.0);
-                let tail: f64 = if r < 1.0 {
-                    term.abs() * r / (1.0 - r)
-                } else {
-                    INFINITY
-                };
-                if tail < EPSILON * comp.abs() {
-                    break;
-                }
-                fi += 1.0;
-            }
-            let sum_compensated: f64 = sum + cs + ccs;
-            1.0 - sum_compensated * pref
-        }
- 
-    } else {
+
+    let result: f64 = if x <= 1.1 {
+        // Direct upper-tail series (DLMF 8.7.3) — avoids forming 1 - P where
+        // the cancellation would otherwise destroy the deep tail.
+        igamc_series(s, x, lgamma_s)?
+
+    } else if x > s {
         // Continued fraction (Lentz's algorithm) for the upper incomplete gamma
-        // (x > s + 1) — returns Q directly.
-        let mut b: f64 = x + 1.0 - s;
+        // — returns Q directly.
+        let mut b: f64 = x + 1.0 - s;      // x > s  =>  b > 1, bounded away from 0
         let mut c: f64 = 1.0 / MIN_POSITIVE;
         let mut d: f64 = 1.0 / b;
         let mut h: f64 = d;
         let mut fi: f64 = 1.0; // Counter carried as f64
- 
+
         loop {
             let an: f64 = fi * (s - fi);
             b += 2.0;
@@ -398,11 +353,56 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: f64) -> PMFResult<(f64, f64)> 
             }
             fi += 1.0;
         }
- 
+
         // Value of the upper incomplete gamma.
         h * pref
+
+    } else {
+        // Band 1.1 < x <= s: lower-incomplete-gamma series, then Q = 1 - P.
+        let mut sum: f64 = 1.0 / s;
+        let mut cs:  f64 = 0.0;  // First-level compensation
+        let mut ccs: f64 = 0.0;  // Second-level compensation
+        let mut term: f64 = sum;
+        let mut fi:  f64 = 1.0;  // Counter carried as f64
+
+        loop {
+            term *= x / (s + fi);
+
+            // First-level compensation (Kahan-Babuška-Neumaier)
+            let mut t: f64 = sum + term;
+            let c: f64 = if sum.abs() >= term.abs() {
+                (sum - t) + term
+            } else {
+                (term - t) + sum
+            };
+            sum = t;
+
+            // Second-level compensation (iterative Kahan-Babuška)
+            t = cs + c;
+            let cc: f64 = if cs.abs() >= c.abs() {
+                (cs - t) + c
+            } else {
+                (c - t) + cs
+            };
+            cs = t;
+            ccs += cc;
+
+            let comp: f64 = sum + cs + ccs;
+            let r: f64 = x / (s + fi + 1.0);
+            let tail: f64 = if r < 1.0 {
+                term.abs() * r / (1.0 - r)
+            } else {
+                INFINITY
+            };
+            if tail < EPSILON * comp.abs() {
+                break;
+            }
+            fi += 1.0;
+        }
+        let sum_compensated: f64 = sum + cs + ccs;
+        1.0 - sum_compensated * pref
     };
- 
+
     Ok((result, log_pref))
 }
 

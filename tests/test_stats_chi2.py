@@ -50,7 +50,7 @@ class TestChi2Examples:
  
     def test_median(self):
         assert rl.chi2.median(2.0) == 1.3862943611198906
-        assert rl.chi2.median(4.0) == 3.356693980033322
+        assert rl.chi2.median(4.0) == 3.356693980033321
         assert rl.chi2.median(3.0, 1.0, 2.0) == 5.7319477687506835
  
     def test_mean(self):
@@ -69,9 +69,9 @@ class TestChi2Examples:
         assert rl.chi2.std(3.0, 1.0, 2.0) == 4.898979485566356
  
     def test_interval(self):
-        assert rl.chi2.interval(0.95, 4.0) == (0.4844185570879301, 11.143286781877796)
+        assert rl.chi2.interval(0.95, 4.0) == (0.4844185570879301, 11.143286781877794)
         assert rl.chi2.interval(0.99, 10.0, 2.0, 1.0) == (4.15585648130464, 27.18817957197117)
-        assert rl.chi2.interval(0.90, 3.0, 0.0, 2.0) == (0.7036926354985432, 15.629455806502353)
+        assert rl.chi2.interval(0.90, 3.0, 0.0, 2.0) == (0.7036926354985432, 15.629455806502351)
 
 #-----------------------------------------------------------------------------#
 # ---- CHI2.RVS(df, loc, scale, size, random_state)

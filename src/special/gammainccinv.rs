@@ -191,7 +191,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
                 }
  
                 // Tolerance reached — the normal exit.
-                if dx.abs() <= 4.0 * EPSILON * x.abs() {
+                if dx.abs() <= EPSILON * x.abs() {
                     converged = true;
                     break;
                 }
@@ -255,7 +255,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
 /// 1.6783469900166605
 ///
 /// >>> sp.gammainccinv(0.5, 0.1)
-/// 1.3527717270477084
+/// 1.352771727047705
 ///
 /// >>> sp.gammainccinv(3, 1e-06)
 /// 19.12916818860484

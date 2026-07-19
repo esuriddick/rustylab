@@ -75,22 +75,25 @@ where
     }
  
     // Final summation
-    let n: usize = partials.len();
-    let result: f64 = match n {
-        0 => 0.0,
-        1 => partials[0],
-        _ => {
-            let (hi, lo) = two_sum(partials[n - 1], partials[n - 2]);
-            if lo == 0.0 {
-                hi
-            } else {
-                let lo: f64 = partials[..n - 2]
-                    .iter()
-                    .copied()
-                    .fold(lo, |acc, p| acc + p);
-                hi + lo
-            }
+    let mut n: usize = partials.len();
+    let result: f64 = if n == 0 { 0.0 } else {
+        let mut hi: f64 = partials[n - 1];
+        let mut lo: f64 = 0.0;
+        while n > 1 {
+            n -= 1;
+            let (s, e) = two_sum(hi, partials[n - 1]);
+            hi = s;
+            lo = e;
+            if lo != 0.0 { break; }
         }
+        // Round-half-even across partials
+        if n > 1 && ((lo < 0.0 && partials[n - 2] < 0.0)
+                || (lo > 0.0 && partials[n - 2] > 0.0)) {
+            let y: f64 = 2.0 * lo;
+            let x2: f64 = hi + y;
+            if y == x2 - hi { hi = x2; }
+        }
+        hi
     };
  
     // Output(s)
