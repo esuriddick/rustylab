@@ -332,13 +332,21 @@ pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
     let mut k: i64 = ((mu * v.powi(3)).floor() as i64).max(loc);
 
     // 02. Refine by Sequential CDF Search
+    const RESYNC_INTERVAL: u64 = 32;
     let mut cdf_k: f64 = cdf(k, mu, loc)?;
     let mut pmf_k: f64 = pmf(k, mu, loc)?;
+    let mut steps: u64 = 0;
     if cdf_k < q {
         loop {
             k += 1;
-            pmf_k *= mu / (k - loc) as f64;
-            cdf_k += pmf_k;
+            steps += 1;
+            if steps % RESYNC_INTERVAL == 0 {
+                cdf_k = cdf(k, mu, loc)?;
+                pmf_k = pmf(k, mu, loc)?;
+            } else {
+                pmf_k *= mu / (k - loc) as f64;
+                cdf_k += pmf_k;
+            }
             if cdf_k >= q {
                 result = k as f64;
                 break;
@@ -350,12 +358,17 @@ pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
                 result = k as f64;
                 break;
             }
+            steps += 1;
+            if steps % RESYNC_INTERVAL == 0 {
+                cdf_k = cdf(k, mu, loc)?;
+                pmf_k = pmf(k, mu, loc)?;
+            }
             cdf_k -= pmf_k;
             if cdf_k < q {
                 result = k as f64;
                 break;
             }
-            pmf_k *= (k - loc) as f64 / mu; 
+            pmf_k *= (k - loc) as f64 / mu;
             k -= 1;
         }
     }

@@ -9,7 +9,6 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::EPSILON;
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
@@ -145,9 +144,18 @@ pub fn ppf(q: f64, low: i64, high: i64, loc: i64) -> PMFResult<i64> {
         1.0 => high,
 
         _ => {
-            let product: f64 = q * (high - low + 1) as f64;
-            let tolerance: f64 = product.abs() * EPSILON * 4.0;
-            (product - tolerance).ceil() as i64 + low - 1
+            let n: f64 = (high - low + 1) as f64;
+            let mut cand: i64 = (q * n).ceil() as i64 + low - 1;
+            cand = cand.clamp(low, high);
+
+            while cand > low && cdf(cand - 1, low, high, 0)? >= q {
+                cand -= 1;
+            }
+            while cand < high && cdf(cand, low, high, 0)? < q {
+                cand += 1;
+            }
+
+            cand
         }
     };
 
