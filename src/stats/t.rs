@@ -15,7 +15,7 @@ use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
 use crate::optimize::newton::newton;
 use crate::special::{betainc::betainc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::lbeta};
-use crate::utils::{rvs_gamma as gamma_rvs_func, splitmix64, ziggurat_normal};
+use crate::utils::{splitmix64, ziggurat_normal, marsaglia_tsang_gamma};
 
 //-----------------------------------------------------------------------------#
 // ---- STUDENT'S T DISTRIBUTION
@@ -65,9 +65,17 @@ pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
                         // Z ~ N(0, 1)
                         let z: f64 = ziggurat_normal(&mut rng);
 
-                        // V ~ 2 * Chi-squared(df) = 2 * Gamma(df/2, scale = 1)
-                        let gamma_standard: f64 = gamma_rvs_func(half_df, 0.0, 1.0, 1, Some(rng.get_seed())).unwrap()[0];
-                        let v: f64 = 2.0 * gamma_standard;
+                        // G ~ Gamma(df/2, scale = 1)
+                        let g: f64 = if half_df < 1.0 {
+                            let boosted: f64 = marsaglia_tsang_gamma(half_df + 1.0, &mut rng);
+                            let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
+                            boosted * u.powf(1.0 / half_df)
+                        } else {
+                            marsaglia_tsang_gamma(half_df, &mut rng)
+                        };
+
+                        // V ~ Chi-squared(df) = 2 * Gamma(df/2, scale = 1)
+                        let v: f64 = 2.0 * g;
 
                         // T = Z / sqrt(V / df)
                         let t: f64 = z / (v / df).sqrt();
@@ -287,7 +295,12 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
         // df = 1: exact closed form  t = cot(p·π/2) = tan((1 − p)·π/2)
         if (df - 1.0).abs() < EPSILON {
-            result = (sign * scale).mul_add(((1.0 - p) * FRAC_PI_2).tan(), loc);
+            let t1: f64 = if p <= 0.5 {
+                (p * FRAC_PI_2).tan().recip()
+            } else {
+                ((1.0 - p) * FRAC_PI_2).tan()
+            };
+            result = (sign * scale).mul_add(t1, loc);
         }
 
         // df = 2: exact closed form  t = sqrt[2 / (p·(2−p)) − 2] = sqrt[2·(1 − p)² / (p·(2 − p))]
@@ -386,7 +399,12 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
         // df = 1: exact closed form  t = cot(p·π/2) = tan((1 − p)·π/2)
         if (df - 1.0).abs() < EPSILON {
-            result = (sign * scale).mul_add(((1.0 - p) * FRAC_PI_2).tan(), loc);
+            let t1: f64 = if p <= 0.5 {
+                (p * FRAC_PI_2).tan().recip()
+            } else {
+                ((1.0 - p) * FRAC_PI_2).tan()
+            };
+            result = (sign * scale).mul_add(t1, loc);
         }
 
         // df = 2: exact closed form  t = sqrt[2 / (p·(2−p)) − 2] = sqrt[2·(1 − p)² / (p·(2 − p))]
@@ -588,17 +606,17 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 /// >>> from rustylab.stats import t
 /// 
 /// >>> t.rvs(10.0, 0.0, 1.0, 5, 123).to_list()
-/// [1.7814432206934414,
-/// 1.3666908599972822,
-/// 0.6633121606376262,
-/// 0.13450806578119137,
-/// -1.14376342109923]
+/// [1.5680702373131492,
+/// 0.12189640391790495,
+/// 0.16324109657746308,
+/// 0.369290223368204,
+/// -1.5298897002710081]
 ///
 /// >>> t.rvs(5.0, -10.0, 1.0, 1, 123).to_list()
-/// [-8.21592992286194]
+/// [-8.509290713506259]
 ///
 /// >>> t.rvs(2, 0, 2, random_state = 123).to_list()
-/// [2.501753066244408]
+/// [2.7817783718359705]
 /// ```
 ///
 /// ## References

@@ -8,7 +8,9 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::NAN;
+use crate::constants::LN_SQRT_2PI;
 use crate::special::{lfactorial::lfactorial, lgamma::lgamma};
+use crate::utils::cloader_stirlerr;
 
 //-----------------------------------------------------------------------------#
 // ---- NATURAL LOGARITHM BETA FUNCTION
@@ -32,7 +34,20 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
 
     // Engine
     let result: f64;
-    if a.fract() == 0.0 && b.fract() == 0.0 {
+    let (small, big) = if a <= b { (a, b) } else { (b, a) };
+
+    if small >= 16.0 {
+        let ratio: f64 = small / (small + big);
+        let corr: f64 = cloader_stirlerr(small) + cloader_stirlerr(big)
+                      - cloader_stirlerr(small + big);
+ 
+        result = (-0.5_f64).mul_add(big.ln(), LN_SQRT_2PI)
+            + corr
+            + (small - 0.5) * ratio.ln()
+            + big * (-ratio).ln_1p();
+    }
+
+    else if a.fract() == 0.0 && b.fract() == 0.0 {
         let (big, small) = if a >= b { (a, b) } else { (b, a) };
 
         if big > 1e3 && small < big * 1e-3 {
@@ -131,7 +146,7 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
 /// -2.9957322735539904
 /// 
 /// >>> sp.lbeta(175, 200)
-/// -260.4447204826197
+/// -260.44472048261986
 /// 
 /// >>> sp.lbeta(5, 3)
 /// -4.653960350157524

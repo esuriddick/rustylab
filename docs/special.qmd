@@ -334,7 +334,7 @@ The value of the Beta function given the parameters `a` and `b` as a `f64`.
 0.05
 
 >>> sp.beta(175, 200)
-7.767746671881509e-114
+7.767746671880183e-114
 
 >>> sp.beta(5, 3)
 0.009523809523809525
@@ -377,7 +377,7 @@ The value of the natural logarithm of the Beta function given the parameters `a`
 -2.9957322735539904
 
 >>> sp.lbeta(175, 200)
--260.4447204826197
+-260.44472048261986
 
 >>> sp.lbeta(5, 3)
 -4.653960350157524

@@ -459,7 +459,7 @@ pub fn sf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 
         _ if k_shifted < 0 => 1.0,
 
-        _ if k_shifted <= TAIL_SUM_CUTOFF - 1 => {
+        _ if (n as i64 - k_shifted) <= TAIL_SUM_CUTOFF => {
             tail_sum(k_shifted + 1, n as i64, n, p)?
         },
 

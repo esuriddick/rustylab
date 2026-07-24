@@ -8,7 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::NAN;
-use crate::special::{lgamma::lgamma, factorial::factorial};
+use crate::special::{lbeta::lbeta, factorial::factorial};
 
 //-----------------------------------------------------------------------------#
 // ---- BETA FUNCTION
@@ -37,24 +37,7 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
     }
 
     else {
-        // Asymptotic expansion of ln B(big, small) to avoid catastrophic cancellation
-        let (big, small) = if a >= b { (a, b) } else { (b, a) };
-        if big > 1e3 && small < big * 1e-3 {
-            let x: f64 = big;
-            let d: f64 = small;
-            let xd: f64 = x + d;
-
-            let lgamma_diff: f64 =
-                (-d).mul_add(x.ln(), d)                  // -d*ln(x) + d
-                - (x + d - 0.5) * (d / x).ln_1p()             // -(x+d-0.5)*ln1p(d/x)
-                + (1.0 / 12.0)  * (d / (x * xd))              // 1/(12x) - 1/(12(x+d))
-                - (1.0 / 360.0) * (1.0 / x.powi(3) - 1.0 / xd.powi(3))
-                + (1.0 / 1260.0)* (1.0 / x.powi(5) - 1.0 / xd.powi(5));
-
-            result = (lgamma(small)? + lgamma_diff).exp();
-        } else {
-            result = (lgamma(a)? + lgamma(b)? - lgamma(a + b)?).exp();
-        }
+        result = lbeta(a, b)?.exp();
     }
 
     // Output(s)
@@ -86,7 +69,7 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 /// 0.05
 /// 
 /// >>> sp.beta(175, 200)
-/// 7.767746671881509e-114
+/// 7.767746671880183e-114
 /// 
 /// >>> sp.beta(5, 3)
 /// 0.009523809523809525

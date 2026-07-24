@@ -27,12 +27,12 @@ class TestExamples:
 
     def test_beta(self):
         assert rl.beta(1, 20) == 0.05
-        assert rl.beta(175, 200) == 7.767746671881509e-114
+        assert rl.beta(175, 200) == 7.767746671880183e-114
         assert rl.beta(5, 3) == 0.009523809523809525
  
     def test_lbeta(self):
         assert rl.lbeta(1, 20) == -2.9957322735539904
-        assert rl.lbeta(175, 200) == -260.4447204826197
+        assert rl.lbeta(175, 200) == -260.44472048261986
         assert rl.lbeta(5, 3) == -4.653960350157524
  
     def test_betainc(self):

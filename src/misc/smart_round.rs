@@ -45,7 +45,7 @@ pub fn smart_round(x: f64, k: i32) -> PMFResult<f64> {
 
         // Step 05: If meaningful decimals < k - 2 (to avoid to consider useful when the 14th decimal is a zero)
         // rounding helped → use rounded; otherwise → keep original
-        if meaningful < (k - 2) as usize {
+        if meaningful < (k as i64 - 2).max(0) as usize {
             result = rounded;
         } else {
             result = x;

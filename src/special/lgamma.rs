@@ -9,6 +9,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use core::f64::{NAN, INFINITY, consts::PI};
 use crate::constants::{LN_PI, LN_2_SQRT_E_OVER_PI, LN_2PI};
+use crate::special::lfactorial::lfactorial;
 use crate::utils::lgam1p;
 
 //-----------------------------------------------------------------------------#
@@ -49,40 +50,7 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
     // Engine
     let result: f64 = match x {
         // Integer case
-        _ if x.fract() == 0.0 && x <= 171.0 => {
-            // Iterative Kahan-Babuška-Neumaier compensated sum for s
-            let n: u64 = x as u64;
-            let mut s: f64 = 0.0;
-            let mut cs: f64 = 0.0;  // First-level compensation
-            let mut ccs: f64 = 0.0; // Second-level compensation
-
-            for k in 1..n {
-                let cc: f64;
-                let term: f64 = (k as f64).ln();
-                let mut t: f64 = s + term;
-                
-                // First-level compensation (Kahan-Babuška-Neumaier)
-                let c: f64 = if s.abs() >= term.abs() {
-                    (s - t) + term
-                } else {
-                    (term - t) + s
-                };
-                s = t;
-
-                // Second-level compensation (iterative Kahan-Babuška)
-                t = cs + c;
-                if cs.abs() >= c.abs() {
-                    cc = (cs - t) + c;
-                } else {
-                    cc = (c - t) + cs;
-                }
-                cs = t;
-                ccs += cc;
-                
-            }
-            s += cs + ccs;
-            s
-        }
+        _ if x.fract() == 0.0 && x <= 171.0 => lfactorial(x - 1.0)?,
 
         // Near the zeros, route through the lnΓ(1+a) series for full relative accuracy when x≈1 (almost full for x≈2)
         // NOTE: this 0.25 must stay ≤ lgam1p's series domain (|a| ≤ 0.25, utils.rs); a wider bound makes lgam1p fall back to lgamma(1+a) and recurse on the same x.
