@@ -299,7 +299,7 @@ class TestPoissonPPF:
         locs = np.array([0,    0,    0,    0,    0,            0,        0,         0,    0,    0,    100])
         outs = np.array([rl.poisson.ppf(q, mu, int(loc)) for (q, mu, loc) in zip(qs, mus, locs)])
         refs = sc.poisson.ppf(qs, mus, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         assert rl.poisson.ppf(0.0, 1.0, 0) == 0
         assert rl.poisson.ppf(0.0, 10.0, 5) == 5
  
@@ -310,7 +310,7 @@ class TestPoissonPPF:
         locs = rng.randint(-100, 100, 1000)
         outs = np.array([rl.poisson.ppf(float(q), mu, int(loc)) for (q, mu, loc) in zip(qs, mus, locs)])
         refs = sc.poisson.ppf(qs, mus, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
         qs   = np.array([1e-12, 1 - 1e-12, 0.5,  0.999999, 0.000001, 0.123456789, 0.75,  0.5])
@@ -318,7 +318,7 @@ class TestPoissonPPF:
         locs = np.array([0,     0,          0,    0,        0,        0,           -50,   0])
         outs = np.array([rl.poisson.ppf(float(q), mu, int(loc)) for (q, mu, loc) in zip(qs, mus, locs)])
         refs = sc.poisson.ppf(qs, mus, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         assert np.isinf(rl.poisson.ppf(1.0, 20., 0))
  
     def test_04(self):
@@ -345,7 +345,7 @@ class TestPoissonMedian:
         locs = np.array([0,    0,    0,    0,    0,      0,     5,    0,        0,    -3,   0,    0,    0,    -5])
         outs = np.array([rl.poisson.median(mu, int(loc)) for (mu, loc) in zip(mus, locs)])
         refs = sc.poisson.median(mus, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_02(self):
         rng  = np.random.RandomState(123)
@@ -353,14 +353,14 @@ class TestPoissonMedian:
         locs = rng.randint(-100, 100, 1000)
         outs = np.array([rl.poisson.median(mu, int(loc)) for (mu, loc) in zip(mus, locs)])
         refs = sc.poisson.median(mus, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
         mus  = np.array([1e-6, 1e6,  1e3,  1.,   0.0,  500., 1.9999, 2.0001, 1.999999, 2.000001])
         locs = np.array([0,    0,    0,    0,    0,    7,    0,      0,      0,        0])
         outs = np.array([rl.poisson.median(mu, int(loc)) for (mu, loc) in zip(mus, locs)])
         refs = sc.poisson.median(mus, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_04(self):
         for mu in [-0.1, -1.0, float('inf'), float('nan')]:

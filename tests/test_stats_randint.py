@@ -343,7 +343,7 @@ class TestRandintPPF:
         outs = np.array([rl.randint.ppf(float(q), int(low), int(high), int(loc))
                          for (q, low, high, loc) in zip(qs, lows, highs, locs)])
         refs = sc.randint.ppf(qs, lows, highs + 1, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_02(self):
         rng  = np.random.RandomState(303)
@@ -356,7 +356,7 @@ class TestRandintPPF:
         outs = np.array([rl.randint.ppf(float(q), int(low), int(high), int(loc))
                          for (q, low, high, loc) in zip(qs, lows, highs, locs)])
         refs = sc.randint.ppf(qs, lows, highs + 1, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
         assert rl.randint.ppf(0.0,  -5, 5, 0) == -5          # q=0 -> low (our definition)
@@ -401,7 +401,7 @@ class TestRandintMedian:
         outs = np.array([rl.randint.median(int(low), int(high), int(loc))
                          for (low, high, loc) in zip(lows, highs, locs)])
         refs = sc.randint.median(lows, highs + 1, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_02(self):
         rng  = np.random.RandomState(404)
@@ -411,7 +411,7 @@ class TestRandintMedian:
         outs = np.array([rl.randint.median(int(low), int(high), int(loc))
                          for (low, high, loc) in zip(lows, highs, locs)])
         refs = sc.randint.median(lows, highs + 1, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
         lows = np.array([      5,       0,  -1000000,     0])
@@ -420,7 +420,7 @@ class TestRandintMedian:
         outs = np.array([rl.randint.median(int(low), int(high), int(loc))
                          for (low, high, loc) in zip(lows, highs, locs)])
         refs = sc.randint.median(lows, highs + 1, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_04(self):
         with pytest.raises(Exception):

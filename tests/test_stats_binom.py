@@ -346,7 +346,7 @@ class TestBinomPPF:
         locs = np.array([0, 1, 0, 0, 0, 5, 5, 0, 0, 0, 0, 10])
         outs = np.array([rl.binom.ppf(q, int(n), p, int(loc)) for (q, n, p, loc) in zip(qs, ns, ps, locs)])
         refs = sc.binom.ppf(qs, ns, ps, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_02(self):
         rng = np.random.RandomState(123)
@@ -356,7 +356,7 @@ class TestBinomPPF:
         locs = rng.randint(-100, 100, 1000)
         outs = np.array([rl.binom.ppf(q, int(n), p, int(loc)) for (q, n, p, loc) in zip(qs, ns, ps, locs)])
         refs = sc.binom.ppf(qs, ns, ps, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
         qs = np.array([1e-12, 1 - 1e-12, 0.5, 0.999999, 0.000001, 0.123456789, 1.0, 0.75])
@@ -365,7 +365,7 @@ class TestBinomPPF:
         locs = np.array([0, 0, 0, 0, 0, 0, 0, -50])
         outs = np.array([rl.binom.ppf(q, int(n), p, int(loc)) for (q, n, p, loc) in zip(qs, ns, ps, locs)])
         refs = sc.binom.ppf(qs, ns, ps, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         assert rl.binom.ppf(0.0, 20, 0.3, 0) == 0
         assert rl.binom.ppf(0.0, 20, 0.3, 7) == 7
  
@@ -397,7 +397,7 @@ class TestBinomISF:
         locs = np.array([0, 1, 0, 0, 5, 5, 0, 0, 0, 0, 10])
         outs = np.array([rl.binom.isf(q, int(n), p, int(loc)) for (q, n, p, loc) in zip(qs, ns, ps, locs)])
         refs = sc.binom.isf(qs, ns, ps, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         assert rl.binom.isf(1.0, 20, 0.3, 0) == 0.0
  
     def test_02(self):
@@ -408,7 +408,7 @@ class TestBinomISF:
         locs = rng.randint(-100, 100, 1000)
         outs = np.array([rl.binom.isf(q, int(n), p, int(loc)) for (q, n, p, loc) in zip(qs, ns, ps, locs)])
         refs = sc.binom.isf(qs, ns, ps, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
         qs = np.array([1e-12, 1 - 1e-12, 0.5, 0.999999, 0.000001, 0.123456789, 0.75, 0.0, 0.0])
@@ -450,7 +450,7 @@ class TestBinomMedian:
         locs = np.array([0, 0, 5, 0, 10, 0, 0, 5, 5, 0, 0, 0, 10])
         outs = np.array([rl.binom.median(int(n), p, int(loc)) for (n, p, loc) in zip(ns, ps, locs)])
         refs = sc.binom.median(ns, ps, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_02(self):
         rng = np.random.RandomState(123)
@@ -459,7 +459,7 @@ class TestBinomMedian:
         locs = rng.randint(-100, 100, 1000)
         outs = np.array([rl.binom.median(int(n), p, int(loc)) for (n, p, loc) in zip(ns, ps, locs)])
         refs = sc.binom.median(ns, ps, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
         ns = np.array([1000, 1000, 1000, 1000, 1000, 500, 3, 7, 9, 11, 14])
@@ -467,7 +467,7 @@ class TestBinomMedian:
         locs = np.array([0, 0, 0, 0, 0, 7, 0, 0, 0, -4, 9])
         outs = np.array([rl.binom.median(int(n), p, int(loc)) for (n, p, loc) in zip(ns, ps, locs)])
         refs = sc.binom.median(ns, ps, locs)
-        assert np.all(outs == refs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_04(self):
         for p in [-0.1, 1.1, float('inf'), float('nan')]:

@@ -131,10 +131,39 @@ pub fn ppf(q: f64, p: f64, loc: i64) -> PMFResult<i64> {
     }
 
     // Engine
-    let result: i64 = match q {
-        _ if q < 1.0 - p => loc,
+    let at_lower: bool = if p >= 0.5 {
+        q <= 1.0 - p
+    } else if q >= 0.5 {
+        1.0 - q >= p
+    } else {
+        true
+    };
 
-        _ => loc + 1
+    let result: i64 = match at_lower {
+        true  => loc,
+
+        false => loc + 1
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn isf(q: f64, p: f64, loc: i64) -> PMFResult<i64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let result: i64 = match q {
+        _ if q < p => loc + 1,
+
+        _ => loc
     };
 
     // Output(s)
@@ -451,10 +480,58 @@ pub fn sf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 /// ## References
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
 /// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+/// * [Sterbenz's lemma](https://en.wikipedia.org/wiki/Sterbenz_lemma)
 #[pyfunction(name = "ppf")]
 #[pyo3(signature = (q, p, loc = 0))]
 pub fn ppf_py(q: f64, p: f64, loc: i64) -> PMFResult<i64> {
     ppf(q, p, loc)
+}
+
+/// # isf
+/// Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival
+/// Function (SF), of the Bernoulli distribution, optionally shifted by a location
+/// parameter `loc`.
+///
+/// The ISF returns the smallest integer `k + loc` whose survival probability does not
+/// exceed `q`; equivalently `isf(q) = ppf(1 − q)`. Because the upper‑tail probability
+/// `q` is compared against `p` directly rather than forming `1 − q`, the ISF keeps full
+/// precision for very small survival probabilities.
+///
+/// ## Mathematical Definition
+/// For a Bernoulli(`p`) distribution with location shift `loc`, the ISF is:
+///
+/// ![bernoulli.isf(q, p, loc)](https://latex.codecogs.com/svg.image?%20S%5E%7B-1%7D(q%7Cp,loc)=%5Cbegin%7Bcases%7Dloc&plus;1&q%3Cp%5C%5Cloc&q%5Cge%20p%5Cend%7Bcases%7D)
+///
+/// ## Arguments
+/// * `q` — Target upper‑tail (survival) probability.
+/// * `p` — Probability of success in a single trial.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The smallest integer `k + loc` such that the Bernoulli SF evaluated at `k + loc`
+/// is less than or equal to `q`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import bernoulli
+///
+/// >>> bernoulli.isf(0.2, 0.3)
+/// 1
+///
+/// >>> bernoulli.isf(0.8, 0.3)
+/// 0
+///
+/// >>> bernoulli.isf(0.5, 0.7, loc = 5)
+/// 6
+/// ```
+///
+/// ## References
+/// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+#[pyfunction(name = "isf")]
+#[pyo3(signature = (q, p, loc = 0))]
+pub fn isf_py(q: f64, p: f64, loc: i64) -> PMFResult<i64> {
+    isf(q, p, loc)
 }
 
 /// # median
@@ -702,6 +779,7 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(isf_py, m)?)?;
     m.add_function(wrap_pyfunction!(median_py, m)?)?;
     m.add_function(wrap_pyfunction!(mean_py, m)?)?;
     m.add_function(wrap_pyfunction!(var_py, m)?)?;

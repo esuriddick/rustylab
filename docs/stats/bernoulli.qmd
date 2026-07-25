@@ -228,6 +228,53 @@ The smallest integer `k + loc` such that the Bernoulli CDF evaluated at `k + loc
 
 * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
 * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+* [Sterbenz's lemma](https://en.wikipedia.org/wiki/Sterbenz_lemma)
+
+#### Inverse Survival Function [isf(q, p, loc = 0)]
+
+**Description**
+
+Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival Function (SF), of the Bernoulli distribution, optionally shifted by a location parameter `loc`.
+
+The ISF returns the smallest integer `k + loc` whose survival probability does not exceed `q`; equivalently `isf(q) = ppf(1 − q)`. Because the upper‑tail probability `q` is compared against `p` directly rather than forming `1 − q`, the ISF keeps full precision for very small survival probabilities.
+
+**Mathematical Definition**
+
+For a Bernoulli(`p`) distribution with location shift `loc`, the ISF is:
+
+![bernoulli.isf(q, p, loc)](https://latex.codecogs.com/svg.image?%20S%5E%7B-1%7D(q%7Cp,loc)=%5Cbegin%7Bcases%7Dloc&plus;1&q%3Cp%5C%5Cloc&q%5Cge%20p%5Cend%7Bcases%7D)
+
+**Arguments**
+
+* `q` — Target upper‑tail (survival) probability.
+* `p` — Probability of success in a single trial.
+* `loc` — Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+The smallest integer `k + loc` such that the Bernoulli SF evaluated at `k + loc` is less than or equal to `q`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import bernoulli
+
+>>> from rustylab.stats import bernoulli
+
+>>> bernoulli.isf(0.2, 0.3)
+1
+
+>>> bernoulli.isf(0.8, 0.3)
+0
+
+>>> bernoulli.isf(0.5, 0.7, loc = 5)
+6
+```
+
+**References**
+
+* [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 
 #### Median [median(p, loc = 0)]
 
