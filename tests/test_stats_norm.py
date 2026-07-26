@@ -42,6 +42,11 @@ class TestNormExamples:
         assert rl.norm.ppf(0.5) == 0.0
         assert rl.norm.ppf(0.8413447460685429) == 1.0
         assert rl.norm.ppf(0.5, 0, 0.5) == 0.0
+
+    def test_isf(self):
+        assert rl.norm.isf(0.975) == -1.9599639845400538
+        assert rl.norm.isf(0.025) == 1.9599639845400543
+        assert rl.norm.isf(0.1, 5.0, 2.0) == 7.563103131089201
  
     def test_median(self):
         assert rl.norm.median(0.0, 1.0) == 0.0
@@ -314,14 +319,17 @@ class TestNormPPF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        qs     = np.array([1e-15, 1 - 1e-15, 1e-300, 1 - 1e-16, 0.99999, 0.00001, 0.5,  0.5,  0.5])
-        locs   = np.array([  0.0,        0.0,    0.0,       0.0,     0.0,     0.0, 1e6, -1e6,  0.0])
-        scales = np.array([  1.0,        1.0,    1.0,       1.0,     1.0,     1.0, 1e-6,  1e6, 1e6])
+        qs     = np.array([0.0, 1.0, 1e-15, 1 - 1e-15, 1e-300, 1 - 1e-300, 0.99999, 0.00001,  0.5,  0.5,  0.5, 0.5, 5e-324, 1 - 1e-16])
+        locs   = np.array([0.0, 0.0,   0.0,       0.0,    0.0,        0.0,     0.0,     0.0,  1e6, -1e6,  0.0, 0.0,    0.0,       0.0])
+        scales = np.array([1.0, 1.0,   1.0,       1.0,    1.0,        1.0,     1.0,     1.0, 1e-6,  1e6,  1e6, 1e6,    1.0,       1.0])
         outs = np.array([rl.norm.ppf(q, loc, scale) for (q, loc, scale) in zip(qs, locs, scales)])
         refs = sc.norm.ppf(qs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        assert rl.norm.ppf(0.0, 0.0, 1.0) == float('-inf')
-        assert rl.norm.ppf(1.0, 0.0, 1.0) == float('inf')
+        # Degenerate scale = +inf pushes each tail to its infinite bound, while the
+        # median short-circuit still returns loc (SciPy yields nan here)
+        assert rl.norm.ppf(0.3, 0.0, float('inf')) == float('-inf')
+        assert rl.norm.ppf(0.7, 0.0, float('inf')) == float('inf')
+        assert rl.norm.ppf(0.5, 4.0, float('inf')) == 4.0
  
     def test_04(self):
         for q in [-0.1, -1.0, 1.1, 2.0, float('inf'), float('-inf'), float('nan'), "abc"]:
@@ -337,6 +345,57 @@ class TestNormPPF:
         for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.norm.ppf(0.5, 0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- NORM.ISF(q, loc, scale)
+#-----------------------------------------------------------------------------#
+class TestNormISF:
+    def test_01(self):
+        qs     = np.array([0.5, 0.15865525393145707, 0.8413447460685429, 0.5, 0.15865525393145707,
+                            0.022750131948179195, 0.5, 0.5, 0.15865525393145707, 0.8413447460685429,
+                            0.0001, 0.9999, 0.5, 0.5, 0.5, 0.5, 0.5, 0.8413447460685429, 0.5, 0.8413447460685429])
+        locs   = np.array([0,   0,   0,   1,   1,   0,   0,   0,   0,   0,   0,    0, 100,   0,   0, 1000, -1000, 10, -10, -10])
+        scales = np.array([1,   1,   1,   1,   1,   1,   2, 0.5,   2,   2,   1,    1,  10, 1e-6, 1e6,  100,   100,  2,   1,   2])
+        outs = np.array([rl.norm.isf(q, loc, scale) for (q, loc, scale) in zip(qs, locs, scales)])
+        refs = sc.norm.isf(qs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_02(self):
+        rng    = np.random.RandomState(909)
+        qs     = rng.uniform(0.00001, 0.99999, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
+        outs = np.array([rl.norm.isf(q, loc, scale) for (q, loc, scale) in zip(qs, locs, scales)])
+        refs = sc.norm.isf(qs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        qs     = np.array([0.0, 1.0, 0.0, 1.0, 1e-15, 1 - 1e-15, 1e-300, 1 - 1e-300, 0.99999, 0.00001, 0.5,  0.5,  0.5, 5e-324])
+        locs   = np.array([0.0, 0.0, 5.0, 5.0,   0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1e6, -1e6, 0.0, 0.0])
+        scales = np.array([1.0, 1.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1e-6, 1e6, 1e6, 1.0])
+        outs = np.array([rl.norm.isf(q, loc, scale) for (q, loc, scale) in zip(qs, locs, scales)])
+        refs = sc.norm.isf(qs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        # Degenerate scale = +inf pushes each tail to its infinite bound, while the
+        # median short-circuit still returns loc (SciPy yields nan here)
+        assert rl.norm.isf(0.3, 0.0, float('inf')) == float('inf')
+        assert rl.norm.isf(0.7, 0.0, float('inf')) == float('-inf')
+        assert rl.norm.isf(0.5, 4.0, float('inf')) == 4.0
+ 
+    def test_04(self):
+        for q in [-0.1, -1.0, 1.1, 2.0, float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.norm.isf(q, 0.0, 1.0)
+ 
+    def test_05(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.norm.isf(0.5, loc, 1.0)
+ 
+    def test_06(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.norm.isf(0.5, 0.0, scale)
 
 #-----------------------------------------------------------------------------#
 # ---- NORM.MEDIAN(loc, scale)

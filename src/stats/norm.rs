@@ -9,7 +9,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NEG_INFINITY};
+use core::f64::{INFINITY, NEG_INFINITY, MIN_POSITIVE};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2, ONE_OVER_SQRT_2PI, LN_SQRT_2PI};
@@ -172,14 +172,24 @@ pub fn ppf(mut q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     // Engine
+    let result: f64;
 
     // Edge cases
-    let result: f64 = 
-    if q == 0.0 {
-        NEG_INFINITY
+    if q == 0.5 {
+        result = loc;
+    }
+    else if q == 0.0 {
+        result = NEG_INFINITY;
     }
     else if q == 1.0 {
-        INFINITY
+        result = INFINITY;
+    }
+    else if scale == INFINITY {
+        if q > 0.5 {
+            result = INFINITY;
+        } else {
+            result = NEG_INFINITY;
+        }
     }
 
     // Algorithm AS 241
@@ -263,7 +273,7 @@ pub fn ppf(mut q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         let mut r: f64;
         let p: f64 = q;
         q -= 0.5;
-        if q.abs() <= SPLIT1 {
+        let z: f64 = if q.abs() <= SPLIT1 {
             // Central region
             let r: f64 = CONST1 - q * q;
 
@@ -297,7 +307,11 @@ pub fn ppf(mut q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
         } else {
             // Tail region
-            r = if q < 0.0 { p.ln() } else { (-p).ln_1p() };
+            r = if q < 0.0 {
+                p.ln()
+            } else {
+                (-p).ln_1p()
+            };
             r = (-r).sqrt();
 
             let result: f64 = if r <= SPLIT2 {
@@ -371,7 +385,7 @@ pub fn ppf(mut q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
             // Halley refinement
             let d: f64 = ONE_OVER_SQRT_2PI * (-0.5 * x * x).exp();
-            if d > 0.0 && x.is_finite() {
+            if d >= MIN_POSITIVE && x.is_finite() {
                 let g: f64 = if q < 0.0 {
                     0.5 * erfc(-x * ONE_OVER_SQRT_2)? - p
                 } else {
@@ -382,11 +396,54 @@ pub fn ppf(mut q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
             } else {
                 x
             }
-        }
-    };
+        };
+        result = z.mul_add(scale, loc);
+    }
    
     // Output(s)
-    return Ok(result.mul_add(scale, loc));
+    return Ok(result);
+}
+
+pub fn isf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+
+    // Edge cases
+    let result: f64 =
+    if q == 0.5 {
+        loc                 // Median; short-circuits the -0.0 that negating ppf(0.5) would yield
+    }
+    else if q == 0.0 {
+        INFINITY
+    }
+    else if q == 1.0 {
+        NEG_INFINITY
+    }
+    else if scale == INFINITY {
+        if q < 0.5 {
+            INFINITY
+        } else {
+            NEG_INFINITY
+        }
+    }
+    else {
+        (-ppf(q, 0.0, 1.0)?).mul_add(scale, loc)
+    };
+
+    // Output(s)
+    return Ok(result);
 }
 
 pub fn median(loc: f64, scale: f64) -> PMFResult<f64> {
@@ -721,6 +778,50 @@ pub fn ppf_py(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     ppf(q, loc, scale)
 }
 
+/// # isf
+/// Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival
+/// Function (SF), of the Normal distribution, parameterized by location (`loc`) and
+/// scale (`scale`).
+///
+/// The ISF returns the value `x` such that the probability of a random variable being
+/// **greater than** `x` equals `q`; equivalently `isf(q) = ppf(1 − q)`.
+///
+/// ## Mathematical Definition
+/// For a Normal distribution with location `loc` and scale `scale`, the ISF is:
+///
+/// ![norm.isf(q, loc, scale)](https://latex.codecogs.com/svg.image?%20S%5E%7B-1%7D(q%7C%5Cmu,%5Csigma)=%5Cmu-%5Csigma%5C,%5CPhi%5E%7B-1%7D(q)=%5Cmu&plus;%5Csigma%5C,%5CPhi%5E%7B-1%7D(1-q))
+///
+/// ## Arguments
+/// * `q` — Target upper‑tail (survival) probability.
+/// * `loc` — Mean (μ) of the distribution (default: 0).
+/// * `scale` — Standard deviation (σ) of the distribution (default: 1).
+///
+/// ## Returns
+/// The value `x` such that `P(X > x) = q`. Returns `+∞` when `q = 0` and `-∞` when `q = 1`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import norm
+///
+/// >>> norm.isf(0.975)
+/// -1.9599639845400538
+///
+/// >>> norm.isf(0.025)
+/// 1.9599639845400543
+///
+/// >>> norm.isf(0.1, 5.0, 2.0)
+/// 7.563103131089201
+/// ```
+///
+/// ## References
+/// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+#[pyfunction(name = "isf")]
+#[pyo3(signature = (q, loc = 0.0, scale = 1.0))]
+pub fn isf_py(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    isf(q, loc, scale)
+}
+
 /// # median
 /// Computes the median of the normal (Gaussian) distribution,
 /// parameterized by location (`loc`) and scale (`scale`).
@@ -944,6 +1045,7 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(isf_py, m)?)?;
     m.add_function(wrap_pyfunction!(median_py, m)?)?;
     m.add_function(wrap_pyfunction!(mean_py, m)?)?;
     m.add_function(wrap_pyfunction!(var_py, m)?)?;

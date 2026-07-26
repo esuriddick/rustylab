@@ -238,6 +238,50 @@ The value `x` such that `P(X ≤ x) = q` for a normal distribution with mean `lo
 * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 
+#### Inverse Survival Function [q, loc = 0.0, scale = 1.0]
+
+**Description**
+
+Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival Function (SF), of the Normal distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The ISF returns the value `x` such that the probability of a random variable being **greater than** `x` equals `q`; equivalently `isf(q) = ppf(1 − q)`.
+
+**Mathematical Definition**
+
+For a Normal distribution with location `loc` and scale `scale`, the ISF is:
+
+![norm.isf(q, loc, scale)](https://latex.codecogs.com/svg.image?%20S%5E%7B-1%7D(q%7C%5Cmu,%5Csigma)=%5Cmu-%5Csigma%5C,%5CPhi%5E%7B-1%7D(q)=%5Cmu&plus;%5Csigma%5C,%5CPhi%5E%7B-1%7D(1-q))
+
+**Arguments**
+
+* `q` — Target upper‑tail (survival) probability.
+* `loc` — Mean (μ) of the distribution (default: 0).
+* `scale` — Standard deviation (σ) of the distribution (default: 1).
+
+**Returns**
+
+The value `x` such that `P(X > x) = q` for a normal distribution with mean `loc` and standard deviation `scale`. Returns `+∞` when `q = 0` and `-∞` when `q = 1`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import norm
+
+>>> norm.isf(0.975)
+-1.9599639845400538
+
+>>> norm.isf(0.025)
+1.9599639845400543
+
+>>> norm.isf(0.1, 5.0, 2.0)
+7.563103131089201
+```
+
+**References**
+
+* [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+
 #### Median [median(loc = 0, scale = 1)]
 
 **Description**
