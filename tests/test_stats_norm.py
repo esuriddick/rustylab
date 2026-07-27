@@ -562,7 +562,9 @@ class TestNormInterval:
         locs   = np.array([  0.0,        0.0,      0.0,      0.0,  1e6, -1e6,  0.0])
         scales = np.array([  1.0,        1.0,      1.0,      1.0, 1e-6,  1e6,  1e6])
         outs = np.array([rl.norm.interval(conf, loc, scale) for (conf, loc, scale) in zip(confs, locs, scales)])
-        refs = np.array([sc.norm.interval(conf, loc, scale) for (conf, loc, scale) in zip(confs, locs, scales)])
+        refs = np.array([(sc.norm.ppf((1 - conf) / 2, loc, scale),
+                  sc.norm.isf((1 - conf) / 2, loc, scale))
+                 for (conf, loc, scale) in zip(confs, locs, scales)])
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         assert rl.norm.interval(0.95, 0.0, float('inf')) == sc.norm.interval(0.95, 0.0, float('inf'))
  

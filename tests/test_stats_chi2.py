@@ -73,7 +73,7 @@ class TestChi2Examples:
     def test_interval(self):
         assert rl.chi2.interval(0.95, 4.0) == (0.4844185570879301, 11.143286781877794)
         assert rl.chi2.interval(0.99, 10.0, 2.0, 1.0) == (4.15585648130464, 27.18817957197117)
-        assert rl.chi2.interval(0.90, 3.0, 0.0, 2.0) == (0.7036926354985432, 15.629455806502351)
+        assert rl.chi2.interval(0.90, 3.0, 0.0, 2.0) == (0.7036926354985432, 15.629455806502355)
 
 #-----------------------------------------------------------------------------#
 # ---- CHI2.RVS(df, loc, scale, size, random_state)
@@ -765,11 +765,13 @@ class TestChi2Interval:
         locs   = np.array([  0.0,        0.0,      0.0,      0.0,  1e6,  -1e6,  0.0, 10, 10, 10, 10])
         scales = np.array([  1.0,        1.0,      1.0,      1.0, 1e-6,   1e6,  1e6, 2, 2, 2, 2])
         outs = np.array([rl.chi2.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
-        refs = np.array([sc.chi2.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
+        qs   = (1.0 - confs) / 2.0
+        refs = np.array([(sc.chi2.ppf(q, df, loc, scale), sc.chi2.isf(q, df, loc, scale))
+                        for (q, df, loc, scale) in zip(qs, dfs, locs, scales)])
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        # Bounds are the symmetric-probability quantiles: [ppf((1-c)/2), ppf((1+c)/2)]
+        # Bounds are the symmetric-probability quantiles: [ppf((1-c)/2), isf((1-c)/2)]
         assert rl.chi2.interval(0.90, 7.0, 1.0, 2.0) == pytest.approx(
-            (rl.chi2.ppf(0.05, 7.0, 1.0, 2.0), rl.chi2.ppf(0.95, 7.0, 1.0, 2.0)),
+            (rl.chi2.ppf(0.05, 7.0, 1.0, 2.0), rl.chi2.isf(0.05, 7.0, 1.0, 2.0)),
             abs=abs_thresh, rel=rel_thresh,
         )
         # confidence = 0 collapses both bounds onto the median

@@ -522,9 +522,8 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 
     // Engine
     let lower_q: f64 = (1.0 - confidence) / 2.0;
-    let upper_q: f64 = (1.0 + confidence) / 2.0;
     let lower: f64 = ppf(lower_q, loc, scale)?;
-    let upper: f64 = ppf(upper_q, loc, scale)?;
+    let upper: f64 = isf(lower_q, loc, scale)?;
     let result: (f64, f64) = (lower, upper);
     
     // Output(s)

@@ -499,7 +499,7 @@ A tuple `(L, U)` representing the lower and upper bounds of the central confiden
 (4.15585648130464, 27.18817957197117)
 
 >>> chi2.interval(0.90, 3.0, 0.0, 2.0)
-(0.7036926354985432, 15.629455806502351)
+(0.7036926354985432, 15.629455806502355)
 ```
 
 **References**
