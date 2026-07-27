@@ -44,6 +44,11 @@ class TestPoissonExamples:
         assert rl.poisson.ppf(0.0, 1, 0) == 0.0
         assert rl.poisson.ppf(0.5, 1, 2) == 3.0
 
+    def test_isf(self):
+        assert rl.poisson.isf(0.5, 3.0) == 3.0
+        assert rl.poisson.isf(0.1, 10.0) == 14.0
+        assert rl.poisson.isf(0.01, 10.0, 5) == 23.0
+
     def test_median(self):
         assert rl.poisson.median(1) == 1
         assert rl.poisson.median(2) == 2
@@ -335,6 +340,54 @@ class TestPoissonPPF:
         for loc in ["abc", -0.1, 1.5, float('inf'), float('nan')]:
             with pytest.raises(Exception):
                 rl.poisson.ppf(0.5, 1.0, loc)
+
+#-----------------------------------------------------------------------------#
+# ---- POISSON.ISF(q, mu, loc)
+#-----------------------------------------------------------------------------#
+class TestPoissonISF:
+    def test_01(self):
+        qs   = np.array([0.5,  0.5,  0.5,  0.75, 0.123456789, 0.999999, 0.000001, 0.95, 0.99, 0.01, 0.5,  0.25])
+        mus  = np.array([1.0,  5.0,  0.0,  1.0,  5.0,         100.,     100.,     1.0,  1.0,  1.0,  300., 20.])
+        locs = np.array([0,    0,    0,    0,    0,           0,        0,        0,    0,    0,    100,  5])
+        outs = np.array([rl.poisson.isf(float(q), mu, int(loc)) for (q, mu, loc) in zip(qs, mus, locs)])
+        refs = sc.poisson.isf(qs, mus, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.poisson.isf(1.0, 1.0, 0) == 0
+        assert rl.poisson.isf(1.0, 10.0, 5) == 5
+ 
+    def test_02(self):
+        rng  = np.random.RandomState(123)
+        qs   = rng.uniform(0.000001, 0.999999, 1000)
+        mus  = rng.uniform(0.1, 500.0, 1000)
+        locs = rng.randint(-100, 100, 1000)
+        outs = np.array([rl.poisson.isf(float(q), mu, int(loc)) for (q, mu, loc) in zip(qs, mus, locs)])
+        refs = sc.poisson.isf(qs, mus, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        qs   = np.array([1e-12, 1 - 1e-12, 0.5,  0.999999, 0.000001, 0.123456789, 0.75,  0.5,    1e-12, 0.5])
+        mus  = np.array([1e3,   1e3,       1e3,  100.,     100.,     500.,        1e6,   1e-12,  1e-6,  0.0])
+        locs = np.array([0,     0,         0,    0,        0,        0,           -50,   0,      0,     7])
+        outs = np.array([rl.poisson.isf(float(q), mu, int(loc)) for (q, mu, loc) in zip(qs, mus, locs)])
+        refs = sc.poisson.isf(qs, mus, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert np.isinf(rl.poisson.isf(0.0, 20., 0))
+        assert rl.poisson.isf(0.0, 0.0, 3) == 3
+ 
+    def test_04(self):
+        for q in [-0.1, 1.1, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                rl.poisson.isf(q, 1.0, 0)
+ 
+    def test_05(self):
+        for mu in [-0.1, -1.0, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                rl.poisson.isf(0.5, mu, 0)
+ 
+    def test_06(self):
+        for loc in ["abc", -0.1, 1.5, float('inf'), float('nan')]:
+            with pytest.raises(Exception):
+                rl.poisson.isf(0.5, 1.0, loc)
 
 #-----------------------------------------------------------------------------#
 # ---- POISSON.MEDIAN(mu, loc)

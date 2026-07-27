@@ -15,7 +15,7 @@ use fastrand::Rng;
 use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2PI, LN_2PI};
 use crate::utils::{splitmix64, two_sum, two_prod, cloader_stirlerr, cloader_bd0};
 use crate::special::{gammaincc::gammaincc, gammainc::gammainc};
-use crate::stats::norm;
+use crate::stats::norm::ppf as norm_ppf;
 
 //-----------------------------------------------------------------------------#
 // ---- POISSON DISTRIBUTION
@@ -318,61 +318,139 @@ pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
     let result: f64;
 
     // Edge cases
-    if q == 0.0 {
+    if mu == 0.0 {
+        return Ok(loc as f64);
+    }
+    else if q == 0.0 {
         return Ok(loc as f64);
     }
     else if q == 1.0 {
         return Ok(INFINITY);
     }
 
-    // Normal Approximation Seed + CDF Search
+    // Normal Approximation Seed + Bracketed Binary Search on F(k)
     // 01. Initial Estimate via Normal Approximation
-    let z: f64 = norm::ppf(q, 0.0, 1.0)?;
+    let z: f64 = norm_ppf(q, 0.0, 1.0)?;
     let v: f64 = 1.0 - 1.0 / (9.0 * mu) + z * 1.0 / (9.0 * mu).sqrt();
-    let mut k: i64 = ((mu * v.powi(3)).floor() as i64).max(loc);
+    let seed: f64 = mu * v.powi(3);
+    let k: i64 = if seed.is_finite() { (seed.floor() as i64).max(loc) } else { loc };
 
-    // 02. Refine by Sequential CDF Search
-    const RESYNC_INTERVAL: u64 = 32;
-    let mut cdf_k: f64 = cdf(k, mu, loc)?;
-    let mut pmf_k: f64 = pmf(k, mu, loc)?;
-    let mut steps: u64 = 0;
-    if cdf_k < q {
+    // 02. Bracket the root by geometric expansion. F is non-decreasing, so the target is
+    //     the smallest k with F(k) ≥ q. Every probe evaluates F exactly, never through a
+    //     recurrence, so no cancellation can accumulate.
+    let mut lo: i64;
+    let mut hi: i64;
+    if cdf(k, mu, loc)? < q {
+        lo = k;
+        let mut step: i64 = 1;
         loop {
-            k += 1;
-            steps += 1;
-            if steps % RESYNC_INTERVAL == 0 {
-                cdf_k = cdf(k, mu, loc)?;
-                pmf_k = pmf(k, mu, loc)?;
-            } else {
-                pmf_k *= mu / (k - loc) as f64;
-                cdf_k += pmf_k;
-            }
-            if cdf_k >= q {
-                result = k as f64;
+            hi = lo.saturating_add(step);
+            if cdf(hi, mu, loc)? >= q {
                 break;
             }
+            lo = hi;
+            step = step.saturating_mul(2);
         }
     } else {
+        hi = k;
+        let mut step: i64 = 1;
         loop {
-            if k == loc {
-                result = k as f64;
+            lo = hi.saturating_sub(step).max(loc);
+            if lo == loc || cdf(lo, mu, loc)? < q {
                 break;
             }
-            steps += 1;
-            if steps % RESYNC_INTERVAL == 0 {
-                cdf_k = cdf(k, mu, loc)?;
-                pmf_k = pmf(k, mu, loc)?;
-            }
-            cdf_k -= pmf_k;
-            if cdf_k < q {
-                result = k as f64;
-                break;
-            }
-            pmf_k *= (k - loc) as f64 / mu;
-            k -= 1;
+            hi = lo;
+            step = step.saturating_mul(2);
         }
     }
+
+    // 03. Bisect for the smallest k in [lo; hi] such that F(k) ≥ q.
+    while lo < hi {
+        let mid: i64 = lo + (hi - lo) / 2;
+        if cdf(mid, mu, loc)? < q {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    result = lo as f64;
     
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn isf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let result: f64;
+
+    // Edge cases
+    if mu == 0.0 {
+        return Ok(loc as f64);
+    }
+    else if q == 1.0 {
+        return Ok(loc as f64);
+    }
+    else if q == 0.0 {
+        return Ok(INFINITY);
+    }
+
+    // Normal Approximation Seed + Bracketed Binary Search on S(k)
+    // 01. Initial Estimate via Normal Approximation (upper tail: z = Φ⁻¹(1 − q) = −Φ⁻¹(q))
+    let z: f64 = -norm_ppf(q, 0.0, 1.0)?;
+    let v: f64 = 1.0 - 1.0 / (9.0 * mu) + z * 1.0 / (9.0 * mu).sqrt();
+    let seed: f64 = mu * v.powi(3);
+    let k: i64 = if seed.is_finite() { (seed.floor() as i64).max(loc) } else { loc };
+
+    // 02. Bracket the root by geometric expansion. S is non-increasing, so the target is
+    //     the smallest k with S(k) ≤ q. Every probe evaluates S exactly, never through a
+    //     recurrence, so no cancellation can accumulate; q is still compared against S(k)
+    //     directly, never forming 1 − q.
+    let mut lo: i64;
+    let mut hi: i64;
+    if sf(k, mu, loc)? > q {
+        lo = k;
+        let mut step: i64 = 1;
+        loop {
+            hi = lo.saturating_add(step);
+            if sf(hi, mu, loc)? <= q {
+                break;
+            }
+            lo = hi;
+            step = step.saturating_mul(2);
+        }
+    } else {
+        hi = k;
+        let mut step: i64 = 1;
+        loop {
+            lo = hi.saturating_sub(step).max(loc);
+            if lo == loc || sf(lo, mu, loc)? > q {
+                break;
+            }
+            hi = lo;
+            step = step.saturating_mul(2);
+        }
+    }
+
+    // 03. Bisect for the smallest k in [lo; hi] such that S(k) ≤ q.
+    while lo < hi {
+        let mid: i64 = lo + (hi - lo) / 2;
+        if sf(mid, mu, loc)? > q {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    result = lo as f64;
+
     // Output(s)
     return Ok(result);
 }
@@ -446,9 +524,8 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
     // Engine
     let alpha: f64 = 1.0 - confidence;
     let lower_q: f64 = alpha / 2.0;
-    let upper_q: f64 = 1.0 - alpha / 2.0;
     let lower: f64 = ppf(lower_q, mu, loc)?.floor();
-    let upper: f64 = ppf(upper_q, mu, loc)?.ceil();
+    let upper: f64 = isf(lower_q, mu, loc)?.ceil();
     let result: (f64, f64) = (lower, upper);
     
     // Output(s)
@@ -669,7 +746,6 @@ pub fn sf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// * `q` — Target cumulative probability.
 /// * `mu` — Mean (rate) parameter of the distribution.
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
-/// When non-zero, the PPF is evaluated at `k - loc`.
 ///
 /// ## Returns
 /// The smallest value `k` such that `P(X <= k) >= q` for a Poisson random
@@ -693,12 +769,63 @@ pub fn sf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
 /// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+/// * [Exponential search](https://en.wikipedia.org/wiki/Exponential_search)
+/// * [Bisection method](https://en.wikipedia.org/wiki/Bisection_method)
 /// * [The Distribution of Chi-square](https://doi.org/10.1073/pnas.17.12.684)
 /// * [Some Suggestions for Teaching About Normal Approximations to Poisson and Binomial Distribution Functions](https://doi.org/10.1198/tast.2009.08147)
 #[pyfunction(name = "ppf")]
 #[pyo3(signature = (q, mu, loc = 0))]
 pub fn ppf_py(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
     ppf(q, mu, loc)
+}
+
+/// # isf
+/// Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival
+/// Function (SF), of the Poisson distribution, optionally shifted by a location
+/// parameter `loc`.
+///
+/// The ISF returns the smallest integer `k + loc` whose survival probability does not
+/// exceed `q`; equivalently `isf(q) = ppf(1 − q)`.
+///
+/// ## Mathematical Definition
+/// For a Poisson(`mu`) distribution with location shift `loc`, the ISF is:
+///
+/// ![poisson.isf(q, mu, loc)](https://latex.codecogs.com/svg.image?%20S%5E%7B-1%7D(q%7C%5Cmu,loc)=%5Cmin%5C%7Bk%5Cge%20loc:P(X%3Ek)%5Cle%20q%5C%7D)
+///
+/// ## Arguments
+/// * `q` — Target upper‑tail (survival) probability.
+/// * `mu` — Mean (rate) parameter of the distribution.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The smallest integer `k + loc` such that the Poisson SF evaluated at `k + loc`
+/// is less than or equal to `q`. Returns `+∞` when `q = 0`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import poisson
+///
+/// >>> poisson.isf(0.5, 3.0)
+/// 3.0
+///
+/// >>> poisson.isf(0.1, 10.0)
+/// 14.0
+///
+/// >>> poisson.isf(0.01, 10.0, 5)
+/// 23.0
+/// ```
+///
+/// ## References
+/// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+/// * [Exponential search](https://en.wikipedia.org/wiki/Exponential_search)
+/// * [Bisection method](https://en.wikipedia.org/wiki/Bisection_method)
+/// * [The Distribution of Chi-square](https://doi.org/10.1073/pnas.17.12.684)
+/// * [Some Suggestions for Teaching About Normal Approximations to Poisson and Binomial Distribution Functions](https://doi.org/10.1198/tast.2009.08147)
+#[pyfunction(name = "isf")]
+#[pyo3(signature = (q, mu, loc = 0))]
+pub fn isf_py(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
+    isf(q, mu, loc)
 }
 
 /// # median
@@ -933,6 +1060,7 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(isf_py, m)?)?;
     m.add_function(wrap_pyfunction!(median_py, m)?)?;
     m.add_function(wrap_pyfunction!(mean_py, m)?)?;
     m.add_function(wrap_pyfunction!(var_py, m)?)?;
