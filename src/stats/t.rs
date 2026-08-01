@@ -672,6 +672,7 @@ pub fn rvs_py(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u
 /// 
 /// ## References
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
 #[pyfunction(name = "pdf")]
 #[pyo3(signature = (x, df, loc = 0.0, scale = 1.0))]
 pub fn pdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {

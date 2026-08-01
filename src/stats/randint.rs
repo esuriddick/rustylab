@@ -363,6 +363,7 @@ pub fn rvs_py(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u
 ///
 /// ## References
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
+/// * [Probability Mass Function](https://en.wikipedia.org/wiki/Probability_mass_function)
 #[pyfunction(name = "pmf")]
 #[pyo3(signature = (k, low, high, loc = 0))]
 pub fn pmf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {

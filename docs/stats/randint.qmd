@@ -89,6 +89,7 @@ The probability of observing the value `k` under a discrete uniform distribution
 **References**
 
 * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
+* [Probability Mass Function](https://en.wikipedia.org/wiki/Probability_mass_function)
 
 #### Cumulative Distribution Function [cdf(k, low, high, loc = 0)]
 

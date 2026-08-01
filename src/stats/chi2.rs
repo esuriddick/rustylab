@@ -452,6 +452,7 @@ pub fn rvs_py(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u
 ///
 /// ## References
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+/// * [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "pdf")]
 #[pyo3(signature = (x, df, loc = 0.0, scale = 1.0))]

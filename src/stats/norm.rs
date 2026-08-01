@@ -624,6 +624,7 @@ pub fn rvs_py(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> P
 /// 
 /// ## References
 /// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
 #[pyfunction(name = "pdf")]
 #[pyo3(signature = (x, loc = 0.0, scale = 1.0))]
 pub fn pdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {

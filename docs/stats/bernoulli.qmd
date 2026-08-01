@@ -93,6 +93,7 @@ The probability of observing a `k` (shifted) success in a single trial, given th
 **References**
 
 * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+* [Probability Mass Function](https://en.wikipedia.org/wiki/Probability_mass_function)
 
 #### Cumulative Distribution Function [cdf(k, p, loc = 0)]
 

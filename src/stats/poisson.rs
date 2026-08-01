@@ -624,6 +624,7 @@ pub fn rvs_py(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFR
 ///
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Probability Mass Function](https://en.wikipedia.org/wiki/Probability_mass_function)
 /// * [Fast and Accurate Computation of Binomial Probabilities](https://www.r-project.org/doc/reports/CLoader-dbinom-2002.pdf)
 #[pyfunction(name = "pmf")]
 #[pyo3(signature = (k, mu, loc = 0))]

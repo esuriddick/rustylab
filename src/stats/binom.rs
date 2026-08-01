@@ -748,6 +748,7 @@ pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) 
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Probability Mass Function](https://en.wikipedia.org/wiki/Probability_mass_function)
 /// * [Accurate Sum and Dot Product](https://doi.org/10.1137/030601818)
 /// * [Fast and Accurate Computation of Binomial Probabilities](https://www.r-project.org/doc/reports/CLoader-dbinom-2002.pdf)
 #[pyfunction(name = "pmf")]

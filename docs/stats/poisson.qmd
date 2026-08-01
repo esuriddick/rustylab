@@ -92,6 +92,7 @@ The probability of observing `k` events (after applying the location shift), giv
 **References**
 
 * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+* [Probability Mass Function](https://en.wikipedia.org/wiki/Probability_mass_function)
 
 #### Cumulative Distribution Function [cdf(k, mu, loc = 0)]
 

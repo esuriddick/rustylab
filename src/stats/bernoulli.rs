@@ -335,6 +335,7 @@ pub fn rvs_py(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFRe
 ///
 /// ## References
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+/// * [Probability Mass Function](https://en.wikipedia.org/wiki/Probability_mass_function)
 #[pyfunction(name = "pmf")]
 #[pyo3(signature = (k, p, loc = 0))]
 pub fn pmf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {

@@ -94,6 +94,7 @@ The value of the PDF at `x` for a normal distribution with mean `loc` and standa
 **References**
 
 * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
 
 #### Cumulative Distribution Function [cdf(x, loc = 0, scale = 1)]
 

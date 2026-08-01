@@ -91,6 +91,7 @@ The value of the PDF at `x` for a Student's t-distribution with degrees of freed
 **References**
 
 * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+* [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
 
 #### Cumulative Distribution Function [cdf(x, df, loc = 0, scale = 1)]
 
