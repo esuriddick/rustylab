@@ -163,6 +163,42 @@ pub fn ppf(q: f64, low: i64, high: i64, loc: i64) -> PMFResult<i64> {
     return Ok(result + loc);
 }
 
+pub fn isf(q: f64, low: i64, high: i64, loc: i64) -> PMFResult<i64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if low > high {
+        return Err(PMFError::value("Parameter 'low' must be ≤ 'high'."));
+    }
+
+    // Engine
+    let result: i64 = match q {
+        0.0 => high,
+
+        1.0 => low,
+
+        _ => {
+            let n: f64 = (high - low + 1) as f64;
+            let mut cand: i64 = (high as f64 - q * n).ceil() as i64;
+            cand = cand.clamp(low, high);
+
+            while cand > low && sf(cand - 1, low, high, 0)? <= q {
+                cand -= 1;
+            }
+            while cand < high && sf(cand, low, high, 0)? > q {
+                cand += 1;
+            }
+
+            cand
+        }
+    };
+
+    // Output(s)
+    return Ok(result + loc);
+}
+
 pub fn median(low: i64, high: i64, loc: i64) -> PMFResult<i64> {
     // Input(s)
     if low > high {
@@ -228,9 +264,8 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
     // Engine
     let alpha: f64 = 1.0 - confidence;
     let lower_q: f64 = alpha / 2.0;
-    let upper_q: f64 = 1.0 - alpha / 2.0;
     let lower: i64 = ppf(lower_q, low, high, loc)?;
-    let upper: i64 = ppf(upper_q, low, high, loc)?;
+    let upper: i64 = isf(lower_q, low, high, loc)?;
     let result: (i64, i64) = (lower, upper);
     
     // Output(s)
@@ -487,6 +522,55 @@ pub fn ppf_py(q: f64, low: i64, high: i64, loc: i64) -> PMFResult<i64> {
     ppf(q, low, high, loc)
 }
 
+/// # isf
+/// Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival
+/// Function (SF), of the discrete uniform (randint) distribution, optionally shifted
+/// by a location parameter `loc`.
+///
+/// The ISF returns the smallest integer `k + loc` whose survival probability does not
+/// exceed `q`; equivalently `isf(q) = ppf(1 − q)`. Because the upper‑tail probability
+/// `q` is fed straight into the ceiling rather than as `1 − q`, the ISF keeps full
+/// precision for very small survival probabilities.
+///
+/// ## Mathematical Definition
+/// For a discrete uniform distribution on `{low, ..., high}` with location shift `loc`,
+/// the ISF is:
+///
+/// ![randint.isf(q, low, high, loc)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%7Clow,high,loc)=loc+%5Clceil%20high-q%5C,(high-low&plus;1)%5Crceil)
+///
+/// ## Arguments
+/// * `q` — Target upper‑tail (survival) probability.
+/// * `low` — Inclusive lower bound of the support.
+/// * `high` — Inclusive upper bound of the support.
+/// * `loc` — Location shift applied to the support of the distribution (default: 0).
+///
+/// ## Returns
+/// The smallest integer `k + loc` such that the randint SF evaluated at `k + loc`
+/// is less than or equal to `q`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import randint
+///
+/// >>> randint.isf(0.3, 2, 9)
+/// 7
+///
+/// >>> randint.isf(0.5, 0, 100)
+/// 50
+///
+/// >>> randint.isf(0.0, 2, 9)
+/// 9
+/// ```
+///
+/// ## References
+/// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+#[pyfunction(name = "isf")]
+#[pyo3(signature = (q, low, high, loc = 0))]
+pub fn isf_py(q: f64, low: i64, high: i64, loc: i64) -> PMFResult<i64> {
+    isf(q, low, high, loc)
+}
+
 /// # median
 /// Computes the median of a discrete uniform distribution defined on the closed
 /// integer interval `[low, high]`, optionally shifted by a location parameter `loc`.
@@ -740,6 +824,7 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(isf_py, m)?)?;
     m.add_function(wrap_pyfunction!(median_py, m)?)?;
     m.add_function(wrap_pyfunction!(mean_py, m)?)?;
     m.add_function(wrap_pyfunction!(var_py, m)?)?;
