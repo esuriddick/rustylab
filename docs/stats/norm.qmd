@@ -140,6 +140,7 @@ The value of the CDF at `x` for a normal distribution with mean `loc` and standa
 **References**
 
 * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+* [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 * [Error Function](https://en.wikipedia.org/wiki/Error_function)
 
 #### Survival Function [sf(x, loc = 0, scale = 1)]

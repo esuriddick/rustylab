@@ -141,6 +141,7 @@ The probability `P(X ≤ k)` for a Bernoulli random variable with success probab
 **References**
 
 * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+* [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 
 #### Survival Function [sf(k, p, loc = 0)]
 

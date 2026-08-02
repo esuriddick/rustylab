@@ -802,6 +802,7 @@ pub fn pmf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
+/// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 /// * [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
 #[pyfunction(name = "cdf")]
 #[pyo3(signature = (k, n, p, loc = 0))]

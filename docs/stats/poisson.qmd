@@ -136,6 +136,7 @@ The probability `P(X ≤ k)` for a Poisson random variable with mean `μ`, optio
 **References**
 
 * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+* [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 
 #### Survival Function [sf(k, mu, loc = 0)]

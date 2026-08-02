@@ -138,6 +138,7 @@ The probability `P(X ≤ k)` for a discrete uniform random variable supported on
 **References**
 
 * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
+* [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 
 #### Survival Function [sf(k, low, high, loc = 0)]
 

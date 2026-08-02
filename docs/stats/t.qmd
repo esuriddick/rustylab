@@ -136,6 +136,7 @@ The value of the CDF at `x` for a Student's t-distribution with `df` degrees of 
 **References**
 
 * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+* [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 
 #### Survival Function [sf(x, df, loc = 0, scale = 1)]

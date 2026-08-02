@@ -500,6 +500,7 @@ pub fn pdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+/// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "cdf")]
 #[pyo3(signature = (x, df, loc = 0.0, scale = 1.0))]

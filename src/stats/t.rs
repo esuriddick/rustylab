@@ -720,6 +720,7 @@ pub fn pdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// 
 /// ## References
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)
+/// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 /// * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 #[pyfunction(name = "cdf")]
 #[pyo3(signature = (x, df, loc = 0.0, scale = 1.0))]

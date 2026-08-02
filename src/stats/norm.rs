@@ -671,6 +671,7 @@ pub fn pdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
+/// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 /// * [Error Function](https://en.wikipedia.org/wiki/Error_function)
 #[pyfunction(name = "cdf")]
 #[pyo3(signature = (x, loc = 0.0, scale = 1.0))]

@@ -138,6 +138,7 @@ The value of the CDF at `x` for a chi-squared distribution with `df` degrees of 
 **References**
 
 * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
+* [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 
 #### Survival Function [sf(x, df, loc = 0, scale = 1)]

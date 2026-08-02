@@ -385,6 +385,7 @@ pub fn pmf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
+/// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 #[pyfunction(name = "cdf")]
 #[pyo3(signature = (k, p, loc = 0))]
 pub fn cdf_py(k: i64, p: f64, loc: i64) -> PMFResult<f64> {

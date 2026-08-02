@@ -672,6 +672,7 @@ pub fn pmf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// 
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
+/// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "cdf")]
 #[pyo3(signature = (k, mu, loc = 0))]
