@@ -42,6 +42,11 @@ class TestRandintExamples:
         assert rl.randint.ppf(0.0, 1, 6) == 1
         assert rl.randint.ppf(0.5, 1, 6) == 3
         assert rl.randint.ppf(0.9, 1, 6, loc = 10) == 16
+
+    def test_isf(self):
+        assert rl.randint.isf(0.3, 2, 9) == 7
+        assert rl.randint.isf(0.5, 0, 100) == 50
+        assert rl.randint.isf(0.0, 2, 9) == 9
  
     def test_median(self):
         assert rl.randint.median(0, 4) == 2
@@ -133,24 +138,29 @@ class TestRandintRVS:
         assert all(low <= x <= high for x in out)
 
     def test_14(self):
-        with pytest.raises(Exception):
-            rl.randint.rvs(10, 5, 0, 5)
-
+        for low in [-0.5, 1.5, 15, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.randint.rvs(low, 10, 0, 5)
+ 
     def test_15(self):
-        with pytest.raises(Exception):
-            rl.randint.rvs(0, 10, 0, -5)
-
+        for high in [-0.5, 1.5, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.randint.rvs(0, high, 0, 5)
+ 
     def test_16(self):
-        with pytest.raises(Exception):
-            rl.randint.rvs(0, 10, "abc", 5)
-
+        for loc in [-0.1, 1.5, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.randint.rvs(0, 10, loc, 5)
+ 
     def test_17(self):
-        with pytest.raises(Exception):
-            rl.randint.rvs("a", 10, 0, 5)
-
+        for size in [0, -1, -5, 1.5, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.randint.rvs(0, 10, 0, size)
+ 
     def test_18(self):
-        with pytest.raises(Exception):
-            rl.randint.rvs(0, "b", 0, 5)
+        for random_state in [-1, 1.5, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.randint.rvs(0, 10, 0, 5, random_state)
 
 #-----------------------------------------------------------------------------#
 # ---- RANDINT.PMF(k, low, high, loc)
@@ -189,25 +199,21 @@ class TestRandintPMF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.randint.pmf(5, 10, 0)
- 
-    def test_05(self):
         for k in [-0.1, 1.5, float('inf'), float('nan')]:
             with pytest.raises(Exception):
                 rl.randint.pmf(k, 0, 10)
  
-    def test_06(self):
-        for low in [-0.5, 1.5, float('inf'), float('nan'), "abc"]:
+    def test_05(self):
+        for low in [-0.5, 1.5, 15, float('inf'), float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.randint.pmf(5, low, 10)
  
-    def test_07(self):
+    def test_06(self):
         for high in [-0.5, 1.5, float('inf'), float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.randint.pmf(5, 0, high)
  
-    def test_08(self):
+    def test_07(self):
         for loc in [-0.1, 1.5, float('inf'), float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.randint.pmf(5, 0, 10, loc)
@@ -249,25 +255,21 @@ class TestRandintCDF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.randint.cdf(5, 10, 9)
- 
-    def test_05(self):
         for k in [-0.5, 1.5, float('inf'), float('nan'), "x"]:
             with pytest.raises(Exception):
                 rl.randint.cdf(k, 0, 4)
  
-    def test_06(self):
-        for low in [-0.5, 1.5, float('inf'), float('nan'), "abc"]:
+    def test_05(self):
+        for low in [-0.5, 1.5, 15, float('inf'), float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.randint.cdf(5, low, 10)
  
-    def test_07(self):
+    def test_06(self):
         for high in [-0.5, 1.5, float('inf'), float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.randint.cdf(5, 0, high)
  
-    def test_08(self):
+    def test_07(self):
         for loc in [-0.1, 1.5, float('inf'), float('nan'), "bad"]:
             with pytest.raises(Exception):
                 rl.randint.cdf(5, 0, 4, loc)
@@ -309,24 +311,21 @@ class TestRandintSF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_04(self):
-        with pytest.raises(Exception):
-            rl.randint.sf(5, 10, 9)
- 
-    def test_05(self):
         for k in [-0.5, 1.5, float('inf'), float('nan'), "x"]:
             with pytest.raises(Exception):
                 rl.randint.sf(k, 0, 4)
  
-    def test_06(self):
-        for low in [-0.5, 1.5, float('inf'), float('nan'), "a"]:
+    def test_05(self):
+        for low in [-0.5, 1.5, 15, float('inf'), float('nan'), "a"]:
             with pytest.raises(Exception):
                 rl.randint.sf(5, low, 10)
  
-    def test_07(self):
+    def test_06(self):
         for high in [-0.5, 1.5, float('inf'), float('nan'), "b"]:
             with pytest.raises(Exception):
                 rl.randint.sf(5, 0, high)
  
+    def test_07(self):
         for loc in [-0.1, 1.5, float('inf'), float('nan'), "bad"]:
             with pytest.raises(Exception):
                 rl.randint.sf(0, 0, 10, loc)
@@ -359,36 +358,92 @@ class TestRandintPPF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        assert rl.randint.ppf(0.0,  -5, 5, 0) == -5          # q=0 -> low (our definition)
-        assert rl.randint.ppf(1.0,  -5, 5, 0) == 5
-        assert rl.randint.ppf(1.0,  10, 20, 0) == sc.randint.ppf(1.0, 10, 21)
-        assert rl.randint.ppf(0.5,   0, 1000000, 0) == sc.randint.ppf(0.5, 0, 1000001)
-        assert rl.randint.ppf(0.999999999, 10, 20, 0) == sc.randint.ppf(0.999999999, 10, 21)
-        assert rl.randint.ppf(0.000000001, 10, 20, 0) == sc.randint.ppf(0.000000001, 10, 21)
- 
+        qs   = np.array([ 0,  1,  1,     0.5, 0.999999999, .000000001])
+        lows = np.array([-5, -5, 10,       0,          10,         10])
+        highs= np.array([ 5,  5, 20, 1000000,          20,         20])
+        locs = np.array([ 0,  0,  0,       0,           0,          0])
+        outs = np.array([rl.randint.ppf(q, int(low), int(high), int(loc))
+                         for (q, low, high, loc) in zip(qs, lows, highs, locs)])
+        refs = np.array([                             -5,                                   5,         sc.randint.ppf(1.0, 10, 21),
+                         sc.randint.ppf(0.5, 0, 1000001), sc.randint.ppf(0.999999999, 10, 21), sc.randint.ppf(0.000000001, 10, 21),])
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
     def test_04(self):
         for q in [-0.1, 1.1, float('inf'), float('nan')]:
             with pytest.raises(Exception):
                 rl.randint.ppf(q, 0, 10, 0)
  
     def test_05(self):
-        with pytest.raises(Exception):
-            rl.randint.ppf(0.5, 10, 0, 0)
- 
-    def test_06(self):
-        for low in [-0.5, 1.5, float('inf'), float('nan'), "abc"]:
+        for low in [-0.5, 1.5, 15, float('inf'), float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.randint.ppf(0.5, low, 10, 0)
  
-    def test_07(self):
+    def test_06(self):
         for high in [-0.5, 1.5, float('inf'), float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.randint.ppf(0.5, 0, high, 0)
  
-    def test_08(self):
+    def test_07(self):
         for loc in [-0.1, 1.5, float('inf'), float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.randint.ppf(0.5, 0, 10, loc)
+
+#-----------------------------------------------------------------------------#
+# ---- RANDINT.ISF(q, low, high, loc)
+#-----------------------------------------------------------------------------#
+class TestRandintISF:
+    def test_01(self):
+        qs   = np.array([0.0, 0.5, 0.25, 0.75, 0.999999999, 0.000000001, 0.5, 0.5, 0.5, 0.28, 0.56, 0.28, 7/29, 29/35, 0.3, 0.5, 0.25, 0.5, 0.75, 0.1, 0.05])
+        lows = np.array([  1,   1,    1,    1,          10,          10,   0,  -10, -20,    0,    0,    3,    0,     0,   2,   0,    0,   0,    0,   0,    0])
+        highs= np.array([  6,   6,    6,    6,          20,          20,  10,   -1,  50,   24,   24,   27,   28,    34,   9, 100,    3,   3,    3,   9,   19])
+        locs = np.array([  0,   0,    2,   -3,           0,           0,  10,    5,   0,    0,    0,    0,    0,     0,   0,   0,    0,   0,    0,   0,    0])
+        outs = np.array([rl.randint.isf(float(q), int(low), int(high), int(loc))
+                         for (q, low, high, loc) in zip(qs, lows, highs, locs)])
+        refs = sc.randint.isf(qs, lows, highs + 1, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_02(self):
+        rng  = np.random.RandomState(404)
+        lows = rng.randint(-200, 200, 500)
+        highs= lows + rng.randint(1, 200, 500)
+        locs = rng.randint(-50, 50, 500)
+        qs   = rng.rand(500)
+        mask = qs < 1
+        qs, lows, highs, locs = qs[mask], lows[mask], highs[mask], locs[mask]
+        outs = np.array([rl.randint.isf(float(q), int(low), int(high), int(loc))
+                         for (q, low, high, loc) in zip(qs, lows, highs, locs)])
+        refs = sc.randint.isf(qs, lows, highs + 1, locs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        qs   = np.array([  0,   1,   1,   0,   0.5,   0,   1,  1e-300,  5e-324, 1 - 1e-15, 0.9999999999,                             0.5,          0.5,      0,      1])
+        lows = np.array([ -5,  -5,  10,  10,     5,   5,  -3,       0,       2,         0,            1,                               0,            0,      0,      0])
+        highs= np.array([  5,   5,  20,  20,     5,   5,  -3,     100,       9,       100,            6,                         1000000,       10**12, 10**12, 10**12])
+        locs = np.array([  0,   0,   7,   7,     0,  10,   2,       0,       0,         0,            0,                               0,            0,      0,      0])
+        outs = np.array([rl.randint.isf(q, int(low), int(high), int(loc))
+                         for (q, low, high, loc) in zip(qs, lows, highs, locs)])
+        refs = np.array([  5,  -5,  17,  27,     5,  15,  -1,     100,       9,         0,            1, sc.randint.isf(0.5, 0, 1000001), 500000000000, 10**12,      0])
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_04(self):
+        for q in [-0.1, 1.1, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.randint.isf(q, 0, 10, 0)
+ 
+    def test_05(self):
+        for low in [-0.5, 1.5, 15, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.randint.isf(0.5, low, 10, 0)
+ 
+    def test_06(self):
+        for high in [-0.5, 1.5, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.randint.isf(0.5, 0, high, 0)
+ 
+    def test_07(self):
+        for loc in [-0.1, 1.5, float('inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.randint.isf(0.5, 0, 10, loc)
 
 #-----------------------------------------------------------------------------#
 # ---- RANDINT.MEDIAN(low, high, loc)

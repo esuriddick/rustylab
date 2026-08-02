@@ -537,12 +537,12 @@ pub fn ppf_py(q: f64, low: i64, high: i64, loc: i64) -> PMFResult<i64> {
 /// For a discrete uniform distribution on `{low, ..., high}` with location shift `loc`,
 /// the ISF is:
 ///
-/// ![randint.isf(q, low, high, loc)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%7Clow,high,loc)=loc+%5Clceil%20high-q%5C,(high-low&plus;1)%5Crceil)
+/// ![randint.isf(q, low, high, loc)](https://latex.codecogs.com/svg.image?%20S%5E%7B-1%7D(q%7Clow,high,loc)=%5Cmin%7Bk%5Cin%5C%7Blow&plus;loc,low&plus;1&plus;loc,%5Cldots,high&plus;loc%5C%7D%7D:P(X%3Ek)%5Cleq%20q)
 ///
 /// ## Arguments
 /// * `q` — Target upper‑tail (survival) probability.
-/// * `low` — Inclusive lower bound of the support.
-/// * `high` — Inclusive upper bound of the support.
+/// * `low` — Lower bound of the discrete uniform support (inclusive).
+/// * `high` — Upper bound of the discrete uniform support (inclusive).
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
 ///
 /// ## Returns

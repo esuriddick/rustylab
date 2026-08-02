@@ -229,6 +229,51 @@ The smallest integer `k + loc` such that the discrete uniform CDF evaluated at `
 * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 
+#### Percent-Point Function [ppf(q, low, high, loc = 0)]
+
+**Description**
+
+Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival Function (SF), of the discrete uniform (randint) distribution, optionally shifted by a location parameter `loc`.
+
+The ISF returns the smallest integer `k + loc` whose survival probability does not exceed `q`; equivalently `isf(q) = ppf(1 − q)`. Because the upper‑tail probability `q` is fed straight into the ceiling rather than as `1 − q`, the ISF keeps full precision for very small survival probabilities.
+
+**Mathematical Definition**
+
+For a discrete uniform distribution on `{low, ..., high}` with location shift `loc`, the ISF is:
+
+![randint.isf(q, low, high, loc)](https://latex.codecogs.com/svg.image?%20S%5E%7B-1%7D(q%7Clow,high,loc)=%5Cmin%7Bk%5Cin%5C%7Blow&plus;loc,low&plus;1&plus;loc,%5Cldots,high&plus;loc%5C%7D%7D:P(X%3Ek)%5Cleq%20q)
+
+**Arguments**
+
+* `q` — Target upper‑tail (survival) probability.
+* `low` — Lower bound of the discrete uniform support (inclusive).
+* `high` — Upper bound of the discrete uniform support (inclusive).
+* `loc` — Location shift applied to the support of the distribution (default: 0).
+
+**Returns**
+
+The smallest integer `k + loc` such that the randint SF evaluated at `k + loc` is less than or equal to `q`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import randint
+
+>>> randint.isf(0.3, 2, 9)
+7
+
+>>> randint.isf(0.5, 0, 100)
+50
+
+>>> randint.isf(0.0, 2, 9)
+9
+```
+
+**References**
+
+* [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+
 #### Median [median(low, high, loc = 0)]
 
 **Description**
