@@ -14,11 +14,16 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-class TestNormExamples:
+class TestExponExamples:
     def test_rvs(self):
         assert rl.expon.rvs(0, 1, 5, 123).to_list() == [2.7938613732359556, 0.813505434786042, 0.5854391226485987, 0.09099264060173368, 1.6999775197620859]
         assert rl.expon.rvs(1, random_state = 123).to_list() == [3.7938613732359556]
         assert rl.expon.rvs(0, 2, random_state = 123).to_list() == [5.587722746471911]
+
+    def test_pdf(self):
+        assert rl.expon.pdf(1.0) == 0.36787944117144233
+        assert rl.expon.pdf(2.0, 0.0, 3.0) == 0.17113903967753066
+        assert rl.expon.pdf(7.5, 2.5, 4.0) == 0.07162619921504752
 
 #-----------------------------------------------------------------------------#
 # ---- EXPON.RVS(loc, scale, size, random_state)
@@ -102,3 +107,50 @@ class TestExponRVS:
         for random_state in ["abc", -1, 1.5]:
             with pytest.raises(Exception):
                 rl.expon.rvs(0, 1, 5, random_state)
+
+class TestExponPDF:
+    def test_01(self):
+        xs     = np.array([0.0, 1.0, 2.0, 7.5, 0.5, 3.0, -1.0, 0.0, 5.0, 5.0, 10.0, 0.0,   0.0,  0.0, 100.0, 2.5e-98, 1.0])
+        locs   = np.array([0.0, 0.0, 0.0, 2.5, 0.0, 0.0,  0.0, 5.0, 5.0, 5.0, -5.0, 0.0,   0.0,  0.0,   0.0, 0.0, 0.0])
+        scales = np.array([1.0, 1.0, 3.0, 4.0, 0.5, 2.0,  1.0, 1.0, 1.0, 2.0,  3.0, 100.0, 0.01, 1e6,   1.0, 1e-100, float('inf')])
+        outs = np.array([rl.expon.pdf(x, loc, scale) for (x, loc, scale) in zip(xs, locs, scales)])
+        refs = sc.expon.pdf(xs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.expon.pdf(7.367e-321, 0.0, 1e-323) == pytest.approx(0.1732403644032788, abs=abs_thresh, rel=rel_thresh) # Value returned from mpmath
+        assert rl.expon.pdf(7.46e-318, 0, 1e-320) == pytest.approx(0.0001029612021848786, abs=abs_thresh, rel=rel_thresh) # Value returned from mpmath
+        assert rl.expon.pdf(7.45e-298, 0, 1e-300) == pytest.approx(2.8223507304719374e-24, abs=abs_thresh, rel=rel_thresh) # Value returned from mpmath
+        assert rl.expon.pdf(7.5, 2.5, 4.0) == pytest.approx(0.07162619921504752, abs=abs_thresh, rel=rel_thresh) # Value returned from mpmath
+ 
+    def test_02(self):
+        rng    = np.random.RandomState(42)
+        xs     = rng.uniform(-1000.0, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
+        outs = np.array([rl.expon.pdf(x, loc, scale) for (x, loc, scale) in zip(xs, locs, scales)])
+        refs = sc.expon.pdf(xs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        rng    = np.random.RandomState(2024)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 100.0, 1000)
+        xs     = locs + rng.uniform(0.0, 50.0, 1000) * scales
+        outs = np.array([rl.expon.pdf(x, loc, scale) for (x, loc, scale) in zip(xs, locs, scales)])
+        refs = np.array([sc.expon.pdf(x, loc, scale) for (x, loc, scale) in zip(xs, locs, scales)])
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert np.all(outs > 0.0)
+
+    def test_04(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.pdf(0.0, loc, 1.0)
+ 
+    def test_05(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.pdf(0.0, 0.0, scale)
+ 
+    def test_06(self):
+        for x in ["abc", None, [1.0], complex(1, 1)]:
+            with pytest.raises(Exception):
+                rl.expon.pdf(x, 0.0, 1.0)

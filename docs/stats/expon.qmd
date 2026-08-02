@@ -51,3 +51,47 @@ A Polars Series of length `size` containing independent exponential random varia
 * [A modified ziggurat algorithm for generating exponentially- and normally-distributed pseudorandom numbers](https://doi.org/10.48550/arXiv.1403.6870)
 * [Python implementation of the modified Ziggurat algorithm](https://pypi.org/project/fast_prng/)
 * [Python implementation - Licence](https://opensource.org/license/MIT)
+
+#### Probability Density Function [pdf(x, loc = 0.0, scale = 1.0)]
+
+**Description**
+
+Computes the Probability Density Function (PDF) of the exponential distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The exponential distribution is a continuous probability distribution commonly used to model the time between events in a Poisson process, such as the lifetime of components or the arrival time of customers. The PDF gives the relative likelihood of the random variable taking a specific value `x`, given the distribution's location (`loc`) and scale (`scale`). The density decays monotonically from its maximum at `x = loc`, at a rate governed by `1/scale`.
+
+**Mathematical Definition**
+
+For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the PDF is:
+
+![expon.pdf(x, loc, scale)](https://latex.codecogs.com/svg.image?%20f(x%5Cmid%20loc,scale)=%5Cfrac%7B1%7D%7Bscale%7De%5E%7B-z%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cge%200)
+
+**Arguments**
+
+* `x` — Evaluation point of the PDF.
+* `loc` — Location parameter to shift the distribution (default: 0).
+* `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+
+**Returns**
+
+The value of the PDF at `x` for an exponential distribution with location `loc` and scale `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import expon
+
+>>> expon.pdf(1.0)
+0.36787944117144233
+
+>>> expon.pdf(2.0, 0.0, 3.0)
+0.17113903967753066
+
+>>> expon.pdf(7.5, 2.5, 4.0)
+0.07162619921504752
+```
+
+**References**
+
+* [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+* [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)

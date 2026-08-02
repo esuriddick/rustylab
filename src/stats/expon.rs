@@ -9,6 +9,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use core::f64::{NAN, INFINITY, MIN_POSITIVE};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::{CHUNK_SIZE};
@@ -58,6 +59,41 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
             });
     };
     
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+    // Engine
+    let z: f64 = if scale == INFINITY {
+        0.0
+    } else {
+        (x - loc) / scale
+    };
+
+    let result: f64 = if x.is_nan() {
+        NAN
+    } else if z < 0.0 {
+        0.0
+    } else {
+        let e: f64 = (-z).exp();
+
+        // Safeguard: true density underflows the smallest representable positive f64
+        if e > MIN_POSITIVE {
+            e / scale
+        } else {
+            (-z - scale.ln()).exp()
+        }
+    };
+
     // Output(s)
     return Ok(result);
 }
@@ -118,12 +154,60 @@ pub fn rvs_py(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> P
     return Ok(PySeries(s));
 }
 
+/// # pdf
+/// Computes the Probability Density Function (PDF) of the exponential distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The exponential distribution is a continuous probability distribution commonly used to model
+/// the time between events in a Poisson process, such as the lifetime of components or the
+/// arrival time of customers. The PDF gives the relative likelihood of the random variable
+/// taking a specific value `x`, given the distribution's location (`loc`) and scale (`scale`).
+/// The density decays monotonically from its maximum at `x = loc`, at a rate governed by
+/// `1/scale`.
+///
+/// ## Mathematical Definition
+/// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the PDF is:
+///
+/// ![expon.pdf(x, loc, scale)](https://latex.codecogs.com/svg.image?%20f(x%5Cmid%20loc,scale)=%5Cfrac%7B1%7D%7Bscale%7De%5E%7B-z%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cge%200)
+///
+/// ## Arguments
+/// * `x` — Evaluation point of the PDF.
+/// * `loc` — Location parameter to shift the distribution (default: 0).
+/// * `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+///
+/// ## Returns
+/// The value of the PDF at `x` for an exponential distribution with location `loc` and scale
+/// `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import expon
+///
+/// >>> expon.pdf(1.0)
+/// 0.36787944117144233
+///
+/// >>> expon.pdf(2.0, 0.0, 3.0)
+/// 0.17113903967753066
+///
+/// >>> expon.pdf(7.5, 2.5, 4.0)
+/// 0.07162619921504752
+/// ```
+///
+/// ## References
+/// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
+#[pyfunction(name = "pdf")]
+#[pyo3(signature = (x, loc = 0.0, scale = 1.0))]
+pub fn pdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    pdf(x, loc, scale)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(pdf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_py, m)?)?;
     // m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     // m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     // m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
