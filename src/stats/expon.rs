@@ -98,6 +98,34 @@ pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(result);
 }
 
+pub fn cdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(x.is_finite()) {
+        return Err(PMFError::value("Parameter 'x' must be a finite value."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let z: f64 = (x - loc) / scale;
+
+    let result: f64 = if z <= 0.0 {
+        0.0
+    } else {
+        -((-z).exp_m1())
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -202,13 +230,58 @@ pub fn pdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     pdf(x, loc, scale)
 }
 
+/// # cdf
+/// Computes the Cumulative Distribution Function (CDF) of the exponential distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The CDF gives the probability that a random variable drawn from the distribution is less
+/// than or equal to a value `x`. For the exponential distribution it has a closed form, rising
+/// monotonically from `0` at `x = loc` towards `1` as `x` grows, at a rate governed by `1/scale`.
+///
+/// ## Mathematical Definition
+/// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the CDF is:
+///
+/// ![expon.cdf(x, loc, scale)](https://latex.codecogs.com/svg.image?%20F(x%5Cmid%20loc,scale)=1-e%5E%7B-z%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cge%200)
+///
+/// ## Arguments
+/// * `x` — Evaluation point of the CDF.
+/// * `loc` — Location parameter to shift the distribution (default: 0).
+/// * `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+///
+/// ## Returns
+/// The value of the CDF at `x` for an exponential distribution with location `loc` and scale
+/// `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import expon
+///
+/// >>> expon.cdf(1.0)
+/// 0.6321205588285577
+///
+/// >>> expon.cdf(2.0, 0.0, 3.0)
+/// 0.486582880967408
+///
+/// >>> expon.cdf(7.5, 2.5, 4.0)
+/// 0.7134952031398099
+/// ```
+///
+/// ## References
+/// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
+#[pyfunction(name = "cdf")]
+#[pyo3(signature = (x, loc = 0.0, scale = 1.0))]
+pub fn cdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    cdf(x, loc, scale)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
     m.add_function(wrap_pyfunction!(pdf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
     // m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     // m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
     // m.add_function(wrap_pyfunction!(median_py, m)?)?;

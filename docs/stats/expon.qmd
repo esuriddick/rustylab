@@ -1,5 +1,5 @@
 ### Exponential (`expon`) 
-<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/chi2.rs" target="_blank">
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/expon.rs" target="_blank">
     <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
 </a>
 
@@ -95,3 +95,47 @@ The value of the PDF at `x` for an exponential distribution with location `loc` 
 
 * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
 * [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
+
+#### Cumulative Distribution Function [cdf(x, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Cumulative Distribution Function (CDF) of the exponential distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The CDF gives the probability that a random variable drawn from the distribution is less than or equal to a value `x`. For the exponential distribution it has a closed form, rising monotonically from `0` at `x = loc` towards `1` as `x` grows, at a rate governed by `1/scale`.
+
+**Mathematical Definition**
+
+For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the CDF is:
+
+![expon.cdf(x, loc, scale)](https://latex.codecogs.com/svg.image?%20F(x%5Cmid%20loc,scale)=1-e%5E%7B-z%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cge%200)
+
+**Arguments**
+
+* `x` — Evaluation point of the CDF.
+* `loc` — Location parameter to shift the distribution (default: 0).
+* `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+
+**Returns**
+
+The value of the CDF at `x` for an exponential distribution with location `loc` and scale `scale`. Returns `0` for `x ≤ loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import expon
+
+>>> expon.cdf(1.0)
+0.6321205588285577
+
+>>> expon.cdf(2.0, 0.0, 3.0)
+0.486582880967408
+
+>>> expon.cdf(7.5, 2.5, 4.0)
+0.7134952031398099
+```
+
+**References**
+
+* [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+* [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)

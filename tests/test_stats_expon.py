@@ -25,6 +25,11 @@ class TestExponExamples:
         assert rl.expon.pdf(2.0, 0.0, 3.0) == 0.17113903967753066
         assert rl.expon.pdf(7.5, 2.5, 4.0) == 0.07162619921504752
 
+    def test_cdf(self):
+        assert rl.expon.cdf(1.0) == 0.6321205588285577
+        assert rl.expon.cdf(2.0, 0.0, 3.0) == 0.486582880967408
+        assert rl.expon.cdf(7.5, 2.5, 4.0) == 0.7134952031398099
+
 #-----------------------------------------------------------------------------#
 # ---- EXPON.RVS(loc, scale, size, random_state)
 #-----------------------------------------------------------------------------#
@@ -108,6 +113,9 @@ class TestExponRVS:
             with pytest.raises(Exception):
                 rl.expon.rvs(0, 1, 5, random_state)
 
+#-----------------------------------------------------------------------------#
+# ---- EXPON.PDF(x, loc, scale)
+#-----------------------------------------------------------------------------#
 class TestExponPDF:
     def test_01(self):
         xs     = np.array([0.0, 1.0, 2.0, 7.5, 0.5, 3.0, -1.0, 0.0, 5.0, 5.0, 10.0, 0.0,   0.0,  0.0, 100.0, 2.5e-98, 1.0])
@@ -141,16 +149,65 @@ class TestExponPDF:
         assert np.all(outs > 0.0)
 
     def test_04(self):
+        for x in [float('inf'), float('-inf'), float('nan'), "abc", None, [1.0], complex(1, 1)]:
+            with pytest.raises(Exception):
+                rl.expon.cdf(x, 0.0, 1.0)
+
+    def test_05(self):
         for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.expon.pdf(0.0, loc, 1.0)
  
-    def test_05(self):
+    def test_06(self):
         for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.expon.pdf(0.0, 0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- EXPON.CDF(x, loc, scale)
+#-----------------------------------------------------------------------------#
+class TestExponCDF:
+    def test_01(self):
+        xs     = np.array([0.0, 1.0, 2.0, 7.5, 0.5, 3.0, -1.0, 0.0, 5.0, 5.0, 10.0, 0.0,   0.0,  0.0, 100.0, 2.5e-98, 1.0])
+        locs   = np.array([0.0, 0.0, 0.0, 2.5, 0.0, 0.0,  0.0, 5.0, 5.0, 5.0, -5.0, 0.0,   0.0,  0.0,   0.0, 0.0, 0.0])
+        scales = np.array([1.0, 1.0, 3.0, 4.0, 0.5, 2.0,  1.0, 1.0, 1.0, 2.0,  3.0, 100.0, 0.01, 1e6,   1.0, 1e-100, float('inf')])
+        outs = np.array([rl.expon.cdf(x, loc, scale) for (x, loc, scale) in zip(xs, locs, scales)])
+        refs = sc.expon.cdf(xs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.expon.cdf(1.0) == pytest.approx(0.6321205588285577, abs=abs_thresh, rel=rel_thresh) # Value returned from mpmath
+        assert rl.expon.cdf(2.0, 0.0, 3.0) == pytest.approx(0.486582880967408, abs=abs_thresh, rel=rel_thresh) # Value returned from mpmath
+        assert rl.expon.cdf(7.5, 2.5, 4.0) == pytest.approx(0.7134952031398099, abs=abs_thresh, rel=rel_thresh) # Value returned from mpmath
+ 
+    def test_02(self):
+        rng    = np.random.RandomState(101)
+        xs     = rng.uniform(-1000.0, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
+        outs = np.array([rl.expon.cdf(x, loc, scale) for (x, loc, scale) in zip(xs, locs, scales)])
+        refs = sc.expon.cdf(xs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+ 
+    def test_03(self):
+        xs     = np.array([1e-17, 1e-10, 1e-5, 1e-300, 700.0, 40.0, 1e-8, 2.5e-98, 1e-320, 0.0, -1e10, 0.0, -5.0, 2.0,          1.0])
+        locs   = np.array([  0.0,   0.0,  0.0,    0.0,   0.0,  0.0,  0.0,     0.0,    0.0, 0.0,   0.0, 0.0,  0.0, 5.0,          0.0])
+        scales = np.array([  1.0,   1.0,  1.0,    1.0,   1.0,  1.0, 1e-8,  1e-100, 1e-323, 1e6,   1.0, 1.0,  1.0, 1.0, float('inf')])
+        outs = np.array([rl.expon.cdf(x, loc, scale) for (x, loc, scale) in zip(xs, locs, scales)])
+        refs = sc.expon.cdf(xs, locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.expon.cdf(1e300, 0.0, 1e-300) == 1.0
+        assert rl.expon.cdf(5e-324) == pytest.approx(4.940656458412465e-324, abs=abs_thresh, rel=rel_thresh)
+ 
+    def test_04(self):
+        for x in [float('inf'), float('-inf'), float('nan'), "abc", None, [1.0], complex(1, 1)]:
+            with pytest.raises(Exception):
+                rl.expon.cdf(x, 0.0, 1.0)
+ 
+    def test_05(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.cdf(0.0, loc, 1.0)
  
     def test_06(self):
-        for x in ["abc", None, [1.0], complex(1, 1)]:
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
             with pytest.raises(Exception):
-                rl.expon.pdf(x, 0.0, 1.0)
+                rl.expon.cdf(0.0, 0.0, scale)
