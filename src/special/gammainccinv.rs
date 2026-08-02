@@ -8,7 +8,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::{EPSILON, INFINITY, NAN};
-use crate::constants::LN_MIN_POSITIVE;
+use crate::constants::LN_MIN_SUBNORMAL;
 use crate::special::lgamma::lgamma;
 use crate::utils::{gammainc_engine, gammaincc_engine};
 
@@ -55,7 +55,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
         let ln_gamma_a: f64 = lgamma(a)?;
  
         let ln_x0: f64 = ((-y).ln_1p() + ln_gamma_a + a.ln()) / a;
-        if ln_x0 < LN_MIN_POSITIVE {
+        if ln_x0 < LN_MIN_SUBNORMAL {
             result = 0.0;
         }
  

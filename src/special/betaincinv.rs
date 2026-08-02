@@ -9,7 +9,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::{EPSILON, NAN, MIN_POSITIVE, consts::LN_2};
-use crate::constants::LN_MIN_POSITIVE;
+use crate::constants::LN_MIN_SUBNORMAL;
 use crate::special::{betainc::betainc, lbeta::lbeta};
  
 //-----------------------------------------------------------------------------#
@@ -122,11 +122,11 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
         // only the smaller of y, 1 - y carries full relative precision. The second is
         // REPRESENTATION: the complement recovers x as 1 - z, so once x falls below
         // ~1e-16 that subtraction returns 0 no matter how well z was solved.
-        let use_complement: bool = if ld < LN_MIN_POSITIVE {
+        let use_complement: bool = if ld < LN_MIN_SUBNORMAL {
             // Direct root underflows f64; the gate below answers it as 0.0. At most one
             // side can underflow — x and 1 - x cannot both be < 1e-308.
             false
-        } else if lc < LN_MIN_POSITIVE {
+        } else if lc < LN_MIN_SUBNORMAL {
             // Complement root underflows; the gate below answers it as 1.0.
             true
         } else {
@@ -153,8 +153,8 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
  
         // The root lies below the smallest representable positive f64. The power law is
         // exact to O(x) at this scale, so no amount of iteration improves on the
-        // endpoint. Mirrors the LN_MIN_POSITIVE gate in `gammainccinv`.
-        if ln_x0 < LN_MIN_POSITIVE {
+        // endpoint. Mirrors the LN_MIN_SUBNORMAL gate in `gammainccinv`.
+        if ln_x0 < LN_MIN_SUBNORMAL {
             result = if use_complement { 1.0 } else { 0.0 };
         }
  
