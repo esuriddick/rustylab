@@ -65,6 +65,10 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
 
 pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
+    if !(x.is_finite()) {
+        return Err(PMFError::value("Parameter 'x' must be a finite value."));
+    }
+
     if !(loc.is_finite()) {
         return Err(PMFError::value("Parameter 'loc' must be a finite value."));
     }
@@ -125,6 +129,86 @@ pub fn cdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(result);
 }
 
+pub fn sf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(x.is_finite()) {
+        return Err(PMFError::value("Parameter 'x' must be a finite value."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let z: f64 = (x - loc) / scale;
+
+    let result: f64 = if z <= 0.0 {
+        1.0
+    } else {
+        (-z).exp()
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = if q == 0.0 {
+        loc
+    } else if q == 1.0 || scale == INFINITY {
+        INFINITY
+    } else {
+        (-(-q).ln_1p()).mul_add(scale, loc)
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn isf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if q < 0.0 || q > 1.0 || !(q.is_finite()) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = if q == 1.0 {
+        loc            // Lower boundary of the support [loc, +∞): S(loc) = 1
+    } else if q == 0.0 || scale == INFINITY {
+        INFINITY
+    } else {
+        (-q.ln()).mul_add(scale, loc)
+    };
+
+    // Output(s)
+    return Ok(result);
+}
 
 // PYTHON
 //-----------------------------------------------------------------------------#
@@ -275,6 +359,144 @@ pub fn cdf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     cdf(x, loc, scale)
 }
 
+/// # sf
+/// Computes the Survival Function (SF) of the exponential distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The Survival Function gives the probability that a random variable drawn from the
+/// distribution is **greater than** a value `x`. It is the complement of the CDF and, for
+/// the exponential distribution, has a closed form that decays monotonically from `1` at
+/// `x = loc` towards `0` as `x` grows, at a rate governed by `1/scale`.
+///
+/// ## Mathematical Definition
+/// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the SF is:
+///
+/// ![expon.sf(x, loc, scale)](https://latex.codecogs.com/svg.image?%20S(x%5Cmid%20loc,scale)=1-F(x%5Cmid%20loc,scale)=e%5E%7B-z%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cge%200)
+///
+/// ## Arguments
+/// * `x` — Evaluation point of the SF.
+/// * `loc` — Location parameter to shift the distribution (default: 0).
+/// * `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+///
+/// ## Returns
+/// The value of the SF at `x` for an exponential distribution with location `loc` and scale
+/// `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import expon
+///
+/// >>> expon.sf(1.0)
+/// 0.36787944117144233
+///
+/// >>> expon.sf(2.0, 0.0, 3.0)
+/// 0.513417119032592
+///
+/// >>> expon.sf(7.5, 2.5, 4.0)
+/// 0.2865047968601901
+/// ```
+///
+/// ## References
+/// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+#[pyfunction(name = "sf")]
+#[pyo3(signature = (x, loc = 0.0, scale = 1.0))]
+pub fn sf_py(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    sf(x, loc, scale)
+}
+
+/// # ppf
+/// Computes the Percent-Point Function (PPF), i.e. the inverse of the CDF (quantile function),
+/// of the exponential distribution, parameterized by location (`loc`) and scale (`scale`).
+///
+/// The PPF returns the value `x` such that the probability of a random variable drawn from the
+/// distribution being less than or equal to `x` equals `q`. For the exponential distribution the
+/// inversion is closed form, rising monotonically from `loc` at `q = 0` towards `+∞` as `q`
+/// approaches `1`, at a rate governed by `scale`.
+///
+/// ## Mathematical Definition
+/// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the PPF is:
+///
+/// ![expon.ppf(q, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7Cloc,scale)=loc-scale%5Cln(1-q))
+///
+/// ## Arguments
+/// * `q` — Target cumulative probability.
+/// * `loc` — Location parameter to shift the distribution (default: 0).
+/// * `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+///
+/// ## Returns
+/// The value `x` such that `P(X ≤ x) = q` for an exponential distribution with location `loc` and
+/// scale `scale`. Returns `loc` (the lower boundary of the support) for `q = 0` and `+∞` for `q = 1`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import expon
+///
+/// >>> expon.ppf(0.5)
+/// 0.6931471805599453
+///
+/// >>> expon.ppf(0.486582880967408, 0.0, 3.0)
+/// 2.0
+///
+/// >>> expon.ppf(0.95, 2.5, 4.0)
+/// 14.48292909421596
+/// ```
+///
+/// ## References
+/// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "ppf")]
+#[pyo3(signature = (q, loc = 0.0, scale = 1.0))]
+pub fn ppf_py(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    ppf(q, loc, scale)
+}
+
+/// # isf
+/// Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival Function (SF),
+/// of the exponential distribution, parameterized by location (`loc`) and scale (`scale`).
+///
+/// The ISF returns the value `x` such that the probability of a random variable drawn from the
+/// distribution being **greater than** `x` equals `q`; equivalently `isf(q) = ppf(1 − q)`. For the
+/// exponential distribution the inversion is closed form, decreasing monotonically from `+∞` as `q`
+/// approaches `0` towards `loc` at `q = 1`, at a rate governed by `scale`.
+///
+/// ## Mathematical Definition
+/// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the ISF is:
+///
+/// ![expon.isf(q, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%7Cloc,scale)=loc-scale%5Cln(q))
+///
+/// ## Arguments
+/// * `q` — Target upper-tail (survival) probability.
+/// * `loc` — Location parameter to shift the distribution (default: 0).
+/// * `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+///
+/// ## Returns
+/// The value `x` such that `P(X > x) = q` for an exponential distribution with location `loc` and
+/// scale `scale`. Returns `loc` (the lower boundary of the support) for `q = 1` and `+∞` for `q = 0`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import expon
+///
+/// >>> expon.isf(0.5)
+/// 0.6931471805599453
+///
+/// >>> expon.isf(0.513417119032592, 0.0, 3.0)
+/// 2.0
+///
+/// >>> expon.isf(0.05, 2.5, 4.0)
+/// 14.482929094215963
+/// ```
+///
+/// ## References
+/// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+#[pyfunction(name = "isf")]
+#[pyo3(signature = (q, loc = 0.0, scale = 1.0))]
+pub fn isf_py(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    isf(q, loc, scale)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -282,8 +504,9 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
     m.add_function(wrap_pyfunction!(pdf_py, m)?)?;
     m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(sf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(isf_py, m)?)?;
     // m.add_function(wrap_pyfunction!(median_py, m)?)?;
     // m.add_function(wrap_pyfunction!(mean_py, m)?)?;
     // m.add_function(wrap_pyfunction!(var_py, m)?)?;
