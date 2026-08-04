@@ -9,11 +9,11 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{NAN, INFINITY, MIN_POSITIVE};
+use core::f64::{NAN, INFINITY, MIN_POSITIVE, consts::LN_2};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::{CHUNK_SIZE};
-use crate::utils::{splitmix64, ziggurat_exponential};
+use crate::utils::{splitmix64, ziggurat_exponential, neg_ln_dd, two_prod, two_sum};
 
 //-----------------------------------------------------------------------------#
 // ---- EXPONENTIAL DISTRIBUTION
@@ -176,7 +176,10 @@ pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     } else if q == 1.0 || scale == INFINITY {
         INFINITY
     } else {
-        (-(-q).ln_1p()).mul_add(scale, loc)
+        let t: (f64, f64) = neg_ln_dd(two_sum(1.0, -q));
+        let (p, p_err): (f64, f64) = two_prod(t.0, scale);
+        let (s, s_err): (f64, f64) = two_sum(p, loc);
+        s + ((s_err + p_err) + t.1 * scale)
     };
 
     // Output(s)
@@ -199,12 +202,99 @@ pub fn isf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
     // Engine
     let result: f64 = if q == 1.0 {
-        loc            // Lower boundary of the support [loc, +∞): S(loc) = 1
+        loc
     } else if q == 0.0 || scale == INFINITY {
         INFINITY
     } else {
-        (-q.ln()).mul_add(scale, loc)
+        let t: (f64, f64) = neg_ln_dd((q, 0.0));
+        let (p, p_err): (f64, f64) = two_prod(t.0, scale);
+        let (s, s_err): (f64, f64) = two_sum(p, loc);
+        s + ((s_err + p_err) + t.1 * scale)
     };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn median(loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = LN_2.mul_add(scale, loc);
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn mean(loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = loc + scale;
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn var(_loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = scale * scale;
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn std(_loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = scale;
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> {
+    // Input(s)
+    if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+        return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let lower_q: f64 = (1.0 - confidence) / 2.0;
+    let lower: f64 = ppf(lower_q, loc, scale)?;
+    let upper: f64 = isf(lower_q, loc, scale)?;
+    let result: (f64, f64) = (lower, upper);
 
     // Output(s)
     return Ok(result);
@@ -497,6 +587,227 @@ pub fn isf_py(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     isf(q, loc, scale)
 }
 
+/// # median
+/// Computes the median of the exponential distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The median of an exponential distribution is the `0.5`-quantile, which has the closed
+/// form `loc + scale·ln(2)`. Unlike symmetric distributions, it does not coincide with the
+/// mean: the exponential distribution is right-skewed, so the median always lies below the
+/// mean `loc + scale`.
+///
+/// ## Mathematical Definition
+/// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the median is:
+///
+/// ![expon.median(loc, scale)](https://latex.codecogs.com/svg.image?%20m=loc&plus;scale%5C,%5Cln(2))
+///
+/// ## Arguments
+/// * `loc` — Location parameter to shift the distribution (default: 0).
+/// * `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+///
+/// ## Returns
+/// The median of the exponential distribution with location `loc` and scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import expon
+///
+/// >>> expon.median(0.0, 1.0)
+/// 0.6931471805599453
+///
+/// >>> expon.median(0.0, 3.0)
+/// 2.0794415416798357
+///
+/// >>> expon.median(2.5, 4.0)
+/// 5.272588722239782
+/// ```
+///
+/// ## References
+/// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Median](https://en.wikipedia.org/wiki/Median)
+#[pyfunction(name = "median")]
+#[pyo3(signature = (loc = 0.0, scale = 1.0))]
+pub fn median_py(loc: f64, scale: f64) -> PMFResult<f64> {
+    median(loc, scale)
+}
+
+/// # mean
+/// Computes the mean of the exponential distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The mean of an exponential distribution is the sum of its location (`loc`) and its scale
+/// (`scale`) parameters, since the standard exponential distribution has mean `1` and the
+/// scale parameter is the reciprocal of the rate (θ = 1/λ).
+///
+/// ## Mathematical Definition
+/// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the mean is:
+///
+/// ![expon.mean(loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=loc&plus;scale)
+///
+/// ## Arguments
+/// * `loc` — Location parameter to shift the distribution (default: 0).
+/// * `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+///
+/// ## Returns
+/// The mean of the exponential distribution with location `loc` and scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import expon
+///
+/// >>> expon.mean(0.0, 1.0)
+/// 1.0
+///
+/// >>> expon.mean(0.0, 3.0)
+/// 3.0
+///
+/// >>> expon.mean(2.5, 4.0)
+/// 6.5
+/// ```
+///
+/// ## References
+/// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
+#[pyfunction(name = "mean")]
+#[pyo3(signature = (loc = 0.0, scale = 1.0))]
+pub fn mean_py(loc: f64, scale: f64) -> PMFResult<f64> {
+    mean(loc, scale)
+}
+
+/// # var
+/// Computes the variance of the exponential distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The variance of an exponential distribution is the square of its scale (`scale`)
+/// parameter and does not depend on the location (`loc`), which only shifts the support.
+///
+/// ## Mathematical Definition
+/// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the variance is:
+///
+/// ![expon.var(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=scale%5E2)
+///
+/// ## Arguments
+/// * `loc` — Location parameter to shift the distribution (default: 0).
+/// * `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+///
+/// ## Returns
+/// The variance of the exponential distribution with location `loc` and scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import expon
+///
+/// >>> expon.var(0.0, 1.0)
+/// 1.0
+///
+/// >>> expon.var(0.0, 3.0)
+/// 9.0
+///
+/// >>> expon.var(2.5, 4.0)
+/// 16.0
+/// ```
+///
+/// ## References
+/// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Variance](https://en.wikipedia.org/wiki/Variance)
+#[pyfunction(name = "var")]
+#[pyo3(signature = (loc = 0.0, scale = 1.0))]
+pub fn var_py(loc: f64, scale: f64) -> PMFResult<f64> {
+    var(loc, scale)
+}
+
+/// # std
+/// Computes the standard deviation of the exponential distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The standard deviation of an exponential distribution is equal to its scale (`scale`)
+/// parameter and does not depend on the location (`loc`), which only shifts the support.
+///
+/// ## Mathematical Definition
+/// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the
+/// standard deviation is:
+///
+/// ![expon.std(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma(X)=scale)
+///
+/// ## Arguments
+/// * `loc` — Location parameter to shift the distribution (default: 0).
+/// * `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+///
+/// ## Returns
+/// The standard deviation of the exponential distribution with location `loc` and scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import expon
+///
+/// >>> expon.std(0.0, 1.0)
+/// 1.0
+///
+/// >>> expon.std(0.0, 3.0)
+/// 3.0
+///
+/// >>> expon.std(2.5, 4.0)
+/// 4.0
+/// ```
+///
+/// ## References
+/// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
+#[pyfunction(name = "std")]
+#[pyo3(signature = (loc = 0.0, scale = 1.0))]
+pub fn std_py(loc: f64, scale: f64) -> PMFResult<f64> {
+    std(loc, scale)
+}
+
+/// # interval
+/// Computes the confidence interval of the exponential distribution,
+/// parameterized by location (`loc`) and scale (`scale`).
+///
+/// The interval is the central one: it leaves an equal probability mass `α/2` in each tail,
+/// where `α = 1 - confidence`. Because the exponential distribution is right-skewed, the
+/// resulting interval is **not** symmetric around the median.
+///
+/// ## Mathematical Definition
+/// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the central
+/// confidence interval at confidence level `confidence` is:
+///
+/// ![expon.interval(confidence, loc, scale)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5B%5Ctext%7BQ%7D%5Cleft%28%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%2C%5Ctext%7BQ%7D%5Cleft%281-%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+///
+/// Where `Q(q, loc, scale)` is the exponential distribution quantile function (PPF).
+///
+/// ## Arguments
+/// * `confidence` — Desired confidence level in `[0, 1]`.
+/// * `loc` — Location parameter to shift the distribution (default: 0).
+/// * `scale` — Scale parameter (θ = 1/λ) that defines the mean of the distribution (default: 1).
+///
+/// ## Returns
+/// A tuple `(L, U)` representing the lower and upper bounds of the central confidence interval
+/// for the exponential distribution. Returns `(loc, +∞)` when `confidence = 1`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import expon
+///
+/// >>> expon.interval(0.95, 0.0, 1.0)
+/// (0.025317807984289897, 3.6888794541139354)
+///
+/// >>> expon.interval(0.99, 0.0, 3.0)
+/// (0.01503762547063286, 15.894952099644108)
+///
+/// >>> expon.interval(0.9, 2.5, 4.0)
+/// (2.705173177550202, 14.482929094215965)
+/// ```
+///
+/// ## References
+/// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
+/// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "interval")]
+#[pyo3(signature = (confidence, loc = 0.0, scale = 1.0))]
+pub fn interval_py(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> {
+    interval(confidence, loc, scale)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
@@ -507,10 +818,10 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(sf_py, m)?)?;
     m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
     m.add_function(wrap_pyfunction!(isf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(median_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(mean_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(var_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(std_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(interval_py, m)?)?;
+    m.add_function(wrap_pyfunction!(median_py, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_py, m)?)?;
+    m.add_function(wrap_pyfunction!(var_py, m)?)?;
+    m.add_function(wrap_pyfunction!(std_py, m)?)?;
+    m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
 }

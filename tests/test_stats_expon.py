@@ -3,6 +3,8 @@
 #-----------------------------------------------------------------------------#
 import pytest
 from rustylab import stats as rl
+import math
+from mpmath import mp
 import numpy as np
 from scipy import stats as sc
 
@@ -47,6 +49,31 @@ class TestExponExamples:
         assert rl.expon.isf(0.5) == 0.6931471805599453
         assert rl.expon.isf(0.513417119032592, 0.0, 3.0) == 2.0
         assert rl.expon.isf(0.05, 2.5, 4.0) == 14.482929094215963
+
+    def test_median(self):
+        assert rl.expon.median(0.0, 1.0) == 0.6931471805599453
+        assert rl.expon.median(0.0, 3.0) == 2.0794415416798357
+        assert rl.expon.median(2.5, 4.0) == 5.272588722239782
+
+    def test_mean(self):
+        assert rl.expon.mean(0.0, 1.0) == 1.0
+        assert rl.expon.mean(0.0, 3.0) == 3.0
+        assert rl.expon.mean(2.5, 4.0) == 6.5
+
+    def test_var(self):
+        assert rl.expon.var(0.0, 1.0) == 1.0
+        assert rl.expon.var(0.0, 3.0) == 9.0
+        assert rl.expon.var(2.5, 4.0) == 16.0
+
+    def test_std(self):
+        assert rl.expon.std(0.0, 1.0) == 1.0
+        assert rl.expon.std(0.0, 3.0) == 3.0
+        assert rl.expon.std(2.5, 4.0) == 4.0
+
+    def test_interval(self):
+        assert rl.expon.interval(0.95, 0.0, 1.0) == (0.025317807984289897, 3.6888794541139354)
+        assert rl.expon.interval(0.99, 0.0, 3.0) == (0.01503762547063286, 15.894952099644108)
+        assert rl.expon.interval(0.9, 2.5, 4.0) == (2.705173177550202, 14.482929094215965)
 
 #-----------------------------------------------------------------------------#
 # ---- EXPON.RVS(loc, scale, size, random_state)
@@ -369,3 +396,251 @@ class TestExponISF:
         for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
             with pytest.raises(Exception):
                 rl.expon.isf(0.5, 0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- EXPON.MEDIAN(loc, scale)
+#-----------------------------------------------------------------------------#
+class TestExponMedian:
+    def test_01(self):
+        locs   = np.array([0.0, 1.0, 0.0, 5.0, -10.0, 1000.0,  0.0, 0.0, 2.5])
+        scales = np.array([1.0, 1.0, 3.0, 0.5,   1.0,   10.0, 1e-6, 1e6, 4.0])
+        outs = np.array([rl.expon.median(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = sc.expon.median(locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        rng    = np.random.RandomState(505)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
+        outs = np.array([rl.expon.median(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = sc.expon.median(locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert np.all(outs >= locs)
+
+    def test_03(self):
+        locs   = np.array([1e10, -1e10,   0.0,  0.0, 1e-300, -1e-300])
+        scales = np.array([ 1.0,   1.0, 1e-10, 1e10,    1.0,     1.0])
+        outs = np.array([rl.expon.median(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = sc.expon.median(locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.expon.median(0.0, float('inf')) == float('inf')
+
+    def test_04(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.median(loc, 1.0)
+
+    def test_05(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.median(0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- EXPON.MEAN(loc, scale)
+#-----------------------------------------------------------------------------#
+class TestExponMean:
+    def test_01(self):
+        locs   = np.array([0.0, 1.0, 0.0, 5.0, -10.0, 1000.0,  0.0, 0.0, 2.5])
+        scales = np.array([1.0, 1.0, 3.0, 0.5,   1.0,   10.0, 1e-6, 1e6, 4.0])
+        outs = np.array([rl.expon.mean(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = sc.expon.mean(locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        rng    = np.random.RandomState(606)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
+        outs = np.array([rl.expon.mean(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = sc.expon.mean(locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert np.all(outs > locs)
+
+    def test_03(self):
+        locs   = np.array([1e10, -1e10,   0.0,  0.0, 1e-300, -1e-300])
+        scales = np.array([ 1.0,   1.0, 1e-10, 1e10,    1.0,     1.0])
+        outs = np.array([rl.expon.mean(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = sc.expon.mean(locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.expon.mean(0.0, float('inf')) == float('inf')
+
+    def test_04(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.mean(loc, 1.0)
+
+    def test_05(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.mean(0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- EXPON.VAR(loc, scale)
+#-----------------------------------------------------------------------------#
+class TestExponVar:
+    def test_01(self):
+        locs   = np.array([0.0, 1.0, 0.0, 5.0, -10.0, 1000.0,  0.0, 0.0, 2.5])
+        scales = np.array([1.0, 1.0, 3.0, 0.5,   1.0,   10.0, 1e-6, 1e6, 4.0])
+        outs = np.array([rl.expon.var(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = sc.expon.var(locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        rng    = np.random.RandomState(707)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
+        outs = np.array([rl.expon.var(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = sc.expon.var(locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_03(self):
+        locs   = np.array([0.0,    0.0,   1e10, -1e10, float('nan'), float('inf')])
+        scales = np.array([1e-150, 1e150,  1.0,   1.0,          1.0,          1.0])
+        outs = np.array([rl.expon.var(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = np.array([scale ** 2 for scale in scales])
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.expon.var(0.0, float('inf')) == float('inf')
+
+    def test_04(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.var(0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- EXPON.STD(loc, scale)
+#-----------------------------------------------------------------------------#
+class TestExponStd:
+    def test_01(self):
+        locs   = np.array([0.0, 1.0, 0.0, 5.0, -10.0, 1000.0,  0.0, 0.0, 2.5])
+        scales = np.array([1.0, 1.0, 3.0, 0.5,   1.0,   10.0, 1e-6, 1e6, 4.0])
+        outs = np.array([rl.expon.std(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = sc.expon.std(locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        rng    = np.random.RandomState(808)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
+        outs = np.array([rl.expon.std(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = sc.expon.std(locs, scales)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_03(self):
+        locs   = np.array([0.0,    0.0,   1e10, -1e10, float('nan'), float('inf')])
+        scales = np.array([1e-300, 1e300,  1.0,   1.0,          1.0,          1.0])
+        outs = np.array([rl.expon.std(loc, scale) for (loc, scale) in zip(locs, scales)])
+        refs = scales
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.expon.std(0.0, float('inf')) == float('inf')
+
+    def test_04(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.std(0.0, scale)
+
+#-----------------------------------------------------------------------------#
+# ---- EXPON.INTERVAL(confidence, loc, scale)
+#-----------------------------------------------------------------------------#
+GUARD_DPS = 50
+def _min_dps(q):
+    # Working precision must hold 1 - q exactly: q carries 53 significant bits at exponent
+    # frexp(q)[1], so 1 - q needs 53 + max(0, -frexp(q)[1]) bits. Without this, a tiny q would
+    # round 1 - q to 1 and the lower bound would silently lose the scale*q term.
+    bits = 53 + max(0, -math.frexp(q)[1])
+    return max(GUARD_DPS, int(bits * 0.30103) + 2)
+
+
+def _quantile(q, loc, scale, tail):
+    # Exact loc - scale*ln(q) ("upper") or loc - scale*ln(1 - q) ("lower").
+    #
+    # q, loc and scale are f64 values and mp.mpf() converts them losslessly, so the only
+    # approximation is the working precision. It is raised until at least GUARD_DPS
+    # significant digits survive the loc + scale*(-ln q) cancellation.
+    dps = _min_dps(q)
+    for _ in range(8):
+        with mp.workdps(dps):
+            arg = mp.mpf(q) if tail == "upper" else mp.mpf(1) - mp.mpf(q)
+            a = mp.mpf(loc)
+            b = mp.mpf(scale) * (-mp.log(arg))
+            val = a + b
+            big = max(abs(a), abs(b))
+            if val == 0 or big == 0:
+                return +val
+            lost = int(mp.log(big / abs(val), 10)) + 1
+            if dps >= lost + GUARD_DPS:
+                return +val
+        dps = lost + GUARD_DPS
+    raise RuntimeError("oracle did not converge for q=%r, loc=%r, scale=%r" % (q, loc, scale))
+
+def ppf(q, loc = 0.0, scale = 1.0):
+    # Mirrors expon::ppf, including the order of its edge cases: q == 0 returns the support
+    # boundary `loc` even when scale is infinite.
+    if q == 0.0:
+        return mp.mpf(loc)
+    if q == 1.0 or math.isinf(scale):
+        return mp.inf
+    return _quantile(q, loc, scale, "lower")
+
+
+def isf(q, loc = 0.0, scale = 1.0):
+    # Mirrors expon::isf: q == 1 returns `loc`, q == 0 returns +inf.
+    if q == 1.0:
+        return mp.mpf(loc)
+    if q == 0.0 or math.isinf(scale):
+        return mp.inf
+    return _quantile(q, loc, scale, "upper")
+
+
+def interval(confidence, loc = 0.0, scale = 1.0):
+    # `confidence` is reduced to `q` in f64 exactly as expon::interval does. This line is the
+    # one that must not be "improved" to arbitrary precision: the implementation sees the
+    # rounded q, so an oracle that used an unrounded one would answer a different question and
+    # report phantom errors of ~eps*scale.
+    q = (1.0 - confidence) / 2.0
+    return ppf(q, loc, scale), isf(q, loc, scale)
+
+class TestExponInterval:
+    def test_01(self):
+        confs  = np.array([0.95, 0.90, 0.80, 0.99, 0.50, 0.95, 0.95,  0.80, 0.95, 0.95,  0.95, 0.95, 0.75, 0.99, 0.0, 1.0])
+        locs   = np.array([ 0.0,  0.0,  0.0,  0.0,  0.0,  5.0, -3.0, 100.0,  0.0,  0.0,   0.0, 10.0, -5.0, 50.0, 0.0, 0.0])
+        scales = np.array([ 1.0,  1.0,  1.0,  1.0,  1.0,  1.0,  1.0,   1.0,  2.5,  0.1, 100.0,  3.0,  2.0, 10.0, 1.0, 1.0])
+        outs = np.array([rl.expon.interval(conf, loc, scale) for (conf, loc, scale) in zip(confs, locs, scales)])
+        refs = np.array([[float(bound) for bound in interval(conf, loc, scale)]
+                         for (conf, loc, scale) in zip(confs, locs, scales)])
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        rng    = np.random.RandomState(909)
+        confs  = rng.uniform(0.00001, 0.99999, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
+        outs = np.array([rl.expon.interval(conf, loc, scale) for (conf, loc, scale) in zip(confs, locs, scales)])
+        refs = np.array([[float(bound) for bound in interval(conf, loc, scale)]
+                         for (conf, loc, scale) in zip(confs, locs, scales)])
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert np.all(outs[:, 0] >= locs)
+        assert np.all(outs[:, 1] >= outs[:, 0])
+
+    def test_03(self):
+        confs  = np.array([1e-10, 1 - 1e-10, 0.999999, 0.000001, 0.95,  0.95, 0.95])
+        locs   = np.array([  0.0,       0.0,      0.0,      0.0,  1e6, -1e6,  0.0])
+        scales = np.array([  1.0,       1.0,      1.0,      1.0, 1e-6,  1e6,  1e6])
+        outs = np.array([rl.expon.interval(conf, loc, scale) for (conf, loc, scale) in zip(confs, locs, scales)])
+        refs = np.array([[float(bound) for bound in interval(conf, loc, scale)]
+                         for (conf, loc, scale) in zip(confs, locs, scales)])
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        assert rl.expon.interval(0.95, 0.0, float('inf')) == (float('inf'), float('inf'))
+
+    def test_04(self):
+        for conf in [-0.1, -1.0, 1.1, 2.0, float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.interval(conf, 0.0, 1.0)
+
+    def test_05(self):
+        for loc in [float('inf'), float('-inf'), float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.interval(0.95, loc, 1.0)
+
+    def test_06(self):
+        for scale in [0.0, -1.0, -0.5, float('nan'), "abc"]:
+            with pytest.raises(Exception):
+                rl.expon.interval(0.95, 0.0, scale)
