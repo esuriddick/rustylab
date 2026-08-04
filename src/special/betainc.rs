@@ -7,8 +7,8 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY, consts::LN_2};
-use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, LOG10_2, PIOV4, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
+use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY, consts::LN_2, consts::LOG10_2};
+use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, PIOV4, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
 use crate::utils::{two_sum, two_prod, betainc_engine};
 use crate::special::{lbeta::lbeta, erf::erf, erfc::erfc};
 
