@@ -246,7 +246,7 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 /// 
 /// >>> sp.erfc(1)
-/// 0.15729920705028513
+/// 0.15729920705028516
 /// 
 /// >>> sp.erfc(-1)
 /// 1.8427007929497148

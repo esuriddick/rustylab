@@ -1,6 +1,26 @@
 /// Chunk size for rayon
 pub const CHUNK_SIZE: usize = 2048;
 
+/// ln(2) as a double-double pair: LN_2_HI is the nearest f64, LN_2_LO the remainder,
+/// so LN_2_HI + LN_2_LO carries ln(2) to ~106 bits.
+pub const LN_2_HI: f64 = 0.6931471805599453;
+pub const LN_2_LO: f64 = 2.3190468138462996e-17;
+
+/// Odd reciprocals 1/(2k+1) of the atanh series, as double-double pairs. Only the leading
+/// terms need the second word: term k carries a factor r^(2k) ≤ 0.0295^k, so from k = 6 the
+/// f64 coefficient is already below the double-double floor.
+pub const ATANH_COEFF: [(f64, f64); 6] = [
+    (1.0,                 0.0),                      // 1/1
+    (0.3333333333333333,  1.850371707708594e-17),    // 1/3
+    (0.2,                -1.1102230246251566e-17),   // 1/5
+    (0.14285714285714285, 7.93016446160826e-18),     // 1/7
+    (0.1111111111111111,  6.1679056923619804e-18),   // 1/9
+    (0.09090909090909091, -2.523234146875356e-18),   // 1/11
+];
+
+/// Number of atanh series terms: |r| ≤ 0.1716, so r² ≤ 0.0295 and 0.0295^20 ≈ 1e-31.
+pub const ATANH_TERMS: usize = 20;
+
 /// Caculated in WolframAlpha [2^63]
 pub const  POW2_63: f64 = 9_223_372_036_854_775_808.0;
 

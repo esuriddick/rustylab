@@ -5,7 +5,7 @@ use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2, INFINITY, NEG_INFI
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::pyerr::{PMFError, PMFResult};
-use crate::constants::{LN_2PI, EULER_MASCHERONI, CHUNK_SIZE, POW2_63};
+use crate::constants::{LN_2PI, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO};
 use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta, lgamma::lgamma};
 
 //-----------------------------------------------------------------------------#
@@ -13,7 +13,8 @@ use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta, lgamma::lgamma};
 //-----------------------------------------------------------------------------#
 pub fn two_sum(a: f64, b: f64) -> (f64, f64) {
     let s: f64 = a + b;
-    let err: f64 = (a - (s - b)) + (b - (s - a));
+    let bb: f64 = s - a;
+    let err: f64 = (a - (s - bb)) + (b - bb);
     (s, err)
 }
 
@@ -21,6 +22,113 @@ pub fn two_prod(a: f64, b: f64) -> (f64, f64) {
     let p: f64 = a * b;
     let err: f64 = f64::mul_add(a, b, -p);
     (p, err)
+}
+
+//-----------------------------------------------------------------------------#
+// ---- DOUBLE-DOUBLE ARITHMETIC
+//-----------------------------------------------------------------------------#
+pub fn quick_two_sum(a: f64, b: f64) -> (f64, f64) {
+    // Exact only when |a| ≥ |b|, which every call site below guarantees
+    let s: f64 = a + b;
+    let err: f64 = b - (s - a);
+    (s, err)
+}
+
+pub fn dd_add(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let (s, e): (f64, f64) = two_sum(a.0, b.0);
+    quick_two_sum(s, e + (a.1 + b.1))
+}
+
+pub fn dd_neg(a: (f64, f64)) -> (f64, f64) {
+    (-a.0, -a.1)
+}
+
+pub fn dd_sub(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    dd_add(a, dd_neg(b))
+}
+
+pub fn dd_mul(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let (p, e): (f64, f64) = two_prod(a.0, b.0);
+    quick_two_sum(p, e + (a.0 * b.1 + a.1 * b.0))
+}
+
+pub fn dd_div(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    // Three corrected quotient digits: enough for the full double-double mantissa
+    let q1: f64 = a.0 / b.0;
+    let r1: (f64, f64) = dd_sub(a, dd_mul(b, (q1, 0.0)));
+    let q2: f64 = r1.0 / b.0;
+    let r2: (f64, f64) = dd_sub(r1, dd_mul(b, (q2, 0.0)));
+    let q3: f64 = r2.0 / b.0;
+    let head: (f64, f64) = quick_two_sum(q1, q2);
+    dd_add(head, (q3, 0.0))
+}
+
+pub fn frexp(x: f64) -> (f64, i32) {
+    // Splits a finite x > 0 into (m, e) with m ∈ [0.5, 1) and x = m·2^e
+    let bits: u64 = x.to_bits();
+    let raw_exp: i32 = ((bits >> 52) & 0x7ff) as i32;
+
+    // Subnormal input: lift into the normal range first (exact), then correct the exponent
+    if raw_exp == 0 {
+        let (m, e): (f64, i32) = frexp(x * f64::from_bits(0x4350_0000_0000_0000)); // 2^54
+        return (m, e - 54);
+    }
+
+    let m: f64 = f64::from_bits((bits & 0x800f_ffff_ffff_ffff) | 0x3fe0_0000_0000_0000);
+    (m, raw_exp - 1022)
+}
+
+pub fn ldexp(x: f64, n: i32) -> f64 {
+    // Multiplies by 2^n, exact whenever no overflow or underflow occurs. Split into steps so
+    // every factor stays inside the normal range
+    let mut result: f64 = x;
+    let mut n: i32 = n;
+
+    while n > 1023 {
+        result *= f64::from_bits(0x7fe0_0000_0000_0000); // 2^1023
+        n -= 1023;
+    }
+
+    while n < -1022 {
+        result *= f64::from_bits(0x0010_0000_0000_0000); // 2^-1022
+        n += 1022;
+    }
+
+    result * f64::from_bits((((n + 1023) as u64) & 0x7ff) << 52)
+}
+
+pub fn neg_ln_dd(a: (f64, f64)) -> (f64, f64) {
+    // -ln(a) for a double-double a > 0, returned as a double-double.
+    //
+    // Argument reduction a = m·2^e with m ∈ [√½, √2), so that r = (m - 1)/(m + 1) satisfies
+    // |r| ≤ 0.1716 and the atanh series converges by a factor r² ≤ 0.0295 per term
+    let mut e: i32 = frexp(a.0).1;
+    let mut m: (f64, f64) = (ldexp(a.0, -e), ldexp(a.1, -e)); // exponent-only, hence exact
+
+    if m.0 < ONE_OVER_SQRT_2 {
+        m = (ldexp(m.0, 1), ldexp(m.1, 1));
+        e -= 1;
+    }
+
+    // ln(m) = 2·atanh(r) = 2·(r + r³/3 + r⁵/5 + …)
+    let r: (f64, f64) = dd_div(dd_sub(m, (1.0, 0.0)), dd_add(m, (1.0, 0.0)));
+    let r2: (f64, f64) = dd_mul(r, r);
+    let mut acc: (f64, f64) = (1.0 / ((2 * ATANH_TERMS + 1) as f64), 0.0);
+
+    for k in (0..ATANH_TERMS).rev() {
+        let coeff: (f64, f64) = if k < ATANH_COEFF.len() {
+            ATANH_COEFF[k]
+        } else {
+            (1.0 / ((2 * k + 1) as f64), 0.0)
+        };
+        acc = dd_add(dd_mul(acc, r2), coeff);
+    }
+
+    let ln_m: (f64, f64) = dd_mul((2.0, 0.0), dd_mul(r, acc));
+    let ln_a: (f64, f64) = dd_add(ln_m, dd_mul((e as f64, 0.0), (LN_2_HI, LN_2_LO)));
+
+    // Output(s)
+    return dd_neg(ln_a);
 }
 
 //-----------------------------------------------------------------------------#

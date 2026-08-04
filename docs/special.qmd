@@ -729,10 +729,10 @@ The value of the Error function given the parameter `x` as a `f64`.
 >>> from rustylab import special as sp
 
 >>> sp.erf(1)
-0.8427007929497149
+0.8427007929497148
 
 >>> sp.erf(-1)
--0.8427007929497149
+-0.8427007929497148
 
 >>> sp.erf(3)
 0.9999779095030014
@@ -774,7 +774,7 @@ The value of the complementary Error function given the parameter `x` as a `f64`
 >>> from rustylab import special as sp
 
 >>> sp.erfc(1)
-0.15729920705028513
+0.15729920705028516
 
 >>> sp.erfc(-1)
 1.8427007929497148

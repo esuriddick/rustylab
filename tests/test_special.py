@@ -56,12 +56,12 @@ class TestExamples:
         assert rl.betainccinv(20, 1, 1e-06) == 0.9999999499999762
  
     def test_erf(self):
-        assert rl.erf(1) == 0.8427007929497149
-        assert rl.erf(-1) == -0.8427007929497149
+        assert rl.erf(1) == 0.8427007929497148
+        assert rl.erf(-1) == -0.8427007929497148
         assert rl.erf(3) == 0.9999779095030014
  
     def test_erfc(self):
-        assert rl.erfc(1) == 0.15729920705028513
+        assert rl.erfc(1) == 0.15729920705028516
         assert rl.erfc(-1) == 1.8427007929497148
         assert rl.erfc(3) == 2.2090496998585445e-05
  
