@@ -73,7 +73,7 @@ class TestTExamples:
     def test_interval(self):
         assert rl.t.interval(0.95, 10.0) == (-2.228138851986274, 2.228138851986274)
         assert rl.t.interval(0.99, 5.0, 5.0, 2.0) == (-3.064285967110454, 13.064285967110454)
-        assert rl.t.interval(0.90, 3.0, 0.0, 2.0) == (-4.706726869603648, 4.706726869603646)
+        assert rl.t.interval(0.90, 3.0, 0.0, 2.0) == (-4.706726869603648, 4.706726869603648)
 
 #-----------------------------------------------------------------------------#
 # ---- T.RVS(df, loc, scale, size, random_state)
@@ -723,16 +723,14 @@ class TestTInterval:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        confs  = np.array([1e-10, 1 - 1e-10, 0.999999, 0.000001, 0.95,  0.95, 0.95])
-        dfs    = np.array([  5.0,        5.0,     10.0,     10.0,  5.0,   5.0,  5.0])
-        locs   = np.array([  0.0,        0.0,      0.0,      0.0,  1e6,  -1e6,  0.0])
-        scales = np.array([  1.0,        1.0,      1.0,      1.0, 1e-6,   1e6,  1e6])
+        confs  = np.array([1e-10,  1 - 1e-10, 0.999999, 0.000001, 0.95,  0.95, 0.95, 1.0, 0.0])
+        dfs    = np.array([  5.0,        5.0,     10.0,     10.0,  5.0,   5.0,  5.0, 2.0, 5.0])
+        locs   = np.array([  0.0,        0.0,      0.0,      0.0,  1e6,  -1e6,  0.0, 0.0, 3.0])
+        scales = np.array([  1.0,        1.0,      1.0,      1.0, 1e-6,   1e6,  1e6, 1.0, 2.0])
         outs = np.array([rl.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
-        refs = np.array([sc.t.interval(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
+        refs = np.array([t_interval_exact(conf, df, loc, scale) for (conf, df, loc, scale) in zip(confs, dfs, locs, scales)])
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        assert rl.t.interval(1.0, 2.0, 0.0, 1.0) == sc.t.interval(1.0, 2.0, 0.0, 1.0)
-        assert rl.t.interval(0.0, 5.0, 3.0, 2.0) == pytest.approx((3.0, 3.0), abs=abs_thresh, rel=rel_thresh)
- 
+        
     def test_04(self):
         for conf in [-0.1, -1.0, 1.1, 2.0, float('inf'), float('-inf'), float('nan'), "abc"]:
             with pytest.raises(Exception):

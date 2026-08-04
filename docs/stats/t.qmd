@@ -497,7 +497,7 @@ A tuple `(L, U)` representing the lower and upper bounds of the central confiden
 (-3.064285967110454, 13.064285967110454)
 
 >>> t.interval(0.90, 3.0, 0.0, 2.0)
-(-4.706726869603648, 4.706726869603646)
+(-4.706726869603648, 4.706726869603648)
 ```
 
 **References**
