@@ -275,11 +275,6 @@ pub fn fsum_py(py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<Py<PyAny
 //-----------------------------------------------------------------------------#
 // ---- POLARS EXPRESSION PLUGIN
 //-----------------------------------------------------------------------------#
-// The symbol is exported from the cdylib by function name, so it must be unique
-// across the whole crate - hence the `misc_` prefix. Unlike every `special_*`
-// expression this one is a reduction rather than a map: n rows in, one row out,
-// which is why the Python wrapper registers it `returns_scalar=True` instead of
-// `is_elementwise=True`.
 #[polars_expr(output_type = Float64)]
 fn misc_fsum_expr(inputs: &[Series]) -> PolarsResult<Series> {
     let s: &Series = &inputs[0];

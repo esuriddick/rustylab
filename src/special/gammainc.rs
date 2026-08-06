@@ -101,17 +101,11 @@ pub fn gammainc_py(
 //-----------------------------------------------------------------------------#
 // ---- POLARS EXPRESSION PLUGIN
 //-----------------------------------------------------------------------------#
-// `regularized` is a scalar flag rather than per-element data, and `BroadcastIn`
-// only covers numeric natives, so it cannot arrive as a third `Series`. It
-// travels as plugin kwargs instead: polars pickles the Python dict, and
-// `pyo3_polars` decodes it here through `serde`.
 #[derive(Deserialize)]
 struct GammaincKwargs {
     regularized: bool,
 }
 
-// The symbol is exported from the cdylib by function name, so it must be unique
-// across the whole crate - hence the `special_` prefix.
 #[polars_expr(output_type = Float64)]
 fn special_gammainc_expr(inputs: &[Series], kwargs: GammaincKwargs) -> PolarsResult<Series> {
     let regularized: bool = kwargs.regularized;

@@ -142,8 +142,6 @@ pub fn factorial_py(py: Python<'_>, n: Arg<f64>) -> PyResult<Py<PyAny>> {
 //-----------------------------------------------------------------------------#
 // ---- POLARS EXPRESSION PLUGIN
 //-----------------------------------------------------------------------------#
-// The symbol is exported from the cdylib by function name, so it must be unique
-// across the whole crate - hence the `special_` prefix.
 #[polars_expr(output_type = Float64)]
 fn special_factorial_expr(inputs: &[Series]) -> PolarsResult<Series> {
     broadcast1_series(inputs[0].name().as_str(), &inputs[0], factorial)

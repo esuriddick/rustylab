@@ -332,8 +332,6 @@ pub fn betaincinv_py(
 //-----------------------------------------------------------------------------#
 // ---- POLARS EXPRESSION PLUGIN
 //-----------------------------------------------------------------------------#
-// The symbol is exported from the cdylib by function name, so it must be unique
-// across the whole crate - hence the `special_` prefix.
 #[polars_expr(output_type = Float64)]
 fn special_betaincinv_expr(inputs: &[Series]) -> PolarsResult<Series> {
     broadcast3_series(
