@@ -2,11 +2,15 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
+use crate::utils::{Arg, broadcast3, broadcast3_series};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use polars::prelude::*;
+use serde::Deserialize;
 use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY, consts::LN_2, consts::LOG10_2};
 use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, PIOV4, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
 use crate::utils::{two_sum, two_prod, betainc_engine};
@@ -2464,6 +2468,38 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "betainc")]
 #[pyo3(signature = (a, b, x, regularized = true))]
-pub fn betainc_py(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
-    betainc(a, b, x, regularized)
+pub fn betainc_py(
+    py: Python<'_>,
+    a: Arg<f64>,
+    b: Arg<f64>,
+    x: Arg<f64>,
+    regularized: bool,
+) -> PyResult<Py<PyAny>> {
+    broadcast3(py, a, b, x, move |a: f64, b: f64, x: f64| betainc(a, b, x, regularized))
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGIN
+//-----------------------------------------------------------------------------#
+// `regularized` is a scalar flag rather than per-element data, and `BroadcastIn`
+// only covers numeric natives, so it cannot arrive as a third `Series`. It
+// travels as plugin kwargs instead: polars pickles the Python dict, and
+// `pyo3_polars` decodes it here through `serde`.
+#[derive(Deserialize)]
+struct BetaincKwargs {
+    regularized: bool,
+}
+
+// The symbol is exported from the cdylib by function name, so it must be unique
+// across the whole crate - hence the `special_` prefix.
+#[polars_expr(output_type = Float64)]
+fn special_betainc_expr(inputs: &[Series], kwargs: BetaincKwargs) -> PolarsResult<Series> {
+    let regularized: bool = kwargs.regularized;
+    broadcast3_series(
+        inputs[0].name().as_str(),
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        move |a: f64, b: f64, x: f64| betainc(a, b, x, regularized),
+    )
 }

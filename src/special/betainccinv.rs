@@ -2,11 +2,14 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
+use crate::utils::{Arg, broadcast3, broadcast3_series};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use polars::prelude::*;
 use core::f64::NAN;
 use crate::special::{betaincinv::betaincinv, lbeta::lbeta};
 
@@ -99,6 +102,27 @@ pub fn betainccinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// * [Bisection method](https://en.wikipedia.org/wiki/Bisection_method)
 #[pyfunction(name = "betainccinv")]
 #[pyo3(signature = (a, b, y))]
-pub fn betainccinv_py(a: f64, b: f64, y: f64) -> PMFResult<f64> {
-    betainccinv(a, b, y)
+pub fn betainccinv_py(
+    py: Python<'_>,
+    a: Arg<f64>,
+    b: Arg<f64>,
+    y: Arg<f64>,
+) -> PyResult<Py<PyAny>> {
+    broadcast3(py, a, b, y, move |a: f64, b: f64, y: f64| betainccinv(a, b, y))
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGIN
+//-----------------------------------------------------------------------------#
+// The symbol is exported from the cdylib by function name, so it must be unique
+// across the whole crate - hence the `special_` prefix.
+#[polars_expr(output_type = Float64)]
+fn special_betainccinv_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(
+        inputs[0].name().as_str(),
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        move |a: f64, b: f64, y: f64| betainccinv(a, b, y),
+    )
 }

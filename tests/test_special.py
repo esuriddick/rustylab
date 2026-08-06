@@ -810,6 +810,31 @@ class Testbetainc_reg:
             with pytest.raises(Exception):
                 assert rl.betainc(1, 1, x, True)
 
+    def test_07(self):
+        # Multiple Polars Series
+        assert rl.betainc(pl.Series([1, 2]), 20, 0.25).to_list() == [rl.betainc(1, 20, 0.25), rl.betainc(2, 20, 0.25)]
+        assert rl.betainc(1, pl.Series([20, 30]), 0.25).to_list() == [rl.betainc(1, 20, 0.25), rl.betainc(1, 30, 0.25)]
+        assert rl.betainc(1, 20, pl.Series([0.25, 0.75])).to_list() == [rl.betainc(1, 20, 0.25), rl.betainc(1, 20, 0.75)]
+        assert rl.betainc(pl.Series([1, 2]), pl.Series([20, 30]), pl.Series([0.25, 0.75])).to_list() == [rl.betainc(1, 20, 0.25), rl.betainc(2, 30, 0.75)]
+
+        # Input Violations
+        assert rl.betainc(pl.Series([1, 0]), 3, 0.25).to_list()[1] is None
+        assert rl.betainc(3, pl.Series([1, 0]), 0.25).to_list()[1] is None
+        assert rl.betainc(3, 3, pl.Series([1, -1])).to_list()[1] is None
+        assert rl.betainc(pl.Series([1, None]), 3, 0.25).to_list()[1] is None
+        assert rl.betainc(3, pl.Series([1, None]), 0.25).to_list()[1] is None
+        assert rl.betainc(3, 3, pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.betainc(pl.Series([0, None]), pl.Series([1, None]), pl.Series([0.25, 0.75])).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.betainc(pl.Series([1, 2, 3]), pl.Series([1, 2]), pl.Series([0.25, 0.75]))
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 3], "x": [0.25, 0.75]})
+            .select(result = expr.special.betainc(pl.col("a"), pl.col("b"), pl.col("x")))
+            .collect())["result"].to_list() == [rl.betainc(1, 3, 0.25), rl.betainc(2, 3, 0.75)]
+
 class Testbetainc_nonreg:
     def test_01(self):
         As = np.array([1, 1, 0.5, 2, 5, 3, 0.1, 10, 20, 0.01, 100, 0.5, 100, 25, 1e-6, 1e6, 25, 10, 10, 25, 25, 1e5, 1e4, 1025, 1000, 0.5, 1, 2.5, 123, 101, 1e8, 1e10, 3e10])
@@ -854,6 +879,31 @@ class Testbetainc_nonreg:
         for x in [-0.0001, 1.0001]:
             with pytest.raises(Exception):
                 assert rl.betainc(1, 1, x, False)
+
+    def test_07(self):
+        # Multiple Polars Series
+        assert rl.betainc(pl.Series([1, 2]), 20, 0.25, False).to_list() == [rl.betainc(1, 20, 0.25, False), rl.betainc(2, 20, 0.25, False)]
+        assert rl.betainc(1, pl.Series([20, 30]), 0.25, False).to_list() == [rl.betainc(1, 20, 0.25, False), rl.betainc(1, 30, 0.25, False)]
+        assert rl.betainc(1, 20, pl.Series([0.25, 0.75]), False).to_list() == [rl.betainc(1, 20, 0.25, False), rl.betainc(1, 20, 0.75, False)]
+        assert rl.betainc(pl.Series([1, 2]), pl.Series([20, 30]), pl.Series([0.25, 0.75]), False).to_list() == [rl.betainc(1, 20, 0.25, False), rl.betainc(2, 30, 0.75, False)]
+
+        # Input Violations
+        assert rl.betainc(pl.Series([1, 0]), 3, 0.25, False).to_list()[1] is None
+        assert rl.betainc(3, pl.Series([1, 0]), 0.25, False).to_list()[1] is None
+        assert rl.betainc(3, 3, pl.Series([1, -1]), False).to_list()[1] is None
+        assert rl.betainc(pl.Series([1, None]), 3, 0.25, False).to_list()[1] is None
+        assert rl.betainc(3, pl.Series([1, None]), 0.25, False).to_list()[1] is None
+        assert rl.betainc(3, 3, pl.Series([1, None]), False).to_list()[1] is None
+        assert all(x is None for x in rl.betainc(pl.Series([0, None]), pl.Series([1, None]), pl.Series([0.25, 0.75]), False).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.betainc(pl.Series([1, 2, 3]), pl.Series([1, 2]), pl.Series([0.25, 0.75]), False)
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 3], "x": [0.25, 0.75]})
+            .select(result = expr.special.betainc(pl.col("a"), pl.col("b"), pl.col("x"), False))
+            .collect())["result"].to_list() == [rl.betainc(1, 3, 0.25, False), rl.betainc(2, 3, 0.75, False)]
 
 #-----------------------------------------------------------------------------#
 # ---- BETAINCC(a, b, x, regularized)
@@ -903,6 +953,31 @@ class Testbetaincc_reg:
             with pytest.raises(Exception):
                 assert rl.betaincc(1, 1, x, True)
 
+    def test_07(self):
+        # Multiple Polars Series
+        assert rl.betaincc(pl.Series([1, 2]), 20, 0.25).to_list() == [rl.betaincc(1, 20, 0.25), rl.betaincc(2, 20, 0.25)]
+        assert rl.betaincc(1, pl.Series([20, 30]), 0.25).to_list() == [rl.betaincc(1, 20, 0.25), rl.betaincc(1, 30, 0.25)]
+        assert rl.betaincc(1, 20, pl.Series([0.25, 0.75])).to_list() == [rl.betaincc(1, 20, 0.25), rl.betaincc(1, 20, 0.75)]
+        assert rl.betaincc(pl.Series([1, 2]), pl.Series([20, 30]), pl.Series([0.25, 0.75])).to_list() == [rl.betaincc(1, 20, 0.25), rl.betaincc(2, 30, 0.75)]
+
+        # Input Violations
+        assert rl.betaincc(pl.Series([1, 0]), 3, 0.25).to_list()[1] is None
+        assert rl.betaincc(3, pl.Series([1, 0]), 0.25).to_list()[1] is None
+        assert rl.betaincc(3, 3, pl.Series([1, -1])).to_list()[1] is None
+        assert rl.betaincc(pl.Series([1, None]), 3, 0.25).to_list()[1] is None
+        assert rl.betaincc(3, pl.Series([1, None]), 0.25).to_list()[1] is None
+        assert rl.betaincc(3, 3, pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.betaincc(pl.Series([0, None]), pl.Series([1, None]), pl.Series([0.25, 0.75])).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.betaincc(pl.Series([1, 2, 3]), pl.Series([1, 2]), pl.Series([0.25, 0.75]))
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 3], "x": [0.25, 0.75]})
+            .select(result = expr.special.betaincc(pl.col("a"), pl.col("b"), pl.col("x")))
+            .collect())["result"].to_list() == [rl.betaincc(1, 3, 0.25), rl.betaincc(2, 3, 0.75)]
+
 class Testbetaincc_nonreg:
     def test_01(self):
         As = np.array([1, 1, 0.5, 2, 5, 3, 0.1, 10, 20, 0.01, 100, 0.5, 100, 25, 1e-6, 1e6, 25, 10, 10, 25, 25, 1e5, 1e4, 1025, 1000, 0.5, 1, 2.5, 123, 101, 1e8, 1e10, 3e10])
@@ -947,6 +1022,31 @@ class Testbetaincc_nonreg:
         for x in [-0.0001, 1.0001]:
             with pytest.raises(Exception):
                 assert rl.betaincc(1, 1, x, False)
+
+    def test_07(self):
+        # Multiple Polars Series
+        assert rl.betaincc(pl.Series([1, 2]), 20, 0.25, False).to_list() == [rl.betaincc(1, 20, 0.25, False), rl.betaincc(2, 20, 0.25, False)]
+        assert rl.betaincc(1, pl.Series([20, 30]), 0.25, False).to_list() == [rl.betaincc(1, 20, 0.25, False), rl.betaincc(1, 30, 0.25, False)]
+        assert rl.betaincc(1, 20, pl.Series([0.25, 0.75]), False).to_list() == [rl.betaincc(1, 20, 0.25, False), rl.betaincc(1, 20, 0.75, False)]
+        assert rl.betaincc(pl.Series([1, 2]), pl.Series([20, 30]), pl.Series([0.25, 0.75]), False).to_list() == [rl.betaincc(1, 20, 0.25, False), rl.betaincc(2, 30, 0.75, False)]
+
+        # Input Violations
+        assert rl.betaincc(pl.Series([1, 0]), 3, 0.25, False).to_list()[1] is None
+        assert rl.betaincc(3, pl.Series([1, 0]), 0.25, False).to_list()[1] is None
+        assert rl.betaincc(3, 3, pl.Series([1, -1]), False).to_list()[1] is None
+        assert rl.betaincc(pl.Series([1, None]), 3, 0.25, False).to_list()[1] is None
+        assert rl.betaincc(3, pl.Series([1, None]), 0.25, False).to_list()[1] is None
+        assert rl.betaincc(3, 3, pl.Series([1, None]), False).to_list()[1] is None
+        assert all(x is None for x in rl.betaincc(pl.Series([0, None]), pl.Series([1, None]), pl.Series([0.25, 0.75]), False).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.betaincc(pl.Series([1, 2, 3]), pl.Series([1, 2]), pl.Series([0.25, 0.75]), False)
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 3], "x": [0.25, 0.75]})
+            .select(result = expr.special.betaincc(pl.col("a"), pl.col("b"), pl.col("x"), False))
+            .collect())["result"].to_list() == [rl.betaincc(1, 3, 0.25, False), rl.betaincc(2, 3, 0.75, False)]
 
 #-----------------------------------------------------------------------------#
 # ---- BETAINCINV(a, b, y)
@@ -1040,6 +1140,31 @@ class Testbetaincinv:
             with pytest.raises(Exception):
                 rl.betaincinv(1, 1, y)
 
+    def test_13(self):
+        # Multiple Polars Series
+        assert rl.betaincinv(pl.Series([1, 2]), 20, 0.25).to_list() == [rl.betaincinv(1, 20, 0.25), rl.betaincinv(2, 20, 0.25)]
+        assert rl.betaincinv(1, pl.Series([20, 30]), 0.25).to_list() == [rl.betaincinv(1, 20, 0.25), rl.betaincinv(1, 30, 0.25)]
+        assert rl.betaincinv(1, 20, pl.Series([0.25, 0.75])).to_list() == [rl.betaincinv(1, 20, 0.25), rl.betaincinv(1, 20, 0.75)]
+        assert rl.betaincinv(pl.Series([1, 2]), pl.Series([20, 30]), pl.Series([0.25, 0.75])).to_list() == [rl.betaincinv(1, 20, 0.25), rl.betaincinv(2, 30, 0.75)]
+
+        # Input Violations
+        assert rl.betaincinv(pl.Series([1, 0]), 3, 0.25).to_list()[1] is None
+        assert rl.betaincinv(3, pl.Series([1, 0]), 0.25).to_list()[1] is None
+        assert rl.betaincinv(3, 3, pl.Series([1, -1])).to_list()[1] is None
+        assert rl.betaincinv(pl.Series([1, None]), 3, 0.25).to_list()[1] is None
+        assert rl.betaincinv(3, pl.Series([1, None]), 0.25).to_list()[1] is None
+        assert rl.betaincinv(3, 3, pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.betaincinv(pl.Series([0, None]), pl.Series([1, None]), pl.Series([0.25, 0.75])).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.betaincinv(pl.Series([1, 2, 3]), pl.Series([1, 2]), pl.Series([0.25, 0.75]))
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 3], "x": [0.25, 0.75]})
+            .select(result = expr.special.betaincinv(pl.col("a"), pl.col("b"), pl.col("x")))
+            .collect())["result"].to_list() == [rl.betaincinv(1, 3, 0.25), rl.betaincinv(2, 3, 0.75)]
+
 #-----------------------------------------------------------------------------#
 # ---- BETAINCCINV(a, b, y)
 #-----------------------------------------------------------------------------#
@@ -1131,6 +1256,31 @@ class Testbetainccinv:
         for y in [-0.0001, 1.0001]:
             with pytest.raises(Exception):
                 rl.betainccinv(1, 1, y)
+
+    def test_13(self):
+        # Multiple Polars Series
+        assert rl.betainccinv(pl.Series([1, 2]), 20, 0.25).to_list() == [rl.betainccinv(1, 20, 0.25), rl.betainccinv(2, 20, 0.25)]
+        assert rl.betainccinv(1, pl.Series([20, 30]), 0.25).to_list() == [rl.betainccinv(1, 20, 0.25), rl.betainccinv(1, 30, 0.25)]
+        assert rl.betainccinv(1, 20, pl.Series([0.25, 0.75])).to_list() == [rl.betainccinv(1, 20, 0.25), rl.betainccinv(1, 20, 0.75)]
+        assert rl.betainccinv(pl.Series([1, 2]), pl.Series([20, 30]), pl.Series([0.25, 0.75])).to_list() == [rl.betainccinv(1, 20, 0.25), rl.betainccinv(2, 30, 0.75)]
+
+        # Input Violations
+        assert rl.betainccinv(pl.Series([1, 0]), 3, 0.25).to_list()[1] is None
+        assert rl.betainccinv(3, pl.Series([1, 0]), 0.25).to_list()[1] is None
+        assert rl.betainccinv(3, 3, pl.Series([1, -1])).to_list()[1] is None
+        assert rl.betainccinv(pl.Series([1, None]), 3, 0.25).to_list()[1] is None
+        assert rl.betainccinv(3, pl.Series([1, None]), 0.25).to_list()[1] is None
+        assert rl.betainccinv(3, 3, pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.betainccinv(pl.Series([0, None]), pl.Series([1, None]), pl.Series([0.25, 0.75])).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.betainccinv(pl.Series([1, 2, 3]), pl.Series([1, 2]), pl.Series([0.25, 0.75]))
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 3], "x": [0.25, 0.75]})
+            .select(result = expr.special.betainccinv(pl.col("a"), pl.col("b"), pl.col("x")))
+            .collect())["result"].to_list() == [rl.betainccinv(1, 3, 0.25), rl.betainccinv(2, 3, 0.75)]
 
 #-----------------------------------------------------------------------------#
 # ---- FACTORIAL(n)

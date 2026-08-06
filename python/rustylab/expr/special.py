@@ -71,6 +71,40 @@ def lbeta(a: pl.Expr | str, b: pl.Expr | str) -> pl.Expr:
         is_elementwise=True,
     )
 
+def betainc(a: pl.Expr | str, b: pl.Expr | str, x: pl.Expr | str, regularized: bool = True) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_betainc_expr",
+        args=[a, b, x],
+        kwargs={"regularized": regularized},
+        is_elementwise=True,
+    )
+
+def betaincc(a: pl.Expr | str, b: pl.Expr | str, x: pl.Expr | str, regularized: bool = True) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_betaincc_expr",
+        args=[a, b, x],
+        kwargs={"regularized": regularized},
+        is_elementwise=True,
+    )
+
+def betaincinv(a: pl.Expr | str, b: pl.Expr | str, y: pl.Expr | str) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_betaincinv_expr",
+        args=[a, b, y],
+        is_elementwise=True,
+    )
+
+def betainccinv(a: pl.Expr | str, b: pl.Expr | str, y: pl.Expr | str) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_betainccinv_expr",
+        args=[a, b, y],
+        is_elementwise=True,
+    )
+
 def factorial(n: pl.Expr | str) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
