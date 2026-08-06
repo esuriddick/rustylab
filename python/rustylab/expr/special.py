@@ -112,3 +112,27 @@ def factorial(n: pl.Expr | str) -> pl.Expr:
         args=[n],
         is_elementwise=True,
     )
+
+def lfactorial(n: pl.Expr | str) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_lfactorial_expr",
+        args=[n],
+        is_elementwise=True,
+    )
+
+def erf(x: pl.Expr | str) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_erf_expr",
+        args=[x],
+        is_elementwise=True,
+    )
+
+def erfc(x: pl.Expr | str) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_erfc_expr",
+        args=[x],
+        is_elementwise=True,
+    )

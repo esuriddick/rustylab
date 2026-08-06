@@ -2,11 +2,14 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::PMFResult;
+use crate::utils::{Arg, broadcast1, broadcast1_series};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use polars::prelude::*;
 use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use crate::constants::ONE_OVER_SQRT_PI;
 use crate::utils::{two_sum, two_prod};
@@ -261,6 +264,16 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
 /// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 /// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "erfc")]
-pub fn erfc_py(x: f64) -> PMFResult<f64> {
-    erfc(x)
+pub fn erfc_py(py: Python<'_>, x: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast1(py, x, erfc)
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGIN
+//-----------------------------------------------------------------------------#
+// The symbol is exported from the cdylib by function name, so it must be unique
+// across the whole crate - hence the `special_` prefix.
+#[polars_expr(output_type = Float64)]
+fn special_erfc_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast1_series(inputs[0].name().as_str(), &inputs[0], erfc)
 }

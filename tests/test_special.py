@@ -1313,8 +1313,8 @@ class Testfactorial:
         assert all(x is None for x in rl.factorial(pl.Series([-1, None])).to_list())
 
         # Expressions
-        assert (pl.LazyFrame({"a": [1, 2]})
-            .select(result = expr.special.factorial(pl.col("a")))
+        assert (pl.LazyFrame({"n": [1, 2]})
+            .select(result = expr.special.factorial(pl.col("n")))
             .collect())["result"].to_list() == [rl.factorial(1), rl.factorial(2)]
 
 #-----------------------------------------------------------------------------#
@@ -1347,6 +1347,20 @@ class Testlfactorial:
             with pytest.raises(Exception):
                 rl.lfactorial(x)
 
+    def test_05(self):
+        # Multiple Polars Series
+        assert rl.lfactorial(pl.Series([2, 4])).to_list() == [rl.lfactorial(2), rl.lfactorial(4)]
+
+        # Input Violations
+        assert rl.lfactorial(pl.Series([1, -1])).to_list()[1] is None
+        assert rl.lfactorial(pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.lfactorial(pl.Series([-1, None])).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"n": [1, 2]})
+            .select(result = expr.special.lfactorial(pl.col("n")))
+            .collect())["result"].to_list() == [rl.lfactorial(1), rl.lfactorial(2)]
+
 #-----------------------------------------------------------------------------#
 # ---- ERROR FUNCTION(n)
 #-----------------------------------------------------------------------------#
@@ -1372,6 +1386,15 @@ class Testerf:
             refs = np.append(refs, sc.erf(x))
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
+    def test_04(self):
+        # Multiple Polars Series
+        assert rl.erf(pl.Series([2, 4])).to_list() == [rl.erf(2), rl.erf(4)]
+
+        # Expressions
+        assert (pl.LazyFrame({"x": [1, 2]})
+            .select(result = expr.special.erf(pl.col("x")))
+            .collect())["result"].to_list() == [rl.erf(1), rl.erf(2)]
+
 class Testerfc:
     def test_01(self):
         xs = np.array([0, -0, 1e-10, -1e-10, 0.1, -0.1, 0.5, -0.5, 1, -1, 2, -2, 5, -5, 10, -10, 1e-300, -1e-300, 0.35, 0.46875, 0.469, 0.467, 3.9, 4, 4.1, 6, 7, 8, 9, 1e-11])
@@ -1393,3 +1416,12 @@ class Testerfc:
             outs = np.append(outs, rl.erfc(x))
             refs = np.append(refs, sc.erfc(x))
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_04(self):
+        # Multiple Polars Series
+        assert rl.erfc(pl.Series([2, 4])).to_list() == [rl.erfc(2), rl.erfc(4)]
+
+        # Expressions
+        assert (pl.LazyFrame({"x": [1, 2]})
+            .select(result = expr.special.erfc(pl.col("x")))
+            .collect())["result"].to_list() == [rl.erfc(1), rl.erfc(2)]
