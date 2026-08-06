@@ -2,16 +2,18 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
+use crate::utils::{Arg, broadcast2, broadcast2_series};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::NAN;
+use polars::prelude::*;
 use crate::constants::LN_SQRT_2PI;
 use crate::special::{lfactorial::lfactorial, lgamma::lgamma};
 use crate::utils::cloader_stirlerr;
-
 //-----------------------------------------------------------------------------#
 // ---- NATURAL LOGARITHM BETA FUNCTION
 //-----------------------------------------------------------------------------#
@@ -158,6 +160,14 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
 /// * [Digamma Function](https://en.wikipedia.org/wiki/Digamma_function)
 /// * [Handbook of Mathematical Functions](https://personal.math.ubc.ca/~cbm/aands) 
 #[pyfunction(name = "lbeta")]
-pub fn lbeta_py(a: f64, b: f64) -> PMFResult<f64> {
-    lbeta(a, b)
+pub fn lbeta_py(py: Python<'_>, a: Arg<f64>, b: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast2(py, a, b, lbeta)
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGIN
+//-----------------------------------------------------------------------------#
+#[polars_expr(output_type = Float64)]
+fn special_lbeta_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast2_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], lbeta)
 }

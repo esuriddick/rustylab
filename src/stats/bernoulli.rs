@@ -2,7 +2,6 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use polars::prelude::*;
 use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
@@ -12,7 +11,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
-use crate::utils::splitmix64;
+use crate::utils::{vec_to_pyseries, splitmix64};
 
 //-----------------------------------------------------------------------------#
 // ---- BERNOULLI DISTRIBUTION
@@ -291,8 +290,7 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 #[pyo3(signature = (p, loc = 0, size = 1, random_state = None))]
 pub fn rvs_py(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
     let result: Vec<i64> = rvs(p, loc, size, random_state)?;
-    let s: Series = Int64Chunked::from_vec("bernoulli".into(), result).into_series();
-    return Ok(PySeries(s));
+    return Ok(vec_to_pyseries("bernoulli", result));
 }
 
 /// # pmf

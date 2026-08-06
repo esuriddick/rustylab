@@ -2,7 +2,8 @@
 # ---- INSTALLED MODULES
 #-----------------------------------------------------------------------------#
 import pytest
-from rustylab import special as rl
+import polars as pl
+from rustylab import expr, special as rl
 import math
 import numpy as np
 import mpmath as mp
@@ -518,6 +519,28 @@ class Testbeta:
             with pytest.raises(Exception):
                 assert rl.beta(1, b)
 
+    def test_06(self):
+        # Multiple Polars Series
+        assert rl.beta(pl.Series([1, 2]), 3).to_list() == [rl.beta(1, 3), rl.beta(2, 3)]
+        assert rl.beta(2.0, pl.Series([3, 5])).to_list() == [rl.beta(2, 3), rl.beta(2, 5)]
+        assert rl.beta(pl.Series([1, 2]), pl.Series([3, 5])).to_list() == [rl.beta(1, 3), rl.beta(2, 5)]
+
+        # Input Violations
+        assert rl.beta(pl.Series([1, 0]), 3).to_list()[1] is None
+        assert rl.beta(3, pl.Series([1, 0])).to_list()[1] is None
+        assert rl.beta(pl.Series([1, None]), 3).to_list()[1] is None
+        assert rl.beta(3, pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.beta(pl.Series([0, None]), pl.Series([1, None])).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.beta(pl.Series([1, 2, 3]), pl.Series([1, 2]))
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 5]})
+            .select(result = expr.special.beta(pl.col("a"), pl.col("b")))
+            .collect())["result"].to_list() == [rl.beta(1, 3), rl.beta(2, 5)]
+
 #-----------------------------------------------------------------------------#
 # ---- LBETA(a, b)
 #-----------------------------------------------------------------------------#
@@ -556,6 +579,28 @@ class Testlbeta:
         for b in [0, -1]:
             with pytest.raises(Exception):
                 assert rl.lbeta(1, b)
+
+    def test_06(self):
+        # Multiple Polars Series
+        assert rl.lbeta(pl.Series([1, 2]), 20).to_list() == [rl.lbeta(1, 20), rl.lbeta(2, 20)]
+        assert rl.lbeta(1, pl.Series([20, 30])).to_list() == [rl.lbeta(1, 20), rl.lbeta(1, 30)]
+        assert rl.lbeta(pl.Series([1, 2]), pl.Series([20, 30])).to_list() == [rl.lbeta(1, 20), rl.lbeta(2, 30)]
+
+        # Input Violations
+        assert rl.lbeta(pl.Series([1, 0]), 3).to_list()[1] is None
+        assert rl.lbeta(3, pl.Series([1, 0])).to_list()[1] is None
+        assert rl.lbeta(pl.Series([1, None]), 3).to_list()[1] is None
+        assert rl.lbeta(3, pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.lbeta(pl.Series([0, None]), pl.Series([1, None])).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.lbeta(pl.Series([1, 2, 3]), pl.Series([1, 2]))
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 3]})
+            .select(result = expr.special.lbeta(pl.col("a"), pl.col("b")))
+            .collect())["result"].to_list() == [rl.lbeta(1, 3), rl.lbeta(2, 3)]
 
 #-----------------------------------------------------------------------------#
 # ---- BETAINC(a, b, x, regularized)
@@ -947,6 +992,20 @@ class Testfactorial:
         for x in [-1, 0.5, -0.5]:
             with pytest.raises(Exception):
                 rl.factorial(x)
+
+    def test_04(self):
+        # Multiple Polars Series
+        assert rl.factorial(pl.Series([2, 4])).to_list() == [rl.factorial(2), rl.factorial(4)]
+
+        # Input Violations
+        assert rl.factorial(pl.Series([1, -1])).to_list()[1] is None
+        assert rl.factorial(pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.factorial(pl.Series([-1, None])).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2]})
+            .select(result = expr.special.factorial(pl.col("a")))
+            .collect())["result"].to_list() == [rl.factorial(1), rl.factorial(2)]
 
 #-----------------------------------------------------------------------------#
 # ---- LFACTORIAL(n)

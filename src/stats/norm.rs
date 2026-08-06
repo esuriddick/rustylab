@@ -2,7 +2,6 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use polars::prelude::*;
 use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
@@ -13,7 +12,7 @@ use core::f64::{INFINITY, NEG_INFINITY, MIN_POSITIVE};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2, ONE_OVER_SQRT_2PI, LN_SQRT_2PI};
-use crate::utils::{splitmix64, two_sum, two_prod, ziggurat_normal};
+use crate::utils::{vec_to_pyseries, splitmix64, two_sum, two_prod, ziggurat_normal};
 use crate::special::erfc::erfc;
 
 //-----------------------------------------------------------------------------#
@@ -581,8 +580,7 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 #[pyo3(signature = (loc = 0.0, scale = 1.0, size = 1, random_state = None))]
 pub fn rvs_py(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
     let result: Vec<f64> = rvs(loc, scale, size, random_state)?;
-    let s: Series = Float64Chunked::from_vec("norm".into(), result).into_series();
-    return Ok(PySeries(s));
+    return Ok(vec_to_pyseries("norm", result));
 }
 
 /// # pdf

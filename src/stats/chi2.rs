@@ -2,7 +2,6 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use polars::prelude::*;
 use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
  
@@ -11,7 +10,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use core::f64::INFINITY;
 use crate::special::{lgamma::lgamma, gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
-use crate::utils::{rvs_gamma as gamma_rvs_func, log_prefactor};
+use crate::utils::{vec_to_pyseries, rvs_gamma as gamma_rvs_func, log_prefactor};
 
 //-----------------------------------------------------------------------------#
 // ---- CHI-SQUARED DISTRIBUTION
@@ -407,8 +406,7 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
 pub fn rvs_py(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
     let result: Vec<f64> = rvs(df, loc, scale, size, random_state)?;
-    let s: Series = Float64Chunked::from_vec("chi2".into(), result).into_series();
-    return Ok(PySeries(s));
+    return Ok(vec_to_pyseries("chi2", result));
 }
 
 /// # pdf

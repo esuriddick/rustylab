@@ -29,12 +29,132 @@ You may import the `rustylab` library, one of its modules, or a module's functio
 ```python
 >>> import rustylab                     # Import the full library
 >>> rustylab.special.beta(0.5, 0.5)
+3.1415926535897927
 
 >>> from rustylab import special        # Import a specific module
 >>> special.beta(0.5, 0.5)
+3.1415926535897927
 
 >>> from rustylab.special import beta   # Import a function directly
 >>> beta(0.5, 0.5)
+3.1415926535897927
+```
+
+#### Polars Series
+Every numeric argument also accepts a Polars `Series`, so a DataFrame column can be
+passed straight into a function. The result is a `Series` of the same length, named
+after the first `Series` argument:
+
+```python
+>>> import polars as pl
+>>> from rustylab import special
+
+>>> df = pl.DataFrame({"a": [1.0, 2.0, 3.0], "b": [3.0, 5.0, 2.0]})
+>>> special.beta(df["a"], df["b"])
+shape: (3,)
+Series: 'a' [f64]
+[
+    0.333333
+    0.033333
+    0.083333
+]
+```
+
+Scalars are broadcast against columns, and so is any argument of length 1:
+
+```python
+>>> special.beta(df["a"], 3.0)
+shape: (3,)
+Series: 'a' [f64]
+[
+    0.333333
+    0.083333
+    0.033333
+]
+```
+
+#### Expression plugins
+To use `rustylab` *inside* a Polars query — `select`, `with_columns`, `group_by(...).agg`
+or a lazy pipeline — the same functions are also exposed as native Polars expression
+plugins under `rustylab.expr`, mirroring the module layout of the library
+(`expr.<module>.<function>`). They execute in Rust within the Polars engine, so there is
+no per-row Python callback, and they work unchanged in lazy mode:
+
+```python
+>>> import polars as pl
+>>> from rustylab import expr
+
+>>> df = pl.DataFrame({"a": [1.0, 2.0, 3.0], "b": [3.0, 5.0, 2.0]})
+>>> df.with_columns(beta = expr.special.beta("a", "b"))
+shape: (3, 3)
+┌─────┬─────┬──────────┐
+│ a   ┆ b   ┆ beta     │
+│ --- ┆ --- ┆ ---      │
+│ f64 ┆ f64 ┆ f64      │
+╞═════╪═════╪══════════╡
+│ 1.0 ┆ 3.0 ┆ 0.333333 │
+│ 2.0 ┆ 5.0 ┆ 0.033333 │
+│ 3.0 ┆ 2.0 ┆ 0.083333 │
+└─────┴─────┴──────────┘
+```
+
+Arguments may be anything Polars accepts as an expression: a column name, `pl.col(...)`,
+`pl.lit(...)`, or a more complex expression. A literal is length 1 and therefore
+broadcasts across the column:
+
+```python
+>>> df.with_columns(beta = expr.special.beta(pl.col("a"), pl.lit(3.0)))
+shape: (3, 3)
+┌─────┬─────┬──────────┐
+│ a   ┆ b   ┆ beta     │
+│ --- ┆ --- ┆ ---      │
+│ f64 ┆ f64 ┆ f64      │
+╞═════╪═════╪══════════╡
+│ 1.0 ┆ 3.0 ┆ 0.333333 │
+│ 2.0 ┆ 5.0 ┆ 0.083333 │
+│ 3.0 ┆ 2.0 ┆ 0.033333 │
+└─────┴─────┴──────────┘
+```
+
+The same expression works on a `LazyFrame`:
+
+```python
+>>> (pl.LazyFrame({"a": [1.0, 0.0, None], "b": [3.0, 5.0, 2.0]})
+...     .select(beta = expr.special.beta("a", "b"))
+...     .collect())
+shape: (3, 1)
+┌──────────┐
+│ beta     │
+│ ---      │
+│ f64      │
+╞══════════╡
+│ 0.333333 │
+│ null     │
+│ null     │
+└──────────┘
+```
+
+#### Nulls, domains and lengths
+In the `Series` and expression paths, a `null` input produces a `null` output, and an
+input outside the function's domain (above, `a = 0.0`, whereas `beta` requires
+`a > 0`) also produces a `null` rather than an error — a single invalid row therefore
+does not abort the query. The scalar path is stricter and raises instead:
+
+```python
+>>> special.beta(0.0, 3.0)
+Traceback (most recent call last):
+  ...
+ValueError: Parameter 'a' must be > 0.0.
+```
+
+Lengths that cannot be broadcast (that is, differing lengths where neither is 1) are an
+error in every path:
+
+```python
+>>> special.beta(pl.Series([1.0, 2.0, 3.0]), pl.Series([1.0, 2.0]))
+Traceback (most recent call last):
+  ...
+ValueError: lengths don't match: cannot broadcast arguments of length 3 and 2
 ```
 
 ## List of Modules

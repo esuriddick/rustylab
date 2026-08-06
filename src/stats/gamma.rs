@@ -2,7 +2,6 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use polars::prelude::*;
 use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
@@ -12,7 +11,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
-use crate::utils::{splitmix64, marsaglia_tsang_gamma};
+use crate::utils::{vec_to_pyseries, splitmix64, marsaglia_tsang_gamma};
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA DISTRIBUTION
@@ -143,8 +142,7 @@ pub fn rvs(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>)
 #[pyo3(signature = (a, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
 pub fn rvs_py(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
     let result: Vec<f64> = rvs(a, loc, scale, size, random_state)?;
-    let s: Series = Float64Chunked::from_vec("norm".into(), result).into_series();
-    return Ok(PySeries(s));
+    return Ok(vec_to_pyseries("gamma", result));
 }
 
 //-----------------------------------------------------------------------------#

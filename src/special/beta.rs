@@ -2,12 +2,15 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
+use crate::utils::{Arg, broadcast2, broadcast2_series};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::NAN;
+use polars::prelude::*;
 use crate::special::{lbeta::lbeta, factorial::factorial};
 
 //-----------------------------------------------------------------------------#
@@ -78,6 +81,16 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 /// ## References
 /// * [Beta Function](https://en.wikipedia.org/wiki/Beta_function)
 #[pyfunction(name = "beta")]
-pub fn beta_py(a: f64, b: f64) -> PMFResult<f64> {
-    beta(a, b)
+pub fn beta_py(py: Python<'_>, a: Arg<f64>, b: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast2(py, a, b, beta)
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGIN
+//-----------------------------------------------------------------------------#
+// The symbol is exported from the cdylib by function name, so it must be unique
+// across the whole crate - hence the `special_` prefix.
+#[polars_expr(output_type = Float64)]
+fn special_beta_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast2_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], beta)
 }

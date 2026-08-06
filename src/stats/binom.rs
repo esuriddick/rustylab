@@ -2,7 +2,6 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use polars::prelude::*;
 use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
@@ -12,7 +11,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::{CHUNK_SIZE, LN_2PI};
-use crate::utils::{splitmix64, cloader_stirlerr, cloader_bd0, betainc_engine, two_sum, two_prod};
+use crate::utils::{vec_to_pyseries, splitmix64, cloader_stirlerr, cloader_bd0, betainc_engine, two_sum, two_prod};
 
 //-----------------------------------------------------------------------------#
 // ---- BINOMIAL DISTRIBUTION
@@ -703,8 +702,7 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 #[pyo3(signature = (n, p, loc = 0, size = 1, random_state = None))]
 pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
     let result: Vec<i64> = rvs(n, p, loc, size, random_state)?;
-    let s: Series = Int64Chunked::from_vec("binom".into(), result).into_series();
-    return Ok(PySeries(s));
+    return Ok(vec_to_pyseries("binom", result));
 }
 
 /// # pmf

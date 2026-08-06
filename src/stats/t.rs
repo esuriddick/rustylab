@@ -2,7 +2,6 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use polars::prelude::*;
 use pyo3_polars::PySeries;
 use crate::pyerr::{PMFError, PMFResult};
 
@@ -15,7 +14,7 @@ use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
 use crate::optimize::newton::newton;
 use crate::special::{betainc::betainc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::lbeta};
-use crate::utils::{splitmix64, ziggurat_normal, marsaglia_tsang_gamma};
+use crate::utils::{vec_to_pyseries, splitmix64, ziggurat_normal, marsaglia_tsang_gamma};
 
 //-----------------------------------------------------------------------------#
 // ---- STUDENT'S T DISTRIBUTION
@@ -624,8 +623,7 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 #[pyo3(signature = (df, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
 pub fn rvs_py(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
     let result: Vec<f64> = rvs(df, loc, scale, size, random_state)?;
-    let s: Series = Float64Chunked::from_vec("t".into(), result).into_series();
-    return Ok(PySeries(s));
+    return Ok(vec_to_pyseries("t", result));
 }
 
 /// # pdf

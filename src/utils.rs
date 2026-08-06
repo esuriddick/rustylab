@@ -1,12 +1,610 @@
 //-----------------------------------------------------------------------------#
-// ---- CRATES
+// ---- CRATES (PYTHON)
+//-----------------------------------------------------------------------------#
+use pyo3::prelude::*;
+use pyo3::{Borrowed, exceptions::PyValueError};
+use pyo3_polars::PySeries;
+
+//-----------------------------------------------------------------------------#
+// ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2, INFINITY, NEG_INFINITY};
+use polars::prelude::*;
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::constants::{LN_2PI, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO};
 use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta, lgamma::lgamma};
+
+//-----------------------------------------------------------------------------#
+// ---- BROADCASTING OVER POLARS SERIES
+//-----------------------------------------------------------------------------#
+/// A `#[pyfunction]` parameter that accepts either a Python scalar or a `pl.Series`.
+pub enum Arg<T> {
+    Scalar(T),
+    Series(Series),
+}
+
+impl<'a, 'py, T> FromPyObject<'a, 'py> for Arg<T>
+where
+    T: FromPyObject<'a, 'py>,
+{
+    type Error = PyErr;
+
+    fn extract(ob: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        // Scalar first, so the existing fast path is unchanged. This is unambiguous:
+        // `PySeries::extract` needs a `_s` attribute, and `pl.Series` implements
+        // neither `__float__` nor `__index__` (verified on the pinned polars 1.42.1),
+        // so neither type can be mistaken for the other.
+        match T::extract(ob) {
+            Ok(v) => Ok(Arg::Scalar(v)),
+            Err(scalar_err) => match PySeries::extract(ob) {
+                Ok(s) => Ok(Arg::Series(s.0)),
+                // Neither worked: report the scalar failure, which is the message
+                // today's users already see.
+                Err(_) => Err(scalar_err.into()),
+            },
+        }
+    }
+}
+
+impl<T: BroadcastIn> Arg<T> {
+    /// The Series behind this argument, promoting a scalar to a length-1 column so
+    /// that every `broadcastN` has exactly one Series path. Never called on the
+    /// all-scalar case, which short-circuits before this.
+    fn into_series(self) -> Series {
+        match self {
+            Arg::Series(s) => s,
+            Arg::Scalar(v) => {
+                // Dtype is already `T::Poly`'s, so `to_ca`'s cast short-circuits.
+                ChunkedArray::<T::Poly>::from_vec(PlSmallStr::EMPTY, vec![v]).into_series()
+            }
+        }
+    }
+
+    /// The output name this argument contributes: a Series keeps its own, a
+    /// promoted scalar contributes nothing.
+    fn name(&self) -> Option<PlSmallStr> {
+        match self {
+            Arg::Series(s) => Some(s.name().clone()),
+            Arg::Scalar(_) => None,
+        }
+    }
+}
+
+/// Resolves the output length of a broadcast over `lens`, the lengths of the
+/// *Series* arguments only.
+///
+/// The rule is NumPy's and polars': a length-1 column broadcasts against
+/// anything, every other column must agree on one common length `n`. A
+/// disagreement is a user error and has to be reported here, because
+/// `Col::get` would otherwise fabricate nulls for the out-of-range tail.
+fn broadcast_len(lens: &[usize]) -> PolarsResult<usize> {
+    let mut n: Option<usize> = None;
+    for &len in lens {
+        if len == 1 {
+            continue;                       // broadcasts against anything
+        }
+        match n {
+            None => n = Some(len),
+            Some(prev) if prev == len => {}
+            Some(prev) => polars_bail!(
+                ShapeMismatch:
+                "cannot broadcast arguments of length {} and {}", prev, len
+            ),
+        }
+    }
+    // Every argument was length 1, or there were none: the result is length 1.
+    Ok(n.unwrap_or(1))
+}
+
+/// An element type an `Arg<T>` can carry, plus how to pull a column of it out of a
+/// `Series`.
+/// `NumericNative` is required explicitly: the `Native = Self` equality on `Poly` is
+/// *not* enough for rustc to prove `Self: NativeType`, which every `PrimitiveArray`
+/// method in `Col::get` needs (polars-arrow-0.54.4 .../array/primitive/mod.rs:77).
+pub trait BroadcastIn: NumericNative + Copy + Send + Sync + 'static {
+    type Poly: PolarsNumericType<Native = Self>;
+    fn to_ca(s: &Series) -> PolarsResult<ChunkedArray<Self::Poly>>;
+}
+
+impl BroadcastIn for f64 {
+    type Poly = Float64Type;
+    fn to_ca(s: &Series) -> PolarsResult<Float64Chunked> {
+        let cast: Series = s.cast(&DataType::Float64)?;
+        // `rechunk()` returns a Cow (polars-core-0.54.4 .../ops/chunkops.rs:164), so
+        // one chunk is guaranteed afterwards and indexing can skip chunk arithmetic.
+        Ok(cast.f64()?.rechunk().into_owned())
+    }
+}
+
+/// An element type a core function can return.
+pub trait BroadcastOut: NumericNative + Copy + Send + Sync + Default + 'static {
+    type Poly: PolarsNumericType<Native = Self>;
+    fn to_py(self, py: Python<'_>) -> PyResult<Py<PyAny>>;
+}
+
+impl BroadcastOut for f64 {
+    type Poly = Float64Type;
+    fn to_py(self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        Ok(self.into_pyobject(py)?.into_any().unbind())
+    }
+}
+
+/// Casts `s` to an integer dtype under the "bad element -> null" rule.
+///
+/// Integer, boolean and null sources go straight through `Series::cast`, which is
+/// `CastOptions::NonStrict` (polars-core-0.54.4 series/mod.rs:379-381): a value that
+/// does not fit the target dtype - a negative `Int64` feeding a `u64` parameter, say -
+/// already becomes a null, which is exactly what is wanted.
+///
+/// Float sources are screened element-by-element *first*, so that `2.5`, `NaN` and
+/// `inf` become nulls instead of a bare NonStrict cast silently truncating `2.5` to
+/// `2`. `f64::fract()` is `NaN` for both `NaN` and `+/-inf`, and `NaN == 0.0` is
+/// false, so the single `fract() == 0.0` test covers all three.
+fn screen_integral(s: &Series, dt: &DataType, fits: fn(f64) -> bool) -> PolarsResult<Series> {
+    if !s.dtype().is_float() {
+        return s.cast(dt);
+    }
+    let floats: Series = s.cast(&DataType::Float64)?;
+    let screened: Float64Chunked = Float64Chunked::from_iter_options(
+        s.name().clone(),
+        floats.f64()?.iter().map(|o| o.filter(|v| fits(*v))),
+    );
+    screened.into_series().cast(dt)
+}
+
+impl BroadcastIn for i64 {
+    type Poly = Int64Type;
+    fn to_ca(s: &Series) -> PolarsResult<Int64Chunked> {
+        // `i64::MAX as f64` rounds *up* to 2^63, which does not fit; compare against
+        // 2^63 exclusively instead. `i64::MIN as f64` is exact.
+        let cast: Series = screen_integral(s, &DataType::Int64, |v| {
+            v.fract() == 0.0 && v >= (i64::MIN as f64) && v < 9_223_372_036_854_775_808.0
+        })?;
+        Ok(cast.i64()?.rechunk().into_owned())
+    }
+}
+
+impl BroadcastIn for u64 {
+    type Poly = UInt64Type;
+    fn to_ca(s: &Series) -> PolarsResult<UInt64Chunked> {
+        let cast: Series = screen_integral(s, &DataType::UInt64, |v| {
+            v.fract() == 0.0 && v >= 0.0 && v < 18_446_744_073_709_551_616.0
+        })?;
+        Ok(cast.u64()?.rechunk().into_owned())
+    }
+}
+
+impl BroadcastOut for i64 {
+    type Poly = Int64Type;
+    fn to_py(self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        Ok(self.into_pyobject(py)?.into_any().unbind())
+    }
+}
+
+impl BroadcastOut for u64 {
+    type Poly = UInt64Type;
+    fn to_py(self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        Ok(self.into_pyobject(py)?.into_any().unbind())
+    }
+}
+
+/// One resolved argument: a rechunked column read with `stride`.
+///
+/// There is no `Scalar` variant: `broadcastN` promotes a scalar argument to a
+/// length-1 Series, which arrives here as `stride == 0`.
+enum Col<'a, T: BroadcastIn> {
+    /// One chunk, no nulls - the common case. Plain slice, no validity check.
+    Dense { vals: &'a [T], stride: usize },
+    /// Has nulls. Chunk count is always 1 here, `to_ca` rechunked.
+    Sparse { ca: &'a ChunkedArray<T::Poly>, stride: usize },
+}
+
+impl<'a, T: BroadcastIn> Col<'a, T> {
+    /// `n` is the resolved length from `broadcast_len`.
+    fn new(ca: &'a ChunkedArray<T::Poly>, n: usize) -> PolarsResult<Self> {
+        // Decide the broadcast once, here, rather than testing `len() == 1` per
+        // element: stride 0 pins every index to slot 0, stride 1 reads 1:1.
+        let stride: usize = match ca.len() {
+            1 => 0,
+            len if len == n => 1,
+            len => polars_bail!(
+                ShapeMismatch:
+                "cannot broadcast Series of length {} against length {}", len, n
+            ),
+        };
+        // `cont_slice` fails iff chunks != 1 or null_count != 0
+        Ok(match ca.cont_slice() {
+            Ok(vals) => Col::Dense { vals, stride },
+            Err(_)   => Col::Sparse { ca, stride },
+        })
+    }
+
+    #[inline(always)]
+    fn get(&self, i: usize) -> Option<T> {
+        match self {
+            Col::Dense { vals, stride } => {
+                let j: usize = i * stride;
+                // `new` guarantees j < len for every i < n. Loud in debug, total in
+                // release - a panic here would unwind across the plugin's
+                // `extern "C"` boundary.
+                debug_assert!(j < vals.len(), "Col::new should have rejected this");
+                vals.get(j).copied()
+            }
+            Col::Sparse { ca, stride } => {
+                let arr = ca.downcast_get(0)?;   // exactly one chunk after rechunk
+                let j: usize = i * stride;
+                debug_assert!(j < arr.len(), "Col::new should have rejected this");
+                if arr.validity().is_none_or(|b| b.get_bit(j)) {
+                    let vals: &[T] = arr.values();  // Buffer<T> derefs to &[T]
+                    vals.get(j).copied()
+                } else {
+                    None                            // input null
+                }
+            }
+        }
+    }
+}
+
+fn assemble<R: BroadcastOut>(
+    name: &str,
+    values: Vec<R>,
+    null: &[bool],
+    any_null: bool,
+) -> Series {
+    let ca: ChunkedArray<R::Poly> = if !any_null {
+        // No-null fast path: zero-copy, takes ownership of the Vec.
+        ChunkedArray::<R::Poly>::from_vec(name.into(), values)
+    } else {
+        ChunkedArray::<R::Poly>::from_iter_options(
+            name.into(),
+            values
+                .into_iter()
+                .zip(null.iter().copied())
+                .map(|(v, is_null)| (!is_null).then_some(v)),
+        )
+    };
+    ca.into_series()
+}
+
+pub fn broadcast1_series<A, R, F>(name: &str, a: &Series, f: F) -> PolarsResult<Series>
+where
+    A: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A) -> PMFResult<R> + Sync,
+{
+    let ca: ChunkedArray<A::Poly> = A::to_ca(a)?;
+    let n: usize = ca.len();
+    let col: Col<'_, A> = Col::new(&ca, n)?;
+
+    // `.ok()` is the design rule applied literally: a core function that errors on
+    // one element nulls that element, never the whole column.
+    Ok(run_kernel::<R, _>(name, n, |i| col.get(i).and_then(|x| f(x).ok())))
+}
+
+pub fn broadcast1<A, R, F>(py: Python<'_>, a: Arg<A>, f: F) -> PyResult<Py<PyAny>>
+where
+    A: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A) -> PMFResult<R> + Sync + Send,
+{
+    match a {
+        // All-scalar: identical to today, errors and all. No Series is built.
+        Arg::Scalar(x) => f(x)?.to_py(py),
+
+        Arg::Series(s) => {
+            let name: PlSmallStr = s.name().clone();
+            let out: Series = py
+                .detach(|| broadcast1_series::<A, R, _>(name.as_str(), &s, f))
+                .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+            Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
+        }
+    }
+}
+
+pub fn broadcast2_series<A, B, R, F>(
+    name: &str,
+    a: &Series,
+    b: &Series,
+    f: F,
+) -> PolarsResult<Series>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B) -> PMFResult<R> + Sync,
+{
+    let ca_a: ChunkedArray<A::Poly> = A::to_ca(a)?;
+    let ca_b: ChunkedArray<B::Poly> = B::to_ca(b)?;
+
+    // The safeguard: resolve and validate before any Col exists.
+    let n: usize = broadcast_len(&[ca_a.len(), ca_b.len()])?;
+
+    let col_a: Col<'_, A> = Col::new(&ca_a, n)?;
+    let col_b: Col<'_, B> = Col::new(&ca_b, n)?;
+
+    Ok(run_kernel::<R, _>(name, n, |i| match (col_a.get(i), col_b.get(i)) {
+        (Some(x), Some(y)) => f(x, y).ok(),
+        _ => None,                                  // null in -> null out
+    }))
+}
+
+pub fn broadcast2<A, B, R, F>(
+    py: Python<'_>,
+    a: Arg<A>,
+    b: Arg<B>,
+    f: F,
+) -> PyResult<Py<PyAny>>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B) -> PMFResult<R> + Sync + Send,
+{
+    // All-scalar: identical to today, errors and all. No Series is built.
+    if let (Arg::Scalar(x), Arg::Scalar(y)) = (&a, &b) {
+        return f(*x, *y)?.to_py(py);
+    }
+
+    // Output name: the first Series argument in parameter order. At least one
+    // exists, or the branch above would have returned.
+    let name: PlSmallStr = a.name().or_else(|| b.name()).unwrap_or(PlSmallStr::EMPTY);
+
+    let sa: Series = a.into_series();
+    let sb: Series = b.into_series();
+
+    let out: Series = py
+        .detach(|| broadcast2_series::<A, B, R, _>(name.as_str(), &sa, &sb, f))
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
+}
+
+pub fn broadcast3_series<A, B, C, R, F>(
+    name: &str,
+    a: &Series,
+    b: &Series,
+    c: &Series,
+    f: F,
+) -> PolarsResult<Series>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C) -> PMFResult<R> + Sync,
+{
+    let ca_a: ChunkedArray<A::Poly> = A::to_ca(a)?;
+    let ca_b: ChunkedArray<B::Poly> = B::to_ca(b)?;
+    let ca_c: ChunkedArray<C::Poly> = C::to_ca(c)?;
+
+    // The safeguard: resolve and validate before any Col exists.
+    let n: usize = broadcast_len(&[ca_a.len(), ca_b.len(), ca_c.len()])?;
+
+    let col_a: Col<'_, A> = Col::new(&ca_a, n)?;
+    let col_b: Col<'_, B> = Col::new(&ca_b, n)?;
+    let col_c: Col<'_, C> = Col::new(&ca_c, n)?;
+
+    Ok(run_kernel::<R, _>(name, n, |i| {
+        match (col_a.get(i), col_b.get(i), col_c.get(i)) {
+            (Some(x), Some(y), Some(z)) => f(x, y, z).ok(),
+            _ => None,                              // null in -> null out
+        }
+    }))
+}
+
+pub fn broadcast3<A, B, C, R, F>(
+    py: Python<'_>,
+    a: Arg<A>,
+    b: Arg<B>,
+    c: Arg<C>,
+    f: F,
+) -> PyResult<Py<PyAny>>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C) -> PMFResult<R> + Sync + Send,
+{
+    // All-scalar: identical to today, errors and all. No Series is built.
+    if let (Arg::Scalar(x), Arg::Scalar(y), Arg::Scalar(z)) = (&a, &b, &c) {
+        return f(*x, *y, *z)?.to_py(py);
+    }
+
+    // Output name: the first Series argument in parameter order. At least one
+    // exists, or the branch above would have returned.
+    let name: PlSmallStr = a
+        .name()
+        .or_else(|| b.name())
+        .or_else(|| c.name())
+        .unwrap_or(PlSmallStr::EMPTY);
+
+    let sa: Series = a.into_series();
+    let sb: Series = b.into_series();
+    let sc: Series = c.into_series();
+
+    let out: Series = py
+        .detach(|| broadcast3_series::<A, B, C, R, _>(name.as_str(), &sa, &sb, &sc, f))
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
+}
+
+pub fn broadcast4_series<A, B, C, D, R, F>(
+    name: &str,
+    a: &Series,
+    b: &Series,
+    c: &Series,
+    d: &Series,
+    f: F,
+) -> PolarsResult<Series>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    D: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C, D) -> PMFResult<R> + Sync,
+{
+    let ca_a: ChunkedArray<A::Poly> = A::to_ca(a)?;
+    let ca_b: ChunkedArray<B::Poly> = B::to_ca(b)?;
+    let ca_c: ChunkedArray<C::Poly> = C::to_ca(c)?;
+    let ca_d: ChunkedArray<D::Poly> = D::to_ca(d)?;
+
+    let n: usize = broadcast_len(&[ca_a.len(), ca_b.len(), ca_c.len(), ca_d.len()])?;
+
+    let col_a: Col<'_, A> = Col::new(&ca_a, n)?;
+    let col_b: Col<'_, B> = Col::new(&ca_b, n)?;
+    let col_c: Col<'_, C> = Col::new(&ca_c, n)?;
+    let col_d: Col<'_, D> = Col::new(&ca_d, n)?;
+
+    Ok(run_kernel::<R, _>(name, n, |i| {
+        match (col_a.get(i), col_b.get(i), col_c.get(i), col_d.get(i)) {
+            (Some(w), Some(x), Some(y), Some(z)) => f(w, x, y, z).ok(),
+            _ => None,                              // null in -> null out
+        }
+    }))
+}
+
+pub fn broadcast4<A, B, C, D, R, F>(
+    py: Python<'_>,
+    a: Arg<A>,
+    b: Arg<B>,
+    c: Arg<C>,
+    d: Arg<D>,
+    f: F,
+) -> PyResult<Py<PyAny>>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    D: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C, D) -> PMFResult<R> + Sync + Send,
+{
+    if let (Arg::Scalar(w), Arg::Scalar(x), Arg::Scalar(y), Arg::Scalar(z)) = (&a, &b, &c, &d) {
+        return f(*w, *x, *y, *z)?.to_py(py);
+    }
+
+    let name: PlSmallStr = a
+        .name()
+        .or_else(|| b.name())
+        .or_else(|| c.name())
+        .or_else(|| d.name())
+        .unwrap_or(PlSmallStr::EMPTY);
+
+    let sa: Series = a.into_series();
+    let sb: Series = b.into_series();
+    let sc: Series = c.into_series();
+    let sd: Series = d.into_series();
+
+    let out: Series = py
+        .detach(|| {
+            broadcast4_series::<A, B, C, D, R, _>(name.as_str(), &sa, &sb, &sc, &sd, f)
+        })
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
+}
+
+/// Buffers, threshold, rayon split and assembly - everything in a broadcast that
+/// does not depend on arity. `g(i)` returns the value for row `i`, or `None` for a
+/// null: either a null input, or a core function that returned `Err`.
+fn run_kernel<R, G>(name: &str, n: usize, g: G) -> Series
+where
+    R: BroadcastOut,
+    G: Fn(usize) -> Option<R> + Sync,
+{
+    // `R::default()` is the all-zero bit pattern for every f64/i64/u64, so both of
+    // these hit Vec's `IsZero` specialization and become `alloc_zeroed` - lazy zero
+    // pages, not a memset. That is also why `null` tracks nulls rather than validity:
+    // `vec![false; n]` is free, `vec![true; n]` is a memset over n bytes
+    let mut values: Vec<R>   = vec![R::default(); n];
+    let mut null:  Vec<bool> = vec![false; n];
+
+    // Returns whether this span produced any null, so the caller never has to rescan
+    let chunk = |vchunk: &mut [R], nchunk: &mut [bool], base: usize| -> bool {
+        let mut any: bool = false;
+        for (k, (v, isnull)) in vchunk.iter_mut().zip(nchunk.iter_mut()).enumerate() {
+            match g(base + k) {
+                Some(y) => *v = y,
+                None    => { *isnull = true; any = true; }
+            }
+        }
+        any
+    };
+
+    // Small inputs - including every length-1 Series arriving from the expression
+    // path - skip rayon's split/join entirely
+    let any_null: bool = if n <= CHUNK_SIZE {
+        chunk(&mut values, &mut null, 0)
+    } else {
+        // Same par_chunks_mut idiom as every `rvs`, reusing
+        // crate::constants::CHUNK_SIZE. `reduce` folds the has-nulls test
+        // into the parallel pass, replacing a serial O(n) scan in `assemble`
+        values
+            .par_chunks_mut(CHUNK_SIZE)
+            .zip(null.par_chunks_mut(CHUNK_SIZE))
+            .enumerate()
+            .map(|(idx, (vchunk, nchunk))| chunk(vchunk, nchunk, idx * CHUNK_SIZE))
+            .reduce(|| false, |a: bool, b: bool| a | b)
+    };
+
+    assemble::<R>(name, values, &null, any_null)
+}
+
+/// Two-output twin of `run_kernel`, for `interval`. A null in either half nulls
+/// both, so a single `null` buffer covers the pair.
+fn run_kernel2<R, G>(name: &str, n: usize, g: G) -> (Series, Series)
+where
+    R: BroadcastOut,
+    G: Fn(usize) -> Option<(R, R)> + Sync,
+{
+    let mut lo:   Vec<R>    = vec![R::default(); n];
+    let mut hi:   Vec<R>    = vec![R::default(); n];
+    let mut null: Vec<bool> = vec![false; n];
+
+    // Returns whether this span produced any null, so the caller never has to rescan
+    let chunk = |lchunk: &mut [R], hchunk: &mut [R], nchunk: &mut [bool], base: usize| -> bool {
+        let mut any: bool = false;
+        for (k, ((l, h), isnull)) in lchunk
+            .iter_mut()
+            .zip(hchunk.iter_mut())
+            .zip(nchunk.iter_mut())
+            .enumerate()
+        {
+            match g(base + k) {
+                Some((a, b)) => { *l = a; *h = b; }
+                None         => { *isnull = true; any = true; }
+            }
+        }
+        any
+    };
+
+    // Small inputs - including every length-1 Series arriving from the expression
+    // path - skip rayon's split/join entirely
+    let any_null: bool = if n <= CHUNK_SIZE {
+        chunk(&mut lo, &mut hi, &mut null, 0)
+    } else {
+        lo.par_chunks_mut(CHUNK_SIZE)
+            .zip(hi.par_chunks_mut(CHUNK_SIZE))
+            .zip(null.par_chunks_mut(CHUNK_SIZE))
+            .enumerate()
+            .map(|(idx, ((lchunk, hchunk), nchunk))| {
+                chunk(lchunk, hchunk, nchunk, idx * CHUNK_SIZE)
+            })
+            .reduce(|| false, |a: bool, b: bool| a | b)
+    };
+
+    (
+        assemble::<R>(name, lo, &null, any_null),
+        assemble::<R>(name, hi, &null, any_null),
+    )
+}
+
+/// Wraps a freshly generated `Vec` as a named `PySeries`, for the `rvs` wrappers.
+pub fn vec_to_pyseries<R: BroadcastOut>(name: &str, v: Vec<R>) -> PySeries {
+    PySeries(ChunkedArray::<R::Poly>::from_vec(name.into(), v).into_series())
+}
 
 //-----------------------------------------------------------------------------#
 // ---- ERROR-FREE TRANSFORMATION FUNCTIONS

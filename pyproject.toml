@@ -34,5 +34,6 @@ Wiki = "https://codeberg.org/esuriddick/rustylab/wiki"
 Issues = "https://codeberg.org/esuriddick/rustylab/issues"
 
 [tool.maturin]
-module-name = "rustylab"
-bindings = "pyo3"
+module-name   = "rustylab.rustylab"
+python-source = "python"
+bindings      = "pyo3"
