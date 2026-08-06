@@ -7,13 +7,11 @@ use pyo3::prelude::*;
 // ---- MODULE MISC - FUNCTIONS
 //-----------------------------------------------------------------------------#
 pub mod fsum;
-pub mod smart_round;
 
 //-----------------------------------------------------------------------------#
 // ---- PYTHON INTEGRATION
 //-----------------------------------------------------------------------------#
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(fsum::fsum_py, m)?)?;
-    m.add_function(wrap_pyfunction!(smart_round::smart_round_py, m)?)?;
     Ok(())
 }
