@@ -5,6 +5,56 @@ from polars.plugins import register_plugin_function
 
 _LIB = Path(__file__).parents[1]   # the dir holding rustylab.abi3.so
 
+def gamma(x: pl.Expr | str) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_gamma_expr",
+        args=[x],
+        is_elementwise=True,
+    )
+
+def lgamma(x: pl.Expr | str) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_lgamma_expr",
+        args=[x],
+        is_elementwise=True,
+    )
+
+def gammainc(s: pl.Expr | str, x: pl.Expr | str, regularized: bool = True) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_gammainc_expr",
+        args=[s, x],
+        kwargs={"regularized": regularized},
+        is_elementwise=True,
+    )
+
+def gammaincc(s: pl.Expr | str, x: pl.Expr | str, regularized: bool = True) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_gammaincc_expr",
+        args=[s, x],
+        kwargs={"regularized": regularized},
+        is_elementwise=True,
+    )
+
+def gammaincinv(a: pl.Expr | str, y: pl.Expr | str) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_gammaincinv_expr",
+        args=[a, y],
+        is_elementwise=True,
+    )
+
+def gammainccinv(a: pl.Expr | str, y: pl.Expr | str) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_gammainccinv_expr",
+        args=[a, y],
+        is_elementwise=True,
+    )
+
 def beta(a: pl.Expr | str, b: pl.Expr | str) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,

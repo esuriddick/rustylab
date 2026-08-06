@@ -131,6 +131,20 @@ class Testgamma:
             with pytest.raises(Exception):
                 rl.gamma(x)
 
+    def test_05(self):
+        # Multiple Polars Series
+        assert rl.gamma(pl.Series([2, 4])).to_list() == [rl.gamma(2), rl.gamma(4)]
+
+        # Input Violations
+        assert rl.gamma(pl.Series([1, -1])).to_list()[1] is None
+        assert rl.gamma(pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.gamma(pl.Series([-1, None])).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2]})
+            .select(result = expr.special.gamma(pl.col("a")))
+            .collect())["result"].to_list() == [rl.gamma(1), rl.gamma(2)]
+
 #-----------------------------------------------------------------------------#
 # ---- LGAMMA(x)
 #-----------------------------------------------------------------------------#
@@ -160,6 +174,20 @@ class Testlgamma:
         for x in [-0.000001]:
             with pytest.raises(Exception):
                 rl.lgamma(x)
+
+    def test_05(self):
+        # Multiple Polars Series
+        assert rl.lgamma(pl.Series([2, 4])).to_list() == [rl.lgamma(2), rl.lgamma(4)]
+
+        # Input Violations
+        assert rl.lgamma(pl.Series([1, -1])).to_list()[1] is None
+        assert rl.lgamma(pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.lgamma(pl.Series([-1, None])).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2]})
+            .select(result = expr.special.lgamma(pl.col("a")))
+            .collect())["result"].to_list() == [rl.lgamma(1), rl.lgamma(2)]
 
 #-----------------------------------------------------------------------------#
 # ---- GAMMAINC(s, x, regularized)
@@ -200,6 +228,28 @@ class Testgammainc_reg:
             with pytest.raises(Exception):
                 rl.gamainc(1, x)
 
+    def test_06(self):
+        # Multiple Polars Series
+        assert rl.gammainc(pl.Series([1, 2]), 3).to_list() == [rl.gammainc(1, 3), rl.gammainc(2, 3)]
+        assert rl.gammainc(2.0, pl.Series([3, 5])).to_list() == [rl.gammainc(2, 3), rl.gammainc(2, 5)]
+        assert rl.gammainc(pl.Series([1, 2]), pl.Series([3, 5])).to_list() == [rl.gammainc(1, 3), rl.gammainc(2, 5)]
+
+        # Input Violations
+        assert rl.gammainc(pl.Series([1, 0]), 3).to_list()[1] is None
+        assert rl.gammainc(3, pl.Series([1, -1])).to_list()[1] is None
+        assert rl.gammainc(pl.Series([1, None]), 3).to_list()[1] is None
+        assert rl.gammainc(3, pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.gammainc(pl.Series([0, None]), pl.Series([1, None])).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.gammainc(pl.Series([1, 2, 3]), pl.Series([1, 2]))
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 5]})
+            .select(result = expr.special.gammainc(pl.col("a"), pl.col("b")))
+            .collect())["result"].to_list() == [rl.gammainc(1, 3), rl.gammainc(2, 5)]
+
 class Testgammainc_nonreg:
     def test_01(self):
         ss = np.array([0.1, 5, 1.5, 0.1, 0.1, 0.5, 1, 2, 5, 100, 1000, 2, 5, 1, 1])
@@ -231,12 +281,34 @@ class Testgammainc_nonreg:
     def test_04(self):
         for s in [-0.000001, 0]:
             with pytest.raises(Exception):
-                rl.gamainc(s, 1)
+                rl.gamainc(s, 1, False)
 
     def test_05(self):
         for x in [-0.000001]:
             with pytest.raises(Exception):
-                rl.gamainc(1, x)
+                rl.gamainc(1, x, False)
+
+    def test_06(self):
+        # Multiple Polars Series
+        assert rl.gammainc(pl.Series([1, 2]), 3, False).to_list() == [rl.gammainc(1, 3, False), rl.gammainc(2, 3, False)]
+        assert rl.gammainc(2.0, pl.Series([3, 5]), False).to_list() == [rl.gammainc(2, 3, False), rl.gammainc(2, 5, False)]
+        assert rl.gammainc(pl.Series([1, 2]), pl.Series([3, 5]), False).to_list() == [rl.gammainc(1, 3, False), rl.gammainc(2, 5, False)]
+
+        # Input Violations
+        assert rl.gammainc(pl.Series([1, 0]), 3, False).to_list()[1] is None
+        assert rl.gammainc(3, pl.Series([1, -1]), False).to_list()[1] is None
+        assert rl.gammainc(pl.Series([1, None]), 3, False).to_list()[1] is None
+        assert rl.gammainc(3, pl.Series([1, None]), False).to_list()[1] is None
+        assert all(x is None for x in rl.gammainc(pl.Series([0, None]), pl.Series([1, None]), False).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.gammainc(pl.Series([1, 2, 3]), pl.Series([1, 2]), False)
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 5]})
+            .select(result = expr.special.gammainc(pl.col("a"), pl.col("b"), False))
+            .collect())["result"].to_list() == [rl.gammainc(1, 3, False), rl.gammainc(2, 5, False)]
 
 #-----------------------------------------------------------------------------#
 # ---- GAMMAINCC(s, x, regularized)
@@ -270,12 +342,34 @@ class Testgammaincc_reg:
     def test_04(self):
         for s in [-0.000001, 0]:
             with pytest.raises(Exception):
-                rl.gamaincc(s, 1)
+                rl.gammaincc(s, 1)
 
     def test_05(self):
         for x in [-0.000001]:
             with pytest.raises(Exception):
-                rl.gamaincc(1, x)
+                rl.gammaincc(1, x)
+
+    def test_06(self):
+        # Multiple Polars Series
+        assert rl.gammaincc(pl.Series([1, 2]), 3).to_list() == [rl.gammaincc(1, 3), rl.gammaincc(2, 3)]
+        assert rl.gammaincc(2.0, pl.Series([3, 5])).to_list() == [rl.gammaincc(2, 3), rl.gammaincc(2, 5)]
+        assert rl.gammaincc(pl.Series([1, 2]), pl.Series([3, 5])).to_list() == [rl.gammaincc(1, 3), rl.gammaincc(2, 5)]
+
+        # Input Violations
+        assert rl.gammaincc(pl.Series([1, 0]), 3).to_list()[1] is None
+        assert rl.gammaincc(3, pl.Series([1, -1])).to_list()[1] is None
+        assert rl.gammaincc(pl.Series([1, None]), 3).to_list()[1] is None
+        assert rl.gammaincc(3, pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.gammaincc(pl.Series([0, None]), pl.Series([1, None])).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.gammaincc(pl.Series([1, 2, 3]), pl.Series([1, 2]))
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 5]})
+            .select(result = expr.special.gammaincc(pl.col("a"), pl.col("b")))
+            .collect())["result"].to_list() == [rl.gammaincc(1, 3), rl.gammaincc(2, 5)]
 
 class Testgammaincc_nonreg:
     def test_01(self):
@@ -308,12 +402,34 @@ class Testgammaincc_nonreg:
     def test_04(self):
         for s in [-0.000001, 0]:
             with pytest.raises(Exception):
-                rl.gamaincc(s, 1)
+                rl.gammaincc(s, 1, False)
 
     def test_05(self):
         for x in [-0.000001]:
             with pytest.raises(Exception):
-                rl.gamaincc(1, x)
+                rl.gammaincc(1, x, False)
+
+    def test_06(self):
+        # Multiple Polars Series
+        assert rl.gammaincc(pl.Series([1, 2]), 3, False).to_list() == [rl.gammaincc(1, 3, False), rl.gammaincc(2, 3, False)]
+        assert rl.gammaincc(2.0, pl.Series([3, 5]), False).to_list() == [rl.gammaincc(2, 3, False), rl.gammaincc(2, 5, False)]
+        assert rl.gammaincc(pl.Series([1, 2]), pl.Series([3, 5]), False).to_list() == [rl.gammaincc(1, 3, False), rl.gammaincc(2, 5, False)]
+
+        # Input Violations
+        assert rl.gammaincc(pl.Series([1, 0]), 3, False).to_list()[1] is None
+        assert rl.gammaincc(3, pl.Series([1, -1]), False).to_list()[1] is None
+        assert rl.gammaincc(pl.Series([1, None]), 3, False).to_list()[1] is None
+        assert rl.gammaincc(3, pl.Series([1, None]), False).to_list()[1] is None
+        assert all(x is None for x in rl.gammaincc(pl.Series([0, None]), pl.Series([1, None]), False).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.gammaincc(pl.Series([1, 2, 3]), pl.Series([1, 2]), False)
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "b": [3, 5]})
+            .select(result = expr.special.gammaincc(pl.col("a"), pl.col("b"), False))
+            .collect())["result"].to_list() == [rl.gammaincc(1, 3, False), rl.gammaincc(2, 5, False)]
 
 class Testgammaincinv:
     def test_01(self):
@@ -395,6 +511,28 @@ class Testgammaincinv:
         for y in [-0.0001, 1.0001]:
             with pytest.raises(Exception):
                 rl.gammaincinv(1, y)
+
+    def test_12(self):
+        # Multiple Polars Series
+        assert rl.gammaincinv(pl.Series([1, 2]), 0.5).to_list() == [rl.gammaincinv(1, 0.5), rl.gammaincinv(2, 0.5)]
+        assert rl.gammaincinv(2.0, pl.Series([0.25, 0.75])).to_list() == [rl.gammaincinv(2, 0.25), rl.gammaincinv(2, 0.75)]
+        assert rl.gammaincinv(pl.Series([1, 2]), pl.Series([0.25, 0.75])).to_list() == [rl.gammaincinv(1, 0.25), rl.gammaincinv(2, 0.75)]
+
+        # Input Violations
+        assert rl.gammaincinv(pl.Series([1, 0]), 0.5).to_list()[1] is None
+        assert rl.gammaincinv(3, pl.Series([0.5, -1])).to_list()[1] is None
+        assert rl.gammaincinv(pl.Series([1, None]), 0.5).to_list()[1] is None
+        assert rl.gammaincinv(3, pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.gammaincinv(pl.Series([0, None]), pl.Series([0.5, None])).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.gammaincinv(pl.Series([1, 2, 3]), pl.Series([1, 2]))
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "y": [0.25, 0.75]})
+            .select(result = expr.special.gammaincinv(pl.col("a"), pl.col("y")))
+            .collect())["result"].to_list() == [rl.gammaincinv(1, 0.25), rl.gammaincinv(2, 0.75)]
 
 #-----------------------------------------------------------------------------#
 # ---- GAMMAINCCINV(a, y)
@@ -479,6 +617,28 @@ class Testgammainccinv:
         for y in [-0.0001, 1.0001]:
             with pytest.raises(Exception):
                 rl.gammainccinv(1, y)
+
+    def test_12(self):
+        # Multiple Polars Series
+        assert rl.gammainccinv(pl.Series([1, 2]), 0.5).to_list() == [rl.gammainccinv(1, 0.5), rl.gammainccinv(2, 0.5)]
+        assert rl.gammainccinv(2.0, pl.Series([0.25, 0.75])).to_list() == [rl.gammainccinv(2, 0.25), rl.gammainccinv(2, 0.75)]
+        assert rl.gammainccinv(pl.Series([1, 2]), pl.Series([0.25, 0.75])).to_list() == [rl.gammainccinv(1, 0.25), rl.gammainccinv(2, 0.75)]
+
+        # Input Violations
+        assert rl.gammainccinv(pl.Series([1, 0]), 0.5).to_list()[1] is None
+        assert rl.gammainccinv(3, pl.Series([0.5, -1])).to_list()[1] is None
+        assert rl.gammainccinv(pl.Series([1, None]), 0.5).to_list()[1] is None
+        assert rl.gammainccinv(3, pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.gammainccinv(pl.Series([0, None]), pl.Series([0.5, None])).to_list())
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.gammainccinv(pl.Series([1, 2, 3]), pl.Series([1, 2]))
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2], "y": [0.25, 0.75]})
+            .select(result = expr.special.gammainccinv(pl.col("a"), pl.col("y")))
+            .collect())["result"].to_list() == [rl.gammainccinv(1, 0.25), rl.gammainccinv(2, 0.75)]
 
 #-----------------------------------------------------------------------------#
 # ---- BETA(a, b)

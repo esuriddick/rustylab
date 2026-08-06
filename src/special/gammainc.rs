@@ -2,11 +2,15 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
+use crate::utils::{Arg, broadcast2, broadcast2_series};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use polars::prelude::*;
+use serde::Deserialize;
 use core::f64::{NAN};
 use crate::utils::gammainc_with_lg;
 use crate::special::lgamma::lgamma;
@@ -85,6 +89,36 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
 #[pyfunction(name = "gammainc")]
 #[pyo3(signature = (s, x, regularized = true))]
-pub fn gammainc_py(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
-    gammainc(s, x, regularized)
+pub fn gammainc_py(
+    py: Python<'_>,
+    s: Arg<f64>,
+    x: Arg<f64>,
+    regularized: bool,
+) -> PyResult<Py<PyAny>> {
+    broadcast2(py, s, x, move |s: f64, x: f64| gammainc(s, x, regularized))
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGIN
+//-----------------------------------------------------------------------------#
+// `regularized` is a scalar flag rather than per-element data, and `BroadcastIn`
+// only covers numeric natives, so it cannot arrive as a third `Series`. It
+// travels as plugin kwargs instead: polars pickles the Python dict, and
+// `pyo3_polars` decodes it here through `serde`.
+#[derive(Deserialize)]
+struct GammaincKwargs {
+    regularized: bool,
+}
+
+// The symbol is exported from the cdylib by function name, so it must be unique
+// across the whole crate - hence the `special_` prefix.
+#[polars_expr(output_type = Float64)]
+fn special_gammainc_expr(inputs: &[Series], kwargs: GammaincKwargs) -> PolarsResult<Series> {
+    let regularized: bool = kwargs.regularized;
+    broadcast2_series(
+        inputs[0].name().as_str(),
+        &inputs[0],
+        &inputs[1],
+        move |s: f64, x: f64| gammainc(s, x, regularized),
+    )
 }

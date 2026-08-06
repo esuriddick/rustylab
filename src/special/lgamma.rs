@@ -2,11 +2,14 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
+use crate::utils::{Arg, broadcast1, broadcast1_series};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use polars::prelude::*;
 use core::f64::{NAN, INFINITY, consts::PI};
 use crate::constants::{LN_PI, LN_2_SQRT_E_OVER_PI, LN_2PI};
 use crate::special::lfactorial::lfactorial;
@@ -190,6 +193,16 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 /// * [statrs - Implementation](https://docs.rs/statrs/latest/statrs/function/gamma/)
 /// * [statrs - License](https://opensource.org/license/MIT)
 #[pyfunction(name = "lgamma")]
-pub fn lgamma_py(x: f64) -> PMFResult<f64> {
-    lgamma(x)
+pub fn lgamma_py(py: Python<'_>, x: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast1(py, x, lgamma)
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGIN
+//-----------------------------------------------------------------------------#
+// The symbol is exported from the cdylib by function name, so it must be unique
+// across the whole crate - hence the `special_` prefix.
+#[polars_expr(output_type = Float64)]
+fn special_lgamma_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast1_series(inputs[0].name().as_str(), &inputs[0], lgamma)
 }

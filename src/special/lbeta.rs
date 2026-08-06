@@ -9,8 +9,8 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::NAN;
 use polars::prelude::*;
+use core::f64::NAN;
 use crate::constants::LN_SQRT_2PI;
 use crate::special::{lfactorial::lfactorial, lgamma::lgamma};
 use crate::utils::cloader_stirlerr;
