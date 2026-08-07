@@ -295,7 +295,9 @@ pub fn pmf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     // Engine
     let k_shifted: i64 = k - loc;
 
-    let result: f64 = if p == 0.0 {
+    let result: f64 = if k_shifted < 0 {
+        0.0
+    } else if p == 0.0 {
         if k_shifted == 0 { 1.0 } else { 0.0 }
     } else if p == 1.0 {
         if k_shifted == n as i64 { 1.0 } else { 0.0 }
