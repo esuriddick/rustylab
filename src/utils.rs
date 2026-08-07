@@ -601,6 +601,87 @@ where
     )
 }
 
+pub fn broadcast4_pair_series<A, B, C, D, R, F>(
+    name: &str,
+    a: &Series,
+    b: &Series,
+    c: &Series,
+    d: &Series,
+    f: F,
+) -> PolarsResult<(Series, Series)>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    D: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C, D) -> PMFResult<(R, R)> + Sync,
+{
+    let ca_a: ChunkedArray<A::Poly> = A::to_ca(a)?;
+    let ca_b: ChunkedArray<B::Poly> = B::to_ca(b)?;
+    let ca_c: ChunkedArray<C::Poly> = C::to_ca(c)?;
+    let ca_d: ChunkedArray<D::Poly> = D::to_ca(d)?;
+
+    let n: usize = broadcast_len(&[ca_a.len(), ca_b.len(), ca_c.len(), ca_d.len()])?;
+
+    let col_a: Col<'_, A> = Col::new(&ca_a, n)?;
+    let col_b: Col<'_, B> = Col::new(&ca_b, n)?;
+    let col_c: Col<'_, C> = Col::new(&ca_c, n)?;
+    let col_d: Col<'_, D> = Col::new(&ca_d, n)?;
+
+    Ok(run_kernel2::<R, _>(name, n, |i| {
+        match (col_a.get(i), col_b.get(i), col_c.get(i), col_d.get(i)) {
+            (Some(w), Some(x), Some(y), Some(z)) => f(w, x, y, z).ok(),
+            _ => None,                              // null in -> null out
+        }
+    }))
+}
+
+/// Two-output twin of `broadcast4`, for `interval`. The all-scalar case returns a
+/// Python tuple of two numbers, exactly as today; any Series argument turns it into a
+/// tuple of two Series, both named after the first Series argument.
+pub fn broadcast4_pair<A, B, C, D, R, F>(
+    py: Python<'_>,
+    a: Arg<A>,
+    b: Arg<B>,
+    c: Arg<C>,
+    d: Arg<D>,
+    f: F,
+) -> PyResult<Py<PyAny>>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    D: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C, D) -> PMFResult<(R, R)> + Sync + Send,
+{
+    // All-scalar: identical to today, errors and all. No Series is built.
+    if let (Arg::Scalar(w), Arg::Scalar(x), Arg::Scalar(y), Arg::Scalar(z)) = (&a, &b, &c, &d) {
+        let (lo, hi): (R, R) = f(*w, *x, *y, *z)?;
+        return Ok((lo.to_py(py)?, hi.to_py(py)?).into_pyobject(py)?.into_any().unbind());
+    }
+
+    let name: PlSmallStr = a
+        .name()
+        .or_else(|| b.name())
+        .or_else(|| c.name())
+        .or_else(|| d.name())
+        .unwrap_or(PlSmallStr::EMPTY);
+
+    let sa: Series = a.into_series();
+    let sb: Series = b.into_series();
+    let sc: Series = c.into_series();
+    let sd: Series = d.into_series();
+
+    let (lo, hi): (Series, Series) = py
+        .detach(|| {
+            broadcast4_pair_series::<A, B, C, D, R, _>(name.as_str(), &sa, &sb, &sc, &sd, f)
+        })
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok((PySeries(lo), PySeries(hi)).into_pyobject(py)?.into_any().unbind())
+}
+
 /// Wraps a freshly generated `Vec` as a named `PySeries`, for the `rvs` wrappers.
 pub fn vec_to_pyseries<R: BroadcastOut>(name: &str, v: Vec<R>) -> PySeries {
     PySeries(ChunkedArray::<R::Poly>::from_vec(name.into(), v).into_series())

@@ -3,13 +3,19 @@
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
 use pyo3_polars::PySeries;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
+use crate::utils::{
+    Arg, broadcast3, broadcast3_series, broadcast4, broadcast4_pair, broadcast4_series,
+};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use polars::prelude::*;
 use rayon::prelude::*;
 use fastrand::Rng;
+use serde::Deserialize;
 use crate::constants::{CHUNK_SIZE, LN_2PI};
 use crate::utils::{vec_to_pyseries, splitmix64, cloader_stirlerr, cloader_bd0, betainc_engine, two_sum, two_prod};
 
@@ -275,6 +281,40 @@ pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> 
     return Ok(result);
 }
 
+/// One Binomial draw, keyed by `index` rather than by position in a stream.
+///
+/// The value depends only on this row's own `(n, p, loc, base_seed, index)`, so it
+/// survives however Polars decides to split, reorder or slice the column - and it does
+/// split: under the streaming engine an elementwise plugin is called once per morsel,
+/// out of order. `splitmix64` is a bijection, so distinct indices give distinct,
+/// decorrelated seeds.
+///
+/// This is deliberately *not* the seeding `rvs` uses, which walks one sequential stream
+/// per `CHUNK_SIZE` chunk. The two cannot be made to agree: both samplers reject, so
+/// the j-th variate of a stream is unreachable without drawing the j-1 before it.
+fn rvs_at(n: u64, p: f64, loc: i64, base_seed: u64, index: u64) -> PMFResult<i64> {
+    // Input(s)
+    if p < 0.0 || p > 1.0 || !(p.is_finite()) {
+        return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
+    }
+
+    // Engine
+    let mut rng: Rng = Rng::with_seed(splitmix64(base_seed ^ splitmix64(index)));
+
+    // Chosen per row here, not hoisted as in `rvs`, because n and p vary per row. The
+    // test is two flops next to a rejection sampler, and `rvs_btpe` rebuilds its Step 0
+    // constants on every call regardless. `10.0 / 0.0` is `inf`, so `n == 0` takes the
+    // inverse-transform branch, which returns 0.
+    let draw: u64 = if p.min(1.0 - p) >= 10.0 / n as f64 {
+        rvs_btpe(n, p, &mut rng)
+    } else {
+        rvs_inverse_transformation(n, p, &mut rng)
+    };
+
+    // Output(s)
+    return Ok(draw as i64 + loc);
+}
+
 /// Largest n for which every binomial coefficient C(n, k) is exactly
 /// representable in f64 (C(56, 28) ≈ 7.6e15 < 2^53).
 const EXACT_COEFF_N_MAX: u64 = 56;
@@ -284,7 +324,7 @@ pub fn pmf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     if k > loc + n as i64 {
         return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
     }
-    if k < loc.abs() && loc > 0 && k > 0 {
+    if k < loc && loc > 0 && k > 0 {
         return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
@@ -406,7 +446,7 @@ pub fn cdf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     if k > loc + n as i64 {
         return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
     }
-    if k < loc.abs() && loc > 0 && k > 0 {
+    if k < loc && loc > 0 && k > 0 {
         return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
@@ -444,7 +484,7 @@ pub fn sf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
     if k > loc + n as i64 {
         return Err(PMFError::value("Parameter 'k' must be ≤ 'loc + n'."));
     }
-    if k < loc.abs() && loc > 0 && k > 0 {
+    if k < loc && loc > 0 && k > 0 {
         return Err(PMFError::value("Parameter 'k' must be ≥ 'loc'."));
     }
 
@@ -696,6 +736,96 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 /// [253, 259, 245]
 /// ```
 ///
+/// ## Polars
+/// Unlike every other function in this module, `n`, `p` and `loc` are scalars here:
+/// `size` already says how many variates to draw, so a Series-valued parameter would
+/// be a second, conflicting way to spell the same thing. To draw one variate per row
+/// of a frame - each with that row's own `n`, `p` and `loc` - use the expression
+/// form, where the frame supplies the length:
+///
+/// ```python
+/// >>> import polars as pl
+/// >>> from rustylab import expr
+///
+/// >>> (pl.LazyFrame({"n": [20, 50], "p": [0.1, 0.5]})
+/// ...     .with_columns(draw = expr.stats.binom.rvs("n", "p", random_state = 123))
+/// ...     .collect())
+/// ```
+///
+/// `binom.rvs` and `expr.stats.binom.rvs` do **not** produce the same values for the same `random_state`, and
+/// cannot be made to. The function `binom.rvs` walks one sequential stream per `CHUNK_SIZE`
+/// chunk; the expression keys each draw off the row index instead, so that the result
+/// survives however Polars splits, reorders or slices the column. Both samplers
+/// reject, so the j-th variate of a stream is unreachable without first drawing the
+/// j-1 before it. Seed reproducibility holds *within* each form, never across them.
+///
+/// Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each
+/// group, so every group silently receives the same draws — with or without a
+/// `random_state`. Pass a global identifier through the expression's `index` argument,
+/// for instance a column added by `with_row_index()` before grouping, to avoid it.
+/// 
+/// ```python
+/// import polars as pl
+/// from rustylab import expr
+/// df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "n": [20]*8, "p": [0.3]*8})
+/// df.with_columns(draw = expr.stats.binom.rvs("n", "p", random_state=42).over("site"))
+/// ```
+/// 
+/// ```
+/// ┌──────┬─────┬─────┬──────┐
+/// │ site ┆ n   ┆ p   ┆ draw │
+/// ╞══════╪═════╪═════╪══════╡
+/// │ A    ┆ 20  ┆ 0.3 ┆ 7    │
+/// │ A    ┆ 20  ┆ 0.3 ┆ 8    │
+/// │ A    ┆ 20  ┆ 0.3 ┆ 7    │
+/// │ A    ┆ 20  ┆ 0.3 ┆ 6    │
+/// │ B    ┆ 20  ┆ 0.3 ┆ 7    │   ← site B is a carbon copy of site A
+/// │ B    ┆ 20  ┆ 0.3 ┆ 8    │
+/// │ B    ┆ 20  ┆ 0.3 ┆ 7    │
+/// │ B    ┆ 20  ┆ 0.3 ┆ 6    │
+/// └──────┴─────┴─────┴──────┘
+/// ```
+/// 
+/// `group_by().agg()` does the same thing — `A → [7, 8, 7, 6]`, `B → [7, 8, 7, 6]`. Two
+/// sites you meant to simulate independently are perfectly correlated, and nothing errors.
+/// 
+/// In order to fix this, add a global row index before grouping and pass it as `index`:
+/// 
+/// ```python
+/// df.with_row_index("row").with_columns(
+///     draw = expr.stats.binom.rvs("n", "p", random_state=42, index="row").over("site")
+/// )
+/// ```
+/// 
+/// ```
+/// ┌─────┬──────┬─────┬─────┬──────┐
+/// │ row ┆ site ┆ n   ┆ p   ┆ draw │
+/// ╞═════╪══════╪═════╪═════╪══════╡
+/// │ 0   ┆ A    ┆ 20  ┆ 0.3 ┆ 7    │
+/// │ 1   ┆ A    ┆ 20  ┆ 0.3 ┆ 8    │
+/// │ 2   ┆ A    ┆ 20  ┆ 0.3 ┆ 7    │
+/// │ 3   ┆ A    ┆ 20  ┆ 0.3 ┆ 6    │
+/// │ 4   ┆ B    ┆ 20  ┆ 0.3 ┆ 8    │   ← independent now
+/// │ 5   ┆ B    ┆ 20  ┆ 0.3 ┆ 6    │
+/// │ 6   ┆ B    ┆ 20  ┆ 0.3 ┆ 9    │
+/// │ 7   ┆ B    ┆ 20  ┆ 0.3 ┆ 4    │
+/// └─────┴──────┴─────┴─────┴──────┘
+/// ```
+/// 
+/// And for `agg`, with `with_row_index` before the `group_by`:
+/// 
+/// ```python
+/// df.with_row_index("row").group_by("site", maintain_order=True).agg(
+///     draws = expr.stats.binom.rvs("n", "p", random_state=42, index="row")
+/// )
+/// # A → [7, 8, 7, 6]
+/// # B → [8, 6, 9, 4]
+/// ```
+/// 
+/// Because the index rides along with the row, grouping order stops mattering entirely.
+/// Shuffling the frame before the `over` and sorting back gives
+/// `[7, 8, 7, 6, 8, 6, 9, 4]` — bit-identical to the ungrouped result.
+/// 
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 /// * [Binomial random variate generation](https://doi.org/10.1145/42372.42381)
@@ -752,9 +882,10 @@ pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) 
 /// * [Accurate Sum and Dot Product](https://doi.org/10.1137/030601818)
 /// * [Fast and Accurate Computation of Binomial Probabilities](https://www.r-project.org/doc/reports/CLoader-dbinom-2002.pdf)
 #[pyfunction(name = "pmf")]
-#[pyo3(signature = (k, n, p, loc = 0))]
-pub fn pmf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
-    pmf(k, n, p, loc)
+#[pyo3(signature = (k, n, p, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(k, n, p, loc=0)")]
+pub fn pmf_py(py: Python<'_>, k: Arg<i64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, k, n, p, loc, pmf)
 }
 
 /// # cdf
@@ -805,9 +936,10 @@ pub fn pmf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 /// * [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
 #[pyfunction(name = "cdf")]
-#[pyo3(signature = (k, n, p, loc = 0))]
-pub fn cdf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
-    cdf(k, n, p, loc)
+#[pyo3(signature = (k, n, p, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(k, n, p, loc=0)")]
+pub fn cdf_py(py: Python<'_>, k: Arg<i64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, k, n, p, loc, cdf)
 }
 
 /// # sf
@@ -859,9 +991,10 @@ pub fn cdf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 /// * [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
 #[pyfunction(name = "sf")]
-#[pyo3(signature = (k, n, p, loc = 0))]
-pub fn sf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
-    sf(k, n, p, loc)
+#[pyo3(signature = (k, n, p, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(k, n, p, loc=0)")]
+pub fn sf_py(py: Python<'_>, k: Arg<i64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, k, n, p, loc, sf)
 }
 
 /// # ppf
@@ -908,9 +1041,10 @@ pub fn sf_py(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 /// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 #[pyfunction(name = "ppf")]
-#[pyo3(signature = (q, n, p, loc = 0))]
-pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
-    ppf(q, n, p, loc)
+#[pyo3(signature = (q, n, p, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(q, n, p, loc=0)")]
+pub fn ppf_py(py: Python<'_>, q: Arg<f64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, q, n, p, loc, ppf)
 }
 
 /// # isf
@@ -957,9 +1091,10 @@ pub fn ppf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 /// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 #[pyfunction(name = "isf")]
-#[pyo3(signature = (q, n, p, loc = 0))]
-pub fn isf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
-    isf(q, n, p, loc)
+#[pyo3(signature = (q, n, p, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(q, n, p, loc=0)")]
+pub fn isf_py(py: Python<'_>, q: Arg<f64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, q, n, p, loc, isf)
 }
 
 /// # median
@@ -1010,9 +1145,10 @@ pub fn isf_py(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 /// * [Median](https://en.wikipedia.org/wiki/Median)
 #[pyfunction(name = "median")]
-#[pyo3(signature = (n, p, loc = 0))]
-pub fn median_py(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
-    median(n, p, loc)
+#[pyo3(signature = (n, p, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(n, p, loc=0)")]
+pub fn median_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, n, p, loc, median)
 }
 
 /// # mean
@@ -1055,9 +1191,10 @@ pub fn median_py(n: u64, p: f64, loc: i64) -> PMFResult<i64> {
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 /// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 #[pyfunction(name = "mean")]
-#[pyo3(signature = (n, p, loc = 0))]
-pub fn mean_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
-    mean(n, p, loc)
+#[pyo3(signature = (n, p, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(n, p, loc=0)")]
+pub fn mean_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, n, p, loc, mean)
 }
 
 /// # var
@@ -1101,9 +1238,10 @@ pub fn mean_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 /// * [Variance](https://en.wikipedia.org/wiki/Variance)
 #[pyfunction(name = "var")]
-#[pyo3(signature = (n, p, loc = 0))]
-pub fn var_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
-    var(n, p, loc)
+#[pyo3(signature = (n, p, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(n, p, loc=0)")]
+pub fn var_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, n, p, loc, var)
 }
 
 /// # std
@@ -1147,9 +1285,10 @@ pub fn var_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 /// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 #[pyfunction(name = "std")]
-#[pyo3(signature = (n, p, loc = 0))]
-pub fn std_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
-    std(n, p, loc)
+#[pyo3(signature = (n, p, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(n, p, loc=0)")]
+pub fn std_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, n, p, loc, std)
 }
 
 /// # interval
@@ -1199,9 +1338,10 @@ pub fn std_py(n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 /// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
 /// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 #[pyfunction(name = "interval")]
-#[pyo3(signature = (confidence, n, p, loc = 0))]
-pub fn interval_py(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
-    interval(confidence, n, p, loc)
+#[pyo3(signature = (confidence, n, p, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(confidence, n, p, loc=0)")]
+pub fn interval_py(py: Python<'_>, confidence: Arg<f64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4_pair(py, confidence, n, p, loc, interval)
 }
 
 //-----------------------------------------------------------------------------#
@@ -1220,4 +1360,106 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(std_py, m)?)?;
     m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGINS
+//-----------------------------------------------------------------------------#
+#[derive(Deserialize)]
+struct RvsKwargs {
+    random_state: Option<i64>,
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_binom_rvs_expr(inputs: &[Series], kwargs: RvsKwargs) -> PolarsResult<Series> {
+    // Drawn once per call, so an unseeded expression is still random even when Polars
+    // calls the plugin once per streaming morsel. A seeded one keys off `inputs[3]`,
+    // the row index, so the split does not matter.
+    let base_seed: u64 = kwargs
+        .random_state
+        .map(|s: i64| s as u64)
+        .unwrap_or_else(|| fastrand::u64(..));
+    broadcast4_series(
+        inputs[0].name().as_str(),
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        &inputs[3],
+        move |n: u64, p: f64, loc: i64, index: u64| rvs_at(n, p, loc, base_seed, index),
+    )
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_binom_pmf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], pmf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_binom_cdf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], cdf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_binom_sf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], sf)
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_binom_ppf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], ppf)
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_binom_isf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], isf)
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_binom_median_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], median)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_binom_mean_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], mean)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_binom_var_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], var)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_binom_std_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], std)
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_binom_interval_low_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(
+        inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3],
+        |confidence: f64, n: u64, p: f64, loc: i64| {
+            // Kept explicitly: `ppf` only rejects q outside [0; 1], and
+            // (1 - confidence) / 2 stays in range for confidence down to -1.
+            if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+                return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+            }
+            ppf((1.0 - confidence) / 2.0, n, p, loc)
+        },
+    )
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_binom_interval_high_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(
+        inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3],
+        |confidence: f64, n: u64, p: f64, loc: i64| {
+            // Kept explicitly: `isf` only rejects q outside [0; 1], and
+            // (1 - confidence) / 2 stays in range for confidence down to -1.
+            if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+                return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+            }
+            isf((1.0 - confidence) / 2.0, n, p, loc)
+        },
+    )
 }

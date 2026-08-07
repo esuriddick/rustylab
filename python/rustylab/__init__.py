@@ -1,3 +1,3 @@
 from .rustylab import *
 
-from . import expr
+from . import expr as expr

@@ -2,7 +2,8 @@
 # ---- INSTALLED MODULES
 #-----------------------------------------------------------------------------#
 import pytest
-from rustylab import stats as rl
+import polars as pl
+from rustylab import expr, stats as rl
 import numpy as np
 from scipy import stats as sc
 
@@ -72,6 +73,32 @@ class TestBinomExamples:
         assert rl.binom.interval(0.95, 20, 0.1) == (0, 5)
         assert rl.binom.interval(0.90, 20, 0.75) == (12, 18)
         assert rl.binom.interval(0.80, 5, 0.5) == (1, 4)
+
+# --------------------------------------------------------------------------- #
+# ---- POLARS CONFIGURATION
+# --------------------------------------------------------------------------- #
+class TestBinomPolarsContract:
+    def test_01(self):
+        lf = pl.LazyFrame({"k": [1, 2, 3], "n": [20, 20, 20], "p": [0.1, 0.2, 0.3]})
+        out = lf.with_columns(
+            pmf      = expr.stats.binom.pmf("k", "n", "p"),
+            cdf      = expr.stats.binom.cdf("k", "n", "p"),
+            sf       = expr.stats.binom.sf("k", "n", "p"),
+            ppf      = expr.stats.binom.ppf(pl.lit(0.5), "n", "p"),
+            isf      = expr.stats.binom.isf(pl.lit(0.5), "n", "p"),
+            median   = expr.stats.binom.median("n", "p"),
+            mean     = expr.stats.binom.mean("n", "p"),
+            var      = expr.stats.binom.var("n", "p"),
+            std      = expr.stats.binom.std("n", "p"),
+            rvs      = expr.stats.binom.rvs("n", "p", random_state=1),
+            interval = expr.stats.binom.interval(pl.lit(0.95), "n", "p"),
+        ).collect()
+        assert out.height == 3
+        assert out["interval"].dtype == pl.Struct({"lower": pl.Int64, "upper": pl.Int64})
+        for name in ["ppf", "isf", "median", "rvs"]:
+            assert out[name].dtype == pl.Int64
+        for name in ["pmf", "cdf", "sf", "mean", "var", "std"]:
+            assert out[name].dtype == pl.Float64
 
 #-----------------------------------------------------------------------------#
 # ---- BINOM.RVS(n, p, loc, size, random_state)
@@ -167,6 +194,136 @@ class TestBinomRVS:
             with pytest.raises(Exception):
                 rl.binom.rvs(10, 0.5, 0, 5, random_state)
 
+    def test_09(self):
+        # The eager function is unchanged: scalar parameters, `size` draws
+        assert rl.binom.rvs(20, 0.1, 0, 3, 123).to_list() == [1, 2, 1]
+        with pytest.raises(Exception):
+            rl.binom.rvs(pl.Series([20, 50]), 0.1)
+
+        # The expression draws once per row, so the frame supplies the size
+        out = (pl.LazyFrame({"n": [20] * 7})
+            .select(d = expr.stats.binom.rvs("n", 0.1, random_state=123))
+            .collect())
+        assert out.height == 7
+        assert out["d"].dtype == pl.Int64
+        assert all(0 <= v <= 20 for v in out["d"].to_list())
+
+        # Same seed, same values
+        again = (pl.LazyFrame({"n": [20] * 7})
+            .select(d = expr.stats.binom.rvs("n", 0.1, random_state=123))
+            .collect())
+        assert again["d"].to_list() == out["d"].to_list()
+
+        # Documented divergence: the expression is keyed by row index and the eager
+        # form walks a sequential stream, so the same seed gives different values
+        assert (pl.LazyFrame({"n": [20] * 200})
+            .select(d = expr.stats.binom.rvs("n", 0.1, random_state=123))
+            .collect())["d"].to_list() != rl.binom.rvs(20, 0.1, 0, 200, 123).to_list()
+
+    def test_10(self):
+        # Engine invariance - the reason the draw is keyed by row index
+        lf = pl.LazyFrame({"n": [20] * 100_000})
+        e = expr.stats.binom.rvs("n", 0.1, random_state=123)
+        a = lf.select(d = e).collect(engine="in-memory")["d"].to_list()
+        b = lf.select(d = e).collect(engine="streaming")["d"].to_list()
+        assert a == b
+
+        # A per-call stream would emit 16 identical 62 500-row morsels
+        assert a[:62_500] != a[62_500:125_000]
+
+        # Slicing is stable
+        assert lf.select(d = e).head(3).collect()["d"].to_list() == a[:3]
+
+        # A row's draw travels with the row: reversing the frame permutes the
+        # results, it does not redraw them
+        df = pl.DataFrame({"n": [20] * 50}).with_row_index("i")
+        f = df.with_columns(d = expr.stats.binom.rvs("n", 0.1, random_state=7, index="i"))
+        g = df.reverse().with_columns(d = expr.stats.binom.rvs("n", 0.1, random_state=7, index="i"))
+        assert g.sort("i")["d"].to_list() == f["d"].to_list()
+
+    def test_11(self):
+        # Per-row parameters, including `loc`
+        out = (pl.LazyFrame({"n": [5, 500], "p": [0.5, 0.5], "loc": [0, 100]})
+            .select(d = expr.stats.binom.rvs("n", "p", "loc", random_state=99))
+            .collect())["d"].to_list()
+        assert 0 <= out[0] <= 5
+        assert 100 <= out[1] <= 600
+
+        # Nulls and domain violations null the row
+        out = (pl.LazyFrame({"n": [20, None, 20], "p": [0.1, 0.1, 1.5]})
+            .select(d = expr.stats.binom.rvs("n", "p", random_state=1))
+            .collect())["d"].to_list()
+        assert out[0] is not None
+        assert out[1] is None
+        assert out[2] is None
+
+        # All-literal parameters still produce one draw per row, because the default
+        # index supplies the length
+        assert (pl.LazyFrame({"anything": [0] * 4})
+            .select(d = expr.stats.binom.rvs(20, 0.1, random_state=1))
+            .collect()).height == 4
+
+        # Distributional sanity, mirroring test_02
+        n_draws = 100_000
+        vals = (pl.LazyFrame({"n": [20] * n_draws})
+            .select(d = expr.stats.binom.rvs("n", 0.25, random_state=2024))
+            .collect())["d"]
+        se = (20 * 0.25 * 0.75 / n_draws) ** 0.5
+        assert abs(vals.mean() - 5.0) < 6 * se
+
+    def test_12(self):
+        # Documented caveat: `pl.int_range(pl.len())` restarts at 0 inside each group,
+        # so a fixed seed repeats the same draws in every group
+        df = pl.DataFrame({"g": ["a"] * 50 + ["b"] * 50, "n": [20] * 100})
+        d = df.with_columns(
+            d = expr.stats.binom.rvs("n", 0.5, random_state=5).over("g"))["d"].to_list()
+        assert d[:50] == d[50:]
+
+        d = (df.group_by("g", maintain_order=True)
+            .agg(expr.stats.binom.rvs("n", 0.5, random_state=5)))["n"].to_list()
+        assert d[0] == d[1]
+
+        # ... and it is not a property of the seed: an unseeded expression draws one
+        # base seed per call, and the call is flat, so the groups still coincide
+        d = df.with_columns(
+            d = expr.stats.binom.rvs("n", 0.5).over("g"))["d"].to_list()
+        assert d[:50] == d[50:]
+
+        # ... and a global row index is the documented fix
+        d = (df.with_row_index("i")
+            .with_columns(d = expr.stats.binom.rvs("n", 0.5, random_state=5, index="i").over("g"))
+            )["d"].to_list()
+        assert d[:50] != d[50:]
+
+        # Documented caveat: independent columns need distinct seeds
+        out = pl.DataFrame({"n": [20] * 100}).with_columns(
+            x = expr.stats.binom.rvs("n", 0.5, random_state=1),
+            y = expr.stats.binom.rvs("n", 0.5, random_state=2),
+        )
+        assert out["x"].to_list() != out["y"].to_list()
+
+    def test_13(self):
+        # The expression must accept the same seeds the eager form does, which means
+        # the whole u64 range has to survive the pickled kwargs boundary
+        for random_state in [0, 2**53, 2**63 - 1, 2**63, 2**64 - 1]:
+            out = (pl.LazyFrame({"n": [20] * 4})
+                .select(d = expr.stats.binom.rvs("n", 0.5, random_state=random_state))
+                .collect())
+            assert out.height == 4
+            assert all(0 <= v <= 20 for v in out["d"].to_list())
+
+        # Seeds either side of the signed boundary stay distinct
+        def draw(random_state):
+            return (pl.LazyFrame({"n": [20] * 50})
+                .select(d = expr.stats.binom.rvs("n", 0.5, random_state=random_state))
+                .collect())["d"].to_list()
+        assert draw(2**63 - 1) != draw(2**63)
+
+        # Rejected the same way the eager form rejects them, and on the Python side
+        for random_state in ["abc", -1, 1.5, 2**64]:
+            with pytest.raises(Exception):
+                expr.stats.binom.rvs("n", 0.5, random_state=random_state)
+
 #-----------------------------------------------------------------------------#
 # ---- BINOM.PMF(k, n, p, loc)
 #-----------------------------------------------------------------------------#
@@ -222,6 +379,94 @@ class TestBinomPMF:
     def test_08(self):
         with pytest.raises(Exception):
             rl.binom.pmf(20, 10, 0.5, loc=5)
+
+    def test_09(self):
+        # Multiple Polars Series
+        assert rl.binom.pmf(pl.Series([3, 4]), 20, 0.1).to_list() == [
+            rl.binom.pmf(3, 20, 0.1), rl.binom.pmf(4, 20, 0.1)
+        ]
+        assert rl.binom.pmf(3, pl.Series([20, 50]), 0.1).to_list() == [
+            rl.binom.pmf(3, 20, 0.1), rl.binom.pmf(3, 50, 0.1)
+        ]
+        assert rl.binom.pmf(pl.Series([3, 4]), pl.Series([20, 50]), pl.Series([0.1, 0.2])).to_list() == [
+            rl.binom.pmf(3, 20, 0.1), rl.binom.pmf(4, 50, 0.2)
+        ]
+        assert rl.binom.pmf(pl.Series([3, 4]), 20, 0.1, pl.Series([0, 1])).to_list() == [
+            rl.binom.pmf(3, 20, 0.1, 0), rl.binom.pmf(4, 20, 0.1, 1)
+        ]
+
+        # A length-1 Series broadcasts like a scalar
+        assert rl.binom.pmf(pl.Series([3, 4]), pl.Series([20]), 0.1).to_list() == [
+            rl.binom.pmf(3, 20, 0.1), rl.binom.pmf(4, 20, 0.1)
+        ]
+
+        # The result is named after the first Series argument
+        assert rl.binom.pmf(pl.Series("k", [3, 4]), 20, 0.1).name == "k"
+        assert rl.binom.pmf(3, pl.Series("n", [20, 50]), 0.1).name == "n"
+
+        # A DataFrame column is just a Series
+        df = pl.DataFrame({"k": [3, 4], "n": [20, 50], "p": [0.1, 0.2]})
+        assert rl.binom.pmf(df["k"], df["n"], df["p"]).to_list() == [
+            rl.binom.pmf(3, 20, 0.1), rl.binom.pmf(4, 50, 0.2)
+        ]
+
+        # Input Violations
+        assert rl.binom.pmf(pl.Series([3, None]), 20, 0.1).to_list()[1] is None
+        assert rl.binom.pmf(3, pl.Series([20, None]), 0.1).to_list()[1] is None
+        assert rl.binom.pmf(3, 20, pl.Series([0.1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.binom.pmf(pl.Series([None, None]), 20, 0.1).to_list())
+        assert rl.binom.pmf(pl.Series([3, 21]), 20, 0.1).to_list()[1] is None      # k > loc + n
+        assert rl.binom.pmf(3, 20, pl.Series([0.1, 1.1])).to_list()[1] is None     # p outside [0; 1]
+        assert rl.binom.pmf(3, pl.Series([20, -1]), 0.1).to_list()[1] is None      # n negative
+        assert rl.binom.pmf(3, pl.Series([20.0, 20.5]), 0.1).to_list()[1] is None  # n not integral
+
+        # A whole float is a valid integer parameter, it is not truncated away
+        assert rl.binom.pmf(3, pl.Series([20.0]), 0.1).to_list() == [rl.binom.pmf(3, 20, 0.1)]
+
+        # Below the support is a value, not a violation
+        assert rl.binom.pmf(pl.Series([-1, 3]), 20, 0.1).to_list()[0] == 0.0
+
+        # The scalar path stays strict where the Series path nulls
+        with pytest.raises(Exception):
+            rl.binom.pmf(21, 20, 0.1)
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.binom.pmf(pl.Series([1, 2, 3]), pl.Series([20, 20]), 0.1)
+
+    def test_10(self):
+        data = {"k": [3, 4], "n": [20, 50], "p": [0.1, 0.2]}
+        want = [rl.binom.pmf(3, 20, 0.1), rl.binom.pmf(4, 50, 0.2)]
+
+        # Polars DataFrame
+        out = pl.DataFrame(data).with_columns(result = expr.stats.binom.pmf("k", "n", "p"))
+        assert out.columns == ["k", "n", "p", "result"]
+        assert out["result"].to_list() == want
+
+        # Polars LazyFrame
+        assert (pl.LazyFrame(data)
+            .select(result = expr.stats.binom.pmf(pl.col("k"), pl.col("n"), pl.col("p")))
+            .collect())["result"].to_list() == want
+
+        # Literals broadcast against columns
+        assert (pl.LazyFrame({"k": [3, 4]})
+            .select(result = expr.stats.binom.pmf("k", 20, 0.1))
+            .collect())["result"].to_list() == [rl.binom.pmf(3, 20, 0.1), rl.binom.pmf(4, 20, 0.1)]
+
+        # `loc` defaults to 0 and is broadcastable per row
+        assert (pl.LazyFrame({"k": [3, 4], "loc": [0, 1]})
+            .select(result = expr.stats.binom.pmf("k", 20, 0.1, "loc"))
+            .collect())["result"].to_list() == [rl.binom.pmf(3, 20, 0.1), rl.binom.pmf(4, 20, 0.1, 1)]
+
+        # A bad row nulls that row rather than aborting the query
+        assert (pl.LazyFrame({"k": [3, 21, None]})
+            .select(result = expr.stats.binom.pmf("k", 20, 0.1))
+            .collect())["result"].to_list() == [rl.binom.pmf(3, 20, 0.1), None, None]
+
+        # The streaming engine agrees with the in-memory one
+        lf = pl.LazyFrame({"k": list(range(21))}).select(result = expr.stats.binom.pmf("k", 20, 0.1))
+        assert lf.collect(engine="streaming")["result"].to_list() == \
+               lf.collect(engine="in-memory")["result"].to_list()
 
 #-----------------------------------------------------------------------------#
 # ---- BINOM.CDF(k, n, p, loc)
@@ -279,6 +524,94 @@ class TestBinomCDF:
         with pytest.raises(Exception):
             rl.binom.cdf(20, 10, 0.5, loc=5)
 
+    def test_09(self):
+        # Multiple Polars Series
+        assert rl.binom.cdf(pl.Series([3, 4]), 20, 0.1).to_list() == [
+            rl.binom.cdf(3, 20, 0.1), rl.binom.cdf(4, 20, 0.1)
+        ]
+        assert rl.binom.cdf(3, pl.Series([20, 50]), 0.1).to_list() == [
+            rl.binom.cdf(3, 20, 0.1), rl.binom.cdf(3, 50, 0.1)
+        ]
+        assert rl.binom.cdf(pl.Series([3, 4]), pl.Series([20, 50]), pl.Series([0.1, 0.2])).to_list() == [
+            rl.binom.cdf(3, 20, 0.1), rl.binom.cdf(4, 50, 0.2)
+        ]
+        assert rl.binom.cdf(pl.Series([3, 4]), 20, 0.1, pl.Series([0, 1])).to_list() == [
+            rl.binom.cdf(3, 20, 0.1, 0), rl.binom.cdf(4, 20, 0.1, 1)
+        ]
+
+        # A length-1 Series broadcasts like a scalar
+        assert rl.binom.cdf(pl.Series([3, 4]), pl.Series([20]), 0.1).to_list() == [
+            rl.binom.cdf(3, 20, 0.1), rl.binom.cdf(4, 20, 0.1)
+        ]
+
+        # The result is named after the first Series argument
+        assert rl.binom.cdf(pl.Series("k", [3, 4]), 20, 0.1).name == "k"
+        assert rl.binom.cdf(3, pl.Series("n", [20, 50]), 0.1).name == "n"
+
+        # A DataFrame column is just a Series
+        df = pl.DataFrame({"k": [3, 4], "n": [20, 50], "p": [0.1, 0.2]})
+        assert rl.binom.cdf(df["k"], df["n"], df["p"]).to_list() == [
+            rl.binom.cdf(3, 20, 0.1), rl.binom.cdf(4, 50, 0.2)
+        ]
+
+        # Input Violations
+        assert rl.binom.cdf(pl.Series([3, None]), 20, 0.1).to_list()[1] is None
+        assert rl.binom.cdf(3, pl.Series([20, None]), 0.1).to_list()[1] is None
+        assert rl.binom.cdf(3, 20, pl.Series([0.1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.binom.cdf(pl.Series([None, None]), 20, 0.1).to_list())
+        assert rl.binom.cdf(pl.Series([3, 21]), 20, 0.1).to_list()[1] is None      # k > loc + n
+        assert rl.binom.cdf(3, 20, pl.Series([0.1, 1.1])).to_list()[1] is None     # p outside [0; 1]
+        assert rl.binom.cdf(3, pl.Series([20, -1]), 0.1).to_list()[1] is None      # n negative
+        assert rl.binom.cdf(3, pl.Series([20.0, 20.5]), 0.1).to_list()[1] is None  # n not integral
+
+        # A whole float is a valid integer parameter, it is not truncated away
+        assert rl.binom.cdf(3, pl.Series([20.0]), 0.1).to_list() == [rl.binom.cdf(3, 20, 0.1)]
+
+        # Below the support is a value, not a violation
+        assert rl.binom.cdf(pl.Series([-1, 3]), 20, 0.1).to_list()[0] == 0.0
+
+        # The scalar path stays strict where the Series path nulls
+        with pytest.raises(Exception):
+            rl.binom.cdf(21, 20, 0.1)
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.binom.cdf(pl.Series([1, 2, 3]), pl.Series([20, 20]), 0.1)
+
+    def test_10(self):
+        data = {"k": [3, 4], "n": [20, 50], "p": [0.1, 0.2]}
+        want = [rl.binom.cdf(3, 20, 0.1), rl.binom.cdf(4, 50, 0.2)]
+
+        # Polars DataFrame
+        out = pl.DataFrame(data).with_columns(result = expr.stats.binom.cdf("k", "n", "p"))
+        assert out.columns == ["k", "n", "p", "result"]
+        assert out["result"].to_list() == want
+
+        # Polars LazyFrame
+        assert (pl.LazyFrame(data)
+            .select(result = expr.stats.binom.cdf(pl.col("k"), pl.col("n"), pl.col("p")))
+            .collect())["result"].to_list() == want
+
+        # Literals broadcast against columns
+        assert (pl.LazyFrame({"k": [3, 4]})
+            .select(result = expr.stats.binom.cdf("k", 20, 0.1))
+            .collect())["result"].to_list() == [rl.binom.cdf(3, 20, 0.1), rl.binom.cdf(4, 20, 0.1)]
+
+        # `loc` defaults to 0 and is broadcastable per row
+        assert (pl.LazyFrame({"k": [3, 4], "loc": [0, 1]})
+            .select(result = expr.stats.binom.cdf("k", 20, 0.1, "loc"))
+            .collect())["result"].to_list() == [rl.binom.cdf(3, 20, 0.1), rl.binom.cdf(4, 20, 0.1, 1)]
+
+        # A bad row nulls that row rather than aborting the query
+        assert (pl.LazyFrame({"k": [3, 21, None]})
+            .select(result = expr.stats.binom.cdf("k", 20, 0.1))
+            .collect())["result"].to_list() == [rl.binom.cdf(3, 20, 0.1), None, None]
+
+        # The streaming engine agrees with the in-memory one
+        lf = pl.LazyFrame({"k": list(range(21))}).select(result = expr.stats.binom.cdf("k", 20, 0.1))
+        assert lf.collect(engine="streaming")["result"].to_list() == \
+               lf.collect(engine="in-memory")["result"].to_list()
+
 #-----------------------------------------------------------------------------#
 # ---- BINOM.SF(k, n, p, loc)
 #-----------------------------------------------------------------------------#
@@ -335,6 +668,94 @@ class TestBinomSF:
         with pytest.raises(Exception):
             rl.binom.sf(20, 10, 0.5, loc=5)
 
+    def test_09(self):
+        # Multiple Polars Series
+        assert rl.binom.sf(pl.Series([3, 4]), 20, 0.1).to_list() == [
+            rl.binom.sf(3, 20, 0.1), rl.binom.sf(4, 20, 0.1)
+        ]
+        assert rl.binom.sf(3, pl.Series([20, 50]), 0.1).to_list() == [
+            rl.binom.sf(3, 20, 0.1), rl.binom.sf(3, 50, 0.1)
+        ]
+        assert rl.binom.sf(pl.Series([3, 4]), pl.Series([20, 50]), pl.Series([0.1, 0.2])).to_list() == [
+            rl.binom.sf(3, 20, 0.1), rl.binom.sf(4, 50, 0.2)
+        ]
+        assert rl.binom.sf(pl.Series([3, 4]), 20, 0.1, pl.Series([0, 1])).to_list() == [
+            rl.binom.sf(3, 20, 0.1, 0), rl.binom.sf(4, 20, 0.1, 1)
+        ]
+
+        # A length-1 Series broadcasts like a scalar
+        assert rl.binom.sf(pl.Series([3, 4]), pl.Series([20]), 0.1).to_list() == [
+            rl.binom.sf(3, 20, 0.1), rl.binom.sf(4, 20, 0.1)
+        ]
+
+        # The result is named after the first Series argument
+        assert rl.binom.sf(pl.Series("k", [3, 4]), 20, 0.1).name == "k"
+        assert rl.binom.sf(3, pl.Series("n", [20, 50]), 0.1).name == "n"
+
+        # A DataFrame column is just a Series
+        df = pl.DataFrame({"k": [3, 4], "n": [20, 50], "p": [0.1, 0.2]})
+        assert rl.binom.sf(df["k"], df["n"], df["p"]).to_list() == [
+            rl.binom.sf(3, 20, 0.1), rl.binom.sf(4, 50, 0.2)
+        ]
+
+        # Input Violations
+        assert rl.binom.sf(pl.Series([3, None]), 20, 0.1).to_list()[1] is None
+        assert rl.binom.sf(3, pl.Series([20, None]), 0.1).to_list()[1] is None
+        assert rl.binom.sf(3, 20, pl.Series([0.1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.binom.sf(pl.Series([None, None]), 20, 0.1).to_list())
+        assert rl.binom.sf(pl.Series([3, 21]), 20, 0.1).to_list()[1] is None      # k > loc + n
+        assert rl.binom.sf(3, 20, pl.Series([0.1, 1.1])).to_list()[1] is None     # p outside [0; 1]
+        assert rl.binom.sf(3, pl.Series([20, -1]), 0.1).to_list()[1] is None      # n negative
+        assert rl.binom.sf(3, pl.Series([20.0, 20.5]), 0.1).to_list()[1] is None  # n not integral
+
+        # A whole float is a valid integer parameter, it is not truncated away
+        assert rl.binom.sf(3, pl.Series([20.0]), 0.1).to_list() == [rl.binom.sf(3, 20, 0.1)]
+
+        # Below the support is a value, not a violation
+        assert rl.binom.sf(pl.Series([-1, 3]), 20, 0.1).to_list()[0] == 1.0
+
+        # The scalar path stays strict where the Series path nulls
+        with pytest.raises(Exception):
+            rl.binom.sf(21, 20, 0.1)
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.binom.sf(pl.Series([1, 2, 3]), pl.Series([20, 20]), 0.1)
+
+    def test_10(self):
+        data = {"k": [3, 4], "n": [20, 50], "p": [0.1, 0.2]}
+        want = [rl.binom.sf(3, 20, 0.1), rl.binom.sf(4, 50, 0.2)]
+
+        # Polars DataFrame
+        out = pl.DataFrame(data).with_columns(result = expr.stats.binom.sf("k", "n", "p"))
+        assert out.columns == ["k", "n", "p", "result"]
+        assert out["result"].to_list() == want
+
+        # Polars LazyFrame
+        assert (pl.LazyFrame(data)
+            .select(result = expr.stats.binom.sf(pl.col("k"), pl.col("n"), pl.col("p")))
+            .collect())["result"].to_list() == want
+
+        # Literals broadcast against columns
+        assert (pl.LazyFrame({"k": [3, 4]})
+            .select(result = expr.stats.binom.sf("k", 20, 0.1))
+            .collect())["result"].to_list() == [rl.binom.sf(3, 20, 0.1), rl.binom.sf(4, 20, 0.1)]
+
+        # `loc` defaults to 0 and is broadcastable per row
+        assert (pl.LazyFrame({"k": [3, 4], "loc": [0, 1]})
+            .select(result = expr.stats.binom.sf("k", 20, 0.1, "loc"))
+            .collect())["result"].to_list() == [rl.binom.sf(3, 20, 0.1), rl.binom.sf(4, 20, 0.1, 1)]
+
+        # A bad row nulls that row rather than aborting the query
+        assert (pl.LazyFrame({"k": [3, 21, None]})
+            .select(result = expr.stats.binom.sf("k", 20, 0.1))
+            .collect())["result"].to_list() == [rl.binom.sf(3, 20, 0.1), None, None]
+
+        # The streaming engine agrees with the in-memory one
+        lf = pl.LazyFrame({"k": list(range(21))}).select(result = expr.stats.binom.sf("k", 20, 0.1))
+        assert lf.collect(engine="streaming")["result"].to_list() == \
+               lf.collect(engine="in-memory")["result"].to_list()
+
 #-----------------------------------------------------------------------------#
 # ---- BINOM.PPF(q, n, p, loc)
 #-----------------------------------------------------------------------------#
@@ -389,6 +810,43 @@ class TestBinomPPF:
             with pytest.raises(Exception):
                 rl.binom.ppf(0.5, n, 0.5)
 
+    def test_08(self):
+        # Multiple Polars Series
+        out = rl.binom.ppf(pl.Series([0.5, 0.9]), 20, 0.1)
+        assert out.dtype == pl.Int64
+        assert out.to_list() == [rl.binom.ppf(0.5, 20, 0.1), rl.binom.ppf(0.9, 20, 0.1)]
+        assert rl.binom.ppf(0.5, pl.Series([20, 50]), pl.Series([0.1, 0.2])).to_list() == [
+            rl.binom.ppf(0.5, 20, 0.1), rl.binom.ppf(0.5, 50, 0.2)
+        ]
+
+        # Input Violations
+        assert rl.binom.ppf(pl.Series([0.5, None]), 20, 0.1).to_list()[1] is None
+        assert rl.binom.ppf(pl.Series([0.5, 1.1]), 20, 0.1).to_list()[1] is None
+        assert rl.binom.ppf(pl.Series([0.5, -0.1]), 20, 0.1).to_list()[1] is None
+        assert rl.binom.ppf(0.5, pl.Series([20, -1]), 0.1).to_list()[1] is None
+        with pytest.raises(Exception):
+            rl.binom.ppf(1.1, 20, 0.1)
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.binom.ppf(pl.Series([0.1, 0.5, 0.9]), pl.Series([20, 20]), 0.1)
+
+    def test_09(self):
+        data = {"q": [0.5, 0.9], "n": [20, 50]}
+        want = [rl.binom.ppf(0.5, 20, 0.1), rl.binom.ppf(0.9, 50, 0.1)]
+
+        out = pl.DataFrame(data).with_columns(result = expr.stats.binom.ppf("q", "n", 0.1))
+        assert out["result"].dtype == pl.Int64
+        assert out["result"].to_list() == want
+
+        assert (pl.LazyFrame(data)
+            .select(result = expr.stats.binom.ppf("q", "n", 0.1))
+            .collect())["result"].to_list() == want
+
+        assert (pl.LazyFrame({"q": [0.5, 1.1, None]})
+            .select(result = expr.stats.binom.ppf("q", 20, 0.1))
+            .collect())["result"].to_list() == [rl.binom.ppf(0.5, 20, 0.1), None, None]
+
 class TestBinomISF:
     def test_01(self):
         qs = np.array([0.8125, 0.8125, 0.5, 0.5, 0.5, 0.5, 0.75, 0.123456789, 0.999999, 0.000001, 0.8125])
@@ -440,6 +898,43 @@ class TestBinomISF:
             with pytest.raises(Exception):
                 rl.binom.isf(0.5, n, 0.5)
 
+    def test_08(self):
+        # Multiple Polars Series
+        out = rl.binom.isf(pl.Series([0.5, 0.9]), 20, 0.1)
+        assert out.dtype == pl.Int64
+        assert out.to_list() == [rl.binom.isf(0.5, 20, 0.1), rl.binom.isf(0.9, 20, 0.1)]
+        assert rl.binom.isf(0.5, pl.Series([20, 50]), pl.Series([0.1, 0.2])).to_list() == [
+            rl.binom.isf(0.5, 20, 0.1), rl.binom.isf(0.5, 50, 0.2)
+        ]
+
+        # Input Violations
+        assert rl.binom.isf(pl.Series([0.5, None]), 20, 0.1).to_list()[1] is None
+        assert rl.binom.isf(pl.Series([0.5, 1.1]), 20, 0.1).to_list()[1] is None
+        assert rl.binom.isf(pl.Series([0.5, -0.1]), 20, 0.1).to_list()[1] is None
+        assert rl.binom.isf(0.5, pl.Series([20, -1]), 0.1).to_list()[1] is None
+        with pytest.raises(Exception):
+            rl.binom.isf(1.1, 20, 0.1)
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.binom.isf(pl.Series([0.1, 0.5, 0.9]), pl.Series([20, 20]), 0.1)
+
+    def test_09(self):
+        data = {"q": [0.5, 0.9], "n": [20, 50]}
+        want = [rl.binom.isf(0.5, 20, 0.1), rl.binom.isf(0.9, 50, 0.1)]
+
+        out = pl.DataFrame(data).with_columns(result = expr.stats.binom.isf("q", "n", 0.1))
+        assert out["result"].dtype == pl.Int64
+        assert out["result"].to_list() == want
+
+        assert (pl.LazyFrame(data)
+            .select(result = expr.stats.binom.isf("q", "n", 0.1))
+            .collect())["result"].to_list() == want
+
+        assert (pl.LazyFrame({"q": [0.5, 1.1, None]})
+            .select(result = expr.stats.binom.isf("q", 20, 0.1))
+            .collect())["result"].to_list() == [rl.binom.isf(0.5, 20, 0.1), None, None]
+
 #-----------------------------------------------------------------------------#
 # ---- BINOM.MEDIAN(n, p, loc)
 #-----------------------------------------------------------------------------#
@@ -483,6 +978,41 @@ class TestBinomMedian:
         for n in [-1, -0.1, 1.5, "abc", float('inf'), float('nan')]:
             with pytest.raises(Exception):
                 rl.binom.median(n, 0.5)
+
+    def test_07(self):
+        # Multiple Polars Series
+        assert rl.binom.median(pl.Series([20, 50]), 0.5).to_list() == [
+            rl.binom.median(20, 0.5), rl.binom.median(50, 0.5)
+        ]
+        assert rl.binom.median(20, pl.Series([0.1, 0.5])).to_list() == [
+            rl.binom.median(20, 0.1), rl.binom.median(20, 0.5)
+        ]
+        assert rl.binom.median(20, 0.5, pl.Series([0, 3])).to_list() == [
+            rl.binom.median(20, 0.5, 0), rl.binom.median(20, 0.5, 3)
+        ]
+
+        # Input Violations
+        assert rl.binom.median(pl.Series([20, None]), 0.5).to_list()[1] is None
+        assert rl.binom.median(20, pl.Series([0.5, 1.1])).to_list()[1] is None
+        assert rl.binom.median(pl.Series([20, -1]), 0.5).to_list()[1] is None
+        assert rl.binom.median(20, 0.5, pl.Series([0, None])).to_list()[1] is None
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.binom.median(pl.Series([20, 50, 5]), 0.5, pl.Series([0, 1]))
+
+    def test_08(self):
+        data = {"n": [20, 50], "p": [0.1, 0.5]}
+        want = [rl.binom.median(20, 0.1), rl.binom.median(50, 0.5)]
+
+        assert pl.DataFrame(data).with_columns(
+            result = expr.stats.binom.median("n", "p"))["result"].to_list() == want
+
+        assert (pl.LazyFrame(data)
+            .select(result = expr.stats.binom.median("n", "p"))
+            .collect())["result"].to_list() == want
+
+        assert (pl.LazyFrame({"n": [20, None]})
+            .select(result = expr.stats.binom.median("n", 0.1))
+            .collect())["result"].to_list() == [rl.binom.median(20, 0.1), None]
 
 #-----------------------------------------------------------------------------#
 # ---- BINOM.MEAN(n, p, loc)
@@ -528,6 +1058,41 @@ class TestBinomMean:
             with pytest.raises(Exception):
                 rl.binom.mean(n, 0.5)
 
+    def test_07(self):
+        # Multiple Polars Series
+        assert rl.binom.mean(pl.Series([20, 50]), 0.5).to_list() == [
+            rl.binom.mean(20, 0.5), rl.binom.mean(50, 0.5)
+        ]
+        assert rl.binom.mean(20, pl.Series([0.1, 0.5])).to_list() == [
+            rl.binom.mean(20, 0.1), rl.binom.mean(20, 0.5)
+        ]
+        assert rl.binom.mean(20, 0.5, pl.Series([0, 3])).to_list() == [
+            rl.binom.mean(20, 0.5, 0), rl.binom.mean(20, 0.5, 3)
+        ]
+
+        # Input Violations
+        assert rl.binom.mean(pl.Series([20, None]), 0.5).to_list()[1] is None
+        assert rl.binom.mean(20, pl.Series([0.5, 1.1])).to_list()[1] is None
+        assert rl.binom.mean(pl.Series([20, -1]), 0.5).to_list()[1] is None
+        assert rl.binom.mean(20, 0.5, pl.Series([0, None])).to_list()[1] is None
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.binom.mean(pl.Series([20, 50, 5]), 0.5, pl.Series([0, 1]))
+
+    def test_08(self):
+        data = {"n": [20, 50], "p": [0.1, 0.5]}
+        want = [rl.binom.mean(20, 0.1), rl.binom.mean(50, 0.5)]
+
+        assert pl.DataFrame(data).with_columns(
+            result = expr.stats.binom.mean("n", "p"))["result"].to_list() == want
+
+        assert (pl.LazyFrame(data)
+            .select(result = expr.stats.binom.mean("n", "p"))
+            .collect())["result"].to_list() == want
+
+        assert (pl.LazyFrame({"n": [20, None]})
+            .select(result = expr.stats.binom.mean("n", 0.1))
+            .collect())["result"].to_list() == [rl.binom.mean(20, 0.1), None]
+
 #-----------------------------------------------------------------------------#
 # ---- BINOM.VAR(n, p, loc)
 #-----------------------------------------------------------------------------#
@@ -572,6 +1137,41 @@ class TestBinomVar:
             with pytest.raises(Exception):
                 rl.binom.var(n, 0.5)
 
+    def test_07(self):
+        # Multiple Polars Series
+        assert rl.binom.var(pl.Series([20, 50]), 0.5).to_list() == [
+            rl.binom.var(20, 0.5), rl.binom.var(50, 0.5)
+        ]
+        assert rl.binom.var(20, pl.Series([0.1, 0.5])).to_list() == [
+            rl.binom.var(20, 0.1), rl.binom.var(20, 0.5)
+        ]
+        assert rl.binom.var(20, 0.5, pl.Series([0, 3])).to_list() == [
+            rl.binom.var(20, 0.5, 0), rl.binom.var(20, 0.5, 3)
+        ]
+
+        # Input Violations
+        assert rl.binom.var(pl.Series([20, None]), 0.5).to_list()[1] is None
+        assert rl.binom.var(20, pl.Series([0.5, 1.1])).to_list()[1] is None
+        assert rl.binom.var(pl.Series([20, -1]), 0.5).to_list()[1] is None
+        assert rl.binom.var(20, 0.5, pl.Series([0, None])).to_list()[1] is None
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.binom.var(pl.Series([20, 50, 5]), 0.5, pl.Series([0, 1]))
+
+    def test_08(self):
+        data = {"n": [20, 50], "p": [0.1, 0.5]}
+        want = [rl.binom.var(20, 0.1), rl.binom.var(50, 0.5)]
+
+        assert pl.DataFrame(data).with_columns(
+            result = expr.stats.binom.var("n", "p"))["result"].to_list() == want
+
+        assert (pl.LazyFrame(data)
+            .select(result = expr.stats.binom.var("n", "p"))
+            .collect())["result"].to_list() == want
+
+        assert (pl.LazyFrame({"n": [20, None]})
+            .select(result = expr.stats.binom.var("n", 0.1))
+            .collect())["result"].to_list() == [rl.binom.var(20, 0.1), None]
+
 #-----------------------------------------------------------------------------#
 # ---- BINOM.STD(n, p, loc)
 #-----------------------------------------------------------------------------#
@@ -615,6 +1215,41 @@ class TestBinomStd:
         for n in [-1, -0.1, 1.5, "abc", float('inf'), float('nan')]:
             with pytest.raises(Exception):
                 rl.binom.std(n, 0.5)
+
+    def test_07(self):
+        # Multiple Polars Series
+        assert rl.binom.std(pl.Series([20, 50]), 0.5).to_list() == [
+            rl.binom.std(20, 0.5), rl.binom.std(50, 0.5)
+        ]
+        assert rl.binom.std(20, pl.Series([0.1, 0.5])).to_list() == [
+            rl.binom.std(20, 0.1), rl.binom.std(20, 0.5)
+        ]
+        assert rl.binom.std(20, 0.5, pl.Series([0, 3])).to_list() == [
+            rl.binom.std(20, 0.5, 0), rl.binom.std(20, 0.5, 3)
+        ]
+
+        # Input Violations
+        assert rl.binom.std(pl.Series([20, None]), 0.5).to_list()[1] is None
+        assert rl.binom.std(20, pl.Series([0.5, 1.1])).to_list()[1] is None
+        assert rl.binom.std(pl.Series([20, -1]), 0.5).to_list()[1] is None
+        assert rl.binom.std(20, 0.5, pl.Series([0, None])).to_list()[1] is None
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.binom.std(pl.Series([20, 50, 5]), 0.5, pl.Series([0, 1]))
+
+    def test_08(self):
+        data = {"n": [20, 50], "p": [0.1, 0.5]}
+        want = [rl.binom.std(20, 0.1), rl.binom.std(50, 0.5)]
+
+        assert pl.DataFrame(data).with_columns(
+            result = expr.stats.binom.std("n", "p"))["result"].to_list() == want
+
+        assert (pl.LazyFrame(data)
+            .select(result = expr.stats.binom.std("n", "p"))
+            .collect())["result"].to_list() == want
+
+        assert (pl.LazyFrame({"n": [20, None]})
+            .select(result = expr.stats.binom.std("n", 0.1))
+            .collect())["result"].to_list() == [rl.binom.std(20, 0.1), None]
 
 #-----------------------------------------------------------------------------#
 # ---- BINOM.INTERVAL(confidence, n, p, loc)
@@ -670,3 +1305,64 @@ class TestBinomInterval:
         for n in [-1, -0.1, 1.5, "abc", float('inf'), float('nan')]:
             with pytest.raises(Exception):
                 rl.binom.interval(0.95, n, 0.5)
+
+    def test_08(self):
+        # All-scalar still returns a plain tuple of two ints
+        assert rl.binom.interval(0.95, 20, 0.1) == (0, 5)
+
+        # A Series argument turns it into a tuple of two Series
+        lower, upper = rl.binom.interval(0.95, pl.Series([20, 5]), 0.1)
+        assert isinstance(lower, pl.Series) and isinstance(upper, pl.Series)
+        assert lower.dtype == pl.Int64 and upper.dtype == pl.Int64
+        assert (lower[0], upper[0]) == rl.binom.interval(0.95, 20, 0.1)
+        assert (lower[1], upper[1]) == rl.binom.interval(0.95, 5, 0.1)
+
+        # Both halves carry the broadcast name
+        lower, upper = rl.binom.interval(0.95, pl.Series("n", [20, 5]), 0.1)
+        assert lower.name == "n" and upper.name == "n"
+
+        # A null or a domain violation nulls both halves of that row
+        lower, upper = rl.binom.interval(pl.Series([0.95, 1.5]), 20, 0.1)
+        assert lower.to_list()[1] is None and upper.to_list()[1] is None
+        lower, upper = rl.binom.interval(0.95, pl.Series([20, None]), 0.1)
+        assert lower.to_list()[1] is None and upper.to_list()[1] is None
+
+        # The scalar path stays strict
+        with pytest.raises(Exception):
+            rl.binom.interval(1.5, 20, 0.1)
+
+        # Length of inputs mismatch
+        with pytest.raises(ValueError, match="lengths don't match"):
+            rl.binom.interval(0.95, pl.Series([20, 50, 5]), pl.Series([0.1, 0.2]))
+
+    def test_09(self):
+        data = {"n": [20, 5], "p": [0.1, 0.1]}
+        lo_want = [rl.binom.interval(0.95, 20, 0.1)[0], rl.binom.interval(0.95, 5, 0.1)[0]]
+        hi_want = [rl.binom.interval(0.95, 20, 0.1)[1], rl.binom.interval(0.95, 5, 0.1)[1]]
+
+        # The expression is one struct column with `lower` / `upper`
+        out = (pl.LazyFrame(data)
+            .select(ci = expr.stats.binom.interval(0.95, "n", "p"))
+            .collect())
+        assert out["ci"].dtype == pl.Struct({"lower": pl.Int64, "upper": pl.Int64})
+        assert out["ci"].struct.field("lower").to_list() == lo_want
+        assert out["ci"].struct.field("upper").to_list() == hi_want
+
+        # `unnest` gives two plain columns on a DataFrame
+        out = (pl.DataFrame(data)
+            .with_columns(ci = expr.stats.binom.interval(0.95, "n", "p"))
+            .unnest("ci"))
+        assert out.columns == ["n", "p", "lower", "upper"]
+        assert out["lower"].to_list() == lo_want and out["upper"].to_list() == hi_want
+
+        # Either bound can be taken on its own
+        assert (pl.LazyFrame(data)
+            .select(lo = expr.stats.binom.interval(0.95, "n", "p").struct.field("lower"))
+            .collect())["lo"].to_list() == lo_want
+
+        # A bad confidence nulls both fields of that row
+        out = (pl.LazyFrame({"c": [0.95, 1.5]})
+            .select(ci = expr.stats.binom.interval("c", 20, 0.1))
+            .collect())
+        assert out["ci"].struct.field("lower").to_list()[1] is None
+        assert out["ci"].struct.field("upper").to_list()[1] is None

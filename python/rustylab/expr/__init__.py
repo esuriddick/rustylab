@@ -1,1 +1,3 @@
-from . import misc, special
+from . import misc, special, stats
+
+__all__ = ["misc", "special", "stats"]

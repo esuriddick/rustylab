@@ -41,7 +41,7 @@ You may import the `rustylab` library, one of its modules, or a module's functio
 ```
 
 #### Polars Series
-Every numeric argument also accepts a Polars `Series`, so a DataFrame column can be
+Most numeric arguments also accept a Polars `Series`, so a DataFrame column can be
 passed straight into a function. The result is a `Series` of the same length, named
 after the first `Series` argument:
 
