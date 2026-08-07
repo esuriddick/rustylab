@@ -7,11 +7,13 @@ use pyo3::prelude::*;
 // ---- MODULE STATS - FUNCTIONS
 //-----------------------------------------------------------------------------#
 pub mod newton;
+pub mod results;
 
 //-----------------------------------------------------------------------------#
 // ---- PYTHON INTEGRATION
 //-----------------------------------------------------------------------------#
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<results::RootResults>()?;
     m.add_function(wrap_pyfunction!(newton::newton_py, m)?)?;
     Ok(())
 }

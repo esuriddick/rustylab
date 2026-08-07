@@ -178,7 +178,7 @@ The list below includes all the currently implemented functions, classes and sub
 <details>
   <summary><strong>Optimize</strong></summary>
   
-- [Newton-Raphson Method](./optimize.md#newton-raphson-method) (function `fsum`)
+- [Newton-Raphson Method](./optimize.md#newton-raphson-method) (function `newton`)
 
 </details>
 

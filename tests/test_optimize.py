@@ -30,7 +30,7 @@ class TestExamples:
         ) == 1.0
 
 #-----------------------------------------------------------------------------#
-# ---- NEWTON(func, x0, fprime = None, args = None, tol = 1e-12, maxiter = 100, fprime2 = None, x1 = None, rtol = 0.0, disp = True)
+# ---- NEWTON(func, x0, fprime = None, args = None, tol = 1e-12, maxiter = 100, fprime2 = None, x1 = None, rtol = 0.0, full_output = false, disp = True)
 #-----------------------------------------------------------------------------#
 def f_quadratic(x, a):
     """x^2 - a, root at sqrt(a)"""
@@ -171,3 +171,64 @@ class Testnewton:
 
         # Halley's Method
         assert rl.newton(lambda x: x**3 - 1, 1.5, fprime=lambda x: 3 * x**2, fprime2=lambda x: 6 * x) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+
+    def test_13(self):
+        # full_output defaults to False — the return stays a bare float
+        assert isinstance(rl.newton(f_cubic, 1.5), float)
+        assert isinstance(rl.newton(f_cubic, 1.5, fprime=f_cubic_prime), float)
+
+    def test_14(self):
+        # Converged run, one per method
+        root, info = rl.newton(f_cubic, 1.5, full_output=True)
+        assert root == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+        assert isinstance(info, rl.RootResults)
+        assert info.root == root
+        assert info.converged is True
+        assert info.flag == "converged"
+        assert info.method == "secant"
+        # Secant evaluates func once to seed x_prev, then once per iteration
+        assert info.function_calls == info.iterations + 1
+
+        root, info = rl.newton(f_cubic, 1.5, fprime=f_cubic_prime, full_output=True)
+        assert info.method == "newton"
+        assert info.function_calls == 2 * info.iterations
+
+        root, info = rl.newton(f_cubic, 1.5, fprime=f_cubic_prime,
+            fprime2=f_cubic_prime2, full_output=True)
+        assert info.method == "halley"
+        assert info.function_calls == 3 * info.iterations
+
+    def test_15(self):
+        # Iteration budget exhausted — reported, not raised, because disp=False
+        root, info = rl.newton(f_cubic, 1.5, maxiter=2, full_output=True, disp=False)
+        assert isinstance(root, float)
+        assert info.converged is False
+        assert info.flag == "convergence error"
+        assert info.iterations == 2
+        assert info.root == root
+
+    def test_16(self):
+        # Zero derivative: x^2 has f'(0) = 0, so Newton cannot step
+        _, info = rl.newton(lambda x: x**2, 0.0, fprime=lambda x: 2 * x,
+            full_output=True, disp=False)
+        assert info.converged is False
+        assert info.flag == "convergence error"
+        assert info.iterations == 1
+        assert info.method == "newton"
+
+    def test_17(self):
+        # disp outranks full_output — a failed run still raises
+        with pytest.raises(RuntimeError):
+            rl.newton(f_cubic, 1.5, maxiter=2, full_output=True, disp=True)
+
+        # repr is informative
+        _, info = rl.newton(f_cubic, 1.5, full_output=True)
+        text = repr(info)
+        for key in ("converged", "flag", "function_calls", "iterations", "method", "root"):
+            assert key in text
+
+    def test_18(self):
+        # A raising callback outranks both: full_output=True and dis=False must
+        # not convert a Python-side failure into a RootResults
+        with pytest.raises(RuntimeError):
+            rl.newton(f_quadratic, 3.0, full_output=True, disp=False) # missing args

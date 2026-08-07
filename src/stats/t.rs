@@ -12,7 +12,7 @@ use core::f64::{INFINITY, NEG_INFINITY, EPSILON, NAN, consts::FRAC_PI_2};
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
-use crate::optimize::newton::newton;
+use crate::optimize::newton::newton_full;
 use crate::special::{betainc::betainc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::lbeta};
 use crate::utils::{vec_to_pyseries, splitmix64, ziggurat_normal, marsaglia_tsang_gamma};
 
@@ -227,7 +227,7 @@ fn quantile_refinement(x: f64, df: f64, two_tail_p: f64) -> PMFResult<f64> {
         pdf(x, df, 0.0, 1.0).unwrap_or(NAN) * (df + 1.0) * x / (df + x * x)
     };
     
-    let refined: f64 = newton(
+    let refined: f64 = newton_full(
         g,               // func
         x,               // x0  — the incomplete-beta seed
         Some(gp),        // fprime  → enables Newton…
@@ -237,8 +237,7 @@ fn quantile_refinement(x: f64, df: f64, two_tail_p: f64) -> PMFResult<f64> {
         Some(gpp),       // fprime2 → …promotes to Halley
         None,            // x1  (secant seed, unused)
         0.0,             // rtol  (moot at maxiter = 1)
-        false,           // disp = false → return last iterate instead of Err
-    )?;
+    ).root;
 
     // Polish must stay finite and positive; else keep x.
     if refined.is_finite() && refined > 0.0 {
