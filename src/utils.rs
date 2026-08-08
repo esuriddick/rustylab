@@ -601,6 +601,78 @@ where
     )
 }
 
+pub fn broadcast3_pair_series<A, B, C, R, F>(
+    name: &str,
+    a: &Series,
+    b: &Series,
+    c: &Series,
+    f: F,
+) -> PolarsResult<(Series, Series)>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C) -> PMFResult<(R, R)> + Sync,
+{
+    let ca_a: ChunkedArray<A::Poly> = A::to_ca(a)?;
+    let ca_b: ChunkedArray<B::Poly> = B::to_ca(b)?;
+    let ca_c: ChunkedArray<C::Poly> = C::to_ca(c)?;
+
+    let n: usize = broadcast_len(&[ca_a.len(), ca_b.len(), ca_c.len()])?;
+
+    let col_a: Col<'_, A> = Col::new(&ca_a, n)?;
+    let col_b: Col<'_, B> = Col::new(&ca_b, n)?;
+    let col_c: Col<'_, C> = Col::new(&ca_c, n)?;
+
+    Ok(run_kernel2::<R, _>(name, n, |i| {
+        match (col_a.get(i), col_b.get(i), col_c.get(i)) {
+            (Some(x), Some(y), Some(z)) => f(x, y, z).ok(),
+            _ => None,                              // null in -> null out
+        }
+    }))
+}
+
+/// Two-output twin of `broadcast3`, for the `interval` of a one-parameter
+/// distribution. The all-scalar case returns a Python tuple of two numbers, exactly as
+/// today; any Series argument turns it into a tuple of two Series, both named after the
+/// first Series argument.
+pub fn broadcast3_pair<A, B, C, R, F>(
+    py: Python<'_>,
+    a: Arg<A>,
+    b: Arg<B>,
+    c: Arg<C>,
+    f: F,
+) -> PyResult<Py<PyAny>>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C) -> PMFResult<(R, R)> + Sync + Send,
+{
+    // All-scalar: identical to today, errors and all. No Series is built.
+    if let (Arg::Scalar(x), Arg::Scalar(y), Arg::Scalar(z)) = (&a, &b, &c) {
+        let (lo, hi): (R, R) = f(*x, *y, *z)?;
+        return Ok((lo.to_py(py)?, hi.to_py(py)?).into_pyobject(py)?.into_any().unbind());
+    }
+
+    let name: PlSmallStr = a
+        .name()
+        .or_else(|| b.name())
+        .or_else(|| c.name())
+        .unwrap_or(PlSmallStr::EMPTY);
+
+    let sa: Series = a.into_series();
+    let sb: Series = b.into_series();
+    let sc: Series = c.into_series();
+
+    let (lo, hi): (Series, Series) = py
+        .detach(|| broadcast3_pair_series::<A, B, C, R, _>(name.as_str(), &sa, &sb, &sc, f))
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok((PySeries(lo), PySeries(hi)).into_pyobject(py)?.into_any().unbind())
+}
+
 pub fn broadcast4_pair_series<A, B, C, D, R, F>(
     name: &str,
     a: &Series,
