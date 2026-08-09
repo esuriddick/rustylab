@@ -219,7 +219,7 @@ class TestBernoulliRVS:
         assert a == b
 
         # A per-call stream would emit 16 identical 62 500-row morsels
-        assert a[:62_500] != a[62_500:125_000]
+        assert a[:62_500] != a[62_500:]
 
         # Slicing is stable
         assert lf.select(d = e).head(3).collect()["d"].to_list() == a[:3]

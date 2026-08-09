@@ -41,6 +41,81 @@ A Polars Series of length `size` containing independent Poisson(`mu`) random var
 [18, 26, 30]
 ```
 
+**Polars**
+
+Unlike every other function in this module, `mu` and `loc` are scalars here: `size` already says how many variates to draw, so a Series-valued parameter would be a second, conflicting way to spell the same thing. To draw one variate per row of a frame - each with that row's own `mu` and `loc` - use the expression form, where the frame supplies the length:
+
+```python
+>>> import polars as pl
+>>> from rustylab import expr
+>>> (pl.LazyFrame({"mu": [0.5, 1.5, 3.0, 10.0]})
+...     .with_columns(draw = expr.stats.poisson.rvs("mu", random_state = 123))
+...     .collect())
+```
+
+`poisson.rvs` and `expr.stats.poisson.rvs` do **not** produce the same values for the same `random_state`, and cannot be made to. The function `poisson.rvs` walks one sequential stream per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that the result survives however Polars splits, reorders or slices the column. Seed reproducibility holds *within* each form, never across them.
+
+Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+
+```python
+import polars as pl
+from rustylab import expr
+df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "mu": [3.0]*8})
+df.with_columns(draw = expr.stats.poisson.rvs("mu", random_state=404).over("site"))
+```
+
+```
+┌──────┬─────┬──────┐
+│ site ┆ mu  ┆ draw │
+╞══════╪═════╪══════╡
+│ A    ┆ 3.0 ┆ 4    │
+│ A    ┆ 3.0 ┆ 2    │
+│ A    ┆ 3.0 ┆ 3    │
+│ A    ┆ 3.0 ┆ 2    │
+│ B    ┆ 3.0 ┆ 4    │   ← site B is a carbon copy of site A
+│ B    ┆ 3.0 ┆ 2    │
+│ B    ┆ 3.0 ┆ 3    │
+│ B    ┆ 3.0 ┆ 2    │
+└──────┴─────┴──────┘
+```
+
+`group_by().agg()` does the same thing — `A → [4, 2, 3, 2]`, `B → [4, 2, 3, 2]`. Two sites you meant to simulate independently are perfectly correlated, and nothing errors.
+
+In order to fix this, add a global row index before grouping and pass it as `index`:
+
+```python
+df.with_row_index("row").with_columns(
+    draw = expr.stats.poisson.rvs("mu", random_state=404, index="row").over("site")
+)
+```
+
+```
+┌─────┬──────┬─────┬──────┐
+│ row ┆ site ┆ mu  ┆ draw │
+╞═════╪══════╪═════╪══════╡
+│ 0   ┆ A    ┆ 3.0 ┆ 4    │
+│ 1   ┆ A    ┆ 3.0 ┆ 2    │
+│ 2   ┆ A    ┆ 3.0 ┆ 3    │
+│ 3   ┆ A    ┆ 3.0 ┆ 2    │
+│ 4   ┆ B    ┆ 3.0 ┆ 1    │   ← independent now
+│ 5   ┆ B    ┆ 3.0 ┆ 4    │
+│ 6   ┆ B    ┆ 3.0 ┆ 2    │
+│ 7   ┆ B    ┆ 3.0 ┆ 4    │
+└─────┴──────┴─────┴──────┘
+```
+
+And for `agg`, with `with_row_index` before the `group_by`:
+
+```python
+df.with_row_index("row").group_by("site", maintain_order=True).agg(
+    draws = expr.stats.poisson.rvs("mu", random_state=404, index="row")
+)
+# A → [4, 2, 3, 2]
+# B → [1, 4, 2, 4]
+```
+
+Because the index rides along with the row, grouping order stops mattering entirely. Shuffling the frame before the `over` and sorting back gives `[4, 2, 3, 2, 1, 4, 2, 4]` — bit-identical to the ungrouped result.
+
 **References**
 
 * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)

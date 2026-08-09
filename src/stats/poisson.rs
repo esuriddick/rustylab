@@ -3,14 +3,20 @@
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
 use pyo3_polars::PySeries;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
+use crate::utils::{
+    Arg, broadcast2, broadcast2_series, broadcast3, broadcast3_pair, broadcast3_series,
+};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use polars::prelude::*;
 use rayon::prelude::*;
 use core::f64::{INFINITY, consts::PI};
 use fastrand::Rng;
+use serde::Deserialize;
 use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2PI, LN_2PI};
 use crate::utils::{vec_to_pyseries, splitmix64, two_sum, two_prod, cloader_stirlerr, cloader_bd0};
 use crate::special::{gammaincc::gammaincc, gammainc::gammainc};
@@ -22,6 +28,161 @@ use crate::stats::norm::ppf as norm_ppf;
 
 // RUST
 //-----------------------------------------------------------------------------#
+/// Procedure F of Ahrens & Dieter (1982): the log-probability `px` and the scale
+/// `py` for a candidate `k`, shared by Steps Q and H of Case A.
+fn rvs_procedure_f(mu: f64, k: f64) -> (f64, f64) {
+    const FACT: [f64; 10] = [1.0, 1.0, 2.0, 6.0, 24.0, 120.0, 720.0, 5040.0, 40320.0, 362880.0];
+    const A: [f64; 8] = [
+        -0.5,
+        0.333_333_3,
+        -0.250_006_8,
+        0.200_011_8,
+        -0.166_126_9,
+        0.142_187_8,
+        -0.138_479_4,
+        0.125_006_0,
+    ];
+
+    if k < 10.0 {
+        (-mu, mu.powf(k) / FACT[k as usize])
+    } else {
+        let mut delta: f64 = 0.083_333_333_333_333_33 / k;
+        delta -= 4.8 * delta.powi(3);
+        let v: f64 = (mu - k) / k;
+        let px: f64 = if v.abs() > 0.25 {
+            k.mul_add(v.ln_1p(), -(mu - k) - delta)
+        } else {
+            let mut chs_s: f64 = A[7];
+            let mut chs_c: f64 = 0.0;
+            for &coeff in &[A[6], A[5], A[4], A[3], A[2], A[1], A[0]] {
+                let (p, p_err) = two_prod(chs_s, v);
+                let (s, s_err) = two_sum(p, coeff);
+                chs_s = s;
+                let (c_prod, c_prod_err) = two_prod(chs_c, v);
+                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+                chs_c = c_sum + (c_prod_err + c_sum_err);
+            }
+            (chs_s + chs_c).mul_add(k * v * v, -delta)
+        };
+        (px, ONE_OVER_SQRT_2PI / k.sqrt())
+    }
+}
+
+/// One unshifted Poisson draw for `mu >= 10` - Case A of Ahrens & Dieter (1982):
+/// a normal sample with immediate / squeeze / quotient acceptance, falling back to
+/// a double-exponential hat.
+///
+/// The Step 0 constants are rebuilt on every call. `rvs` used to hoist them once
+/// per rayon chunk, which it can no longer do now that `rvs_at` needs the same
+/// sampler with a per-row `mu`; this mirrors `binom::rvs_btpe`, which has always
+/// rebuilt its own Step 0 constants regardless.
+fn rvs_case_a(mu: f64, rng: &mut Rng) -> i64 {
+    // Step 0 - constants as functions of mu
+    let s: f64     = mu.sqrt();
+    let d: f64     = 6.0 * mu * mu;
+    let l: f64     = (mu - 1.1484).floor();
+    let omega: f64 = ONE_OVER_SQRT_2PI / s;
+    let b1: f64    = 0.041_666_666_666_666_667 / mu;
+    let b2: f64    = 0.3 * b1 * b1;
+    let c3: f64    = 0.142_857_142_857_142_85 * b1 * b2;
+    let c2: f64    = b2 - 15.0 * c3;
+    let c1: f64    = b1 - 6.0 * b2 + 45.0 * c3;
+    let c0: f64    = 1.0 - b1 + 3.0 * b2 - 15.0 * c3;
+    let c: f64     = 0.1069 / mu;
+
+    // Discrete normal probabilities (fx, fy) - shared by Steps Q and H.
+    let normal_probs = |k: f64| -> (f64, f64) {
+        let x: f64  = (k - mu + 0.5) / s;
+        let xx: f64 = x * x;
+        let fx: f64 = -0.5 * xx;
+        let mut chs_s: f64 = c3;
+        let mut chs_c: f64 = 0.0;
+        for &coeff in &[c2, c1, c0] {
+            let (p, p_err) = two_prod(chs_s, xx);
+            let (sv, s_err) = two_sum(p, coeff);
+            chs_s = sv;
+            let (c_prod, c_prod_err) = two_prod(chs_c, xx);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        (fx, omega * (chs_s + chs_c))
+    };
+
+    // Step N - Normal Sample
+    let t: f64 = (-2.0 * rng.f64().ln()).sqrt() * (2.0 * PI * rng.f64()).cos();
+    let g: f64 = s.mul_add(t, mu);
+    let mut u: f64 = 0.0;
+
+    if g >= 0.0 {
+        let k: f64 = g.floor();
+
+        // Step I - Immediate Acceptance
+        if k >= l {
+            return k as i64;
+        }
+
+        // Step S - Squeeze Acceptance
+        u = rng.f64();
+        if d * u >= (mu - k).powi(3) {
+            return k as i64;
+        }
+    }
+
+    if g >= 0.0 {
+        let k: f64 = g.floor();
+        let (px, py) = rvs_procedure_f(mu, k);
+        let (fx, fy) = normal_probs(k);
+
+        // Step Q - Quotient Acceptance
+        if fy - u * fy <= py * (px - fx).exp() {
+            return k as i64;
+        }
+    }
+
+    // Step E - Double Exponential Sample
+    loop {
+        let e: f64 = -rng.f64().ln();
+        let u: f64 = 2.0 * rng.f64() - 1.0;
+        let t: f64 = 1.8 + e * u.signum();
+
+        if t <= -0.6744 {
+            continue;
+        }
+
+        let k: f64 = (s.mul_add(t, mu)).floor();
+        let (px, py) = rvs_procedure_f(mu, k);
+        let (fx, fy) = normal_probs(k);
+
+        // Step H - Hat Acceptance
+        if c * u.abs() <= py * (px + e).exp() - fy * (fx + e).exp() {
+            return k as i64;
+        }
+    }
+}
+
+/// One unshifted Poisson draw for `mu < 10` - Case B: inversion by sequential
+/// search, capped at 35 terms.
+fn rvs_case_b(mu: f64, rng: &mut Rng) -> i64 {
+    let p0: f64 = (-mu).exp();
+    let mut p: f64 = p0;
+    let mut q: f64 = p0;
+    let u: f64 = rng.f64();
+
+    if u <= p0 {
+        return 0;
+    }
+
+    for i in 1..=35 {
+        p *= mu / (i as f64);
+        q += p;
+        if u <= q {
+            return i as i64;
+        }
+    }
+
+    return 35;
+}
+
 pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<Vec<i64>> {
     // Input(s)
     if mu < 0.0 || !(mu.is_finite()) {
@@ -42,195 +203,62 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
     // Normal
     else {
         let base_seed: u64 = random_state.unwrap_or_else(|| fastrand::u64(..));
+        let use_case_a: bool = mu >= 10.0;
         result = vec![0; size];
-
-        // Constants
-        const FACT: [f64; 10] = [1.0, 1.0, 2.0, 6.0, 24.0, 120.0, 720.0, 5040.0, 40320.0, 362880.0];
-        const A: [f64; 8] = [
-            -0.5,
-            0.333_333_3,
-            -0.250_006_8,
-            0.200_011_8,
-            -0.166_126_9,
-            0.142_187_8,
-            -0.138_479_4,
-            0.125_006_0,
-        ];
-
-        // Algorithm
         result
             .par_chunks_mut(CHUNK_SIZE)
             .enumerate()
             .for_each(|(chunk_idx, chunk)| {
                 let seed: u64 = splitmix64(base_seed.wrapping_add(chunk_idx as u64));
                 let mut rng: Rng = Rng::with_seed(seed);
-                
-                // Pre-compute Case A constants once per chunk (only used if mu >= 10)
-                let (s, d, l, omega, _b1, _b2, c3, c2, c1, c0, c) = if mu >= 10.0 {
-                    let s: f64    = mu.sqrt();
-                    let d: f64    = 6.0 * mu * mu;
-                    let l: f64    = (mu - 1.1484).floor();
-                    let omega: f64 = ONE_OVER_SQRT_2PI / s;
-                    let b1: f64   = 0.041_666_666_666_666_667 / mu;
-                    let b2: f64   = 0.3 * b1 * b1;
-                    let c3: f64   = 0.142_857_142_857_142_85 * b1 * b2;
-                    let c2: f64   = b2 - 15.0 * c3;
-                    let c1: f64   = b1 - 6.0 * b2 + 45.0 * c3;
-                    let c0: f64   = 1.0 - b1 + 3.0 * b2 - 15.0 * c3;
-                    let c: f64    = 0.1069 / mu;
-                    (s, d, l, omega, b1, b2, c3, c2, c1, c0, c)
-                } else {
-                    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-                };
-
-                // Procedure F — extracted to avoid duplication in Steps Q and H
-                let procedure_f = |k: f64| -> (f64, f64) {
-                    if k < 10.0 {
-                        (-mu, mu.powf(k) / FACT[k as usize])
-                    } else {
-                        let mut delta: f64 = 0.083_333_333_333_333_33 / k;
-                        delta -= 4.8 * delta.powi(3);
-                        let v: f64 = (mu - k) / k;
-                        let px: f64 = if v.abs() > 0.25 {
-                            k.mul_add(v.ln_1p(), -(mu - k) - delta)
-                        } else {
-                            let mut chs_s: f64 = A[7];
-                            let mut chs_c: f64 = 0.0;
-                            for &coeff in &[A[6], A[5], A[4], A[3], A[2], A[1], A[0]] {
-                                let (p, p_err) = two_prod(chs_s, v);
-                                let (s, s_err) = two_sum(p, coeff);
-                                chs_s = s;
-                                let (c_prod, c_prod_err) = two_prod(chs_c, v);
-                                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
-                                chs_c = c_sum + (c_prod_err + c_sum_err);
-                            }
-                            (chs_s + chs_c).mul_add(k * v * v, -delta)
-                        };
-                        (px, ONE_OVER_SQRT_2PI / k.sqrt())
-                    }
-                };
-
                 for val in chunk.iter_mut() {
-                    // Case A: mu >= 10
-                    if mu >= 10.0 {
-                        // Step N - Normal Sample
-                        let t: f64 = (-2.0 * rng.f64().ln()).sqrt() * (2.0 * PI * rng.f64()).cos();
-                        let g: f64 = s.mul_add(t, mu);
-                        let mut u: f64 = 0.0;
-
-                        if g >= 0.0 {
-                            let k: f64 = g.floor();
-
-                            // Step I - Immediate Acceptance
-                            if k >= l {
-                                *val = k as i64 + loc;
-                                continue;
-                            }
-
-                            // Step S - Squeeze Acceptance
-                            u = rng.f64();
-                            if d * u >= (mu - k).powi(3) {
-                                *val = k as i64 + loc;
-                                continue;
-                            }
-                        }
-
-                        if g >= 0.0 {
-                            let k: f64 = g.floor();
-                            let (px, py) = procedure_f(k);
-
-                            // Discrete normal probabilities
-                            let x: f64  = (k - mu + 0.5) / s;
-                            let xx: f64 = x * x;
-                            let fx: f64 = -0.5 * xx;
-                            let mut chs_s: f64 = c3;
-                            let mut chs_c: f64 = 0.0;
-                            for &coeff in &[c2, c1, c0] {
-                                let (p, p_err) = two_prod(chs_s, xx);
-                                let (sv, s_err) = two_sum(p, coeff);
-                                chs_s = sv;
-                                let (c_prod, c_prod_err) = two_prod(chs_c, xx);
-                                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
-                                chs_c = c_sum + (c_prod_err + c_sum_err);
-                            }
-                            let fy: f64 = omega * (chs_s + chs_c);
-
-                            // Step Q - Quotient Acceptance
-                            if fy - u * fy <= py * (px - fx).exp() {
-                                *val = k as i64 + loc;
-                                continue;
-                            }
-                        }
-
-                        // Step E - Double Exponential Sample
-                        loop {
-                            let e: f64 = -rng.f64().ln();
-                            let u: f64 = 2.0 * rng.f64() - 1.0;
-                            let t: f64 = 1.8 + e * u.signum();
-
-                            if t <= -0.6744 {
-                                continue;
-                            }
-
-                            let k: f64 = (s.mul_add(t, mu)).floor();
-                            let (px, py) = procedure_f(k);
-
-                            // Discrete normal probabilities
-                            let x: f64  = (k - mu + 0.5) / s;
-                            let xx: f64 = x * x;
-                            let fx: f64 = -0.5 * xx;
-                            let mut chs_s: f64 = c3;
-                            let mut chs_c: f64 = 0.0;
-                            for &coeff in &[c2, c1, c0] {
-                                let (p, p_err) = two_prod(chs_s, xx);
-                                let (sv, s_err) = two_sum(p, coeff);
-                                chs_s = sv;
-                                let (c_prod, c_prod_err) = two_prod(chs_c, xx);
-                                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
-                                chs_c = c_sum + (c_prod_err + c_sum_err);
-                            }
-                            let fy: f64 = omega * (chs_s + chs_c);
-
-                            // Step H - Hat Acceptance
-                            if c * u.abs() <= py * (px + e).exp() - fy * (fx + e).exp() {
-                                *val = k as i64 + loc;
-                                break;
-                            }
-                        }
-                    }
-
-                    // Case B: mu < 10
-                    else {
-                        let p0: f64 = (-mu).exp();
-                        let mut p: f64 = p0;
-                        let mut q: f64 = p0;
-                        let u: f64 = rng.f64();
-
-                        if u <= p0 {
-                            *val = loc;
-                            continue;
-                        }
-
-                        let mut pushed: bool = false;
-                        for i in 1..=35 {
-                            p *= mu / (i as f64);
-                            q += p;
-                            if u <= q {
-                                *val = i as i64 + loc;
-                                pushed = true;
-                                break;
-                            }
-                        }
-                        if !pushed {
-                            *val = 35_i64 + loc;
-                        }
-                    }
+                    *val = if use_case_a {
+                        rvs_case_a(mu, &mut rng) + loc
+                    } else {
+                        rvs_case_b(mu, &mut rng) + loc
+                    };
                 }
             });
     }
 
     // Output(s)
     return Ok(result);
+}
+
+/// One Poisson draw, keyed by `index` rather than by position in a stream.
+///
+/// The value depends only on this row's own `(mu, loc, base_seed, index)`, so it
+/// survives however Polars decides to split, reorder or slice the column - and it does
+/// split: under the streaming engine an elementwise plugin is called once per morsel,
+/// out of order. `splitmix64` is a bijection, so distinct indices give distinct,
+/// decorrelated seeds.
+///
+/// This is deliberately *not* the seeding `rvs` uses, which walks one sequential stream
+/// per `CHUNK_SIZE` chunk. The two cannot be made to agree: both samplers reject, so
+/// the j-th variate of a stream is unreachable without drawing the j-1 before it, and
+/// the stream is only well defined when `mu` and `loc` are constant down the whole
+/// column - which the expression form does not require. Seed reproducibility therefore
+/// holds *within* each form, never across them.
+fn rvs_at(mu: f64, loc: i64, base_seed: u64, index: u64) -> PMFResult<i64> {
+    // Input(s)
+    if mu < 0.0 || !(mu.is_finite()) {
+        return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
+    }
+
+    // Engine
+    let mut rng: Rng = Rng::with_seed(splitmix64(base_seed ^ splitmix64(index)));
+
+    // `mu == 0.0` needs no branch of its own, unlike in `rvs`: Case B's `p0` is then
+    // exactly 1.0 and `rng.f64()` is drawn from [0; 1), so the first test always fires
+    // and the draw is 0.
+    let draw: i64 = if mu >= 10.0 {
+        rvs_case_a(mu, &mut rng)
+    } else {
+        rvs_case_b(mu, &mut rng)
+    };
+
+    // Output(s)
+    return Ok(draw + loc);
 }
 
 pub fn pmf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
@@ -569,6 +597,94 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// [18, 26, 30]
 /// ```
 ///
+/// ## Polars
+///
+/// Unlike every other function in this module, `mu` and `loc` are scalars here: `size`
+/// already says how many variates to draw, so a Series-valued parameter would be a second,
+/// conflicting way to spell the same thing. To draw one variate per row of a frame - each
+/// with that row's own `mu` and `loc` - use the expression form, where the frame supplies
+/// the length:
+///
+/// ```python
+/// >>> import polars as pl
+/// >>> from rustylab import expr
+/// >>> (pl.LazyFrame({"mu": [0.5, 1.5, 3.0, 10.0]})
+/// ...     .with_columns(draw = expr.stats.poisson.rvs("mu", random_state = 123))
+/// ...     .collect())
+/// ```
+///
+/// `poisson.rvs` and `expr.stats.poisson.rvs` do **not** produce the same values for the same
+/// `random_state`, and cannot be made to. The function `poisson.rvs` walks one sequential stream
+/// per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding
+/// the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that
+/// the result survives however Polars splits, reorders or slices the column. Seed reproducibility
+/// holds *within* each form, never across them.
+///
+/// Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+///
+/// ```python
+/// import polars as pl
+/// from rustylab import expr
+/// df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "mu": [3.0]*8})
+/// df.with_columns(draw = expr.stats.poisson.rvs("mu", random_state=404).over("site"))
+/// ```
+///
+/// ```
+/// ┌──────┬─────┬──────┐
+/// │ site ┆ mu  ┆ draw │
+/// ╞══════╪═════╪══════╡
+/// │ A    ┆ 3.0 ┆ 4    │
+/// │ A    ┆ 3.0 ┆ 2    │
+/// │ A    ┆ 3.0 ┆ 3    │
+/// │ A    ┆ 3.0 ┆ 2    │
+/// │ B    ┆ 3.0 ┆ 4    │   ← site B is a carbon copy of site A
+/// │ B    ┆ 3.0 ┆ 2    │
+/// │ B    ┆ 3.0 ┆ 3    │
+/// │ B    ┆ 3.0 ┆ 2    │
+/// └──────┴─────┴──────┘
+/// ```
+///
+/// `group_by().agg()` does the same thing — `A → [4, 2, 3, 2]`, `B → [4, 2, 3, 2]`.
+/// Two sites you meant to simulate independently are perfectly correlated, and nothing
+/// errors.
+///
+/// In order to fix this, add a global row index before grouping and pass it as `index`:
+///
+/// ```python
+/// df.with_row_index("row").with_columns(
+///     draw = expr.stats.poisson.rvs("mu", random_state=404, index="row").over("site")
+/// )
+/// ```
+///
+/// ```
+/// ┌─────┬──────┬─────┬──────┐
+/// │ row ┆ site ┆ mu  ┆ draw │
+/// ╞═════╪══════╪═════╪══════╡
+/// │ 0   ┆ A    ┆ 3.0 ┆ 4    │
+/// │ 1   ┆ A    ┆ 3.0 ┆ 2    │
+/// │ 2   ┆ A    ┆ 3.0 ┆ 3    │
+/// │ 3   ┆ A    ┆ 3.0 ┆ 2    │
+/// │ 4   ┆ B    ┆ 3.0 ┆ 1    │   ← independent now
+/// │ 5   ┆ B    ┆ 3.0 ┆ 4    │
+/// │ 6   ┆ B    ┆ 3.0 ┆ 2    │
+/// │ 7   ┆ B    ┆ 3.0 ┆ 4    │
+/// └─────┴──────┴─────┴──────┘
+/// ```
+///
+/// And for `agg`, with `with_row_index` before the `group_by`:
+///
+/// ```python
+/// df.with_row_index("row").group_by("site", maintain_order=True).agg(
+///     draws = expr.stats.poisson.rvs("mu", random_state=404, index="row")
+/// )
+/// # A → [4, 2, 3, 2]
+/// # B → [1, 4, 2, 4]
+/// ```
+///
+/// Because the index rides along with the row, grouping order stops mattering entirely.
+/// Shuffling the frame before the `over` and sorting back gives
+/// `[4, 2, 3, 2, 1, 4, 2, 4]` — bit-identical to the ungrouped result.
+/// 
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
 /// * [Computer Generation of Poisson Deviates from Modified Normal Distributions](https://doi.org/10.1145/355993.355997)
@@ -625,9 +741,10 @@ pub fn rvs_py(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFR
 /// * [Probability Mass Function](https://en.wikipedia.org/wiki/Probability_mass_function)
 /// * [Fast and Accurate Computation of Binomial Probabilities](https://www.r-project.org/doc/reports/CLoader-dbinom-2002.pdf)
 #[pyfunction(name = "pmf")]
-#[pyo3(signature = (k, mu, loc = 0))]
-pub fn pmf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
-    pmf(k, mu, loc)
+#[pyo3(signature = (k, mu, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(k, mu, loc=0)")]
+pub fn pmf_py(py: Python<'_>, k: Arg<i64>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, k, mu, loc, pmf)
 }
 
 /// # cdf
@@ -673,9 +790,10 @@ pub fn pmf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "cdf")]
-#[pyo3(signature = (k, mu, loc = 0))]
-pub fn cdf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
-    cdf(k, mu, loc)
+#[pyo3(signature = (k, mu, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(k, mu, loc=0)")]
+pub fn cdf_py(py: Python<'_>, k: Arg<i64>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, k, mu, loc, cdf)
 }
 
 /// # sf
@@ -721,9 +839,10 @@ pub fn cdf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "sf")]
-#[pyo3(signature = (k, mu, loc = 0))]
-pub fn sf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
-    sf(k, mu, loc)
+#[pyo3(signature = (k, mu, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(k, mu, loc=0)")]
+pub fn sf_py(py: Python<'_>, k: Arg<i64>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, k, mu, loc, sf)
 }
 
 /// # ppf
@@ -774,9 +893,10 @@ pub fn sf_py(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// * [The Distribution of Chi-square](https://doi.org/10.1073/pnas.17.12.684)
 /// * [Some Suggestions for Teaching About Normal Approximations to Poisson and Binomial Distribution Functions](https://doi.org/10.1198/tast.2009.08147)
 #[pyfunction(name = "ppf")]
-#[pyo3(signature = (q, mu, loc = 0))]
-pub fn ppf_py(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
-    ppf(q, mu, loc)
+#[pyo3(signature = (q, mu, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(q, mu, loc=0)")]
+pub fn ppf_py(py: Python<'_>, q: Arg<f64>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, q, mu, loc, ppf)
 }
 
 /// # isf
@@ -823,9 +943,10 @@ pub fn ppf_py(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// * [The Distribution of Chi-square](https://doi.org/10.1073/pnas.17.12.684)
 /// * [Some Suggestions for Teaching About Normal Approximations to Poisson and Binomial Distribution Functions](https://doi.org/10.1198/tast.2009.08147)
 #[pyfunction(name = "isf")]
-#[pyo3(signature = (q, mu, loc = 0))]
-pub fn isf_py(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
-    isf(q, mu, loc)
+#[pyo3(signature = (q, mu, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(q, mu, loc=0)")]
+pub fn isf_py(py: Python<'_>, q: Arg<f64>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, q, mu, loc, isf)
 }
 
 /// # median
@@ -870,9 +991,10 @@ pub fn isf_py(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
 /// * [Median](https://en.wikipedia.org/wiki/Median)
 #[pyfunction(name = "median")]
-#[pyo3(signature = (mu, loc = 0))]
-pub fn median_py(mu: f64, loc: i64) -> PMFResult<i64> {
-    median(mu, loc)
+#[pyo3(signature = (mu, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(mu, loc=0)")]
+pub fn median_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast2(py, mu, loc, median)
 }
 
 /// # mean
@@ -913,9 +1035,10 @@ pub fn median_py(mu: f64, loc: i64) -> PMFResult<i64> {
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
 /// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 #[pyfunction(name = "mean")]
-#[pyo3(signature = (mu, loc = 0))]
-pub fn mean_py(mu: f64, loc: i64) -> PMFResult<f64> {
-    mean(mu, loc)
+#[pyo3(signature = (mu, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(mu, loc=0)")]
+pub fn mean_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast2(py, mu, loc, mean)
 }
 
 /// # var
@@ -955,9 +1078,10 @@ pub fn mean_py(mu: f64, loc: i64) -> PMFResult<f64> {
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
 /// * [Variance](https://en.wikipedia.org/wiki/Variance)
 #[pyfunction(name = "var")]
-#[pyo3(signature = (mu, loc = 0))]
-pub fn var_py(mu: f64, loc: i64) -> PMFResult<f64> {
-    var(mu, loc)
+#[pyo3(signature = (mu, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(mu, loc=0)")]
+pub fn var_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast2(py, mu, loc, var)
 }
 
 /// # std
@@ -998,9 +1122,10 @@ pub fn var_py(mu: f64, loc: i64) -> PMFResult<f64> {
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
 /// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 #[pyfunction(name = "std")]
-#[pyo3(signature = (mu, loc = 0))]
-pub fn std_py(mu: f64, loc: i64) -> PMFResult<f64> {
-    std(mu, loc)
+#[pyo3(signature = (mu, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(mu, loc=0)")]
+pub fn std_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast2(py, mu, loc, std)
 }
 
 /// # interval
@@ -1046,9 +1171,10 @@ pub fn std_py(mu: f64, loc: i64) -> PMFResult<f64> {
 /// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
 /// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 #[pyfunction(name = "interval")]
-#[pyo3(signature = (confidence, mu, loc = 0))]
-pub fn interval_py(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
-    interval(confidence, mu, loc)
+#[pyo3(signature = (confidence, mu, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(confidence, mu, loc=0)")]
+pub fn interval_py(py: Python<'_>, confidence: Arg<f64>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3_pair(py, confidence, mu, loc, interval)
 }
 
 //-----------------------------------------------------------------------------#
@@ -1067,4 +1193,105 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(std_py, m)?)?;
     m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGINS
+//-----------------------------------------------------------------------------#
+#[derive(Deserialize)]
+struct RvsKwargs {
+    random_state: Option<i64>,
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_poisson_rvs_expr(inputs: &[Series], kwargs: RvsKwargs) -> PolarsResult<Series> {
+    // Drawn once per call, so an unseeded expression is still random even when Polars
+    // calls the plugin once per streaming morsel. A seeded one keys off `inputs[2]`,
+    // the row index, so the split does not matter.
+    let base_seed: u64 = kwargs
+        .random_state
+        .map(|s: i64| s as u64)
+        .unwrap_or_else(|| fastrand::u64(..));
+    broadcast3_series(
+        inputs[0].name().as_str(),
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        move |mu: f64, loc: i64, index: u64| rvs_at(mu, loc, base_seed, index),
+    )
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_poisson_pmf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], pmf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_poisson_cdf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], cdf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_poisson_sf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], sf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_poisson_ppf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], ppf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_poisson_isf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], isf)
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_poisson_median_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast2_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], median)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_poisson_mean_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast2_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], mean)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_poisson_var_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast2_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], var)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_poisson_std_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast2_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], std)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_poisson_interval_low_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(
+        inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2],
+        |confidence: f64, mu: f64, loc: i64| {
+            // Kept explicitly: `ppf` only rejects q outside [0; 1], and
+            // (1 - confidence) / 2 stays in range for confidence down to -1.
+            if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+                return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+            }
+            // `.floor()` mirrors `interval`, which rounds the pair outwards.
+            Ok(ppf((1.0 - confidence) / 2.0, mu, loc)?.floor())
+        },
+    )
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_poisson_interval_high_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(
+        inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2],
+        |confidence: f64, mu: f64, loc: i64| {
+            if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+                return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+            }
+            // `.ceil()` mirrors `interval`; `INFINITY.ceil()` is `INFINITY`.
+            Ok(isf((1.0 - confidence) / 2.0, mu, loc)?.ceil())
+        },
+    )
 }

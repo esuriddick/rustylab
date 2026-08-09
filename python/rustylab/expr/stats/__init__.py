@@ -1,3 +1,3 @@
-from . import bernoulli, binom
+from . import bernoulli, binom, poisson
 
-__all__ = ["bernoulli", "binom"]
+__all__ = ["bernoulli", "binom", "poisson"]
