@@ -3,13 +3,19 @@
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
 use pyo3_polars::PySeries;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
+use crate::utils::{
+    Arg, broadcast3, broadcast3_series, broadcast4, broadcast4_pair, broadcast4_series,
+};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use polars::prelude::*;
 use rayon::prelude::*;
 use fastrand::Rng;
+use serde::Deserialize;
 use crate::constants::CHUNK_SIZE;
 use crate::utils::{vec_to_pyseries, splitmix64};
 
@@ -57,6 +63,38 @@ pub fn rvs(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>
     
     // Output(s)
     return Ok(result);
+}
+
+/// One discrete uniform draw, keyed by `index` rather than by position in a stream.
+///
+/// The value depends only on this row's own `(low, high, loc, base_seed, index)`, so it
+/// survives however Polars decides to split, reorder or slice the column - and it does
+/// split: under the streaming engine an elementwise plugin is called once per morsel,
+/// out of order. `splitmix64` is a bijection, so distinct indices give distinct,
+/// decorrelated seeds.
+///
+/// This is deliberately *not* the seeding `rvs` uses, which walks one sequential stream
+/// per `CHUNK_SIZE` chunk. That stream is only well defined when `low`, `high` and `loc`
+/// are constant down the whole column - which the expression form does not require - so
+/// seed reproducibility holds *within* each form, never across them.
+fn rvs_at(low: i64, high: i64, loc: i64, base_seed: u64, index: u64) -> PMFResult<i64> {
+    // Input(s)
+    if low > high {
+        return Err(PMFError::value("Parameter 'low' must be ≤ 'high'."));
+    }
+
+    // Engine
+    // The `low == high` branch mirrors `rvs`: a one-element range is answered without
+    // touching the generator at all.
+    let draw: i64 = if low == high {
+        low + loc
+    } else {
+        let mut rng: Rng = Rng::with_seed(splitmix64(base_seed ^ splitmix64(index)));
+        rng.i64((low + loc)..=(high + loc))
+    };
+
+    // Output(s)
+    return Ok(draw);
 }
 
 pub fn pmf(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
@@ -310,6 +348,93 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
 /// [-2, -5, -3, -2]
 /// ```
 ///
+/// ## Polars
+/// Unlike every other function in this module, `low`, `high` and `loc` are scalars here: `size`
+/// already says how many variates to draw, so a Series-valued parameter would be a second,
+/// conflicting way to spell the same thing. To draw one variate per row of a frame - each
+/// with that row's own `low`, `high` and `loc` - use the expression form, where the frame supplies
+/// the length:
+///
+/// ```python
+/// >>> import polars as pl
+/// >>> from rustylab import expr
+/// >>> (pl.LazyFrame({"low": [1, 2, 3, 10], "high": [3, 6, 9, 30]})
+/// ...     .with_columns(draw = expr.stats.randint.rvs("low", "high", random_state = 123))
+/// ...     .collect())
+/// ```
+///
+/// `randint.rvs` and `expr.stats.randint.rvs` do **not** produce the same values for the same
+/// `random_state`, and cannot be made to. The function `randint.rvs` walks one sequential stream
+/// per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding
+/// the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that
+/// the result survives however Polars splits, reorders or slices the column. Seed reproducibility
+/// holds *within* each form, never across them.
+///
+/// Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+///
+/// ```python
+/// import polars as pl
+/// from rustylab import expr
+/// df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "low": [2]*8, "high": [8]*8})
+/// df.with_columns(draw = expr.stats.randint.rvs("low", "high", random_state=404).over("site"))
+/// ```
+///
+/// ```
+/// ┌──────┬─────┬──────┬──────┐
+/// │ site ┆ low ┆ high ┆ draw │
+/// ╞══════╪═════╪══════╪══════╡
+/// │ A    ┆  2  ┆  8   ┆  7   │
+/// │ A    ┆  2  ┆  8   ┆  3   │
+/// │ A    ┆  2  ┆  8   ┆  6   │
+/// │ A    ┆  2  ┆  8   ┆  4   │
+/// │ B    ┆  2  ┆  8   ┆  7   │  ← site B is a carbon copy of site A
+/// │ B    ┆  2  ┆  8   ┆  3   │
+/// │ B    ┆  2  ┆  8   ┆  6   │
+/// │ B    ┆  2  ┆  8   ┆  4   │
+/// └──────┴─────┴──────┴──────┘
+/// ```
+///
+/// `group_by().agg()` does the same thing — `A → [7, 3, 6, 4]`, `B → [7, 3, 6, 4]`.
+/// Two sites you meant to simulate independently are perfectly correlated, and nothing
+/// errors.
+///
+/// In order to fix this, add a global row index before grouping and pass it as `index`:
+///
+/// ```python
+/// df.with_row_index("row").with_columns(
+///     draw = expr.stats.randint.rvs("low", "high", random_state=404, index="row").over("site")
+/// )
+/// ```
+///
+/// ```
+/// ┌─────┬──────┬─────┬──────┬──────┐
+/// │ row ┆ site ┆ low ┆ high ┆ draw │
+/// ╞═════╪══════╪═════╪══════╪══════╡
+/// │ 0   ┆ A    ┆  2  ┆  8   ┆  7   │
+/// │ 1   ┆ A    ┆  2  ┆  8   ┆  3   │
+/// │ 2   ┆ A    ┆  2  ┆  8   ┆  6   │
+/// │ 3   ┆ A    ┆  2  ┆  8   ┆  4   │
+/// │ 4   ┆ B    ┆  2  ┆  8   ┆  2   │   ← independent now
+/// │ 5   ┆ B    ┆  2  ┆  8   ┆  6   │
+/// │ 6   ┆ B    ┆  2  ┆  8   ┆  4   │
+/// │ 7   ┆ B    ┆  2  ┆  8   ┆  7   │
+/// └─────┴──────┴─────┴──────┴──────┘
+/// ```
+///
+/// And for `agg`, with `with_row_index` before the `group_by`:
+///
+/// ```python
+/// df.with_row_index("row").group_by("site", maintain_order=True).agg(
+///     draws = expr.stats.randint.rvs("low", "high", random_state=404, index="row")
+/// )
+/// # A → [7, 3, 6, 4]
+/// # B → [2, 6, 4, 7]
+/// ```
+///
+/// Because the index rides along with the row, grouping order stops mattering entirely.
+/// Shuffling the frame before the `over` and sorting back gives
+/// `[7, 3, 6, 4, 2, 6, 4, 7]` — bit-identical to the ungrouped result.
+/// 
 /// ## References
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 #[pyfunction(name = "rvs")]
@@ -363,9 +488,10 @@ pub fn rvs_py(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 /// * [Probability Mass Function](https://en.wikipedia.org/wiki/Probability_mass_function)
 #[pyfunction(name = "pmf")]
-#[pyo3(signature = (k, low, high, loc = 0))]
-pub fn pmf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
-    pmf(k, low, high, loc)
+#[pyo3(signature = (k, low, high, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(k, low, high, loc=0)")]
+pub fn pmf_py(py: Python<'_>, k: Arg<i64>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, k, low, high, loc, pmf)
 }
 
 /// # cdf
@@ -416,9 +542,10 @@ pub fn pmf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 /// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 #[pyfunction(name = "cdf")]
-#[pyo3(signature = (k, low, high, loc = 0))]
-pub fn cdf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
-    cdf(k, low, high, loc)
+#[pyo3(signature = (k, low, high, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(k, low, high, loc=0)")]
+pub fn cdf_py(py: Python<'_>, k: Arg<i64>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, k, low, high, loc, cdf)
 }
 
 /// # sf
@@ -466,10 +593,12 @@ pub fn cdf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 /// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 #[pyfunction(name = "sf")]
-#[pyo3(signature = (k, low, high, loc = 0))]
-pub fn sf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
-    sf(k, low, high, loc)
+#[pyo3(signature = (k, low, high, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(k, low, high, loc=0)")]
+pub fn sf_py(py: Python<'_>, k: Arg<i64>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, k, low, high, loc, sf)
 }
+
 
 /// # ppf
 /// Computes the Percent‑Point Function (PPF), also known as the quantile
@@ -517,9 +646,10 @@ pub fn sf_py(k: i64, low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 /// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 #[pyfunction(name = "ppf")]
-#[pyo3(signature = (q, low, high, loc = 0))]
-pub fn ppf_py(q: f64, low: i64, high: i64, loc: i64) -> PMFResult<i64> {
-    ppf(q, low, high, loc)
+#[pyo3(signature = (q, low, high, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(q, low, high, loc=0)")]
+pub fn ppf_py(py: Python<'_>, q: Arg<f64>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, q, low, high, loc, ppf)
 }
 
 /// # isf
@@ -566,10 +696,12 @@ pub fn ppf_py(q: f64, low: i64, high: i64, loc: i64) -> PMFResult<i64> {
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 /// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 #[pyfunction(name = "isf")]
-#[pyo3(signature = (q, low, high, loc = 0))]
-pub fn isf_py(q: f64, low: i64, high: i64, loc: i64) -> PMFResult<i64> {
-    isf(q, low, high, loc)
+#[pyo3(signature = (q, low, high, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(q, low, high, loc=0)")]
+pub fn isf_py(py: Python<'_>, q: Arg<f64>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, q, low, high, loc, isf)
 }
+
 
 /// # median
 /// Computes the median of a discrete uniform distribution defined on the closed
@@ -615,10 +747,12 @@ pub fn isf_py(q: f64, low: i64, high: i64, loc: i64) -> PMFResult<i64> {
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 /// * [Median](https://en.wikipedia.org/wiki/Median)
 #[pyfunction(name = "median")]
-#[pyo3(signature = (low, high, loc = 0))]
-pub fn median_py(low: i64, high: i64, loc: i64) -> PMFResult<i64> {
-    median(low, high, loc)
+#[pyo3(signature = (low, high, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(low, high, loc=0)")]
+pub fn median_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, low, high, loc, median)
 }
+
 
 /// # mean
 /// Computes the mean of a discrete uniform distribution on the integer interval
@@ -662,9 +796,10 @@ pub fn median_py(low: i64, high: i64, loc: i64) -> PMFResult<i64> {
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 /// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 #[pyfunction(name = "mean")]
-#[pyo3(signature = (low, high, loc = 0))]
-pub fn mean_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
-    mean(low, high, loc)
+#[pyo3(signature = (low, high, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(low, high, loc=0)")]
+pub fn mean_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, low, high, loc, mean)
 }
 
 /// # var
@@ -710,9 +845,10 @@ pub fn mean_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 /// * [Variance](https://en.wikipedia.org/wiki/Variance)
 #[pyfunction(name = "var")]
-#[pyo3(signature = (low, high, loc = 0))]
-pub fn var_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
-    var(low, high, loc)
+#[pyo3(signature = (low, high, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(low, high, loc=0)")]
+pub fn var_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, low, high, loc, var)
 }
 
 /// # std
@@ -758,9 +894,10 @@ pub fn var_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 /// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 #[pyfunction(name = "std")]
-#[pyo3(signature = (low, high, loc = 0))]
-pub fn std_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
-    std(low, high, loc)
+#[pyo3(signature = (low, high, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(low, high, loc=0)")]
+pub fn std_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, low, high, loc, std)
 }
 
 /// # interval
@@ -810,9 +947,10 @@ pub fn std_py(low: i64, high: i64, loc: i64) -> PMFResult<f64> {
 /// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
 /// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 #[pyfunction(name = "interval")]
-#[pyo3(signature = (confidence, low, high, loc = 0))]
-pub fn interval_py(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i64, i64)> {
-    interval(confidence, low, high, loc)
+#[pyo3(signature = (confidence, low, high, loc = Arg::Scalar(0)))]
+#[pyo3(text_signature = "(confidence, low, high, loc=0)")]
+pub fn interval_py(py: Python<'_>, confidence: Arg<f64>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> PyResult<Py<PyAny>> {
+    broadcast4_pair(py, confidence, low, high, loc, interval)
 }
 
 //-----------------------------------------------------------------------------#
@@ -831,4 +969,102 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(std_py, m)?)?;
     m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGINS
+//-----------------------------------------------------------------------------#
+#[derive(Deserialize)]
+struct RvsKwargs {
+    random_state: Option<i64>,
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_randint_rvs_expr(inputs: &[Series], kwargs: RvsKwargs) -> PolarsResult<Series> {
+    // Drawn once per call, so an unseeded expression is still random even when Polars
+    // calls the plugin once per streaming morsel. A seeded one keys off `inputs[3]`,
+    // the row index, so the split does not matter.
+    let base_seed: u64 = kwargs
+        .random_state
+        .map(|s: i64| s as u64)
+        .unwrap_or_else(|| fastrand::u64(..));
+    broadcast4_series(
+        inputs[0].name().as_str(),
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        &inputs[3],
+        move |low: i64, high: i64, loc: i64, index: u64| rvs_at(low, high, loc, base_seed, index),
+    )
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_randint_pmf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], pmf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_randint_cdf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], cdf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_randint_sf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], sf)
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_randint_ppf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], ppf)
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_randint_isf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], isf)
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_randint_median_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], median)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_randint_mean_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], mean)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_randint_var_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], var)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_randint_std_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], std)
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_randint_interval_low_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(
+        inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3],
+        |confidence: f64, low: i64, high: i64, loc: i64| {
+            if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+                return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+            }
+            ppf((1.0 - confidence) / 2.0, low, high, loc)
+        },
+    )
+}
+
+#[polars_expr(output_type = Int64)]
+fn stats_randint_interval_high_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(
+        inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3],
+        |confidence: f64, low: i64, high: i64, loc: i64| {
+            if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+                return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+            }
+            isf((1.0 - confidence) / 2.0, low, high, loc)
+        },
+    )
 }

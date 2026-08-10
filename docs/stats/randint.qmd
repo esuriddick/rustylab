@@ -42,6 +42,81 @@ A Polars Series of length `size` containing independent samples from the discret
 [-2, -5, -3, -2]
 ```
 
+**Polars**
+
+Unlike every other function in this module, `low`, `high` and `loc` are scalars here: `size` already says how many variates to draw, so a Series-valued parameter would be a second, conflicting way to spell the same thing. To draw one variate per row of a frame - each with that row's own `low`, `high` and `loc` - use the expression form, where the frame supplies the length:
+
+```python
+>>> import polars as pl
+>>> from rustylab import expr
+>>> (pl.LazyFrame({"low": [1, 2, 3, 10], "high": [3, 6, 9, 30]})
+...     .with_columns(draw = expr.stats.randint.rvs("low", "high", random_state = 123))
+...     .collect())
+```
+
+`randint.rvs` and `expr.stats.randint.rvs` do **not** produce the same values for the same `random_state`, and cannot be made to. The function `randint.rvs` walks one sequential stream per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that the result survives however Polars splits, reorders or slices the column. Seed reproducibility holds *within* each form, never across them.
+
+Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+
+```python
+import polars as pl
+from rustylab import expr
+df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "low": [2]*8, "high": [8]*8})
+df.with_columns(draw = expr.stats.randint.rvs("low", "high", random_state=404).over("site"))
+```
+
+```
+┌──────┬─────┬──────┬──────┐
+│ site ┆ low ┆ high ┆ draw │
+╞══════╪═════╪══════╪══════╡
+│ A    ┆  2  ┆  8   ┆  7   │
+│ A    ┆  2  ┆  8   ┆  3   │
+│ A    ┆  2  ┆  8   ┆  6   │
+│ A    ┆  2  ┆  8   ┆  4   │
+│ B    ┆  2  ┆  8   ┆  7   │  ← site B is a carbon copy of site A
+│ B    ┆  2  ┆  8   ┆  3   │
+│ B    ┆  2  ┆  8   ┆  6   │
+│ B    ┆  2  ┆  8   ┆  4   │
+└──────┴─────┴──────┴──────┘
+```
+
+`group_by().agg()` does the same thing — `A → [7, 3, 6, 4]`, `B → [7, 3, 6, 4]`. Two sites you meant to simulate independently are perfectly correlated, and nothing errors.
+
+In order to fix this, add a global row index before grouping and pass it as `index`:
+
+```python
+df.with_row_index("row").with_columns(
+    draw = expr.stats.randint.rvs("low", "high", random_state=404, index="row").over("site")
+)
+```
+
+```
+┌─────┬──────┬─────┬──────┬──────┐
+│ row ┆ site ┆ low ┆ high ┆ draw │
+╞═════╪══════╪═════╪══════╪══════╡
+│ 0   ┆ A    ┆  2  ┆  8   ┆  7   │
+│ 1   ┆ A    ┆  2  ┆  8   ┆  3   │
+│ 2   ┆ A    ┆  2  ┆  8   ┆  6   │
+│ 3   ┆ A    ┆  2  ┆  8   ┆  4   │
+│ 4   ┆ B    ┆  2  ┆  8   ┆  2   │   ← independent now
+│ 5   ┆ B    ┆  2  ┆  8   ┆  6   │
+│ 6   ┆ B    ┆  2  ┆  8   ┆  4   │
+│ 7   ┆ B    ┆  2  ┆  8   ┆  7   │
+└─────┴──────┴─────┴──────┴──────┘
+```
+
+And for `agg`, with `with_row_index` before the `group_by`:
+
+```python
+df.with_row_index("row").group_by("site", maintain_order=True).agg(
+    draws = expr.stats.randint.rvs("low", "high", random_state=404, index="row")
+)
+# A → [7, 3, 6, 4]
+# B → [2, 6, 4, 7]
+```
+
+Because the index rides along with the row, grouping order stops mattering entirely. Shuffling the frame before the `over` and sorting back gives `[7, 3, 6, 4, 2, 6, 4, 7]` — bit-identical to the ungrouped result.
+
 **References**
 
 * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)

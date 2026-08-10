@@ -598,7 +598,6 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// ```
 ///
 /// ## Polars
-///
 /// Unlike every other function in this module, `mu` and `loc` are scalars here: `size`
 /// already says how many variates to draw, so a Series-valued parameter would be a second,
 /// conflicting way to spell the same thing. To draw one variate per row of a frame - each
