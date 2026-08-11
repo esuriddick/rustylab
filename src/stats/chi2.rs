@@ -3,14 +3,20 @@
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
 use pyo3_polars::PySeries;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
- 
+use crate::utils::{
+    Arg, broadcast3, broadcast3_series, broadcast4, broadcast4_pair, broadcast4_series,
+};
+
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::f64::INFINITY;
+use polars::prelude::*;
+use serde::Deserialize;
 use crate::special::{lgamma::lgamma, gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
-use crate::utils::{vec_to_pyseries, rvs_gamma as gamma_rvs_func, log_prefactor};
+use crate::utils::{vec_to_pyseries, rvs_gamma as gamma_rvs_func, rvs_gamma_at, log_prefactor};
 
 //-----------------------------------------------------------------------------#
 // ---- CHI-SQUARED DISTRIBUTION
@@ -50,6 +56,36 @@ pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
         result = gamma_rvs_func(df / 2.0, loc, scale * 2.0, size, random_state)?
     };
     
+    // Output(s)
+    return Ok(result);
+}
+
+/// One chi-squared draw, keyed by `index` rather than by position in a stream.
+///
+/// Reparameterises to a gamma exactly as `rvs` does - X ~ χ²(k) is Gamma(k/2, 2) -
+/// and delegates to the index-keyed `rvs_gamma_at`, so the value depends only on this
+/// row's own `(df, loc, scale, base_seed, index)` and survives however Polars splits,
+/// reorders or slices the column.
+///
+/// This is deliberately *not* the seeding `rvs` uses; seed reproducibility holds
+/// *within* each form, never across them.
+fn rvs_at(df: f64, loc: f64, scale: f64, base_seed: u64, index: u64) -> PMFResult<f64> {
+    // Input(s)
+    if df <= 0.0 || !(df.is_finite()) {
+        return Err(PMFError::value("Parameter 'df' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale < 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
+    }
+
+    // Engine
+    let result: f64 = rvs_gamma_at(df / 2.0, loc, scale * 2.0, base_seed, index)?;
+
     // Output(s)
     return Ok(result);
 }
@@ -399,6 +435,93 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 /// [18.22607323872389]
 /// ```
 ///
+/// ## Polars
+/// Unlike every other function in this module, `df`, `loc` and `scale` are scalars here: `size`
+/// already says how many variates to draw, so a Series-valued parameter would be a second,
+/// conflicting way to spell the same thing. To draw one variate per row of a frame - each
+/// with that row's own `df`, `loc` and `scale` - use the expression form, where the frame supplies
+/// the length:
+///
+/// ```python
+/// >>> import polars as pl
+/// >>> from rustylab import expr
+/// >>> (pl.LazyFrame({"df": [1, 2, 3, 10]})
+/// ...     .with_columns(draw = expr.stats.chi2.rvs("df", random_state = 123))
+/// ...     .collect())
+/// ```
+///
+/// `chi2.rvs` and `expr.stats.chi2.rvs` do **not** produce the same values for the same
+/// `random_state`, and cannot be made to. The function `chi2.rvs` walks one sequential stream
+/// per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding
+/// the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that
+/// the result survives however Polars splits, reorders or slices the column. Seed reproducibility
+/// holds *within* each form, never across them.
+///
+/// Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+///
+/// ```python
+/// import polars as pl
+/// from rustylab import expr
+/// df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "df": [2]*8})
+/// df.with_columns(draw = expr.stats.chi2.rvs("df", random_state=404).over("site"))
+/// ```
+///
+/// ```
+/// ┌──────┬─────┬─────────────┐
+/// │ site ┆ df  ┆ draw        │
+/// ╞══════╪═════╪═════════════╡
+/// │ A    ┆  2  ┆  0.593028   │
+/// │ A    ┆  2  ┆  2.773804   │
+/// │ A    ┆  2  ┆  1.059635   │
+/// │ A    ┆  2  ┆  2.223198   │
+/// │ B    ┆  2  ┆  0.593028   │  ← site B is a carbon copy of site A
+/// │ B    ┆  2  ┆  2.773804   │
+/// │ B    ┆  2  ┆  1.059635   │
+/// │ B    ┆  2  ┆  2.223198   │
+/// └──────┴─────┴─────────────┘
+/// ```
+///
+/// `group_by().agg()` does the same thing — `A → [0.593028, 2.773804, 1.059635, 2.223198]`, `B → [0.593028, 2.773804, 1.059635, 2.223198]`.
+/// Two sites you meant to simulate independently are perfectly correlated, and nothing
+/// errors.
+///
+/// In order to fix this, add a global row index before grouping and pass it as `index`:
+///
+/// ```python
+/// df.with_row_index("row").with_columns(
+///     draw = expr.stats.chi2.rvs("df", random_state=404, index="row").over("site")
+/// )
+/// ```
+///
+/// ```
+/// ┌──────┬─────┬─────────────┐
+/// │ site ┆ df  ┆ draw        │
+/// ╞══════╪═════╪═════════════╡
+/// │ A    ┆  2  ┆  0.593028   │
+/// │ A    ┆  2  ┆  2.773804   │
+/// │ A    ┆  2  ┆  1.059635   │
+/// │ A    ┆  2  ┆  2.223198   │
+/// │ B    ┆  2  ┆  4.653194   │  ← independent now
+/// │ B    ┆  2  ┆  0.693274   │
+/// │ B    ┆  2  ┆  2.174506   │
+/// │ B    ┆  2  ┆  0.521189   │
+/// └──────┴─────┴─────────────┘
+/// ```
+///
+/// And for `agg`, with `with_row_index` before the `group_by`:
+///
+/// ```python
+/// df.with_row_index("row").group_by("site", maintain_order=True).agg(
+///     draws = expr.stats.chi2.rvs("df", random_state=404, index="row")
+/// )
+/// # A → [0.593028, 2.773804, 1.059635, 2.223198]
+/// # B → [4.653194, 0.693274, 2.174506, 0.521189]
+/// ```
+///
+/// Because the index rides along with the row, grouping order stops mattering entirely.
+/// Shuffling the frame before the `over` and sorting back gives
+/// `[0.593028, 2.773804, 1.059635, 2.223198, 4.653194, 0.693274, 2.174506, 0.521189]` — bit-identical to the ungrouped result.
+/// 
 /// ## References
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
 /// * [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
@@ -453,9 +576,10 @@ pub fn rvs_py(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u
 /// * [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "pdf")]
-#[pyo3(signature = (x, df, loc = 0.0, scale = 1.0))]
-pub fn pdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
-    pdf(x, df, loc, scale)
+#[pyo3(signature = (x, df, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(x, df, loc=0.0, scale=1.0)")]
+pub fn pdf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, x, df, loc, scale, pdf)
 }
 
 /// # cdf
@@ -501,9 +625,10 @@ pub fn pdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "cdf")]
-#[pyo3(signature = (x, df, loc = 0.0, scale = 1.0))]
-pub fn cdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
-    cdf(x, df, loc, scale)
+#[pyo3(signature = (x, df, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(x, df, loc=0.0, scale=1.0)")]
+pub fn cdf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, x, df, loc, scale, cdf)
 }
 
 /// # sf
@@ -549,9 +674,10 @@ pub fn cdf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "sf")]
-#[pyo3(signature = (x, df, loc = 0.0, scale = 1.0))]
-pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
-    sf(x, df, loc, scale)
+#[pyo3(signature = (x, df, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(x, df, loc=0.0, scale=1.0)")]
+pub fn sf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, x, df, loc, scale, sf)
 }
 
 /// # ppf
@@ -601,9 +727,10 @@ pub fn sf_py(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 /// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 #[pyfunction(name = "ppf")]
-#[pyo3(signature = (q, df, loc = 0.0, scale = 1.0))]
-pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
-    ppf(q, df, loc, scale)
+#[pyo3(signature = (q, df, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(q, df, loc=0.0, scale=1.0)")]
+pub fn ppf_py(py: Python<'_>, q: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, q, df, loc, scale, ppf)
 }
 
 /// # isf
@@ -657,9 +784,10 @@ pub fn ppf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "isf")]
-#[pyo3(signature = (q, df, loc = 0.0, scale = 1.0))]
-pub fn isf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
-    isf(q, df, loc, scale)
+#[pyo3(signature = (q, df, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(q, df, loc=0.0, scale=1.0)")]
+pub fn isf_py(py: Python<'_>, q: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, q, df, loc, scale, isf)
 }
 
 /// # median
@@ -706,9 +834,10 @@ pub fn isf_py(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Median](https://en.wikipedia.org/wiki/Median)
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 #[pyfunction(name = "median")]
-#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
-pub fn median_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
-    median(df, loc, scale)
+#[pyo3(signature = (df, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(df, loc=0.0, scale=1.0)")]
+pub fn median_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, df, loc, scale, median)
 }
 
 /// # mean
@@ -750,9 +879,10 @@ pub fn median_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
 /// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
 #[pyfunction(name = "mean")]
-#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
-pub fn mean_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
-    mean(df, loc, scale)
+#[pyo3(signature = (df, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(df, loc=0.0, scale=1.0)")]
+pub fn mean_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, df, loc, scale, mean)
 }
 
 /// # var
@@ -794,9 +924,10 @@ pub fn mean_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
 /// * [Variance](https://en.wikipedia.org/wiki/Variance)
 #[pyfunction(name = "var")]
-#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
-pub fn var_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
-    var(df, loc, scale)
+#[pyo3(signature = (df, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(df, loc=0.0, scale=1.0)")]
+pub fn var_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, df, loc, scale, var)
 }
 
 /// # std
@@ -839,9 +970,10 @@ pub fn var_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)
 /// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
 #[pyfunction(name = "std")]
-#[pyo3(signature = (df, loc = 0.0, scale = 1.0))]
-pub fn std_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
-    std(df, loc, scale)
+#[pyo3(signature = (df, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(df, loc=0.0, scale=1.0)")]
+pub fn std_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, df, loc, scale, std)
 }
 
 /// # interval
@@ -889,9 +1021,10 @@ pub fn std_py(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 /// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
 /// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 #[pyfunction(name = "interval")]
-#[pyo3(signature = (confidence, df, loc = 0.0, scale = 1.0))]
-pub fn interval_py(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> {
-    interval(confidence, df, loc, scale)
+#[pyo3(signature = (confidence, df, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(confidence, df, loc=0.0, scale=1.0)")]
+pub fn interval_py(py: Python<'_>, confidence: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4_pair(py, confidence, df, loc, scale, interval)
 }
 
 //-----------------------------------------------------------------------------#
@@ -910,4 +1043,102 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(std_py, m)?)?;
     m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGINS
+//-----------------------------------------------------------------------------#
+#[derive(Deserialize)]
+struct RvsKwargs {
+    random_state: Option<i64>,
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_rvs_expr(inputs: &[Series], kwargs: RvsKwargs) -> PolarsResult<Series> {
+    // Drawn once per call, so an unseeded expression is still random even when Polars
+    // calls the plugin once per streaming morsel. A seeded one keys off `inputs[3]`,
+    // the row index, so the split does not matter.
+    let base_seed: u64 = kwargs
+        .random_state
+        .map(|s: i64| s as u64)
+        .unwrap_or_else(|| fastrand::u64(..));
+    broadcast4_series(
+        inputs[0].name().as_str(),
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        &inputs[3],
+        move |df: f64, loc: f64, scale: f64, index: u64| rvs_at(df, loc, scale, base_seed, index),
+    )
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_pdf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], pdf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_cdf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], cdf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_sf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], sf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_ppf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], ppf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_isf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], isf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_median_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], median)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_mean_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], mean)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_var_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], var)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_std_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], std)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_interval_low_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(
+        inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3],
+        |confidence: f64, df: f64, loc: f64, scale: f64| {
+            if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+                return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+            }
+            ppf((1.0 - confidence) / 2.0, df, loc, scale)
+        },
+    )
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_chi2_interval_high_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(
+        inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3],
+        |confidence: f64, df: f64, loc: f64, scale: f64| {
+            if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+                return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+            }
+            isf((1.0 - confidence) / 2.0, df, loc, scale)
+        },
+    )
 }

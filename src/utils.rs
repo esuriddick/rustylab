@@ -2124,3 +2124,51 @@ pub fn rvs_gamma(a: f64, loc: f64, scale: f64, size: usize, random_state: Option
     // Output(s)
     return Ok(result);
 }
+
+/// One gamma draw, keyed by `index` rather than by position in a stream.
+///
+/// The value depends only on this row's own `(a, loc, scale, base_seed, index)`, so it
+/// survives however Polars decides to split, reorder or slice the column - and it does
+/// split: under the streaming engine an elementwise plugin is called once per morsel,
+/// out of order. `splitmix64` is a bijection, so distinct indices give distinct,
+/// decorrelated seeds.
+///
+/// This is deliberately *not* the seeding `rvs_gamma` uses, which walks one sequential
+/// stream per `CHUNK_SIZE` chunk. That stream is only well defined when `a`, `loc` and
+/// `scale` are constant down the whole column - which the expression form does not
+/// require - so seed reproducibility holds *within* each form, never across them.
+pub fn rvs_gamma_at(a: f64, loc: f64, scale: f64, base_seed: u64, index: u64) -> PMFResult<f64> {
+    // Input(s)
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale < 0.0 || !(scale.is_finite()) {
+        return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
+    }
+
+    // Engine
+    // The `scale == 0.0` branch mirrors `rvs_gamma`: a degenerate scale is answered
+    // without touching the generator at all.
+    if scale == 0.0 {
+        return Ok(loc);
+    }
+
+    let mut rng: Rng = Rng::with_seed(splitmix64(base_seed ^ splitmix64(index)));
+    let sample: f64 = if a == 1.0 {
+        -rng.f64().max(f64::MIN_POSITIVE).ln()
+    } else if a < 1.0 {
+        let boosted: f64 = marsaglia_tsang_gamma(a + 1.0, &mut rng);
+        let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
+        boosted * u.powf(1.0 / a)
+    } else {
+        marsaglia_tsang_gamma(a, &mut rng)
+    };
+
+    // Output(s)
+    return Ok(sample.mul_add(scale, loc));
+}
