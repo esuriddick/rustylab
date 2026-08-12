@@ -322,31 +322,28 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 /// ```
 ///
 /// ## Polars
-/// Unlike every other function in this module, `p` and `loc` are scalars here:
-/// `size` already says how many variates to draw, so a Series-valued parameter would
-/// be a second, conflicting way to spell the same thing. To draw one variate per row
-/// of a frame - each with that row's own `p` and `loc` - use the expression
-/// form, where the frame supplies the length:
+/// Unlike every other function in this module, `p` and `loc` are scalars here: `size`
+/// already says how many variates to draw, so a Series-valued parameter would be a second,
+/// conflicting way to spell the same thing. To draw one variate per row of a frame - each
+/// with that row's own `p` and `loc` - use the expression form, where the frame supplies
+/// the length:
 ///
 /// ```python
 /// >>> import polars as pl
 /// >>> from rustylab import expr
-///
 /// >>> (pl.LazyFrame({"p": [0.25, 0.5, 0.75, 1.0]})
 /// ...     .with_columns(draw = expr.stats.bernoulli.rvs("p", random_state = 123))
 /// ...     .collect())
 /// ```
 ///
-/// `bernoulli.rvs` and `expr.stats.bernoulli.rvs` do **not** produce the same values for the same `random_state`, and
-/// cannot be made to. The function `bernoulli.rvs` walks one sequential stream per `CHUNK_SIZE`
-/// chunk, so the j-th variate is unreachable without first drawing and discarding the `j % CHUNK_SIZE`
-/// before it; the expression keys each draw off the row index instead, so that the result
-/// survives however Polars splits, reorders or slices the column. Seed reproducibility holds *within* each form, never across them.
+/// `bernoulli.rvs` and `expr.stats.bernoulli.rvs` do **not** produce the same values for the same
+/// `random_state`, and cannot be made to. The function `bernoulli.rvs` walks one sequential stream
+/// per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding
+/// the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that
+/// the result survives however Polars splits, reorders or slices the column. Seed reproducibility
+/// holds *within* each form, never across them.
 ///
-/// Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each
-/// group, so every group silently receives the same draws — with or without a
-/// `random_state`. Pass a global identifier through the expression's `index` argument,
-/// for instance a column added by `with_row_index()` before grouping, to avoid it.
+/// Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
 ///
 /// ```python
 /// import polars as pl
@@ -363,15 +360,16 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 /// │ A    ┆ 0.5 ┆ 1    │
 /// │ A    ┆ 0.5 ┆ 0    │
 /// │ A    ┆ 0.5 ┆ 1    │
-/// │ B    ┆ 0.5 ┆ 0    │   ← site B is a carbon copy of site A
+/// │ B    ┆ 0.5 ┆ 0    │  ← site B is a carbon copy of site A
 /// │ B    ┆ 0.5 ┆ 1    │
 /// │ B    ┆ 0.5 ┆ 0    │
 /// │ B    ┆ 0.5 ┆ 1    │
 /// └──────┴─────┴──────┘
 /// ```
 ///
-/// `group_by().agg()` does the same thing — `A → [0, 1, 0, 1]`, `B → [0, 1, 0, 1]`. Two
-/// sites you meant to simulate independently are perfectly correlated, and nothing errors.
+/// `group_by().agg()` does the same thing — `A` and `B` both receive `[0, 1, 0, 1]`.
+/// Two sites you meant to simulate independently are perfectly correlated, and nothing
+/// errors.
 ///
 /// In order to fix this, add a global row index before grouping and pass it as `index`:
 ///
@@ -389,7 +387,7 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 /// │ 1   ┆ A    ┆ 0.5 ┆ 1    │
 /// │ 2   ┆ A    ┆ 0.5 ┆ 0    │
 /// │ 3   ┆ A    ┆ 0.5 ┆ 1    │
-/// │ 4   ┆ B    ┆ 0.5 ┆ 1    │   ← independent now
+/// │ 4   ┆ B    ┆ 0.5 ┆ 1    │  ← independent now
 /// │ 5   ┆ B    ┆ 0.5 ┆ 0    │
 /// │ 6   ┆ B    ┆ 0.5 ┆ 1    │
 /// │ 7   ┆ B    ┆ 0.5 ┆ 0    │
@@ -402,13 +400,11 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 /// df.with_row_index("row").group_by("site", maintain_order=True).agg(
 ///     draws = expr.stats.bernoulli.rvs("p", random_state=404, index="row")
 /// )
-/// # A → [0, 1, 0, 1]
-/// # B → [1, 0, 1, 0]
 /// ```
 ///
 /// Because the index rides along with the row, grouping order stops mattering entirely.
-/// Shuffling the frame before the `over` and sorting back gives
-/// `[0, 1, 0, 1, 1, 0, 1, 0]` — bit-identical to the ungrouped result.
+/// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
+/// the ungrouped one.
 ///
 /// ## References
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)

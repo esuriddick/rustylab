@@ -636,14 +636,14 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// │ A    ┆ 3.0 ┆ 2    │
 /// │ A    ┆ 3.0 ┆ 3    │
 /// │ A    ┆ 3.0 ┆ 2    │
-/// │ B    ┆ 3.0 ┆ 4    │   ← site B is a carbon copy of site A
+/// │ B    ┆ 3.0 ┆ 4    │  ← site B is a carbon copy of site A
 /// │ B    ┆ 3.0 ┆ 2    │
 /// │ B    ┆ 3.0 ┆ 3    │
 /// │ B    ┆ 3.0 ┆ 2    │
 /// └──────┴─────┴──────┘
 /// ```
 ///
-/// `group_by().agg()` does the same thing — `A → [4, 2, 3, 2]`, `B → [4, 2, 3, 2]`.
+/// `group_by().agg()` does the same thing — `A` and `B` both receive `[4, 2, 3, 2]`.
 /// Two sites you meant to simulate independently are perfectly correlated, and nothing
 /// errors.
 ///
@@ -663,7 +663,7 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// │ 1   ┆ A    ┆ 3.0 ┆ 2    │
 /// │ 2   ┆ A    ┆ 3.0 ┆ 3    │
 /// │ 3   ┆ A    ┆ 3.0 ┆ 2    │
-/// │ 4   ┆ B    ┆ 3.0 ┆ 1    │   ← independent now
+/// │ 4   ┆ B    ┆ 3.0 ┆ 1    │  ← independent now
 /// │ 5   ┆ B    ┆ 3.0 ┆ 4    │
 /// │ 6   ┆ B    ┆ 3.0 ┆ 2    │
 /// │ 7   ┆ B    ┆ 3.0 ┆ 4    │
@@ -676,13 +676,11 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// df.with_row_index("row").group_by("site", maintain_order=True).agg(
 ///     draws = expr.stats.poisson.rvs("mu", random_state=404, index="row")
 /// )
-/// # A → [4, 2, 3, 2]
-/// # B → [1, 4, 2, 4]
 /// ```
 ///
 /// Because the index rides along with the row, grouping order stops mattering entirely.
-/// Shuffling the frame before the `over` and sorting back gives
-/// `[4, 2, 3, 2, 1, 4, 2, 4]` — bit-identical to the ungrouped result.
+/// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
+/// the ungrouped one.
 /// 
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)

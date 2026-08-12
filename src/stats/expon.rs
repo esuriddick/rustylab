@@ -428,7 +428,7 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// └──────┴──────┴─────────────┘
 /// ```
 ///
-/// `group_by().agg()` does the same thing — `A → [2.576714, 3.06795, 2.257617, 2.64554]`, `B → [2.576714, 3.06795, 2.257617, 2.64554]`.
+/// `group_by().agg()` does the same thing — `A` and `B` both receive `[2.576714, 3.06795, 2.257617, 2.64554]`.
 /// Two sites you meant to simulate independently are perfectly correlated, and nothing
 /// errors.
 ///
@@ -441,18 +441,18 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// ```
 ///
 /// ```
-/// ┌──────┬──────┬─────────────┐
-/// │ site ┆ loc  ┆  draw       │
-/// ╞══════╪══════╪═════════════╡
-/// │ A    ┆  2   ┆  2.576714   │
-/// │ A    ┆  2   ┆  3.06795    │
-/// │ A    ┆  2   ┆  2.257617   │
-/// │ A    ┆  2   ┆  2.64554    │
-/// │ B    ┆  2   ┆  2.31593    │  ← independent now
-/// │ B    ┆  2   ┆  2.130126   │
-/// │ B    ┆  2   ┆  2.3231     │
-/// │ B    ┆  2   ┆  3.860292   │
-/// └──────┴──────┴─────────────┘
+/// ┌─────┬──────┬──────┬─────────────┐
+/// │ row ┆ site ┆ loc  ┆  draw       │
+/// ╞═════╪══════╪══════╪═════════════╡
+/// │ 0   ┆ A    ┆  2   ┆  2.576714   │
+/// │ 1   ┆ A    ┆  2   ┆  3.06795    │
+/// │ 2   ┆ A    ┆  2   ┆  2.257617   │
+/// │ 3   ┆ A    ┆  2   ┆  2.64554    │
+/// │ 4   ┆ B    ┆  2   ┆  2.31593    │  ← independent now
+/// │ 5   ┆ B    ┆  2   ┆  2.130126   │
+/// │ 6   ┆ B    ┆  2   ┆  2.3231     │
+/// │ 7   ┆ B    ┆  2   ┆  3.860292   │
+/// └─────┴──────┴──────┴─────────────┘
 /// ```
 ///
 /// And for `agg`, with `with_row_index` before the `group_by`:
@@ -461,13 +461,11 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// df.with_row_index("row").group_by("site", maintain_order=True).agg(
 ///     draws = expr.stats.expon.rvs("loc", random_state=404, index="row")
 /// )
-/// # A → [2.576714, 3.06795, 2.257617, 2.64554]
-/// # B → [2.31593, 2.130126, 2.3231, 3.860292]
 /// ```
 ///
 /// Because the index rides along with the row, grouping order stops mattering entirely.
-/// Shuffling the frame before the `over` and sorting back gives
-/// `[2.576714, 3.06795, 2.257617, 2.64554, 2.31593, 2.130126, 2.3231, 3.860292]` — bit-identical to the ungrouped result.
+/// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
+/// the ungrouped one.
 ///
 /// ## References
 /// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)

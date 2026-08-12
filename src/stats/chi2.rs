@@ -481,7 +481,7 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 /// └──────┴─────┴─────────────┘
 /// ```
 ///
-/// `group_by().agg()` does the same thing — `A → [0.593028, 2.773804, 1.059635, 2.223198]`, `B → [0.593028, 2.773804, 1.059635, 2.223198]`.
+/// `group_by().agg()` does the same thing — `A` and `B` both receive `[0.593028, 2.773804, 1.059635, 2.223198]`.
 /// Two sites you meant to simulate independently are perfectly correlated, and nothing
 /// errors.
 ///
@@ -494,18 +494,18 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 /// ```
 ///
 /// ```
-/// ┌──────┬─────┬─────────────┐
-/// │ site ┆ df  ┆ draw        │
-/// ╞══════╪═════╪═════════════╡
-/// │ A    ┆  2  ┆  0.593028   │
-/// │ A    ┆  2  ┆  2.773804   │
-/// │ A    ┆  2  ┆  1.059635   │
-/// │ A    ┆  2  ┆  2.223198   │
-/// │ B    ┆  2  ┆  4.653194   │  ← independent now
-/// │ B    ┆  2  ┆  0.693274   │
-/// │ B    ┆  2  ┆  2.174506   │
-/// │ B    ┆  2  ┆  0.521189   │
-/// └──────┴─────┴─────────────┘
+/// ┌─────┬──────┬─────┬─────────────┐
+/// │ row ┆ site ┆ df  ┆ draw        │
+/// ╞═════╪══════╪═════╪═════════════╡
+/// │ 0   ┆ A    ┆  2  ┆  0.593028   │
+/// │ 1   ┆ A    ┆  2  ┆  2.773804   │
+/// │ 2   ┆ A    ┆  2  ┆  1.059635   │
+/// │ 3   ┆ A    ┆  2  ┆  2.223198   │
+/// │ 4   ┆ B    ┆  2  ┆  4.653194   │  ← independent now
+/// │ 5   ┆ B    ┆  2  ┆  0.693274   │
+/// │ 6   ┆ B    ┆  2  ┆  2.174506   │
+/// │ 7   ┆ B    ┆  2  ┆  0.521189   │
+/// └─────┴──────┴─────┴─────────────┘
 /// ```
 ///
 /// And for `agg`, with `with_row_index` before the `group_by`:
@@ -514,13 +514,11 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 /// df.with_row_index("row").group_by("site", maintain_order=True).agg(
 ///     draws = expr.stats.chi2.rvs("df", random_state=404, index="row")
 /// )
-/// # A → [0.593028, 2.773804, 1.059635, 2.223198]
-/// # B → [4.653194, 0.693274, 2.174506, 0.521189]
 /// ```
 ///
 /// Because the index rides along with the row, grouping order stops mattering entirely.
-/// Shuffling the frame before the `over` and sorting back gives
-/// `[0.593028, 2.773804, 1.059635, 2.223198, 4.653194, 0.693274, 2.174506, 0.521189]` — bit-identical to the ungrouped result.
+/// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
+/// the ungrouped one.
 /// 
 /// ## References
 /// * [Chi-Squared Distribution](https://en.wikipedia.org/wiki/Chi-squared_distribution)

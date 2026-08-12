@@ -737,40 +737,36 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 /// ```
 ///
 /// ## Polars
-/// Unlike every other function in this module, `n`, `p` and `loc` are scalars here:
-/// `size` already says how many variates to draw, so a Series-valued parameter would
-/// be a second, conflicting way to spell the same thing. To draw one variate per row
-/// of a frame - each with that row's own `n`, `p` and `loc` - use the expression
-/// form, where the frame supplies the length:
+/// Unlike every other function in this module, `n`, `p` and `loc` are scalars here: `size`
+/// already says how many variates to draw, so a Series-valued parameter would be a second,
+/// conflicting way to spell the same thing. To draw one variate per row of a frame - each
+/// with that row's own `n`, `p` and `loc` - use the expression form, where the frame supplies
+/// the length:
 ///
 /// ```python
 /// >>> import polars as pl
 /// >>> from rustylab import expr
-///
 /// >>> (pl.LazyFrame({"n": [20, 50], "p": [0.1, 0.5]})
 /// ...     .with_columns(draw = expr.stats.binom.rvs("n", "p", random_state = 123))
 /// ...     .collect())
 /// ```
 ///
-/// `binom.rvs` and `expr.stats.binom.rvs` do **not** produce the same values for the same `random_state`, and
-/// cannot be made to. The function `binom.rvs` walks one sequential stream per `CHUNK_SIZE`
-/// chunk; the expression keys each draw off the row index instead, so that the result
-/// survives however Polars splits, reorders or slices the column. Both samplers
-/// reject, so the j-th variate of a stream is unreachable without first drawing the
-/// j-1 before it. Seed reproducibility holds *within* each form, never across them.
+/// `binom.rvs` and `expr.stats.binom.rvs` do **not** produce the same values for the same
+/// `random_state`, and cannot be made to. The function `binom.rvs` walks one sequential stream
+/// per `CHUNK_SIZE` chunk; the expression keys each draw off the row index instead, so that the
+/// result survives however Polars splits, reorders or slices the column. Both samplers reject, so
+/// the j-th variate of a stream is unreachable without first drawing the j-1 before it. Seed
+/// reproducibility holds *within* each form, never across them.
 ///
-/// Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each
-/// group, so every group silently receives the same draws — with or without a
-/// `random_state`. Pass a global identifier through the expression's `index` argument,
-/// for instance a column added by `with_row_index()` before grouping, to avoid it.
-/// 
+/// Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+///
 /// ```python
 /// import polars as pl
 /// from rustylab import expr
 /// df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "n": [20]*8, "p": [0.3]*8})
 /// df.with_columns(draw = expr.stats.binom.rvs("n", "p", random_state=42).over("site"))
 /// ```
-/// 
+///
 /// ```
 /// ┌──────┬─────┬─────┬──────┐
 /// │ site ┆ n   ┆ p   ┆ draw │
@@ -779,24 +775,25 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 /// │ A    ┆ 20  ┆ 0.3 ┆ 8    │
 /// │ A    ┆ 20  ┆ 0.3 ┆ 7    │
 /// │ A    ┆ 20  ┆ 0.3 ┆ 6    │
-/// │ B    ┆ 20  ┆ 0.3 ┆ 7    │   ← site B is a carbon copy of site A
+/// │ B    ┆ 20  ┆ 0.3 ┆ 7    │  ← site B is a carbon copy of site A
 /// │ B    ┆ 20  ┆ 0.3 ┆ 8    │
 /// │ B    ┆ 20  ┆ 0.3 ┆ 7    │
 /// │ B    ┆ 20  ┆ 0.3 ┆ 6    │
 /// └──────┴─────┴─────┴──────┘
 /// ```
-/// 
-/// `group_by().agg()` does the same thing — `A → [7, 8, 7, 6]`, `B → [7, 8, 7, 6]`. Two
-/// sites you meant to simulate independently are perfectly correlated, and nothing errors.
-/// 
+///
+/// `group_by().agg()` does the same thing — `A` and `B` both receive `[7, 8, 7, 6]`.
+/// Two sites you meant to simulate independently are perfectly correlated, and nothing
+/// errors.
+///
 /// In order to fix this, add a global row index before grouping and pass it as `index`:
-/// 
+///
 /// ```python
 /// df.with_row_index("row").with_columns(
 ///     draw = expr.stats.binom.rvs("n", "p", random_state=42, index="row").over("site")
 /// )
 /// ```
-/// 
+///
 /// ```
 /// ┌─────┬──────┬─────┬─────┬──────┐
 /// │ row ┆ site ┆ n   ┆ p   ┆ draw │
@@ -805,26 +802,24 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 /// │ 1   ┆ A    ┆ 20  ┆ 0.3 ┆ 8    │
 /// │ 2   ┆ A    ┆ 20  ┆ 0.3 ┆ 7    │
 /// │ 3   ┆ A    ┆ 20  ┆ 0.3 ┆ 6    │
-/// │ 4   ┆ B    ┆ 20  ┆ 0.3 ┆ 8    │   ← independent now
+/// │ 4   ┆ B    ┆ 20  ┆ 0.3 ┆ 8    │  ← independent now
 /// │ 5   ┆ B    ┆ 20  ┆ 0.3 ┆ 6    │
 /// │ 6   ┆ B    ┆ 20  ┆ 0.3 ┆ 9    │
 /// │ 7   ┆ B    ┆ 20  ┆ 0.3 ┆ 4    │
 /// └─────┴──────┴─────┴─────┴──────┘
 /// ```
-/// 
+///
 /// And for `agg`, with `with_row_index` before the `group_by`:
-/// 
+///
 /// ```python
 /// df.with_row_index("row").group_by("site", maintain_order=True).agg(
 ///     draws = expr.stats.binom.rvs("n", "p", random_state=42, index="row")
 /// )
-/// # A → [7, 8, 7, 6]
-/// # B → [8, 6, 9, 4]
 /// ```
-/// 
+///
 /// Because the index rides along with the row, grouping order stops mattering entirely.
-/// Shuffling the frame before the `over` and sorting back gives
-/// `[7, 8, 7, 6, 8, 6, 9, 4]` — bit-identical to the ungrouped result.
+/// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
+/// the ungrouped one.
 /// 
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)

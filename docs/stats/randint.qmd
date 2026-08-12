@@ -80,7 +80,7 @@ df.with_columns(draw = expr.stats.randint.rvs("low", "high", random_state=404).o
 └──────┴─────┴──────┴──────┘
 ```
 
-`group_by().agg()` does the same thing — `A → [7, 3, 6, 4]`, `B → [7, 3, 6, 4]`. Two sites you meant to simulate independently are perfectly correlated, and nothing errors.
+`group_by().agg()` does the same thing — `A` and `B` both receive `[7, 3, 6, 4]`. Two sites you meant to simulate independently are perfectly correlated, and nothing errors.
 
 In order to fix this, add a global row index before grouping and pass it as `index`:
 
@@ -98,7 +98,7 @@ df.with_row_index("row").with_columns(
 │ 1   ┆ A    ┆  2  ┆  8   ┆  3   │
 │ 2   ┆ A    ┆  2  ┆  8   ┆  6   │
 │ 3   ┆ A    ┆  2  ┆  8   ┆  4   │
-│ 4   ┆ B    ┆  2  ┆  8   ┆  2   │   ← independent now
+│ 4   ┆ B    ┆  2  ┆  8   ┆  2   │  ← independent now
 │ 5   ┆ B    ┆  2  ┆  8   ┆  6   │
 │ 6   ┆ B    ┆  2  ┆  8   ┆  4   │
 │ 7   ┆ B    ┆  2  ┆  8   ┆  7   │
@@ -111,11 +111,9 @@ And for `agg`, with `with_row_index` before the `group_by`:
 df.with_row_index("row").group_by("site", maintain_order=True).agg(
     draws = expr.stats.randint.rvs("low", "high", random_state=404, index="row")
 )
-# A → [7, 3, 6, 4]
-# B → [2, 6, 4, 7]
 ```
 
-Because the index rides along with the row, grouping order stops mattering entirely. Shuffling the frame before the `over` and sorting back gives `[7, 3, 6, 4, 2, 6, 4, 7]` — bit-identical to the ungrouped result.
+Because the index rides along with the row, grouping order stops mattering entirely. Shuffling the frame before the `over` and sorting back gives a result bit-identical to the ungrouped one.
 
 **References**
 

@@ -75,14 +75,14 @@ df.with_columns(draw = expr.stats.bernoulli.rvs("p", random_state=404).over("sit
 │ A    ┆ 0.5 ┆ 1    │
 │ A    ┆ 0.5 ┆ 0    │
 │ A    ┆ 0.5 ┆ 1    │
-│ B    ┆ 0.5 ┆ 0    │   ← site B is a carbon copy of site A
+│ B    ┆ 0.5 ┆ 0    │  ← site B is a carbon copy of site A
 │ B    ┆ 0.5 ┆ 1    │
 │ B    ┆ 0.5 ┆ 0    │
 │ B    ┆ 0.5 ┆ 1    │
 └──────┴─────┴──────┘
 ```
 
-`group_by().agg()` does the same thing — `A → [0, 1, 0, 1]`, `B → [0, 1, 0, 1]`. Two sites you meant to simulate independently are perfectly correlated, and nothing errors.
+`group_by().agg()` does the same thing — `A` and `B` both receive `[0, 1, 0, 1]`. Two sites you meant to simulate independently are perfectly correlated, and nothing errors.
 
 In order to fix this, add a global row index before grouping and pass it as `index`:
 
@@ -100,7 +100,7 @@ df.with_row_index("row").with_columns(
 │ 1   ┆ A    ┆ 0.5 ┆ 1    │
 │ 2   ┆ A    ┆ 0.5 ┆ 0    │
 │ 3   ┆ A    ┆ 0.5 ┆ 1    │
-│ 4   ┆ B    ┆ 0.5 ┆ 1    │   ← independent now
+│ 4   ┆ B    ┆ 0.5 ┆ 1    │  ← independent now
 │ 5   ┆ B    ┆ 0.5 ┆ 0    │
 │ 6   ┆ B    ┆ 0.5 ┆ 1    │
 │ 7   ┆ B    ┆ 0.5 ┆ 0    │
@@ -113,11 +113,9 @@ And for `agg`, with `with_row_index` before the `group_by`:
 df.with_row_index("row").group_by("site", maintain_order=True).agg(
     draws = expr.stats.bernoulli.rvs("p", random_state=404, index="row")
 )
-# A → [0, 1, 0, 1]
-# B → [1, 0, 1, 0]
 ```
 
-Because the index rides along with the row, grouping order stops mattering entirely. Shuffling the frame before the `over` and sorting back gives `[0, 1, 0, 1, 1, 0, 1, 0]` — bit-identical to the ungrouped result.
+Because the index rides along with the row, grouping order stops mattering entirely. Shuffling the frame before the `over` and sorting back gives a result bit-identical to the ungrouped one.
 
 **References**
 
