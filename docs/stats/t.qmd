@@ -44,6 +44,79 @@ A Polars Series of length `size` containing independent Student's t-distributed 
 [2.7817783718359705]
 ```
 
+**Polars**
+
+Unlike every other function in this module, `df`, `loc` and `scale` are scalars here: `size` already says how many variates to draw, so a Series-valued parameter would be a second, conflicting way to spell the same thing. To draw one variate per row of a frame - each with that row's own `df`, `loc` and `scale` - use the expression form, where the frame supplies the length:
+
+```python
+>>> import polars as pl
+>>> from rustylab import expr
+>>> (pl.LazyFrame({"df": [1, 2, 3, 10]})
+...     .with_columns(draw = expr.stats.t.rvs("df", random_state = 123))
+...     .collect())
+```
+
+`t.rvs` and `expr.stats.t.rvs` do **not** produce the same values for the same `random_state`, and cannot be made to. The function `t.rvs` walks one sequential stream per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that the result survives however Polars splits, reorders or slices the column. Seed reproducibility holds *within* each form, never across them.
+
+Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+
+```python
+import polars as pl
+from rustylab import expr
+df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "df": [10]*8})
+df.with_columns(draw = expr.stats.t.rvs("df", random_state=404).over("site"))
+```
+
+```
+┌──────┬─────┬─────────────┐
+│ site ┆ df  ┆ draw        │
+╞══════╪═════╪═════════════╡
+│ A    ┆ 10  ┆  -0.677674  │
+│ A    ┆ 10  ┆  1.016564   │
+│ A    ┆ 10  ┆  -1.185349  │
+│ A    ┆ 10  ┆  0.738919   │
+│ B    ┆ 10  ┆  -0.677674  │  ← site B is a carbon copy of site A
+│ B    ┆ 10  ┆  1.016564   │
+│ B    ┆ 10  ┆  -1.185349  │
+│ B    ┆ 10  ┆  0.738919   │
+└──────┴─────┴─────────────┘
+```
+
+`group_by().agg()` does the same thing — `A` and `B` both receive `[-0.677674, 1.016564, -1.185349, 0.738919]`. Two sites you meant to simulate independently are perfectly correlated, and nothing errors.
+
+In order to fix this, add a global row index before grouping and pass it as `index`:
+
+```python
+df.with_row_index("row").with_columns(
+    draw = expr.stats.t.rvs("df", random_state=404, index="row").over("site")
+)
+```
+
+```
+┌─────┬──────┬─────┬─────────────┐
+│ row ┆ site ┆ df  ┆ draw        │
+╞═════╪══════╪═════╪═════════════╡
+│ 0   ┆ A    ┆ 10  ┆  -0.677674  │
+│ 1   ┆ A    ┆ 10  ┆  1.016564   │
+│ 2   ┆ A    ┆ 10  ┆  -1.185349  │
+│ 3   ┆ A    ┆ 10  ┆  0.738919   │
+│ 4   ┆ B    ┆ 10  ┆  0.287753   │  ← independent now
+│ 5   ┆ B    ┆ 10  ┆  -0.456251  │
+│ 6   ┆ B    ┆ 10  ┆  0.67775    │
+│ 7   ┆ B    ┆ 10  ┆  -1.416797  │
+└─────┴──────┴─────┴─────────────┘
+```
+
+And for `agg`, with `with_row_index` before the `group_by`:
+
+```python
+df.with_row_index("row").group_by("site", maintain_order=True).agg(
+    draws = expr.stats.t.rvs("df", random_state=404, index="row")
+)
+```
+
+Because the index rides along with the row, grouping order stops mattering entirely. Shuffling the frame before the `over` and sorting back gives a result bit-identical to the ungrouped one.
+
 **References**
 
 * [Student's t Distribution](https://en.wikipedia.org/wiki/Student%27s_t-distribution)
@@ -185,7 +258,7 @@ The value of the SF at `x` for a Student's t-distribution with `df` degrees of f
 * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 * [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
 
-#### Percent-Point Function [ppf(q, loc = 0, scale = 1)]
+#### Percent-Point Function [ppf(q, df, loc = 0, scale = 1)]
 
 **Description**
 
@@ -234,7 +307,7 @@ The value `x` such that `P(X ≤ x) = q` for a Student's t-distribution with deg
 * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
 
-#### Inverse Survival Function [isf(q, loc = 0, scale = 1)]
+#### Inverse Survival Function [isf(q, df, loc = 0, scale = 1)]
 
 **Description**
 
