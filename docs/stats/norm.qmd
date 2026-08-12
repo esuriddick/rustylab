@@ -43,6 +43,79 @@ A Polars Series of length `size` containing independent normal random variates w
 [3.7252089622665348]
 ```
 
+**Polars**
+
+Unlike every other function in this module, `loc` and `scale` are scalars here: `size` already says how many variates to draw, so a Series-valued parameter would be a second, conflicting way to spell the same thing. To draw one variate per row of a frame - each with that row's own `loc` and `scale` - use the expression form, where the frame supplies the length:
+
+```python
+>>> import polars as pl
+>>> from rustylab import expr
+>>> (pl.LazyFrame({"loc": [1, 2, 3, 10]})
+...     .with_columns(draw = expr.stats.norm.rvs("loc", random_state = 123))
+...     .collect())
+```
+
+`norm.rvs` and `expr.stats.norm.rvs` do **not** produce the same values for the same `random_state`, and cannot be made to. The function `norm.rvs` walks one sequential stream per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that the result survives however Polars splits, reorders or slices the column. Seed reproducibility holds *within* each form, never across them.
+
+Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+
+```python
+import polars as pl
+from rustylab import expr
+df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "loc": [2]*8})
+df.with_columns(draw = expr.stats.norm.rvs("loc", random_state=404).over("site"))
+```
+
+```
+┌──────┬──────┬────────────┐
+│ site ┆ loc  ┆  draw      │
+╞══════╪══════╪════════════╡
+│ A    ┆  2   ┆  1.357147  │
+│ A    ┆  2   ┆  2.887091  │
+│ A    ┆  2   ┆  0.836713  │
+│ A    ┆  2   ┆  2.735981  │
+│ B    ┆  2   ┆  1.357147  │  ← site B is a carbon copy of site A
+│ B    ┆  2   ┆  2.887091  │
+│ B    ┆  2   ┆  0.836713  │
+│ B    ┆  2   ┆  2.735981  │
+└──────┴──────┴────────────┘
+```
+
+`group_by().agg()` does the same thing — `A` and `B` both receive `[1.357147, 2.887091, 0.836713, 2.735981]`. Two sites you meant to simulate independently are perfectly correlated, and nothing errors.
+
+In order to fix this, add a global row index before grouping and pass it as `index`:
+
+```python
+df.with_row_index("row").with_columns(
+    draw = expr.stats.norm.rvs("loc", random_state=404, index="row").over("site")
+)
+```
+
+```
+┌──────┬──────┬────────────┐
+│ site ┆ loc  ┆  draw      │
+╞══════╪══════╪════════════╡
+│ A    ┆  2   ┆  1.357147  │
+│ A    ┆  2   ┆  2.887091  │
+│ A    ┆  2   ┆  0.836713  │
+│ A    ┆  2   ┆  2.735981  │
+│ B    ┆  2   ┆  2.294413  │  ← independent now
+│ B    ┆  2   ┆  1.670794  │
+│ B    ┆  2   ┆  2.488133  │
+│ B    ┆  2   ┆  0.929031  │
+└──────┴──────┴────────────┘
+```
+
+And for `agg`, with `with_row_index` before the `group_by`:
+
+```python
+df.with_row_index("row").group_by("site", maintain_order=True).agg(
+    draws = expr.stats.norm.rvs("loc", random_state=404, index="row")
+)
+```
+
+Because the index rides along with the row, grouping order stops mattering entirely. Shuffling the frame before the `over` and sorting back gives a result bit-identical to the ungrouped one.
+
 **References**
 
 * [Normal Distribution](https://en.wikipedia.org/wiki/Normal_distribution)
@@ -240,7 +313,7 @@ The value `x` such that `P(X ≤ x) = q` for a normal distribution with mean `lo
 * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 
-#### Inverse Survival Function [q, loc = 0.0, scale = 1.0]
+#### Inverse Survival Function [isf(q, loc = 0, scale = 1)]
 
 **Description**
 
