@@ -927,7 +927,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// * `scale` — Standard deviation (σ) of the distribution (default: 1).
 ///
 /// ## Returns
-/// The value `x` such that `P(X > x) = q`. Returns `+∞` when `q = 0` and `-∞` when `q = 1`.
+/// The value `x` such that `P(X > x) = q` for a normal distribution with mean `loc` and
+/// standard deviation `scale`. Returns `+∞` when `q = 0` and `-∞` when `q = 1`.
 ///
 /// ## Examples
 /// ```
