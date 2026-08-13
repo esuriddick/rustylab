@@ -12,8 +12,7 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 use polars::prelude::*;
 use serde::Deserialize;
 use core::f64::{NAN};
-use crate::utils::gammainc_with_lg;
-use crate::special::lgamma::lgamma;
+use crate::utils::{gammainc_with_lg, lgamma_dd};
 
 //-----------------------------------------------------------------------------#
 // ---- LOWER INCOMPLETE GAMMA FUNCTION
@@ -36,7 +35,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
     }
 
     // Engine
-    let lgamma_s:f64 = lgamma(s)?;
+    let lgamma_s: (f64, f64) = lgamma_dd(s);
     let result: f64 = gammainc_with_lg(s, x, regularized, lgamma_s)?;
 
     // Output(s)
@@ -70,13 +69,13 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 /// 
 /// >>> sp.gammainc(0.1, 0.5)
-/// 0.9414024458901326
+/// 0.9414024458901336
 ///
 /// >>> sp.gammainc(5, 1000)
 /// 1.0
 ///
 /// >>> sp.gammainc(1.5, 2.5)
-/// 0.8282028557032658
+/// 0.8282028557032667
 /// ```
 /// 
 /// ## References

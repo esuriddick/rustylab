@@ -34,27 +34,27 @@ class TestChi2Examples:
     def test_cdf(self):
         assert rl.chi2.cdf(2.0, 2) == 0.6321205588285577
         assert rl.chi2.cdf(3.0, 4) == 0.4421745996289254
-        assert rl.chi2.cdf(5.0, 3, 1.0, 2.0) == 0.4275932955291196
+        assert rl.chi2.cdf(5.0, 3, 1.0, 2.0) == 0.4275932955291201
  
     def test_sf(self):
         assert rl.chi2.sf(2.0, 2) == 0.36787944117144245
         assert rl.chi2.sf(3.0, 4) == 0.5578254003710745
-        assert rl.chi2.sf(5.0, 3, 1.0, 2.0) == 0.5724067044708795
+        assert rl.chi2.sf(5.0, 3, 1.0, 2.0) == 0.5724067044708798
  
     def test_ppf(self):
         assert rl.chi2.ppf(0.5, 2) == 1.3862943611198906
         assert rl.chi2.ppf(0.95, 4) == 9.487729036781156
-        assert rl.chi2.ppf(0.5, 3, 1.0, 2.0) == 5.7319477687506835
+        assert rl.chi2.ppf(0.5, 3, 1.0, 2.0) == 5.731947768750677
  
     def test_isf(self):
         assert rl.chi2.isf(0.05, 4) == 9.487729036781158
-        assert rl.chi2.isf(1e-12, 3) == 58.91975568320215
-        assert rl.chi2.isf(0.5, 3, 1.0, 2.0) == 5.731947768750683
+        assert rl.chi2.isf(1e-12, 3) == 58.919755683202155
+        assert rl.chi2.isf(0.5, 3, 1.0, 2.0) == 5.731947768750676
  
     def test_median(self):
         assert rl.chi2.median(2.0) == 1.3862943611198906
         assert rl.chi2.median(4.0) == 3.356693980033321
-        assert rl.chi2.median(3.0, 1.0, 2.0) == 5.7319477687506835
+        assert rl.chi2.median(3.0, 1.0, 2.0) == 5.731947768750677
  
     def test_mean(self):
         assert rl.chi2.mean(2.0) == 2.0
@@ -72,9 +72,9 @@ class TestChi2Examples:
         assert rl.chi2.std(3.0, 1.0, 2.0) == 4.898979485566356
  
     def test_interval(self):
-        assert rl.chi2.interval(0.95, 4.0) == (0.4844185570879301, 11.143286781877794)
+        assert rl.chi2.interval(0.95, 4.0) == (0.48441855708793, 11.143286781877794)
         assert rl.chi2.interval(0.99, 10.0, 2.0, 1.0) == (4.15585648130464, 27.18817957197117)
-        assert rl.chi2.interval(0.90, 3.0, 0.0, 2.0) == (0.7036926354985432, 15.629455806502355)
+        assert rl.chi2.interval(0.90, 3.0, 0.0, 2.0) == (0.7036926354985426, 15.62945580650236)
 
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT

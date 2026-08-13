@@ -129,13 +129,13 @@ If `regularized = False`, it returns the value of the non-regularized lower inco
 >>> from rustylab import special as sp
 
 >>> sp.gammainc(0.1, 0.5)
-0.9414024458901326
+0.9414024458901336
 
 >>> sp.gammainc(5, 1000)
 1.0
 
 >>> sp.gammainc(1.5, 2.5)
-0.8282028557032658
+0.8282028557032667
 ```
 
 **References**
@@ -183,13 +183,13 @@ If `regularized = False`, it returns the value of the non-regularized upper inco
 >>> from rustylab import special as sp
 
 >>> sp.gammaincc(0.1, 0.5)
-0.058597554109866445
+0.05859755410986649
 
 >>> sp.gammaincc(5, 1000)
 0.0
 
 >>> sp.gammaincc(1.5, 2.5)
-0.17179714429673326
+0.17179714429673343
 ```
 
 **References**
@@ -236,10 +236,10 @@ The value `x` within `[0; ∞)` such that `gammainc(a, x) == y`, as a `f64`.
 1.6783469900166605
 
 >>> sp.gammaincinv(0.5, 0.9)
-1.3527717270477055
+1.3527717270477053
 
 >>> sp.gammaincinv(3, 1e-06)
-0.01825428296327929
+0.018254282963279293
 ```
 
 **References**
@@ -285,10 +285,10 @@ The value `x` within `[0; ∞)` such that `gammaincc(a, x) == y`, as a `f64`.
 1.6783469900166605
 
 >>> sp.gammainccinv(0.5, 0.1)
-1.352771727047705
+1.3527717270477049
 
 >>> sp.gammainccinv(3, 1e-06)
-19.12916818860484
+19.129168188604844
 ```
 
 **References**

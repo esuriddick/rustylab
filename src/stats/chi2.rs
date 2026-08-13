@@ -135,7 +135,7 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
         // Interior z > 0.
         // The χ²(k) density is ½·g(z/2; k/2) with g the Gamma(k/2, 1) density, so
-        //   f(z) = exp(log_prefactor(a, z/2)) / z
+        // f(z) = exp(log_prefactor_dd(a, z/2)) / z
         // and `- ln z` folds the ½ in exactly. `log_prefactor_dd` keeps its residual on
         // both of its branches, so the exponent is never squeezed through a single f64 -
         // which is what used to cap the density at |ln f|·ε, ~170 ulp at ln f ≈ -341.
@@ -628,7 +628,7 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// 0.4421745996289254
 ///
 /// >>> chi2.cdf(5.0, 3, 1.0, 2.0)
-/// 0.4275932955291196
+/// 0.4275932955291201
 /// ```
 ///
 /// ## References
@@ -677,7 +677,7 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// 0.5578254003710745
 ///
 /// >>> chi2.sf(5.0, 3, 1.0, 2.0)
-/// 0.5724067044708795
+/// 0.5724067044708798
 /// ```
 ///
 /// ## References
@@ -730,7 +730,7 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// 9.487729036781156
 ///
 /// >>> chi2.ppf(0.5, 3, 1.0, 2.0)
-/// 5.7319477687506835
+/// 5.731947768750677
 /// ```
 ///
 /// ## References
@@ -784,10 +784,10 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// 9.487729036781158
 ///
 /// >>> chi2.isf(1e-12, 3)
-/// 58.91975568320215
+/// 58.919755683202155
 ///
 /// >>> chi2.isf(0.5, 3, 1.0, 2.0)
-/// 5.731947768750683
+/// 5.731947768750676
 /// ```
 ///
 /// ## References
@@ -837,7 +837,7 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// 3.356693980033321
 ///
 /// >>> chi2.median(3.0, 1.0, 2.0)
-/// 5.7319477687506835
+/// 5.731947768750677
 /// ```
 ///
 /// ## References
@@ -1018,13 +1018,13 @@ pub fn std_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> P
 /// >>> from rustylab.stats import chi2
 ///
 /// >>> chi2.interval(0.95, 4.0)
-/// (0.4844185570879301, 11.143286781877794)
+/// (0.48441855708793, 11.143286781877794)
 ///
 /// >>> chi2.interval(0.99, 10.0, 2.0, 1.0)
 /// (4.15585648130464, 27.18817957197117)
 ///
 /// >>> chi2.interval(0.90, 3.0, 0.0, 2.0)
-/// (0.7036926354985432, 15.629455806502355)
+/// (0.7036926354985426, 15.62945580650236)
 /// ```
 ///
 /// ## References

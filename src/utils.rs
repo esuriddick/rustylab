@@ -956,12 +956,10 @@ fn stirling_corr_dd(s: f64) -> (f64, f64) {
     dd_add(lead, (tail, 0.0))
 }
 
-// `log_prefactor` with nothing rounded to a single f64 until the caller exponentiates:
-//   ln( x^s·e^(-x)/Γ(s) ) = s·ln(x) - x - lnΓ(s)
+// ln( x^s·e^(-x)/Γ(s) ) = s·ln(x) - x - lnΓ(s), as an unevaluated pair, with nothing
+// rounded to a single f64 until the caller exponentiates.
 //
-// Same two regimes as `log_prefactor`, and the `x < 32` guard is load-bearing for the
-// same reason: at x ≪ s the reduced t → -1 and 1 + t loses all relative precision.
-//
+// Two regimes, and the `x < 32` guard is load-bearing.
 // NOTE: on the naive branch the ceiling is `lgamma_s` itself. Held in one f64 it carries
 // up to ulp(lnΓ(32))/2 ≈ 5.5e-15 of representation error, i.e. ~42 ulp of density
 // (measured). Going below that needs a double-double lnΓ fed in here, not a dd wrapper
@@ -980,6 +978,44 @@ pub fn log_prefactor_dd(s: f64, x: f64, lgamma_s: (f64, f64)) -> (f64, f64) {
     let l1pmx: (f64, f64) = dd_add(dd_ln(dd_add((1.0, 0.0), t)), dd_neg(t));
 
     dd_add(dd_mul((s, 0.0), l1pmx), stirling_corr_dd(s))
+}
+
+// lnΓ(s) as an unevaluated pair, for s > 0.
+//
+//   lnΓ(s) = lnΓ(z) − ln( s(s+1)···(z−1) ),   z = s + n ≥ 32
+//   lnΓ(z) = (z − ½)·ln z − z + ½·ln 2π + stirlerr(z)
+//
+// The reduction to z ≥ 32 does double duty: it is where the Stirling series is accurate
+// to ~3e-17 absolute (≤ 0.14 ulp of density, measured), and it keeps `cloader_stirlerr`
+// out of its `n <= 15` table branch, which indexes `SFE[n as usize]` and is therefore
+// only valid at integer arguments.
+//
+// Every factor is formed as `two_sum(s, k)` from the original `s` and an integer counter,
+// never by accumulating `z += 1.0`: fl(3.7) + 1 ≠ fl(4.7), and after ~30 factors that
+// drift is worth ~64 ulp of density.
+pub fn lgamma_dd(s: f64) -> (f64, f64) {
+    // Argument reduction
+    let mut n: u32 = 0;
+    while s + (n as f64) < 32.0 {
+        n += 1;
+    }
+
+    let mut prod: (f64, f64) = (1.0, 0.0);
+    for k in 0..n {
+        prod = dd_mul(prod, two_sum(s, k as f64)); // Exact factor s + k
+    }
+    let z: (f64, f64) = two_sum(s, n as f64); // Exact z = s + n
+
+    // (z − ½)·ln z − z + ½·ln 2π + stirlerr(z)
+    let mut r: (f64, f64) = dd_add(dd_mul(dd_add(z, (-0.5, 0.0)), dd_ln(z)), dd_neg(z));
+    r = dd_add(r, (0.5 * LN_2PI, 0.5 * LN_2PI_LO)); // Exact - halving
+    r = dd_add(r, (cloader_stirlerr(z.0), 0.0));
+
+    if n == 0 {
+        r
+    } else {
+        dd_add(r, dd_neg(dd_ln(prod)))
+    }
 }
 
 //-----------------------------------------------------------------------------#
@@ -1120,35 +1156,9 @@ pub fn log1pmx(t: f64) -> f64 {
     }
 }
 
-// Computes `ln( x^s · e^(-x) / Γ(s) ) = s·ln(x) - x - lnΓ(s)` without
-// catastrophic cancellation when `s` and `x` are both large and close.
-pub fn log_prefactor(s: f64, x: f64, lgamma_s: f64) -> f64 {
-    // For moderate sizes of s and x, the direct form is fine.
-    if s < 32.0 || x < 32.0 {
-        s.mul_add(x.ln(), -x) - lgamma_s
-    } else {
-        // s·ln(x) - x - lnΓ(s)
-        //   = s·ln(x/s) + (s - x) + [s·ln(s) - lnΓ(s) - s]
-        //   = s·log1pmx((x - s)/s) + stirling_corr
-        let t: f64 = (x - s) / s;
-        let inv_s: f64 = 1.0 / s;
-        let inv_s2: f64 = inv_s * inv_s;
- 
-        // stirling_corr = -½(ln2π - ln s) - 1/(12s) + 1/(360 s³) - 1/(1260 s⁵) + 1/(1680 s⁷)
-        let stirling_corr: f64 = -0.5 * (LN_2PI - s.ln())
-            - inv_s / 12.0
-            + inv_s * inv_s2 / 360.0
-            - inv_s * inv_s2 * inv_s2 / 1260.0
-            + inv_s * inv_s2 * inv_s2 * inv_s2 / 1680.0
-            - inv_s * inv_s2 * inv_s2 * inv_s2 * inv_s2 / 1188.0;
- 
-        s.mul_add(log1pmx(t), stirling_corr)
-    }
-}
-
 // Regularized upper incomplete gamma `Q(s, x)` via DLMF 8.7.3, computed
 // directly (no `1 - P`). 
-pub fn igamc_series(s: f64, x: f64, lgamma_s: f64) -> PMFResult<f64> {
+pub fn igamc_series(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<f64> {
     let logx: f64 = x.ln();
  
     // 1 - x^s/Γ(1+s), via expm1 so the (small) exponent doesn't cancel.
@@ -1169,21 +1179,31 @@ pub fn igamc_series(s: f64, x: f64, lgamma_s: f64) -> PMFResult<f64> {
     }
  
     // prefactor x^s/Γ(s) = exp(s·ln x − lnΓ(s))
-    let pref: f64 = s.mul_add(logx, -lgamma_s).exp();
+    let pref: f64 = s.mul_add(logx, -lgamma_s.0).exp();
     Ok(term1 - pref * sum)
 }
 
-pub fn gammainc_engine(s: f64, x: f64, lgamma_s: f64) -> PMFResult<(f64, f64)> {
+pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, f64)> {
     // x == 0  =>  P(s, 0) = 0. The prefactor is unused by callers at x = 0
     // (the density there is 0), so a sentinel is returned.
     if x == 0.0 {
         return Ok((0.0, NEG_INFINITY));
     }
- 
+
     // Shared, cancellation-free prefactor — computed once, reused by both the
     // series/continued-fraction value and (by the caller) the density.
-    let log_pref: f64 = log_prefactor(s, x, lgamma_s);
-    let pref: f64 = log_pref.exp();
+    // The residual has to survive to the exponentiation: `pref` scales every branch
+    // below, and exp() of a single f64 exponent is capped at |log_pref|·ε - over 1200
+    // ulp at the far end of the (s, x) range.
+    let log_pref_dd: (f64, f64) = log_prefactor_dd(s, x, lgamma_s);
+    let log_pref: f64 = log_pref_dd.0;
+
+    let e: f64 = log_pref.exp();
+    let pref: f64 = if e > 0.0 && e.is_finite() {
+        e.mul_add(log_pref_dd.1, e) // e·(1 + lo) = exp(hi + lo)
+    } else {
+        e // Under/overflowed: the residual cannot be applied, and is worth nothing there
+    };
  
     let result: f64 = if x <= s + 1.0 {
         // Series expansion for the lower incomplete gamma (x <= s + 1).
@@ -1267,19 +1287,19 @@ pub fn gammainc_engine(s: f64, x: f64, lgamma_s: f64) -> PMFResult<(f64, f64)> {
     return Ok((result, log_pref))
 }
 
-pub fn gammainc_with_lg(s: f64, x: f64, regularized: bool, lgamma_s: f64) -> PMFResult<f64> {
+pub fn gammainc_with_lg(s: f64, x: f64, regularized: bool, lgamma_s: (f64, f64)) -> PMFResult<f64> {
     let (result, _log_pref) = gammainc_engine(s, x, lgamma_s)?;
- 
+
     if regularized {
         return Ok(result);
     } else if result <= 0.0 {
         return Ok(0.0);
     } else {
-        return Ok((result.ln() + lgamma_s).exp());
+        return Ok((result.ln() + lgamma_s.0).exp());
     }
 }
 
-pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: f64) -> PMFResult<(f64, f64)> {
+pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, f64)> {
     // x == 0  =>  Q(s, 0) = 1. The prefactor is unused by callers at x = 0
     // (the density there is 0), so a sentinel is returned.
     if x == 0.0 {
@@ -1288,8 +1308,18 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: f64) -> PMFResult<(f64, f64)> 
 
     // Shared, cancellation-free prefactor — computed once, reused by both the
     // series/continued-fraction value and (by the caller) the density.
-    let log_pref: f64 = log_prefactor(s, x, lgamma_s);
-    let pref: f64 = log_pref.exp();
+    // The residual has to survive to the exponentiation: `pref` scales every branch
+    // below, and exp() of a single f64 exponent is capped at |log_pref|·ε - over 1200
+    // ulp at the far end of the (s, x) range.
+    let log_pref_dd: (f64, f64) = log_prefactor_dd(s, x, lgamma_s);
+    let log_pref: f64 = log_pref_dd.0;
+
+    let e: f64 = log_pref.exp();
+    let pref: f64 = if e > 0.0 && e.is_finite() {
+        e.mul_add(log_pref_dd.1, e) // e·(1 + lo) = exp(hi + lo)
+    } else {
+        e // Under/overflowed: the residual cannot be applied, and is worth nothing there
+    };
 
     let result: f64 = if x <= 1.1 {
         // Direct upper-tail series (DLMF 8.7.3) — avoids forming 1 - P where
@@ -1377,7 +1407,7 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: f64) -> PMFResult<(f64, f64)> 
     Ok((result, log_pref))
 }
 
-pub fn gammaincc_with_lg(s: f64, x: f64, regularized: bool, lgamma_s: f64) -> PMFResult<f64> {
+pub fn gammaincc_with_lg(s: f64, x: f64, regularized: bool, lgamma_s: (f64, f64)) -> PMFResult<f64> {
     let (result, _log_pref) = gammaincc_engine(s, x, lgamma_s)?;
  
     if regularized {
@@ -1385,7 +1415,7 @@ pub fn gammaincc_with_lg(s: f64, x: f64, regularized: bool, lgamma_s: f64) -> PM
     } else if result <= 0.0 {
         return Ok(0.0);
     } else {
-        return Ok((result.ln() + lgamma_s).exp());
+        return Ok((result.ln() + lgamma_s.0).exp());
     }
 }
 

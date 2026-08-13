@@ -202,7 +202,7 @@ The value of the CDF at `x` for a gamma distribution with shape `a`, location `l
 0.26424111765711533
 
 >>> gamma.cdf(3.0, 4.0)
-0.3527681112177688
+0.3527681112177687
 
 >>> gamma.cdf(5.0, 3.0, 1.0, 2.0)
 0.3233235838169365
@@ -341,10 +341,10 @@ The value `x` such that `P(X > x) = q` for a gamma distribution with shape `a`, 
 >>> from rustylab.stats import gamma
 
 >>> gamma.isf(0.05, 4.0)
-7.753656527932726
+7.753656527932727
 
 >>> gamma.isf(1e-12, 3.0)
-34.052374190075696
+34.05237419007569
 
 >>> gamma.isf(0.5, 3.0, 1.0, 2.0)
 6.348120627447122
@@ -568,13 +568,13 @@ A tuple `(L, U)` representing the lower and upper bounds of the central confiden
 >>> from rustylab.stats import gamma
 
 >>> gamma.interval(0.95, 4.0)
-(1.089865373626325, 8.767273069742323)
+(1.089865373626325, 8.767273069742325)
 
 >>> gamma.interval(0.99, 10.0, 2.0, 1.0)
 (5.716922131467118, 21.998423156469322)
 
 >>> gamma.interval(0.90, 3.0, 0.0, 2.0)
-(1.6353828943279065, 12.591587243743982)
+(1.6353828943279067, 12.59158724374398)
 ```
 
 **References**

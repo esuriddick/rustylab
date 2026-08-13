@@ -82,24 +82,24 @@ class TestExamples:
         assert rl.lgamma(30) == 71.25703896716801
  
     def test_gammainc(self):
-        assert rl.gammainc(0.1, 0.5) == 0.9414024458901326
+        assert rl.gammainc(0.1, 0.5) == 0.9414024458901336
         assert rl.gammainc(5, 1000) == 1.0
-        assert rl.gammainc(1.5, 2.5) == 0.8282028557032658
+        assert rl.gammainc(1.5, 2.5) == 0.8282028557032667
  
     def test_gammaincc(self):
-        assert rl.gammaincc(0.1, 0.5) == 0.058597554109866445
+        assert rl.gammaincc(0.1, 0.5) == 0.05859755410986649
         assert rl.gammaincc(5, 1000) == 0.0
-        assert rl.gammaincc(1.5, 2.5) == 0.17179714429673326
+        assert rl.gammaincc(1.5, 2.5) == 0.17179714429673343
  
     def test_gammaincinv(self):
         assert rl.gammaincinv(2, 0.5) == 1.6783469900166605
-        assert rl.gammaincinv(0.5, 0.9) == 1.3527717270477055
-        assert rl.gammaincinv(3, 1e-06) == 0.01825428296327929
+        assert rl.gammaincinv(0.5, 0.9) == 1.3527717270477053
+        assert rl.gammaincinv(3, 1e-06) == 0.018254282963279293
  
     def test_gammainccinv(self):
         assert rl.gammainccinv(2, 0.5) == 1.6783469900166605
-        assert rl.gammainccinv(0.5, 0.1) == 1.352771727047705
-        assert rl.gammainccinv(3, 1e-06) == 19.12916818860484
+        assert rl.gammainccinv(0.5, 0.1) == 1.3527717270477049
+        assert rl.gammainccinv(3, 1e-06) == 19.129168188604844
 
 #-----------------------------------------------------------------------------#
 # ---- GAMMA(x)

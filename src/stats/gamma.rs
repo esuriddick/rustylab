@@ -141,7 +141,7 @@ pub fn pdf(x: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         }
 
         // Interior z > 0.
-        // f(z) = exp(log_prefactor(a, z)) / z
+        // f(z) = exp(log_prefactor_dd(a, z)) / z
         // `log_prefactor_dd` keeps its residual on both branches, so the exponent is
         // never squeezed through a single f64 - which is what used to cap the density
         // at |ln f|·ε, 909 ulp at (a = 500, z = 50).
@@ -619,7 +619,7 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// 0.26424111765711533
 ///
 /// >>> gamma.cdf(3.0, 4.0)
-/// 0.3527681112177688
+/// 0.3527681112177687
 ///
 /// >>> gamma.cdf(5.0, 3.0, 1.0, 2.0)
 /// 0.3233235838169365
@@ -768,10 +768,10 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// >>> from rustylab.stats import gamma
 ///
 /// >>> gamma.isf(0.05, 4.0)
-/// 7.753656527932726
+/// 7.753656527932727
 ///
 /// >>> gamma.isf(1e-12, 3.0)
-/// 34.052374190075696
+/// 34.05237419007569
 ///
 /// >>> gamma.isf(0.5, 3.0, 1.0, 2.0)
 /// 6.348120627447122
@@ -998,13 +998,13 @@ pub fn std_py(py: Python<'_>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// >>> from rustylab.stats import gamma
 ///
 /// >>> gamma.interval(0.95, 4.0)
-/// (1.089865373626325, 8.767273069742323)
+/// (1.089865373626325, 8.767273069742325)
 ///
 /// >>> gamma.interval(0.99, 10.0, 2.0, 1.0)
 /// (5.716922131467118, 21.998423156469322)
 ///
 /// >>> gamma.interval(0.90, 3.0, 0.0, 2.0)
-/// (1.6353828943279065, 12.591587243743982)
+/// (1.6353828943279067, 12.59158724374398)
 /// ```
 ///
 /// ## References

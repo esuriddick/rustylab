@@ -33,7 +33,7 @@ class TestGammaExamples:
  
     def test_cdf(self):
         assert rl.gamma.cdf(1.0, 2.0) == 0.26424111765711533
-        assert rl.gamma.cdf(3.0, 4.0) == 0.3527681112177688
+        assert rl.gamma.cdf(3.0, 4.0) == 0.3527681112177687
         assert rl.gamma.cdf(5.0, 3.0, 1.0, 2.0) == 0.3233235838169365
  
     def test_sf(self):
@@ -47,8 +47,8 @@ class TestGammaExamples:
         assert rl.gamma.ppf(0.5, 3.0, 1.0, 2.0) == 6.348120627447122
  
     def test_isf(self):
-        assert rl.gamma.isf(0.05, 4.0) == 7.753656527932726
-        assert rl.gamma.isf(1e-12, 3.0) == 34.052374190075696
+        assert rl.gamma.isf(0.05, 4.0) == 7.753656527932727
+        assert rl.gamma.isf(1e-12, 3.0) == 34.05237419007569
         assert rl.gamma.isf(0.5, 3.0, 1.0, 2.0) == 6.348120627447122
  
     def test_median(self):
@@ -72,9 +72,9 @@ class TestGammaExamples:
         assert rl.gamma.std(3.0, 1.0, 2.0) == 3.4641016151377544
  
     def test_interval(self):
-        assert rl.gamma.interval(0.95, 4.0) == (1.089865373626325, 8.767273069742323)
+        assert rl.gamma.interval(0.95, 4.0) == (1.089865373626325, 8.767273069742325)
         assert rl.gamma.interval(0.99, 10.0, 2.0, 1.0) == (5.716922131467118, 21.998423156469322)
-        assert rl.gamma.interval(0.90, 3.0, 0.0, 2.0) == (1.6353828943279065, 12.591587243743982)
+        assert rl.gamma.interval(0.90, 3.0, 0.0, 2.0) == (1.6353828943279067, 12.59158724374398)
 
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT

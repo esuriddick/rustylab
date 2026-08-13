@@ -12,8 +12,7 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 use polars::prelude::*;
 use core::f64::{EPSILON, INFINITY, NAN};
 use crate::constants::LN_MIN_SUBNORMAL;
-use crate::special::lgamma::lgamma;
-use crate::utils::{gammainc_engine, gammaincc_engine};
+use crate::utils::{gammainc_engine, gammaincc_engine, lgamma_dd};
 
 //-----------------------------------------------------------------------------#
 // ---- INVERSE OF THE COMPLEMENTED REGULARIZED INCOMPLETE GAMMA FUNCTION
@@ -55,9 +54,9 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
  
     else {
         // ln Γ(a) — reused by both the density and the tail seed.
-        let ln_gamma_a: f64 = lgamma(a)?;
+        let ln_gamma_a: (f64, f64) = lgamma_dd(a);
  
-        let ln_x0: f64 = ((-y).ln_1p() + ln_gamma_a + a.ln()) / a;
+        let ln_x0: f64 = ((-y).ln_1p() + ln_gamma_a.0 + a.ln()) / a;
         if ln_x0 < LN_MIN_SUBNORMAL {
             result = 0.0;
         }
@@ -258,10 +257,10 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
 /// 1.6783469900166605
 ///
 /// >>> sp.gammainccinv(0.5, 0.1)
-/// 1.352771727047705
+/// 1.3527717270477049
 ///
 /// >>> sp.gammainccinv(3, 1e-06)
-/// 19.12916818860484
+/// 19.129168188604844
 /// ```
 ///
 /// ## References
