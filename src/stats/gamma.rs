@@ -3,15 +3,23 @@
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
 use pyo3_polars::PySeries;
+use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
+use crate::utils::{
+    Arg, broadcast3, broadcast3_series, broadcast4, broadcast4_pair, broadcast4_series,
+};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use core::f64::{INFINITY, MIN_POSITIVE};
+use polars::prelude::*;
+use serde::Deserialize;
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
-use crate::utils::{vec_to_pyseries, splitmix64, marsaglia_tsang_gamma};
+use crate::special::{lgamma::lgamma, gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
+use crate::utils::{vec_to_pyseries, splitmix64, marsaglia_tsang_gamma, rvs_gamma_at, log_prefactor, two_sum, two_prod};
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA DISTRIBUTION
@@ -91,6 +99,327 @@ pub fn rvs(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>)
     return Ok(result);
 }
 
+pub fn pdf(x: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(x.is_finite()) {
+        return Err(PMFError::value("Parameter 'x' must be a finite value."));
+    }
+
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = if scale == INFINITY {
+        0.0
+    } else {
+        let z: f64 = (x - loc) / scale;
+
+        // Outside the support: f(x) = 0 for x < loc
+        if z < 0.0 {
+            0.0
+        }
+
+        // Lower boundary z = 0 (ln(z) is singular, handle in closed form)
+        //   f(z) ∝ z^(a - 1)  ⇒  +∞ for a < 1, 1 for a = 1, 0 for a > 1
+        else if z == 0.0 {
+            if a < 1.0 {
+                INFINITY
+            } else if a == 1.0 {
+                1.0 / scale
+            } else {
+                0.0
+            }
+        }
+
+        // Interior z > 0.
+        //
+        // ln f(z) = (a − 1)·ln z − z − lnΓ(a) is carried as an unevaluated double-double
+        // (hi, lo). This matters: exp() of a *single* double cannot beat a relative error
+        // of |ln f|·ε, which at ln f ≈ −700 is already ~300 ulp, so the residual has to
+        // survive as far as the exponentiation.
+        else {
+            let lgamma_a: f64 = lgamma(a)?;
+            let ln_z: f64 = z.ln();
+
+            let (hi, lo): (f64, f64) = if a >= 32.0 && z >= 32.0 {
+                // Both large: a·ln z and z cancel catastrophically, and only the
+                // Stirling / log1pmx route inside `log_prefactor` is safe here. Its own
+                // rounding dominates everything downstream, so there is no residual
+                // worth carrying - see the note in `log_prefactor`.
+                (log_prefactor(a, z, lgamma_a) - ln_z, 0.0)
+            } else {
+                // `log_prefactor` would take its naive branch and produce a·ln z − z,
+                // only for `ln z` to be subtracted straight back off it. Both roundings
+                // then land at the magnitude of a·ln z − z instead of at the magnitude
+                // of the answer.
+                let (p, p_err): (f64, f64) = two_prod(a, ln_z);
+                let (s1, s1_err): (f64, f64) = two_sum(p, -z);
+                let (s2, s2_err): (f64, f64) = two_sum(s1, -lgamma_a);
+                let (s3, s3_err): (f64, f64) = two_sum(s2, -ln_z);
+                (s3, ((p_err + s1_err) + s2_err) + s3_err)
+            };
+
+            let e: f64 = hi.exp();
+
+            // Safeguard: true density underflows the smallest representable positive f64,
+            // or overflows it. Only then is the (lossy) log-space division by `scale`
+            // needed - `ln(scale)` costs up to 71 ulp on its own.
+            if e > MIN_POSITIVE && e.is_finite() {
+                e.mul_add(lo, e) / scale // e·(1 + lo) = exp(hi + lo), with |lo| ≪ 1
+            } else {
+                (hi + lo - scale.ln()).exp()
+            }
+        }
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn cdf(x: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(x.is_finite()) {
+        return Err(PMFError::value("Parameter 'x' must be a finite value."));
+    }
+
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let z: f64 = (x - loc) / scale; // Standardised variable (scale == ∞ ⇒ z = 0)
+
+    //   F(x) = P(a, z)  (regularised lower incomplete gamma)
+    let result: f64 = if z <= 0.0 {
+        0.0
+    } else {
+        gammainc(a, z, true)?
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn sf(x: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(x.is_finite()) {
+        return Err(PMFError::value("Parameter 'x' must be a finite value."));
+    }
+
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let z: f64 = (x - loc) / scale; // Standardised variable (scale == ∞ ⇒ z = 0)
+
+    //   S(x) = Q(a, z)  (regularised upper incomplete gamma)
+    let result: f64 = if z <= 0.0 {
+        1.0
+    } else {
+        gammaincc(a, z, true)?
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn ppf(q: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(q >= 0.0 && q <= 1.0) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    //   F(x) = P(a, z) = q  ⇒  z = P⁻¹(a, q)  ⇒  x = loc + scale·P⁻¹(a, q)
+    let result: f64 = if q == 0.0 {
+        loc            // Lower boundary of the support [loc, +∞)
+    } else if q == 1.0 || scale == INFINITY {
+        INFINITY
+    } else {
+        scale.mul_add(gammaincinv(a, q)?, loc)
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn isf(q: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if !(q >= 0.0 && q <= 1.0) {
+        return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
+    }
+
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    //   S(x) = Q(a, z) = q  ⇒  z = Q⁻¹(a, q)  ⇒  x = loc + scale·Q⁻¹(a, q)
+    //   The upper-tail probability q is fed straight into the inverse complemented incomplete
+    //   gamma, so no (1 − q) is ever formed and deep upper-tail quantiles keep full precision.
+    let result: f64 = if q == 1.0 {
+        loc            // Lower boundary of the support [loc, +∞): S(loc) = 1
+    } else if q == 0.0 || scale == INFINITY {
+        INFINITY
+    } else {
+        scale.mul_add(gammainccinv(a, q)?, loc)
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn median(a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = ppf(0.5, a, loc, scale)?;
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn mean(a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    //   E[X] = loc + scale·a  (the standard gamma has mean a)
+    let result: f64 = a.mul_add(scale, loc);
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn var(a: f64, _loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = (a * scale) * scale;
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn std(a: f64, _loc: f64, scale: f64) -> PMFResult<f64> {
+    // Input(s)
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let result: f64 = scale * a.sqrt();
+
+    // Output(s)
+    return Ok(result);
+}
+
+pub fn interval(confidence: f64, a: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> {
+    // Input(s)
+    if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+        return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+    }
+
+    if a <= 0.0 || !(a.is_finite()) {
+        return Err(PMFError::value("Parameter 'a' must be > 0 and finite."));
+    }
+
+    if !(loc.is_finite()) {
+        return Err(PMFError::value("Parameter 'loc' must be a finite value."));
+    }
+
+    if scale <= 0.0 || scale.is_nan() {
+        return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
+    }
+
+    // Engine
+    let lower_q: f64 = (1.0 - confidence) / 2.0;
+    let lower: f64 = ppf(lower_q, a, loc, scale)?;
+    let upper: f64 = isf(lower_q, a, loc, scale)?;
+    let result: (f64, f64) = (lower, upper);
+
+    // Output(s)
+    return Ok(result);
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
@@ -135,6 +464,91 @@ pub fn rvs(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>)
 /// [14.02255661278178]
 /// ```
 ///
+/// ## Polars
+/// Unlike every other function in this module, `a`, `loc` and `scale` are scalars here: `size`
+/// already says how many variates to draw, so a Series-valued parameter would be a second,
+/// conflicting way to spell the same thing. To draw one variate per row of a frame - each
+/// with that row's own `a`, `loc` and `scale` - use the expression form, where the frame supplies
+/// the length:
+///
+/// ```python
+/// >>> import polars as pl
+/// >>> from rustylab import expr
+/// >>> (pl.LazyFrame({"a": [0.5, 1.0, 2.0, 10.0]})
+/// ...     .with_columns(draw = expr.stats.gamma.rvs("a", random_state = 123))
+/// ...     .collect())
+/// ```
+///
+/// `gamma.rvs` and `expr.stats.gamma.rvs` do **not** produce the same values for the same
+/// `random_state`, and cannot be made to. The function `gamma.rvs` walks one sequential stream
+/// per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding
+/// the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that
+/// the result survives however Polars splits, reorders or slices the column. Seed reproducibility
+/// holds *within* each form, never across them.
+///
+/// Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+///
+/// ```python
+/// import polars as pl
+/// from rustylab import expr
+/// df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "a": [2.0]*8})
+/// df.with_columns(draw = expr.stats.gamma.rvs("a", random_state=404).over("site"))
+/// ```
+///
+/// ```
+/// ┌──────┬─────┬─────────────┐
+/// │ site ┆ a   ┆ draw        │
+/// ╞══════╪═════╪═════════════╡
+/// │ A    ┆ 2.0 ┆  0.966878   │
+/// │ A    ┆ 2.0 ┆  3.094233   │
+/// │ A    ┆ 2.0 ┆  0.570787   │
+/// │ A    ┆ 2.0 ┆  2.808807   │
+/// │ B    ┆ 2.0 ┆  0.966878   │  ← site B is a carbon copy of site A
+/// │ B    ┆ 2.0 ┆  3.094233   │
+/// │ B    ┆ 2.0 ┆  0.570787   │
+/// │ B    ┆ 2.0 ┆  2.808807   │
+/// └──────┴─────┴─────────────┘
+/// ```
+///
+/// `group_by().agg()` does the same thing — `A` and `B` both receive `[0.966878, 3.094233, 0.570787, 2.808807]`.
+/// Two sites you meant to simulate independently are perfectly correlated, and nothing
+/// errors.
+///
+/// In order to fix this, add a global row index before grouping and pass it as `index`:
+///
+/// ```python
+/// df.with_row_index("row").with_columns(
+///     draw = expr.stats.gamma.rvs("a", random_state=404, index="row").over("site")
+/// )
+/// ```
+///
+/// ```
+/// ┌─────┬──────┬─────┬─────────────┐
+/// │ row ┆ site ┆ a   ┆ draw        │
+/// ╞═════╪══════╪═════╪═════════════╡
+/// │ 0   ┆ A    ┆ 2.0 ┆  0.966878   │
+/// │ 1   ┆ A    ┆ 2.0 ┆  3.094233   │
+/// │ 2   ┆ A    ┆ 2.0 ┆  0.570787   │
+/// │ 3   ┆ A    ┆ 2.0 ┆  2.808807   │
+/// │ 4   ┆ B    ┆ 2.0 ┆  2.076377   │  ← independent now
+/// │ 5   ┆ B    ┆ 2.0 ┆  1.276766   │
+/// │ 6   ┆ B    ┆ 2.0 ┆  2.379605   │
+/// │ 7   ┆ B    ┆ 2.0 ┆  0.631136   │
+/// └─────┴──────┴─────┴─────────────┘
+/// ```
+///
+/// And for `agg`, with `with_row_index` before the `group_by`:
+///
+/// ```python
+/// df.with_row_index("row").group_by("site", maintain_order=True).agg(
+///     draws = expr.stats.gamma.rvs("a", random_state=404, index="row")
+/// )
+/// ```
+///
+/// Because the index rides along with the row, grouping order stops mattering entirely.
+/// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
+/// the ungrouped one.
+/// 
 /// ## References
 /// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
 /// * [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
@@ -145,19 +559,600 @@ pub fn rvs_py(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u6
     return Ok(vec_to_pyseries("gamma", result));
 }
 
+/// # pdf
+/// Computes the Probability Density Function (PDF) of the gamma distribution,
+/// parameterized by shape (`a`), location (`loc`), and scale (`scale`).
+///
+/// The gamma distribution is a continuous probability distribution with support on
+/// `[loc, +∞)`. It generalizes the exponential distribution (`a = 1`) and the chi-squared
+/// distribution (`a = df/2`, `scale = 2`), and is defined for any real `a > 0`.
+///
+/// ## Mathematical Definition
+/// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the PDF is:
+///
+/// ![gamma.pdf(x, a, loc, scale)](https://latex.codecogs.com/svg.image?f%28x%5Cmid%20a%2Cloc%2Cscale%29%3D%5Cfrac%7B1%7D%7Bscale%5C%2C%5CGamma%28a%29%7D%5C%2Cz%5E%7Ba-1%7De%5E%7B-z%7D%2C%5Cquad%20z%3D%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cge%200)
+///
+/// ## Arguments
+/// * `x` — Evaluation point of the PDF.
+/// * `a` — Shape parameter of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The value of the PDF at `x` for a gamma distribution with shape `a`, location `loc`, and
+/// scale `scale`. Returns `0` for `x < loc`. At the lower boundary `x = loc` the density is
+/// `+∞` for `a < 1`, `1/scale` for `a = 1`, and `0` for `a > 1`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import gamma
+///
+/// >>> gamma.pdf(1.0, 2.0)
+/// 0.36787944117144233
+///
+/// >>> gamma.pdf(3.0, 4.0)
+/// 0.2240418076553878
+///
+/// >>> gamma.pdf(5.0, 3.0, 1.0, 2.0)
+/// 0.1353352832366127
+/// ```
+///
+/// ## References
+/// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+/// * [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
+/// * [Gamma Function](https://en.wikipedia.org/wiki/Gamma_function)
+#[pyfunction(name = "pdf")]
+#[pyo3(signature = (x, a, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(x, a, loc=0.0, scale=1.0)")]
+pub fn pdf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, x, a, loc, scale, pdf)
+}
+
+/// # cdf
+/// Computes the Cumulative Distribution Function (CDF) of the gamma distribution,
+/// parameterized by shape (`a`), location (`loc`), and scale (`scale`).
+///
+/// The CDF gives the probability that a random variable drawn from the distribution is less
+/// than or equal to a value `x`. It is expressed through the regularized lower incomplete
+/// gamma function.
+///
+/// ## Mathematical Definition
+/// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the CDF is:
+///
+/// ![gamma.cdf(x, a, loc, scale)](https://latex.codecogs.com/svg.image?F%28x%5Cmid%20a%2Cloc%2Cscale%29%3D%5Cfrac%7B%5Cint_0%5E%7Bz%7Dt%5E%7Ba-1%7De%5E%7B-t%7D%5C%2Cdt%7D%7B%5CGamma%28a%29%7D%2C%5Cquad%20z%3D%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+///
+/// ## Arguments
+/// * `x` — Evaluation point of the CDF.
+/// * `a` — Shape parameter of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The value of the CDF at `x` for a gamma distribution with shape `a`, location `loc`, and
+/// scale `scale`. Returns `0` for `x ≤ loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import gamma
+///
+/// >>> gamma.cdf(1.0, 2.0)
+/// 0.26424111765711533
+///
+/// >>> gamma.cdf(3.0, 4.0)
+/// 0.3527681112177688
+///
+/// >>> gamma.cdf(5.0, 3.0, 1.0, 2.0)
+/// 0.3233235838169365
+/// ```
+///
+/// ## References
+/// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+/// * [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+#[pyfunction(name = "cdf")]
+#[pyo3(signature = (x, a, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(x, a, loc=0.0, scale=1.0)")]
+pub fn cdf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, x, a, loc, scale, cdf)
+}
+
+/// # sf
+/// Computes the Survival Function (SF) of the gamma distribution, parameterized by shape
+/// (`a`), location (`loc`), and scale (`scale`).
+///
+/// The Survival Function gives the probability that a random variable drawn from the
+/// distribution is **greater than** a value `x`. It is the complement of the CDF and is
+/// expressed through the regularized upper incomplete gamma function.
+///
+/// ## Mathematical Definition
+/// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the SF is:
+///
+/// ![gamma.sf(x, a, loc, scale)](https://latex.codecogs.com/svg.image?S%28x%5Cmid%20a%2Cloc%2Cscale%29%3D1-F%28x%5Cmid%20a%2Cloc%2Cscale%29%3D%5Cfrac%7B%5Cint_%7Bz%7D%5E%7B%5Cinfty%7Dt%5E%7Ba-1%7De%5E%7B-t%7D%5C%2Cdt%7D%7B%5CGamma%28a%29%7D%2C%5Cquad%20z%3D%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+///
+/// ## Arguments
+/// * `x` — Evaluation point of the SF.
+/// * `a` — Shape parameter of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The value of the SF at `x` for a gamma distribution with shape `a`, location `loc`, and
+/// scale `scale`. Returns `1` for `x ≤ loc`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import gamma
+///
+/// >>> gamma.sf(1.0, 2.0)
+/// 0.7357588823428846
+///
+/// >>> gamma.sf(3.0, 4.0)
+/// 0.6472318887822313
+///
+/// >>> gamma.sf(5.0, 3.0, 1.0, 2.0)
+/// 0.6766764161830635
+/// ```
+///
+/// ## References
+/// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+#[pyfunction(name = "sf")]
+#[pyo3(signature = (x, a, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(x, a, loc=0.0, scale=1.0)")]
+pub fn sf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, x, a, loc, scale, sf)
+}
+
+/// # ppf
+/// Computes the Percent-Point Function (PPF), i.e. the inverse of the CDF (quantile function),
+/// of the gamma distribution, parameterized by shape (`a`), location (`loc`), and scale
+/// (`scale`).
+///
+/// The PPF returns the value `x` such that the probability of the distribution being less than
+/// or equal to `x` equals `q`. It is obtained by inverting the regularized lower incomplete
+/// gamma function with respect to its second argument.
+///
+/// ## Mathematical Definition
+/// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the PPF is:
+///
+/// ![gamma.ppf(q, a, loc, scale)](https://latex.codecogs.com/svg.image?x%3DF%5E%7B-1%7D%28q%5Cmid%20a%2Cloc%2Cscale%29%3Dloc%2Bscale%5C%2CP%5E%7B-1%7D%28a%2Cq%29)
+///
+/// Where `P⁻¹` is the inverse of the regularized lower incomplete gamma function.
+///
+/// ## Arguments
+/// * `q` — Target cumulative probability.
+/// * `a` — Shape parameter of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The value `x` such that `P(X ≤ x) = q` for a gamma distribution with shape `a`, location `loc`, and scale
+/// `scale`. Returns `loc` (the lower boundary of the support) for `q = 0` and `+∞` for
+/// `q = 1`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import gamma
+///
+/// >>> gamma.ppf(0.5, 2.0)
+/// 1.6783469900166605
+///
+/// >>> gamma.ppf(0.95, 4.0)
+/// 7.753656527932725
+///
+/// >>> gamma.ppf(0.5, 3.0, 1.0, 2.0)
+/// 6.348120627447122
+/// ```
+///
+/// ## References
+/// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "ppf")]
+#[pyo3(signature = (q, a, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(q, a, loc=0.0, scale=1.0)")]
+pub fn ppf_py(py: Python<'_>, q: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, q, a, loc, scale, ppf)
+}
+
+/// # isf
+/// Computes the Inverse Survival Function (ISF) of the gamma distribution, parameterized by
+/// shape (`a`), location (`loc`), and scale (`scale`).
+///
+/// The ISF returns the value `x` such that the probability of the distribution being **greater
+/// than** `x` equals `q`; it is the inverse of the survival function and the quantile of the
+/// upper tail. It is obtained by inverting the regularized upper incomplete gamma function with
+/// respect to its second argument.
+///
+/// ## Mathematical Definition
+/// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the ISF is:
+///
+/// ![gamma.isf(q, a, loc, scale)](https://latex.codecogs.com/svg.image?x%3DS%5E%7B-1%7D%28q%5Cmid%20a%2Cloc%2Cscale%29%3Dloc%2Bscale%5C%2CQ%5E%7B-1%7D%28a%2Cq%29)
+///
+/// Where `Q⁻¹` is the inverse of the regularized upper incomplete gamma function.
+///
+/// ## Arguments
+/// * `q` — Target upper‑tail (survival) probability.
+/// * `a` — Shape parameter of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The value `x` such that `P(X > x) = q` for a gamma distribution with shape `a`, location `loc`, and
+/// scale `scale`. Returns `loc` (the lower boundary of the support) for `q = 1` and `+∞` for
+/// `q = 0`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import gamma
+///
+/// >>> gamma.isf(0.05, 4.0)
+/// 7.753656527932726
+///
+/// >>> gamma.isf(1e-12, 3.0)
+/// 34.052374190075696
+///
+/// >>> gamma.isf(0.5, 3.0, 1.0, 2.0)
+/// 6.348120627447122
+/// ```
+///
+/// ## References
+/// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+/// * [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+#[pyfunction(name = "isf")]
+#[pyo3(signature = (q, a, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(q, a, loc=0.0, scale=1.0)")]
+pub fn isf_py(py: Python<'_>, q: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4(py, q, a, loc, scale, isf)
+}
+
+/// # median
+/// Computes the median of the gamma distribution, parameterized by shape (`a`), location
+/// (`loc`), and scale (`scale`).
+///
+/// The gamma distribution has no closed-form median. It is obtained as the `0.5`-quantile of
+/// the distribution, i.e. the value `x` for which `F(x) = 0.5`, by inverting the regularized
+/// lower incomplete gamma function.
+///
+/// ## Mathematical Definition
+/// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the median is:
+///
+/// ![gamma.median(a, loc, scale)](https://latex.codecogs.com/svg.image?m%3Dloc%2Bscale%5C%2CP%5E%7B-1%7D%5C%21%5Cleft%28a%2C%5Ctfrac%7B1%7D%7B2%7D%5Cright%29)
+///
+/// Where `P⁻¹` is the inverse of the regularized lower incomplete gamma function.
+///
+/// ## Arguments
+/// * `a` — Shape parameter of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The median of the gamma distribution with shape `a`, location `loc`, and scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import gamma
+///
+/// >>> gamma.median(2.0)
+/// 1.6783469900166605
+///
+/// >>> gamma.median(4.0)
+/// 3.6720607488508965
+///
+/// >>> gamma.median(3.0, 1.0, 2.0)
+/// 6.348120627447122
+/// ```
+///
+/// ## References
+/// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+/// * [Median](https://en.wikipedia.org/wiki/Median)
+/// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
+#[pyfunction(name = "median")]
+#[pyo3(signature = (a, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(a, loc=0.0, scale=1.0)")]
+pub fn median_py(py: Python<'_>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, a, loc, scale, median)
+}
+
+/// # mean
+/// Computes the mean of the gamma distribution, parameterized by shape (`a`), location
+/// (`loc`), and scale (`scale`).
+///
+/// The mean of the gamma distribution always exists for any `a > 0`.
+///
+/// ## Mathematical Definition
+/// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the mean is:
+///
+/// ![gamma.mean(a, loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D%3Dloc%2Bscale%5C%2Ca)
+///
+/// ## Arguments
+/// * `a` — Shape parameter of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The mean of the gamma distribution with shape `a`, location `loc`, and scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import gamma
+///
+/// >>> gamma.mean(2.0)
+/// 2.0
+///
+/// >>> gamma.mean(4.0)
+/// 4.0
+///
+/// >>> gamma.mean(3.0, 1.0, 2.0)
+/// 7.0
+/// ```
+///
+/// ## References
+/// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+/// * [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
+#[pyfunction(name = "mean")]
+#[pyo3(signature = (a, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(a, loc=0.0, scale=1.0)")]
+pub fn mean_py(py: Python<'_>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, a, loc, scale, mean)
+}
+
+/// # var
+/// Computes the variance of the gamma distribution, parameterized by shape (`a`), location
+/// (`loc`), and scale (`scale`).
+///
+/// The variance of the gamma distribution always exists and is finite for any `a > 0`.
+/// The variance is independent of the location parameter `loc`.
+///
+/// ## Mathematical Definition
+/// For a gamma distribution with shape `a` and scale `scale`, the variance is:
+///
+/// ![gamma.var(a, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%3Dscale%5E2%5C%2Ca)
+///
+/// ## Arguments
+/// * `a` — Shape parameter of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The variance of the gamma distribution with shape `a` and scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import gamma
+///
+/// >>> gamma.var(2.0)
+/// 2.0
+///
+/// >>> gamma.var(4.0)
+/// 4.0
+///
+/// >>> gamma.var(3.0, 1.0, 2.0)
+/// 12.0
+/// ```
+///
+/// ## References
+/// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+/// * [Variance](https://en.wikipedia.org/wiki/Variance)
+#[pyfunction(name = "var")]
+#[pyo3(signature = (a, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(a, loc=0.0, scale=1.0)")]
+pub fn var_py(py: Python<'_>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, a, loc, scale, var)
+}
+
+/// # std
+/// Computes the standard deviation of the gamma distribution, parameterized by shape (`a`),
+/// location (`loc`), and scale (`scale`).
+///
+/// The standard deviation is the square root of the variance and always exists and is finite
+/// for any `a > 0`. It is independent of the location parameter `loc`.
+///
+/// ## Mathematical Definition
+/// For a gamma distribution with shape `a` and scale `scale`, the standard deviation is:
+///
+/// ![gamma.std(a, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%3Dscale%5C%2C%5Csqrt%7Ba%7D)
+///
+/// ## Arguments
+/// * `a` — Shape parameter of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// The standard deviation of the gamma distribution with shape `a` and scale `scale`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import gamma
+///
+/// >>> gamma.std(2.0)
+/// 1.4142135623730951
+///
+/// >>> gamma.std(4.0)
+/// 2.0
+///
+/// >>> gamma.std(3.0, 1.0, 2.0)
+/// 3.4641016151377544
+/// ```
+///
+/// ## References
+/// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+/// * [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
+#[pyfunction(name = "std")]
+#[pyo3(signature = (a, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(a, loc=0.0, scale=1.0)")]
+pub fn std_py(py: Python<'_>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast3(py, a, loc, scale, std)
+}
+
+/// # interval
+/// Computes the central confidence interval of the gamma distribution, parameterized by shape
+/// (`a`), location (`loc`), and scale (`scale`).
+///
+/// The interval is symmetric in probability: it places equal tail mass `α/2 = (1 − confidence)/2`
+/// below the lower bound and above the upper bound, so that the enclosed probability equals
+/// `confidence`.
+///
+/// ## Mathematical Definition
+/// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the central
+/// confidence interval at confidence level `confidence` is:
+///
+/// ![gamma.interval(confidence, a, loc, scale)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5BQ%5C%21%5Cleft%28%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C%2C%5Cmiddle%7C%5C%2Ca%2Cloc%2Cscale%5Cright%29%2CQ%5C%21%5Cleft%281-%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C%2C%5Cmiddle%7C%5C%2Ca%2Cloc%2Cscale%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+///
+/// Where `Q(q | a, loc, scale)` is the gamma quantile function (PPF).
+///
+/// ## Arguments
+/// * `confidence` — Desired confidence level in `[0, 1]`.
+/// * `a` — Shape parameter of the distribution.
+/// * `loc` — Location parameter of the distribution (default: 0).
+/// * `scale` — Scale parameter of the distribution (default: 1).
+///
+/// ## Returns
+/// A tuple `(L, U)` representing the lower and upper bounds of the central confidence interval
+/// for the gamma distribution.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.stats import gamma
+///
+/// >>> gamma.interval(0.95, 4.0)
+/// (1.089865373626325, 8.767273069742323)
+///
+/// >>> gamma.interval(0.99, 10.0, 2.0, 1.0)
+/// (5.716922131467118, 21.998423156469322)
+///
+/// >>> gamma.interval(0.90, 3.0, 0.0, 2.0)
+/// (1.6353828943279065, 12.591587243743982)
+/// ```
+///
+/// ## References
+/// * [Gamma Distribution](https://en.wikipedia.org/wiki/Gamma_distribution)
+/// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+/// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+#[pyfunction(name = "interval")]
+#[pyo3(signature = (confidence, a, loc = Arg::Scalar(0.0), scale = Arg::Scalar(1.0)))]
+#[pyo3(text_signature = "(confidence, a, loc=0.0, scale=1.0)")]
+pub fn interval_py(py: Python<'_>, confidence: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyAny>> {
+    broadcast4_pair(py, confidence, a, loc, scale, interval)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- REGISTER FUNCTION(S)
 //-----------------------------------------------------------------------------#
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(rvs_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(pdf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(sf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(median_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(mean_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(var_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(std_py, m)?)?;
-    // m.add_function(wrap_pyfunction!(interval_py, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(cdf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(ppf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(isf_py, m)?)?;
+    m.add_function(wrap_pyfunction!(median_py, m)?)?;
+    m.add_function(wrap_pyfunction!(mean_py, m)?)?;
+    m.add_function(wrap_pyfunction!(var_py, m)?)?;
+    m.add_function(wrap_pyfunction!(std_py, m)?)?;
+    m.add_function(wrap_pyfunction!(interval_py, m)?)?;
     Ok(())
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGINS
+//-----------------------------------------------------------------------------#
+#[derive(Deserialize)]
+struct RvsKwargs {
+    random_state: Option<i64>,
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_rvs_expr(inputs: &[Series], kwargs: RvsKwargs) -> PolarsResult<Series> {
+    // Drawn once per call, so an unseeded expression is still random even when Polars
+    // calls the plugin once per streaming morsel. A seeded one keys off `inputs[3]`,
+    // the row index, so the split does not matter.
+    //
+    // `rvs_gamma_at` is gamma's own index-keyed draw - no reparameterisation is needed
+    // here, unlike `chi2`, which has to map `df -> df/2` first.
+    let base_seed: u64 = kwargs
+        .random_state
+        .map(|s: i64| s as u64)
+        .unwrap_or_else(|| fastrand::u64(..));
+    broadcast4_series(
+        inputs[0].name().as_str(),
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        &inputs[3],
+        move |a: f64, loc: f64, scale: f64, index: u64| rvs_gamma_at(a, loc, scale, base_seed, index),
+    )
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_pdf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], pdf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_cdf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], cdf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_sf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], sf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_ppf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], ppf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_isf_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3], isf)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_median_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], median)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_mean_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], mean)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_var_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], var)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_std_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast3_series(inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], std)
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_interval_low_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(
+        inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3],
+        |confidence: f64, a: f64, loc: f64, scale: f64| {
+            if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+                return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+            }
+            ppf((1.0 - confidence) / 2.0, a, loc, scale)
+        },
+    )
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_gamma_interval_high_expr(inputs: &[Series]) -> PolarsResult<Series> {
+    broadcast4_series(
+        inputs[0].name().as_str(), &inputs[0], &inputs[1], &inputs[2], &inputs[3],
+        |confidence: f64, a: f64, loc: f64, scale: f64| {
+            if confidence < 0.0 || confidence > 1.0 || !(confidence.is_finite()) {
+                return Err(PMFError::value("Parameter 'confidence' must be within the interval [0; 1]."));
+            }
+            isf((1.0 - confidence) / 2.0, a, loc, scale)
+        },
+    )
 }
