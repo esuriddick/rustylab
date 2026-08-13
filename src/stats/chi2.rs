@@ -12,11 +12,11 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::INFINITY;
+use core::f64::{INFINITY, MIN_POSITIVE, consts::LN_2};
 use polars::prelude::*;
 use serde::Deserialize;
 use crate::special::{lgamma::lgamma, gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
-use crate::utils::{vec_to_pyseries, rvs_gamma as gamma_rvs_func, rvs_gamma_at, log_prefactor};
+use crate::utils::{vec_to_pyseries, rvs_gamma as gamma_rvs_func, rvs_gamma_at, log_prefactor, two_sum, two_prod};
 
 //-----------------------------------------------------------------------------#
 // ---- CHI-SQUARED DISTRIBUTION
@@ -110,17 +110,17 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
  
     // Engine
     let a: f64 = df / 2.0; // Shape parameter k/2
- 
+
     let result: f64 = if scale == INFINITY {
         0.0
     } else {
         let z: f64 = (x - loc) / scale;
- 
+
         // Outside the support: f(x) = 0 for x < loc
         if z < 0.0 {
             0.0
         }
- 
+
         // Lower boundary z = 0 (ln(z) is singular, handle in closed form)
         //   f(z) ∝ z^(k/2 - 1)  ⇒  +∞ for k < 2, 1/2 for k = 2, 0 for k > 2
         else if z == 0.0 {
@@ -132,16 +132,59 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
                 0.0
             }
         }
- 
-        // Interior z > 0: evaluate in log-space for numerical stability
-        // The χ²(k) density is ½ · g(z/2; k/2) where g is the Gamma(k/2, 1) density,
-        // so route through the shared cancellation-free prefactor  log_prefactor(s, x) = ln(x^s·e^(−x)/Γ(s)):
-        //   f(z) = ½·exp(log_prefactor(a, z/2))/(z/2) = exp(log_prefactor(a, z/2))/z.
+
+        // Interior z > 0.
+        //
+        // The χ²(k) density is ½·g(u; k/2) where g is the Gamma(k/2, 1) density and
+        // u = z/2, so the exponent is the gamma one at u and the ½ is an exact halving.
+        // ln f is carried as an unevaluated double-double (hi, lo): exp() of a *single*
+        // double cannot beat a relative error of |ln f|·ε, which at ln f ≈ −700 is
+        // already ~300 ulp, so the residual has to survive to the exponentiation.
         else {
-            let log_pdf: f64 = log_prefactor(a, 0.5 * z, lgamma(a)?) - z.ln();
- 
-            // Safeguard: true density underflows the smallest representable positive f64
-            (log_pdf - scale.ln()).exp()
+            let lgamma_a: f64 = lgamma(a)?;
+            let u: f64 = 0.5 * z; // Exact - halving is a power of two
+
+            if a >= 32.0 && u >= 32.0 {
+                // Both large: a·ln u and u cancel catastrophically, and only the
+                // Stirling / log1pmx route inside `log_prefactor` is safe here. Its own
+                // rounding dominates everything downstream, so there is no residual
+                // worth carrying, and `− ln z` already folds the ½ in.
+                let hi: f64 = log_prefactor(a, u, lgamma_a) - z.ln();
+                let e: f64 = hi.exp();
+
+                // Safeguard: true density underflows the smallest representable
+                // positive f64, or overflows it
+                if e > MIN_POSITIVE && e.is_finite() {
+                    e / scale
+                } else {
+                    (hi - scale.ln()).exp()
+                }
+            } else {
+                // `log_prefactor` would take its naive branch and produce a·ln u − u,
+                // only for a logarithm to be subtracted straight back off it. Both
+                // roundings then land at the magnitude of a·ln u − u instead of at the
+                // magnitude of the answer. Accumulate the four terms directly and keep
+                // every rounding error instead.
+                let ln_u: f64 = u.ln();
+                let (p, p_err): (f64, f64) = two_prod(a, ln_u);
+                let (s1, s1_err): (f64, f64) = two_sum(p, -u);
+                let (s2, s2_err): (f64, f64) = two_sum(s1, -lgamma_a);
+                let (s3, s3_err): (f64, f64) = two_sum(s2, -ln_u);
+                let hi: f64 = s3;
+                let lo: f64 = ((p_err + s1_err) + s2_err) + s3_err;
+                let e: f64 = hi.exp();
+
+                // Safeguard: as above. Only on that path is `ln(scale)` needed, and the
+                // ½ has to move into log space with it - halving an already-subnormal
+                // result would cost a bit. The small terms are summed before `hi` so the
+                // residual is not swallowed by ulp(hi); grouping them the other way
+                // costs 5× here.
+                if e > MIN_POSITIVE && e.is_finite() {
+                    (0.5 * e.mul_add(lo, e)) / scale // e·(1 + lo) = exp(hi + lo)
+                } else {
+                    (hi + (lo - LN_2 - scale.ln())).exp()
+                }
+            }
         }
     };
  

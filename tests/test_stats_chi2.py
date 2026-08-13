@@ -29,7 +29,7 @@ class TestChi2Examples:
     def test_pdf(self):
         assert rl.chi2.pdf(1.0, 2) == 0.3032653298563167
         assert rl.chi2.pdf(3.0, 4) == 0.16734762011132237
-        assert rl.chi2.pdf(5.0, 3, 1.0, 2.0) == 0.10377687435514854
+        assert rl.chi2.pdf(5.0, 3, 1.0, 2.0) == 0.10377687435514855
  
     def test_cdf(self):
         assert rl.chi2.cdf(2.0, 2) == 0.6321205588285577
