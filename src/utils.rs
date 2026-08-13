@@ -1733,7 +1733,7 @@ pub fn marsaglia_tsang_gamma(a: f64, rng: &mut Rng) -> f64 {
             return d * v;
         }
         // Log test
-        if u.ln() < 0.5 * x * x + d * (1.0 - v + v.ln()) {
+        if u.ln() < 0.5 * x * x + d * log1pmx(v - 1.0)  {
             return d * v;
         }
     }
