@@ -6,6 +6,10 @@ pub const CHUNK_SIZE: usize = 2048;
 pub const LN_2_HI: f64 = 0.6931471805599453;
 pub const LN_2_LO: f64 = 2.3190468138462996e-17;
 
+/// The low limb of ln(2π): LN_2PI + LN_2PI_LO carries ln(2π) to ~106 bits, matching
+/// the LN_2_HI / LN_2_LO convention above.
+pub const LN_2PI_LO: f64 = -7.756588316134483e-17;
+
 /// Odd reciprocals 1/(2k+1) of the atanh series, as double-double pairs. Only the leading
 /// terms need the second word: term k carries a factor r^(2k) ≤ 0.0295^k, so from k = 6 the
 /// f64 coefficient is already below the double-double floor.

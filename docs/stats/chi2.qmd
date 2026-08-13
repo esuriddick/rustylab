@@ -156,10 +156,10 @@ The value of the PDF at `x` for a chi-squared distribution with `df` degrees of 
 0.3032653298563167
 
 >>> chi2.pdf(3.0, 4)
-0.16734762011132237
+0.1673476201113224
 
 >>> chi2.pdf(5.0, 3, 1.0, 2.0)
-0.10377687435514855
+0.10377687435514857
 ```
 
 **References**

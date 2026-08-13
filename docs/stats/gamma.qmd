@@ -156,7 +156,7 @@ The value of the PDF at `x` for a gamma distribution with shape `a`, location `l
 0.36787944117144233
 
 >>> gamma.pdf(3.0, 4.0)
-0.2240418076553878
+0.22404180765538775
 
 >>> gamma.pdf(5.0, 3.0, 1.0, 2.0)
 0.1353352832366127

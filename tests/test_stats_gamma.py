@@ -28,7 +28,7 @@ class TestGammaExamples:
 
     def test_pdf(self):
         assert rl.gamma.pdf(1.0, 2.0) == 0.36787944117144233
-        assert rl.gamma.pdf(3.0, 4.0) == 0.2240418076553878
+        assert rl.gamma.pdf(3.0, 4.0) == 0.22404180765538775
         assert rl.gamma.pdf(5.0, 3.0, 1.0, 2.0) == 0.1353352832366127
  
     def test_cdf(self):

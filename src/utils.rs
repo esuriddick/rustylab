@@ -13,7 +13,7 @@ use polars::prelude::*;
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::pyerr::{PMFError, PMFResult};
-use crate::constants::{LN_2PI, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO};
+use crate::constants::{LN_2PI, LN_2PI_LO, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO};
 use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta, lgamma::lgamma};
 
 //-----------------------------------------------------------------------------#
@@ -880,6 +880,106 @@ pub fn neg_ln_dd(a: (f64, f64)) -> (f64, f64) {
 
     // Output(s)
     return dd_neg(ln_a);
+}
+
+//-----------------------------------------------------------------------------#
+// ---- DOUBLE-DOUBLE EXPONENT SUPPORT
+//-----------------------------------------------------------------------------#
+// A density exponent reaches |ln f| ~ 10³. One f64 holds that to ulp(10³) ~ 2e-13
+// absolute, and since d(f)/f = d(ln f) that is ~10³ ulp of the density before `exp`
+// is ever called - `exp` itself contributes under half an ulp. Sub-ulp densities
+// therefore need the exponent as an unevaluated pair (hi, lo) good to ~66 bits.
+// 106 is more than required, so the `lo` limbs below are not renormalised beyond
+// what the leading term needs.
+
+// Natural logarithm of a double-double, for v.0 > 0.
+//
+// Reduce v = m·2^e with m ∈ [1/√2, √2), so that w = (m − 1)/(m + 1) obeys |w| ≤ 0.1716
+// and ln m = 2·atanh(w) = 2·Σ w^(2n+1)/(2n+1) converges in ~20 terms. The scaling is by
+// a power of two and therefore exact, so the reduction costs nothing, and ln 2 is the
+// only irrational constant involved.
+pub fn dd_ln(v: (f64, f64)) -> (f64, f64) {
+    // Subnormal input: prescale so the exponent field is meaningful and so that the
+    // rescaling below cannot overflow
+    let (v, bias): ((f64, f64), i32) = if v.0 < MIN_POSITIVE {
+        ((ldexp(v.0, 54), ldexp(v.1, 54)), -54)
+    } else {
+        (v, 0)
+    };
+
+    let (m0, mut e): (f64, i32) = frexp(v.0); // v.0 = m0·2^e, m0 ∈ [0.5, 1)
+    if m0 < ONE_OVER_SQRT_2 {
+        e -= 1;
+    }
+
+    let m: (f64, f64) = (ldexp(v.0, -e), ldexp(v.1, -e)); // Exact - power of two
+
+    let w: (f64, f64) = dd_div(dd_add(m, (-1.0, 0.0)), dd_add(m, (1.0, 0.0)));
+    let w2: (f64, f64) = dd_mul(w, w);
+
+    // Σ w^(2n+1)/(2n+1). The division by (2n+1) has to be a double-double division;
+    // doing it limb-wise leaves the sum good to only ~59 bits.
+    let mut acc: (f64, f64) = (0.0, 0.0);
+    let mut term: (f64, f64) = w;
+    let mut n: f64 = 1.0;
+    loop {
+        acc = dd_add(acc, dd_div(term, (n, 0.0)));
+        term = dd_mul(term, w2);
+        n += 2.0;
+        if term.0.abs() < 1e-36 || n > 61.0 {
+            break;
+        }
+    }
+    let ln_m: (f64, f64) = (2.0 * acc.0, 2.0 * acc.1); // Exact - doubling
+
+    dd_add(dd_mul(((e + bias) as f64, 0.0), (LN_2_HI, LN_2_LO)), ln_m)
+}
+
+// -½·(ln 2π - ln s) - 1/(12s) + 1/(360 s³) - ... as a pair.
+//
+// Only the logarithmic part needs the extra limb: the asymptotic tail is at most
+// 1/(12s) ≤ 2.6e-3 at s = 32, so its own f64 rounding is ~1e-19 - already invisible
+// against the ~1e-16 the exponent is being held to. Truncating after the 1/s⁹ term
+// costs 691/(360360·s¹¹) < 5e-20 for s ≥ 32.
+fn stirling_corr_dd(s: f64) -> (f64, f64) {
+    let d: (f64, f64) = dd_add(dd_ln((s, 0.0)), dd_neg((LN_2PI, LN_2PI_LO)));
+    let lead: (f64, f64) = (0.5 * d.0, 0.5 * d.1); // Exact - halving
+
+    let inv_s: f64 = 1.0 / s;
+    let inv_s2: f64 = inv_s * inv_s;
+    let tail: f64 = -inv_s / 12.0
+        + inv_s * inv_s2 / 360.0
+        - inv_s * inv_s2 * inv_s2 / 1260.0
+        + inv_s * inv_s2 * inv_s2 * inv_s2 / 1680.0
+        - inv_s * inv_s2 * inv_s2 * inv_s2 * inv_s2 / 1188.0;
+
+    dd_add(lead, (tail, 0.0))
+}
+
+// `log_prefactor` with nothing rounded to a single f64 until the caller exponentiates:
+//   ln( x^s·e^(-x)/Γ(s) ) = s·ln(x) - x - lnΓ(s)
+//
+// Same two regimes as `log_prefactor`, and the `x < 32` guard is load-bearing for the
+// same reason: at x ≪ s the reduced t → -1 and 1 + t loses all relative precision.
+//
+// NOTE: on the naive branch the ceiling is `lgamma_s` itself. Held in one f64 it carries
+// up to ulp(lnΓ(32))/2 ≈ 5.5e-15 of representation error, i.e. ~42 ulp of density
+// (measured). Going below that needs a double-double lnΓ fed in here, not a dd wrapper
+// around an already-rounded value.
+pub fn log_prefactor_dd(s: f64, x: f64, lgamma_s: (f64, f64)) -> (f64, f64) {
+    if s < 32.0 || x < 32.0 {
+        let t1: (f64, f64) = dd_mul((s, 0.0), dd_ln((x, 0.0)));
+        return dd_add(dd_add(t1, (-x, 0.0)), dd_neg(lgamma_s));
+    }
+
+    // s·log1pmx((x - s)/s) + stirling_corr. `t` needs its second limb: the exponent's
+    // sensitivity is s·t/(1 + t), so at s ~ 10³ a single-f64 `t` costs hundreds of ulp
+    // of density (measured: 852.6 against 0.93). No small-|t| series is needed - the
+    // double-double subtraction resolves ln(1 + t) - t down to t²/2 on its own.
+    let t: (f64, f64) = dd_div(dd_add((x, 0.0), (-s, 0.0)), (s, 0.0));
+    let l1pmx: (f64, f64) = dd_add(dd_ln(dd_add((1.0, 0.0), t)), dd_neg(t));
+
+    dd_add(dd_mul((s, 0.0), l1pmx), stirling_corr_dd(s))
 }
 
 //-----------------------------------------------------------------------------#

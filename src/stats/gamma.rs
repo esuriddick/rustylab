@@ -19,7 +19,7 @@ use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
 use crate::special::{lgamma::lgamma, gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
-use crate::utils::{vec_to_pyseries, splitmix64, marsaglia_tsang_gamma, rvs_gamma_at, log_prefactor, two_sum, two_prod};
+use crate::utils::{vec_to_pyseries, splitmix64, marsaglia_tsang_gamma, rvs_gamma_at, log_prefactor_dd, dd_add, dd_neg, dd_ln};
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA DISTRIBUTION
@@ -141,42 +141,22 @@ pub fn pdf(x: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         }
 
         // Interior z > 0.
-        //
-        // ln f(z) = (a − 1)·ln z − z − lnΓ(a) is carried as an unevaluated double-double
-        // (hi, lo). This matters: exp() of a *single* double cannot beat a relative error
-        // of |ln f|·ε, which at ln f ≈ −700 is already ~300 ulp, so the residual has to
-        // survive as far as the exponentiation.
+        // f(z) = exp(log_prefactor(a, z)) / z
+        // `log_prefactor_dd` keeps its residual on both branches, so the exponent is
+        // never squeezed through a single f64 - which is what used to cap the density
+        // at |ln f|·ε, 909 ulp at (a = 500, z = 50).
         else {
-            let lgamma_a: f64 = lgamma(a)?;
-            let ln_z: f64 = z.ln();
-
-            let (hi, lo): (f64, f64) = if a >= 32.0 && z >= 32.0 {
-                // Both large: a·ln z and z cancel catastrophically, and only the
-                // Stirling / log1pmx route inside `log_prefactor` is safe here. Its own
-                // rounding dominates everything downstream, so there is no residual
-                // worth carrying - see the note in `log_prefactor`.
-                (log_prefactor(a, z, lgamma_a) - ln_z, 0.0)
-            } else {
-                // `log_prefactor` would take its naive branch and produce a·ln z − z,
-                // only for `ln z` to be subtracted straight back off it. Both roundings
-                // then land at the magnitude of a·ln z − z instead of at the magnitude
-                // of the answer.
-                let (p, p_err): (f64, f64) = two_prod(a, ln_z);
-                let (s1, s1_err): (f64, f64) = two_sum(p, -z);
-                let (s2, s2_err): (f64, f64) = two_sum(s1, -lgamma_a);
-                let (s3, s3_err): (f64, f64) = two_sum(s2, -ln_z);
-                (s3, ((p_err + s1_err) + s2_err) + s3_err)
-            };
+            let pref: (f64, f64) = log_prefactor_dd(a, z, (lgamma(a)?, 0.0));
+            let (hi, lo): (f64, f64) = dd_add(pref, dd_neg(dd_ln((z, 0.0))));
 
             let e: f64 = hi.exp();
 
-            // Safeguard: true density underflows the smallest representable positive f64,
-            // or overflows it. Only then is the (lossy) log-space division by `scale`
-            // needed - `ln(scale)` costs up to 71 ulp on its own.
+            // Safeguard: true density underflows the smallest representable positive
+            // f64, or overflows it
             if e > MIN_POSITIVE && e.is_finite() {
-                e.mul_add(lo, e) / scale // e·(1 + lo) = exp(hi + lo), with |lo| ≪ 1
+                e.mul_add(lo, e) / scale // e·(1 + lo) = exp(hi + lo)
             } else {
-                (hi + lo - scale.ln()).exp()
+                (hi + (lo - scale.ln())).exp()
             }
         }
     };
@@ -591,7 +571,7 @@ pub fn rvs_py(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u6
 /// 0.36787944117144233
 ///
 /// >>> gamma.pdf(3.0, 4.0)
-/// 0.2240418076553878
+/// 0.22404180765538775
 ///
 /// >>> gamma.pdf(5.0, 3.0, 1.0, 2.0)
 /// 0.1353352832366127
