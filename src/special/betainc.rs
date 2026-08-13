@@ -2415,14 +2415,14 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 //-----------------------------------------------------------------------------#
 /// # betainc
 /// Calculates the value of the (non-)regularized incomplete beta function, which is a generalization of
-/// the Beta function, using the algorithm described in *Algorithm 708: Significant Digit Computation of
-/// the Incomplete Beta Function Ratios* by Armido R. Didonato and Alfred H. Morris, Jr.
+/// the Beta function, using the algorithm described in "*Algorithm 708: Significant Digit Computation of
+/// the Incomplete Beta Function Ratios*" by Armido R. Didonato and Alfred H. Morris, Jr.
 /// 
 /// The implemented incomplete beta function is a conversion to Rust of a stand-alone C implementation
 /// of the TOMS708 algorithm, which was originally a Fortran77 program by Armido Didonato and Alfred
 /// Morris, Jr. It was later updated by John Burkardt and converted to a C file for the R project.
 /// 
-/// The stand-alone C implementation of the TOMS708 algorithm shared in [rikhuijzer's Github](https://github.com/rikhuijzer/toms708.c)
+/// The stand-alone C implementation of the TOMS708 algorithm shared in [rikhuijzer's GitHub](https://github.com/rikhuijzer/toms708.c)
 /// is an updated version of R's C file that aims to be more readable.
 ///  
 /// ## Mathematical Definition
@@ -2436,7 +2436,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * `a` — Input value of type `f64`.
 /// * `b` — Input value of type `f64`.
 /// * `x` — Input value of type `f64`.
-/// * `regularized` - Input value of type `bool` (default: True).
+/// * `regularized` — Input value of type `bool` (default: True).
 /// 
 /// ## Returns
 /// By default, it returns the value of the regularized incomplete Beta function given the parameters `a`, `b` and `x` as a `f64`.

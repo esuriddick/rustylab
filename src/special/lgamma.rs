@@ -156,9 +156,8 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 //-----------------------------------------------------------------------------#
 /// # lgamma
 /// Computes the natural logarithm of the Gamma function (`ln(Γ(x))`) for real-valued input `x`,
-/// with an approximate precision of 16 decimal digits.
-/// The implementation is derived from "An Analysis of the Lanczos Gamma Approximation",
-/// Glendon Ralph Pugh, 2004 p. 116
+/// with an approximate precision of 16 decimal digits. The implementation is derived from
+/// "*An Analysis of the Lanczos Gamma Approximation*", Glendon Ralph Pugh, 2004 p. 116.
 ///
 /// ## Mathematical Definition
 /// The function `lgamma(x)` is defined as the natural logarithm of the Gamma function:

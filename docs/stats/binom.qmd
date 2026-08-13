@@ -476,7 +476,7 @@ For a Binomial(`n`, `p`) distribution with location shift `loc`, the variance is
 
 * `n` — Total number of independent trials.
 * `p` — Probability of success in a single trial.
-* `loc` — Location shift applied to the support of the distribution (default: 0).
+* `loc` — Location shift applied to the support of the distribution (default: 0). This parameter does not affect the variance.
 
 **Returns**
 

@@ -406,7 +406,7 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # rvs
-/// /// Generates random variates from the chi-squared distribution with `df` degrees of freedom,
+/// Generates random variates from the chi-squared distribution with `df` degrees of freedom,
 /// shifted by `loc` and scaled by `scale`.
 ///
 /// The chi-squared distribution is a continuous probability distribution commonly used in

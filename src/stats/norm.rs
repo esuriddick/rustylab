@@ -819,7 +819,7 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 ///
 /// ![norm.sf(x, loc, scale)](https://latex.codecogs.com/svg.image?S%28x%7C%5Cmu%2C%5Csigma%29%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft%28%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright%29)
 ///
-/// where `erfc` is the complementary error function.
+/// Where `erfc` is the complementary error function.
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the SF.

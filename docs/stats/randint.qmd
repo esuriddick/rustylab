@@ -303,7 +303,7 @@ The smallest integer `k + loc` such that the discrete uniform CDF evaluated at `
 * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 
-#### Percent-Point Function [ppf(q, low, high, loc = 0)]
+#### Inverse Survival Function [isf(q, low, high, loc = 0)]
 
 **Description**
 

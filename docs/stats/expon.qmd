@@ -235,7 +235,7 @@ For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ
 
 **Returns**
 
-The value of the SF at `x` for an exponential distribution with location `loc` and scale `scale`.
+The value of the SF at `x` for an exponential distribution with location `loc` and scale `scale`. Returns `1` for `x ≤ loc`.
 
 **Examples**
 

@@ -1312,7 +1312,8 @@ pub fn std_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
 /// 
 /// ## Returns
 /// A tuple `(L, U)` representing the lower and upper bounds of the
-/// central confidence interval for the shifted Binomial distribution. 
+/// central confidence interval for the Binomial(`n`, `p`) distribution with the specified
+/// location shift `loc`.
 /// 
 /// ## Examples
 /// ```

@@ -802,7 +802,7 @@ pub fn mean_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> 
 
 /// # var
 /// Computes the variance of a discrete uniform distribution on the integer
-/// interval `[low, high]`.
+/// interval `[low, high]`, optionally shifted by a location parameter `loc`.
 ///
 /// A discrete uniform distribution over integers assigns equal probability to
 /// every value in its support. For the interval `[low, high]`, the support
@@ -811,7 +811,7 @@ pub fn mean_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> 
 /// remains unchanged because it is invariant under constant shifts.
 ///
 /// ## Mathematical Definition
-/// For a discrete uniform distribution over the integers `{low, low+1, …, high}`, the variance is:
+/// For a discrete uniform distribution over the integers `{low, low+1, …, high}` with location shift `loc`, the variance is:
 ///
 /// ![randint.var(low, high, loc)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D)
 ///
@@ -851,7 +851,7 @@ pub fn var_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> P
 
 /// # std
 /// Computes the standard deviation of a discrete uniform distribution on the
-/// integer interval `[low, high]`.
+/// integer interval `[low, high]`, optionally shifted by a location parameter `loc`.
 ///
 /// A discrete uniform distribution over integers assigns equal probability to
 /// every value in its support. For the interval `[low, high]`, the support
@@ -860,7 +860,7 @@ pub fn var_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> P
 /// deviation remains unchanged because it is invariant under constant shifts.
 ///
 /// ## Mathematical Definition
-/// For a discrete uniform distribution over the integers `{low, low+1, …, high}`, the standard deviation is:
+/// For a discrete uniform distribution over the integers `{low, low+1, …, high}` with location shift `loc`, the standard deviation is:
 ///
 /// ![randint.std(low, high, loc)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Csqrt%7B%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D%7D)
 ///

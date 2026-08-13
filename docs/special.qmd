@@ -13,7 +13,7 @@ Computes the Gamma function (`Γ(x)`) for real-valued input `x`, with an approxi
 
 The function `gamma(x)` is defined as equal to the Gamma function:
 
-![gamma(x)](https://latex.codecogs.com/svg.image?\bg_white \text{gamma}(x)=\Gamma(x)=\int_0^\infty t^{x-1}e^{-t}\,dt)
+![gamma(x)](https://latex.codecogs.com/svg.image?%5Ctext%7Bgamma%7D(x)=%5CGamma(x)=%5Cint_0%5E%5Cinfty&space;t%5E%7Bx-1%7De%5E%7B-t%7D%5C,dt)
 
 **Arguments**
 
@@ -107,9 +107,9 @@ the Gamma function.
 
 The function `gammainc(s, x)` is defined as:
 
-![gammainc(s, x, False)](https://latex.codecogs.com/svg.image?\text{gammainc}(s,x,\text{False})=\int_0^st^{s-1}e^{-t}\,dt)
+![gammainc(s, x, False)](https://latex.codecogs.com/svg.image?%20%5Ctext%7Bgammainc%7D(s,x,%5Ctext%7BFalse%7D)=%5Cint_0%5Ex%20t%5E%7Bs-1%7De%5E%7B-t%7D%5C,dt)
 
-![gammainc(s, x, True)](https://latex.codecogs.com/svg.image?\text{gammainc}(s,x,\text{True})=\frac{1}{\Gamma(a)}\times\int_0^st^{s-1}e^{-t}\,dt)
+![gammainc(s, x, True)](https://latex.codecogs.com/svg.image?%5Ctext%7Bgammainc%7D(s,x,%5Ctext%7BTrue%7D)=%5Cfrac%7B1%7D%7B%5CGamma(s)%7D%5Cint_0%5Ex%20t%5E%7Bs-1%7De%5E%7B-t%7D%5C,dt)
 
 **Arguments**
 
@@ -161,15 +161,15 @@ Calculates the value of the (non-)regularized upper incomplete gamma function, w
 
 The function `gammaincc(s, x)` is defined as:
 
-![gammaincc(s, x, False)](https://latex.codecogs.com/svg.image?\text{gammaincc}(s,x,\text{False})=\int_x^{\infty}t^{s-1}e^{-t}\,dt)
+![gammaincc(s, x, False)](https://latex.codecogs.com/svg.image?%5Ctext%7Bgammaincc%7D(s,x,%5Ctext%7BFalse%7D)=%5Cint_x%5E%7B%5Cinfty%7Dt%5E%7Bs-1%7De%5E%7B-t%7D%5C,dt)
 
-![gammaincc(s, x, True)](https://latex.codecogs.com/svg.image?\text{gammaincc}(s,x,\text{True})=\frac{1}{\Gamma(a)}\times\int_x^{\infty}t^{s-1}e^{-t}\,dt)
+![gammaincc(s, x, True)](https://latex.codecogs.com/svg.image?%5Ctext%7Bgammaincc%7D(s,x,%5Ctext%7BTrue%7D)=%5Cfrac%7B1%7D%7B%5CGamma(s)%7D%5Cint_x%5E%7B%5Cinfty%7Dt%5E%7Bs-1%7De%5E%7B-t%7D%5C,dt)
 
 **Arguments**
 
 * `s` — Input value of type `f64`.
 * `x` — Input value of type `f64`.
-* `regularized` - Input value of type `bool` (default: True).
+* `regularized` — Input value of type `bool` (default: True).
 
 **Returns**
 
@@ -452,7 +452,7 @@ If `regularized = False`, it returns the value of the non-regularized incomplete
 * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 
 ## Complemented Incomplete Beta [betaincc(a, b, x, regularized)]
-<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/betainc.rs" target="_blank">
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/betaincc.rs" target="_blank">
     <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
 </a>
 

@@ -501,7 +501,7 @@ The standard deviation is the square root of the variance, and follows the same 
 
 For a Student's t-distribution with `df` degrees of freedom and scale `scale`, the standard deviation is:
 
-![t.std(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Ctext%7Bsd%7D(X)=%5Cbegin%7Bcases%7Dscale%5Csqrt%7B%5Cdfrac%7B%5Cnu%7D%7B%5Cnu-2%7D%7D&%5Cnu%3E2%5C%5C%5B2mm%5D&plus;%5Cinfty&1%3C%5Cnu%5Cleq2%5C%5C%5B2mm%5D%5Ctext%7Bundefined%7D&%5Cnu%5Cleq1%5Cend%7Bcases%7D)
+![t.std(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Cbegin%7Bcases%7Dscale%5Csqrt%7B%5Cdfrac%7B%5Cnu%7D%7B%5Cnu-2%7D%7D&%5Cnu%3E2%5C%5C%5B2mm%5D&plus;%5Cinfty&1%3C%5Cnu%5Cleq2%5C%5C%5B2mm%5D%5Ctext%7Bundefined%7D&%5Cnu%5Cleq1%5Cend%7Bcases%7D)
 
 **Arguments**
 

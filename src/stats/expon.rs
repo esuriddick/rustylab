@@ -550,7 +550,7 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 ///
 /// ## Returns
 /// The value of the CDF at `x` for an exponential distribution with location `loc` and scale
-/// `scale`.
+/// `scale`. Returns `0` for `x ≤ loc`.
 ///
 /// ## Examples
 /// ```
@@ -597,7 +597,7 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 ///
 /// ## Returns
 /// The value of the SF at `x` for an exponential distribution with location `loc` and scale
-/// `scale`.
+/// `scale`. Returns `1` for `x ≤ loc`.
 ///
 /// ## Examples
 /// ```
@@ -898,7 +898,7 @@ pub fn std_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
 /// parameterized by location (`loc`) and scale (`scale`).
 ///
 /// The interval is the central one: it leaves an equal probability mass `α/2` in each tail,
-/// where `α = 1 - confidence`. Because the exponential distribution is right-skewed, the
+/// where `α = 1 − confidence`. Because the exponential distribution is right-skewed, the
 /// resulting interval is **not** symmetric around the median.
 ///
 /// ## Mathematical Definition

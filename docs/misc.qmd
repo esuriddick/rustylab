@@ -1,6 +1,6 @@
 # Module misc
 
-## Floating-point Sum [fsum(([x_1, x_2, ..., x_n]))]
+## Floating-point Sum [fsum([x_1, x_2, ..., x_n])]
 <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/misc/fsum.rs" target="_blank">
     <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
 </a>
@@ -17,7 +17,7 @@ Given a sequence of floating-point values `x₁, x₂, ..., xₙ`, `fsum` return
 
 **Arguments**
 
-* * `iter` — An iterable of `f64` values.
+* `iter` — An iterable of `f64` values.
 
 **Returns**
 

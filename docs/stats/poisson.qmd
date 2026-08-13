@@ -166,6 +166,7 @@ The probability of observing `k` events (after applying the location shift), giv
 
 * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
 * [Probability Mass Function](https://en.wikipedia.org/wiki/Probability_mass_function)
+* [Fast and Accurate Computation of Binomial Probabilities](https://www.r-project.org/doc/reports/CLoader-dbinom-2002.pdf)
 
 #### Cumulative Distribution Function [cdf(k, mu, loc = 0)]
 
@@ -347,7 +348,7 @@ The smallest integer `k + loc` such that the Poisson SF evaluated at `k + loc` i
 **References**
 
 * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
-* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
 * [Exponential search](https://en.wikipedia.org/wiki/Exponential_search)
 * [Bisection method](https://en.wikipedia.org/wiki/Bisection_method)
 * [The Distribution of Chi-square](https://doi.org/10.1073/pnas.17.12.684)
