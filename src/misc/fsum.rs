@@ -393,16 +393,17 @@ fn fsum_lazyframe(py: Python<'_>, lf: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> 
     Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind())
 }
 
-/// Feeds any scalar-yielding Python input into an accumulator.
+/// The list and Series fast paths, which must run *before* the frame probes.
 ///
-/// Branch order is load-bearing: the `PySeries` arm has to precede the generic iterator
-/// fallback, which would otherwise sum a `pl.Series` one FFI crossing at a time - and
-/// raise on the first null instead of skipping it.
-fn extend_state(
+/// `extract::<PyDataFrame>()` and `hasattr("_ldf")` each raise and discard an
+/// `AttributeError` when they miss, and that costs more than summing a short list does -
+/// so a bare list must never reach them. Returns whether `iterable` was one of these two
+/// shapes; `false` leaves it for the caller to dispatch.
+fn extend_state_direct(
     py: Python<'_>,
     state: &mut FsumState,
     iterable: &Bound<'_, PyAny>,
-) -> PyResult<()> {
+) -> PyResult<bool> {
     // Fast path: Python list - stream elements straight into the accumulator instead
     // of collecting a throwaway `Vec<f64>` first. Extraction can fail, so the first
     // error is captured out-of-band; `map_while` stops the iterator on that error, and
@@ -421,20 +422,31 @@ fn extend_state(
         if let Some(e) = err {
             return Err(e.into());
         }
-        return Ok(());
+        return Ok(true);
     }
 
     // Polars Series. `PySeries::extract` duck-types on the `_s` attribute, exactly like
-    // `crate::utils::Arg`.
+    // `crate::utils::Arg`. It has to precede the generic iterator fallback, which would
+    // otherwise sum a `pl.Series` one FFI crossing at a time - and raise on the first
+    // null instead of skipping it.
     if let Ok(s) = iterable.extract::<PySeries>() {
         py.detach(|| fsum_series_into(state, &s.0))
             .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
-        return Ok(());
+        return Ok(true);
     }
 
-    // Slow path: arbitrary iterable - unavoidable per-element FFI crossing, but still
-    // streamed (no intermediate Vec). Both the iteration step and the extraction can
-    // fail; either failure is captured and stops the iterator.
+    Ok(false)
+}
+
+/// The generic iterator fallback, for anything `extend_state_direct` declined.
+///
+/// Unavoidable per-element FFI crossing, but still streamed (no intermediate Vec). Both
+/// the iteration step and the extraction can fail; either failure is captured and stops
+/// the iterator.
+fn extend_state_iter(
+    state: &mut FsumState,
+    iterable: &Bound<'_, PyAny>,
+) -> PyResult<()> {
     let mut err: Option<PMFError> = None;
     state.extend(
         PyIterator::from_object(iterable)?.map_while(|item| {
@@ -504,7 +516,15 @@ fn extend_state(
 /// * [Shewchuk (1997) — Adaptive Precision Floating-Point Arithmetic](https://doi.org/10.1007/PL00009321)
 #[pyfunction(name = "fsum")]
 pub fn fsum_py(py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-    // Frames first: these two reduce to a one-row frame rather than to a scalar.
+    let mut state: FsumState = FsumState::new();
+
+    // List and Series first. Both are commoner than a frame, and both would otherwise
+    // pay for two failed frame probes - which is the whole per-call overhead of a short
+    // list. Everything here reduces to a single float.
+    if extend_state_direct(py, &mut state, iterable)? {
+        let value: f64 = state.finish()?;
+        return Ok(value.into_pyobject(py)?.into_any().unbind());
+    }
 
     // Polars DataFrame: reduced column by column into a one-row frame.
     if let Ok(df) = iterable.extract::<PyDataFrame>() {
@@ -520,9 +540,8 @@ pub fn fsum_py(py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<Py<PyAny
         return fsum_lazyframe(py, iterable);
     }
 
-    // Everything else reduces to a single float.
-    let mut state: FsumState = FsumState::new();
-    extend_state(py, &mut state, iterable)?;
+    // Anything else iterable.
+    extend_state_iter(&mut state, iterable)?;
     let value: f64 = state.finish()?;
     Ok(value.into_pyobject(py)?.into_any().unbind())
 }
@@ -597,6 +616,10 @@ impl Fsum {
 
     /// Folds in a list, a `pl.Series`, or any iterable of floats.
     fn extend(&mut self, py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<()> {
+        if extend_state_direct(py, &mut self.state, iterable)? {
+            return Ok(());
+        }
+
         // A frame is not a stream of values: which column would it be? Rejecting it
         // here is clearer than letting the iterator fallback fail on a column name.
         if iterable.extract::<PyDataFrame>().is_ok() || iterable.hasattr("_ldf")? {
@@ -605,7 +628,8 @@ impl Fsum {
                  floats), not a frame; feed one column at a time."
             ));
         }
-        extend_state(py, &mut self.state, iterable)
+
+        extend_state_iter(&mut self.state, iterable)
     }
 
     /// Absorbs another accumulator, exactly.
