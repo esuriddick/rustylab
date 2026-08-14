@@ -34,8 +34,7 @@ where
     fn extract(ob: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
         // Scalar first, so the existing fast path is unchanged. This is unambiguous:
         // `PySeries::extract` needs a `_s` attribute, and `pl.Series` implements
-        // neither `__float__` nor `__index__` (verified on the pinned polars 1.42.1),
-        // so neither type can be mistaken for the other.
+        // neither `__float__` nor `__index__`, so neither type can be mistaken for the other.
         match T::extract(ob) {
             Ok(v) => Ok(Arg::Scalar(v)),
             Err(scalar_err) => match PySeries::extract(ob) {
@@ -102,7 +101,7 @@ fn broadcast_len(lens: &[usize]) -> PolarsResult<usize> {
 /// `Series`.
 /// `NumericNative` is required explicitly: the `Native = Self` equality on `Poly` is
 /// *not* enough for rustc to prove `Self: NativeType`, which every `PrimitiveArray`
-/// method in `Col::get` needs (polars-arrow-0.54.4 .../array/primitive/mod.rs:77).
+/// method in `Col::get` needs.
 pub trait BroadcastIn: NumericNative + Copy + Send + Sync + 'static {
     type Poly: PolarsNumericType<Native = Self>;
     fn to_ca(s: &Series) -> PolarsResult<ChunkedArray<Self::Poly>>;
@@ -112,8 +111,8 @@ impl BroadcastIn for f64 {
     type Poly = Float64Type;
     fn to_ca(s: &Series) -> PolarsResult<Float64Chunked> {
         let cast: Series = s.cast(&DataType::Float64)?;
-        // `rechunk()` returns a Cow (polars-core-0.54.4 .../ops/chunkops.rs:164), so
-        // one chunk is guaranteed afterwards and indexing can skip chunk arithmetic.
+        // `rechunk()` returns a Cow, so one chunk is guaranteed afterwards and indexing
+        // can skip chunk arithmetic.
         Ok(cast.f64()?.rechunk().into_owned())
     }
 }
@@ -134,9 +133,8 @@ impl BroadcastOut for f64 {
 /// Casts `s` to an integer dtype under the "bad element -> null" rule.
 ///
 /// Integer, boolean and null sources go straight through `Series::cast`, which is
-/// `CastOptions::NonStrict` (polars-core-0.54.4 series/mod.rs:379-381): a value that
-/// does not fit the target dtype - a negative `Int64` feeding a `u64` parameter, say -
-/// already becomes a null, which is exactly what is wanted.
+/// `CastOptions::NonStrict`: a value that does not fit the target dtype - a negative
+/// `Int64` feeding a `u64` parameter, say - already becomes a null, which is exactly what is wanted.
 ///
 /// Float sources are screened element-by-element *first*, so that `2.5`, `NaN` and
 /// `inf` become nulls instead of a bare NonStrict cast silently truncating `2.5` to

@@ -8,7 +8,7 @@ description = "RustyLab is a high‑performance scientific computing and machine
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.10"
 dependencies = [
-    "polars>=1.42.0,<1.43.0",
+    "polars>=1.43.2,<1.44.0",
 ]
 authors = [
     { name = "esuriddick", email = "77727062+esuriddick@users.noreply.github.com" }
