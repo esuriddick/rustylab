@@ -506,6 +506,21 @@ where
     Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
 }
 
+/// Grain for the elementwise broadcasts.
+///
+/// Unlike `constants::CHUNK_SIZE` and `misc::fsum`'s grain, this one is free to vary:
+/// `g(i)` depends only on the row index, so no split is observable in the output. Aim
+/// for a few tasks per thread - enough for rayon to steal against, coarse enough that
+/// the split cost disappears - and let the thread count come from the machine.
+#[inline]
+fn broadcast_grain(n: usize) -> usize {
+    const MIN_GRAIN: usize = 1024;
+    const MAX_GRAIN: usize = 1 << 16;
+
+    let threads: usize = rayon::current_num_threads().max(1);
+    n.div_ceil(threads * 4).clamp(MIN_GRAIN, MAX_GRAIN)
+}
+
 /// Buffers, threshold, rayon split and assembly - everything in a broadcast that
 /// does not depend on arity. `g(i)` returns the value for row `i`, or `None` for a
 /// null: either a null input, or a core function that returned `Err`.
@@ -535,17 +550,18 @@ where
 
     // Small inputs - including every length-1 Series arriving from the expression
     // path - skip rayon's split/join entirely
-    let any_null: bool = if n <= CHUNK_SIZE {
+    let grain: usize = broadcast_grain(n);
+    let any_null: bool = if n <= grain {
         chunk(&mut values, &mut null, 0)
     } else {
-        // Same par_chunks_mut idiom as every `rvs`, reusing
-        // crate::constants::CHUNK_SIZE. `reduce` folds the has-nulls test
-        // into the parallel pass, replacing a serial O(n) scan in `assemble`
+        // Same par_chunks_mut idiom as every `rvs`, but sized from the machine rather
+        // than from a constant. `reduce` folds the has-nulls test into the parallel
+        // pass, replacing a serial O(n) scan in `assemble`
         values
-            .par_chunks_mut(CHUNK_SIZE)
-            .zip(null.par_chunks_mut(CHUNK_SIZE))
+            .par_chunks_mut(grain)
+            .zip(null.par_chunks_mut(grain))
             .enumerate()
-            .map(|(idx, (vchunk, nchunk))| chunk(vchunk, nchunk, idx * CHUNK_SIZE))
+            .map(|(idx, (vchunk, nchunk))| chunk(vchunk, nchunk, idx * grain))
             .reduce(|| false, |a: bool, b: bool| a | b)
     };
 
@@ -582,15 +598,19 @@ where
 
     // Small inputs - including every length-1 Series arriving from the expression
     // path - skip rayon's split/join entirely
-    let any_null: bool = if n <= CHUNK_SIZE {
+    let grain: usize = broadcast_grain(n);
+    let any_null: bool = if n <= grain {
         chunk(&mut lo, &mut hi, &mut null, 0)
     } else {
-        lo.par_chunks_mut(CHUNK_SIZE)
-            .zip(hi.par_chunks_mut(CHUNK_SIZE))
-            .zip(null.par_chunks_mut(CHUNK_SIZE))
+        // Same par_chunks_mut idiom as every `rvs`, but sized from the machine rather
+        // than from a constant. `reduce` folds the has-nulls test into the parallel
+        // pass, replacing a serial O(n) scan in `assemble`
+        lo.par_chunks_mut(grain)
+            .zip(hi.par_chunks_mut(grain))
+            .zip(null.par_chunks_mut(grain))
             .enumerate()
             .map(|(idx, ((lchunk, hchunk), nchunk))| {
-                chunk(lchunk, hchunk, nchunk, idx * CHUNK_SIZE)
+                chunk(lchunk, hchunk, nchunk, idx * grain)
             })
             .reduce(|| false, |a: bool, b: bool| a | b)
     };

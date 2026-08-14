@@ -172,6 +172,7 @@ The list below includes all the currently implemented functions, classes and sub
   <summary><strong>misc</strong></summary>
   
 - [Floating-point Sum](./misc.md#floating-point-sum-fsum-x_1-x_2-x_n) (function `fsum`)
+- [Exact Streaming Sum](./misc.md#exact-streaming-sum-fsum) (class `Fsum`)
 
 </details>
 

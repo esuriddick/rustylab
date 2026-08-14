@@ -1,5 +1,13 @@
-/// Chunk size for rayon
+/// Chunk size for rayon in rvs functions of `stats`
+/// **Part of the seeding contract, not a tuning knob.** Each chunk seeds its own RNG
+/// stream from its chunk index (`splitmix64(base_seed + chunk_idx)`), so changing this
+/// value changes every number `rvs` returns for a given `random_state`. It must stay
+/// fixed, and it must not be derived from the thread count, or seeded draws would stop
+/// being reproducible across machines.
 pub const CHUNK_SIZE: usize = 2048;
+
+/// Rows per morsel requested from `LazyFrame.collect_batches` in `misc::fsum`.
+pub const FSUM_BATCH_ROWS: usize = 1 << 20;
 
 /// ln(2) as a double-double pair: LN_2_HI is the nearest f64, LN_2_LO the remainder,
 /// so LN_2_HI + LN_2_LO carries ln(2) to ~106 bits.

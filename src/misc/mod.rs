@@ -12,6 +12,7 @@ pub mod fsum;
 // ---- PYTHON INTEGRATION
 //-----------------------------------------------------------------------------#
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<fsum::Fsum>()?;
     m.add_function(wrap_pyfunction!(fsum::fsum_py, m)?)?;
     Ok(())
 }

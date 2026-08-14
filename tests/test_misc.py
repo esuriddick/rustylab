@@ -21,7 +21,20 @@ class TestExamples:
     def test_fsum(self):
         assert rl.fsum([0.1, 0.2, 0.3]) == 0.6
         assert rl.fsum([1e100, -1e100, 1.0]) == 1.0
-        assert rl.fsum([1, float('inf'), 2]) == float('inf')
+        lf = pl.LazyFrame({"a": [1e100, 1.0, -1e100, 1.0]})
+        assert rl.fsum(lf).item() == 2.0
+
+    def test_Fsum(self):
+        acc = rl.Fsum()
+        acc.extend([1e100, 1.0])
+        acc.extend([-1e100, 1.0])
+        assert acc.value() == 2.0
+        
+        lf = pl.LazyFrame({"a": [1e100, 1.0, -1e100, 1.0]})
+        acc.reset()
+        for batch in lf.collect_batches(engine="streaming"):
+            acc.extend(batch["a"])
+        assert acc.value() == 2.0
 
 #-----------------------------------------------------------------------------#
 # ---- FSUM([x_1, x_2, ..., x_n])
@@ -155,3 +168,101 @@ class Testfsum:
         assert (pl.LazyFrame({"a": [1e308, 1e308, -1e308]})
             .select(result = expr.misc.fsum("a"))
             .collect())["result"].to_list() == [None]
+
+    def test_26(self):
+        # The accumulator agrees with the one-shot function and with math.fsum
+        acc = rl.Fsum()
+        acc.extend([0.1, 0.2, 0.3])
+        assert acc.value() == math.fsum([0.1, 0.2, 0.3])
+        assert float(acc) == rl.fsum([0.1, 0.2, 0.3])
+
+    def test_27(self):
+        # Chunking is exact - rounding each chunk first is not
+        a, b = [1e100, 1.0], [-1e100, 1.0]
+        acc = rl.Fsum()
+        acc.extend(a)
+        acc.extend(b)
+        assert acc.value() == math.fsum(a + b) == 2.0
+        assert math.fsum([math.fsum(a), math.fsum(b)]) == 0.0
+
+    def test_28(self):
+        # merge() equals feeding one accumulator both halves
+        left, right = rl.Fsum(), rl.Fsum()
+        left.extend([1e100, 1.0])
+        right.extend([-1e100, 1.0])
+        left.merge(right)
+        assert left.value() == 2.0
+
+    def test_29(self):
+        # update(), reset(), and the sticky NaN / infinity flags
+        acc = rl.Fsum()
+        for x in (0.1, 0.2, 0.3):
+            acc.update(x)
+        assert acc.value() == math.fsum([0.1, 0.2, 0.3])
+        acc.reset()
+        assert acc.value() == 0.0
+
+        acc = rl.Fsum()
+        acc.extend([1.0, float("inf"), 2.0])
+        assert acc.value() == float("inf")
+        acc.update(float("-inf"))
+        assert math.isnan(acc.value())
+
+        acc = rl.Fsum()
+        acc.extend([1.0, float("nan")])
+        acc.update(2.0)
+        assert math.isnan(acc.value())
+
+    def test_30(self):
+        # Overflow raises from value(), exactly as it does from fsum()
+        acc = rl.Fsum()
+        acc.extend([1e308, 1e308, -1e308])
+        with pytest.raises(OverflowError):
+            acc.value()
+
+        # A Series is a stream; a frame is not
+        acc = rl.Fsum()
+        acc.extend(pl.Series("a", [0.1, 0.2, 0.3]))
+        assert acc.value() == math.fsum([0.1, 0.2, 0.3])
+        with pytest.raises(TypeError):
+            rl.Fsum().extend(pl.DataFrame({"a": [1.0]}))
+
+    def test_31(self):
+        # The batched LazyFrame path still matches the eager one, exactly
+        lf = pl.LazyFrame({"a": [1e100, 1.0, -1e100, 1.0], "b": [1.0, 2.0, 3.0, 4.0]})
+        assert rl.fsum(lf).equals(rl.fsum(lf.collect()))
+        assert rl.fsum(lf)["a"].to_list() == [2.0]
+
+        # Zero rows out of the query still gives one row, one cell per column
+        out = rl.fsum(lf.filter(pl.col("b") > 1e9))
+        assert out.shape == (1, 2)
+        assert out["a"].to_list() == [0.0]
+
+        # Overflow nulls the cell. Order-sensitive on purpose: the exact total (1e308)
+        # is representable, but reaching it via 1e308 + 1e308 is not, so this only
+        # holds because the batches arrive in row order.
+        assert rl.fsum(pl.LazyFrame({"a": [1e308, 1e308, -1e308]}))["a"].to_list() == [None]
+        with pytest.raises(ValueError):
+            rl.fsum(pl.LazyFrame({"a": [1.0], "b": ["x"]}))
+
+    def test_32(self):
+        # Above the parallel grain the answer is unchanged, and still exact
+        s = (pl.select(pl.int_range(0, 1_000_000, dtype=pl.Int64).alias("i") * 1e-7)
+               .to_series().rename("a"))
+        assert rl.fsum(s) == math.fsum(s.to_list())
+
+        # ... and independent of where the input is split
+        acc = rl.Fsum()
+        for i in range(0, len(s), 137_000):
+            acc.extend(s.slice(i, 137_000))
+        assert acc.value() == rl.fsum(s)
+
+    def test_33(self):
+        # Cancellation only exact summation survives, long enough to be chunked, with
+        # the pairs deliberately straddling the chunk boundaries
+        s = pl.Series("a", [1e100, -1e100] * 500_000 + [1.0])
+        assert rl.fsum(s) == 1.0
+
+        # Infinity and NaN still win over a parallel pass
+        assert rl.fsum(pl.Series("a", [1.0] * 1_000_000 + [float("inf")])) == float("inf")
+        assert math.isnan(rl.fsum(pl.Series("a", [1.0] * 1_000_000 + [float("nan")])))

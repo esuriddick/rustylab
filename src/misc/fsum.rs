@@ -2,8 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::types::{PyList, PyIterator};
-use pyo3::exceptions::PyValueError;
+use pyo3::types::{PyList, PyIterator, PyDict};
+use pyo3::exceptions::{PyValueError, PyTypeError};
 use pyo3_polars::{PySeries, PyDataFrame};
 use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
@@ -13,6 +13,8 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use polars::prelude::*;
+use rayon::prelude::*;
+use crate::constants::FSUM_BATCH_ROWS;
 use crate::utils::{BroadcastIn, two_sum};
 
 //-----------------------------------------------------------------------------#
@@ -21,41 +23,91 @@ use crate::utils::{BroadcastIn, two_sum};
 
 // RUST
 //-----------------------------------------------------------------------------#
-pub fn fsum<I>(iter: I) -> PMFResult<f64>
-where
-    I: IntoIterator<Item = f64>,
-{
-    // Input(s)
-    let mut pos_inf: bool = false;
-    let mut neg_inf: bool = false;
-    let mut partials: Vec<f64> = Vec::with_capacity(64);
- 
-    // Engine
-    for mut x in iter {
- 
+/// Grain for the parallel split in `FsumState::extend_slice`.
+///
+/// A function of `len` alone - never of `rayon::current_num_threads()`. The value of a
+/// sum does not depend on how the input is split, but whether an intermediate overflows
+/// does, so a machine-dependent split would make `OverflowError` machine-dependent too:
+/// a column near `f64::MAX` would raise on a 16-core box and return a finite value on an
+/// 8-core one. Rayon still adapts the *scheduling*; it does not need to adapt the split.
+///
+/// `MIN_GRAIN` only has to cover rayon's split cost - ~0.5 us against ~200 us of work at
+/// 13 ns/element - which is why the exact figure stops mattering once it is clear of it.
+/// `MAX_CHUNKS` caps the task count so a ten-billion-row column does not queue millions
+/// of accumulators.
+#[inline]
+fn fsum_grain(len: usize) -> usize {
+    const MIN_GRAIN:  usize = 1 << 14;   // 16 384
+    const MAX_CHUNKS: usize = 1024;
+
+    core::cmp::max(MIN_GRAIN, len.div_ceil(MAX_CHUNKS))
+}
+
+/// The running state of an exact summation: a set of non-overlapping partials whose
+/// sum is, at every point, the exact total of everything fed in so far.
+///
+/// Split out of `fsum` so the same pass can be resumed across chunks. That is what lets
+/// a LazyFrame be reduced one morsel at a time instead of being materialised whole -
+/// and it costs nothing in accuracy, because the invariant above is exact: `merge` and
+/// `update` never round, only `finish` does.
+#[derive(Debug, Clone)]
+pub struct FsumState {
+    partials: Vec<f64>,
+    pos_inf: bool,
+    neg_inf: bool,
+    // Replaces the early `return Ok(NAN)` of the old loop: with no return to take, a
+    // NaN has to be remembered.
+    nan: bool,
+}
+
+impl Default for FsumState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FsumState {
+    pub fn new() -> Self {
+        FsumState {
+            partials: Vec::with_capacity(64),
+            pos_inf: false,
+            neg_inf: false,
+            nan: false,
+        }
+    }
+
+    /// Folds one value in. Never allocates unless the partials genuinely grow.
+    #[inline]
+    pub fn update(&mut self, mut x: f64) {
+        // Once a NaN has been seen the total is NaN whatever follows.
+        if self.nan {
+            return;
+        }
+
         // Edge cases
         if !x.is_finite() {
             if x.is_nan() {
-                return Ok(NAN);
+                self.nan = true;
+                return;
             }
             if x.is_sign_positive() {
-                pos_inf = true;
+                self.pos_inf = true;
             } else {
-                neg_inf = true;
+                self.neg_inf = true;
             }
-            continue;
+            return;
         }
- 
-        if partials.len() == partials.capacity() {
-            partials.reserve(1);
+
+        if self.partials.len() == self.partials.capacity() {
+            self.partials.reserve(1);
         }
- 
+
         // Main distillation loop
         unsafe {
-            let len: usize = partials.len();
-            let ptr: *mut f64 = partials.as_mut_ptr();
+            let len: usize = self.partials.len();
+            let ptr: *mut f64 = self.partials.as_mut_ptr();
             let mut i: usize = 0usize;
- 
+
             for j in 0..len {
                 let y: f64 = *ptr.add(j);
                 let (hi, lo) = two_sum(x, y);
@@ -66,55 +118,137 @@ where
                 x = hi;
             }
             *ptr.add(i) = x;
-            partials.set_len(i + 1);
+            self.partials.set_len(i + 1);
         }
     }
- 
-    // Resolve infinities
-    match (pos_inf, neg_inf) {
-        (true, true)  => return Ok(NAN),
-        (true, false) => return Ok(INFINITY),
-        (false, true) => return Ok(NEG_INFINITY),
-        (false, false) => {}
+
+    /// Folds in a whole iterator.
+    pub fn extend<I>(&mut self, iter: I)
+    where
+        I: IntoIterator<Item = f64>,
+    {
+        for x in iter {
+            self.update(x);
+            // The old kernel returned on the first NaN without pulling another element.
+            // Breaking here keeps that, which is observable on the Python paths: the
+            // element after a NaN may fail to extract, and it must still not raise.
+            if self.nan {
+                break;
+            }
+        }
     }
- 
-    // Final summation
-    let mut n: usize = partials.len();
-    let result: f64 = if n == 0 { 0.0 } else {
-        let mut hi: f64 = partials[n - 1];
-        let mut lo: f64 = 0.0;
-        while n > 1 {
-            n -= 1;
-            let (s, e) = two_sum(hi, partials[n - 1]);
-            hi = s;
-            lo = e;
-            if lo != 0.0 { break; }
+
+    /// Folds a contiguous slice in, in parallel once it is worth the split.
+    ///
+    /// One accumulator per chunk, merged back **in index order**: rayon's `reduce`
+    /// combines in an arbitrary order, and while the total is order-independent,
+    /// whether an intermediate leaves the finite range is not. Below the grain this
+    /// is exactly `extend`, so every short input keeps the sequential code path.
+    ///
+    /// A NaN still wins: whichever chunk sees it sets the flag, `merge` propagates it
+    /// and `finish` answers `NAN` regardless of what the other chunks accumulated -
+    /// the same answer the sequential early-out gives.
+    pub fn extend_slice(&mut self, vals: &[f64]) {
+        let grain: usize = fsum_grain(vals.len());
+
+        if vals.len() <= grain {
+            self.extend(vals.iter().copied());
+            return;
         }
-        // Round-half-even across partials
-        if n > 1 && ((lo < 0.0 && partials[n - 2] < 0.0)
-                || (lo > 0.0 && partials[n - 2] > 0.0)) {
-            let y: f64 = 2.0 * lo;
-            let x2: f64 = hi + y;
-            if y == x2 - hi { hi = x2; }
+
+        let states: Vec<FsumState> = vals
+            .par_chunks(grain)
+            .map(|chunk| {
+                let mut state: FsumState = FsumState::new();
+                state.extend(chunk.iter().copied());
+                state
+            })
+            .collect();
+
+        for state in &states {
+            self.merge(state);
         }
-        hi
-    };
- 
-    // Output(s)
-    if result.is_nan() {
-        return Err(PMFError::overflow("An overflow error was encountered."));
-    } else {
-        return Ok(result)
-    };
+    }
+
+    /// Absorbs another accumulator without rounding: the partials of both sum exactly
+    /// to the combined total, so any split of the input gives the same rounded value.
+    ///
+    /// What order does change is overflow. A partial can leave the finite range in one
+    /// arrangement and not in another, and that is unrecoverable once it happens - so
+    /// two accumulators each holding a near-`f64::MAX` total may report an overflow
+    /// that one ordered pass would not.
+    pub fn merge(&mut self, other: &FsumState) {
+        if other.nan {
+            self.nan = true;
+            return;
+        }
+        self.pos_inf |= other.pos_inf;
+        self.neg_inf |= other.neg_inf;
+        for &p in &other.partials {
+            self.update(p);
+        }
+    }
+
+    /// Rounds the exact total to the nearest double. The single rounding step.
+    pub fn finish(&self) -> PMFResult<f64> {
+        if self.nan {
+            return Ok(NAN);
+        }
+
+        // Resolve infinities
+        match (self.pos_inf, self.neg_inf) {
+            (true, true)  => return Ok(NAN),
+            (true, false) => return Ok(INFINITY),
+            (false, true) => return Ok(NEG_INFINITY),
+            (false, false) => {}
+        }
+
+        // Final summation
+        let mut n: usize = self.partials.len();
+        let result: f64 = if n == 0 { 0.0 } else {
+            let mut hi: f64 = self.partials[n - 1];
+            let mut lo: f64 = 0.0;
+            while n > 1 {
+                n -= 1;
+                let (s, e) = two_sum(hi, self.partials[n - 1]);
+                hi = s;
+                lo = e;
+                if lo != 0.0 { break; }
+            }
+            // Round-half-even across partials
+            if n > 1 && ((lo < 0.0 && self.partials[n - 2] < 0.0)
+                    || (lo > 0.0 && self.partials[n - 2] > 0.0)) {
+                let y: f64 = 2.0 * lo;
+                let x2: f64 = hi + y;
+                if y == x2 - hi { hi = x2; }
+            }
+            hi
+        };
+
+        // Output(s)
+        // A NaN can only reach here from finite partials overflowing, since a NaN in
+        // the input was answered above.
+        if result.is_nan() {
+            return Err(PMFError::overflow("An overflow error was encountered."));
+        } else {
+            return Ok(result)
+        };
+    }
+
+    pub fn reset(&mut self) {
+        self.partials.clear();
+        self.pos_inf = false;
+        self.neg_inf = false;
+        self.nan = false;
+    }
 }
 
-/// Exact sum of one numeric column, nulls skipped.
+/// Folds one numeric column into a running accumulator, nulls skipped.
 ///
-/// Two failure kinds, two channels, because the callers treat them differently:
-/// the outer `PolarsResult` is a wrong dtype - a user error that must reach Python
-/// as an exception on every path - while the inner `PMFResult` is the kernel's own
-/// overflow, which the DataFrame and expression paths turn into a null.
-fn fsum_series(s: &Series) -> PolarsResult<PMFResult<f64>> {
+/// Split from `fsum_series` so a column that arrives in pieces - one morsel per call -
+/// keeps a single set of partials, and therefore the same exact result as the whole
+/// column at once.
+fn fsum_series_into(state: &mut FsumState, s: &Series) -> PolarsResult<()> {
     // `Series::cast` would *parse* a Utf8 column into floats, so the dtype has to be
     // screened first. `is_primitive_numeric()` also excludes Boolean, Decimal and the
     // temporal dtypes, none of which have a meaningful floating-point sum.
@@ -130,12 +264,25 @@ fn fsum_series(s: &Series) -> PolarsResult<PMFResult<f64>> {
     let ca: Float64Chunked = <f64 as BroadcastIn>::to_ca(s)?;
 
     // `cont_slice` succeeds iff there is one chunk and no nulls: the whole column is
-    // one `&[f64]` and `fsum` streams it without touching the validity bitmap. The
-    // fallback drops nulls on the way through.
-    Ok(match ca.cont_slice() {
-        Ok(vals) => fsum(vals.iter().copied()),
-        Err(_)   => fsum(ca.iter().flatten()),
-    })
+    // one `&[f64]`, which is also the only shape rayon can split. The fallback drops
+    // nulls on the way through and stays sequential.
+    match ca.cont_slice() {
+        Ok(vals) => state.extend_slice(vals),
+        Err(_)   => state.extend(ca.iter().flatten()),
+    }
+    Ok(())
+}
+
+/// Exact sum of one numeric column, nulls skipped.
+///
+/// Two failure kinds, two channels, because the callers treat them differently:
+/// the outer `PolarsResult` is a wrong dtype - a user error that must reach Python
+/// as an exception on every path - while the inner `PMFResult` is the kernel's own
+/// overflow, which the DataFrame and expression paths turn into a null.
+fn fsum_series(s: &Series) -> PolarsResult<PMFResult<f64>> {
+    let mut state: FsumState = FsumState::new();
+    fsum_series_into(&mut state, s)?;
+    Ok(state.finish())
 }
 
 /// Reduces every column of `df` to its exact sum, returning a one-row frame with the
@@ -145,7 +292,7 @@ fn fsum_dataframe(py: Python<'_>, df: DataFrame) -> PyResult<Py<PyAny>> {
         .detach(|| -> PolarsResult<DataFrame> {
             let cols: Vec<Column> = df
                 .columns()
-                .iter()
+                .par_iter()
                 .map(|c| {
                     let s: &Series = c.as_materialized_series();
                     // `?` on the dtype error fails the whole frame; `.ok()` on the
@@ -165,6 +312,147 @@ fn fsum_dataframe(py: Python<'_>, df: DataFrame) -> PyResult<Py<PyAny>> {
     Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind())
 }
 
+/// Reduces a LazyFrame to a one-row frame without ever holding the whole thing.
+/// `collect_batches` hands the query back one morsel at a time, and each morsel is
+/// folded into per-column accumulators and dropped.
+/// 
+/// `maintain_order` stays on. The exact total does not depend on the order the values
+/// arrive in, but *overflow* does: whether an intermediate `two_sum` leaves the finite
+/// range is a property of the running partials, so a column whose total is perfectly
+/// representable can still overflow in one arrangement and not in another. In row order
+/// this path is bit-identical to `fsum(lf.collect())`, including which inputs raise.
+fn fsum_lazyframe(py: Python<'_>, lf: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+    // Names and dtypes come from a zero-row collect rather than from the first batch:
+    // a predicate can filter every row away and the result must still be one row per
+    // column, and a wrong dtype has to raise before any data is read.
+    let head: DataFrame = lf
+        .call_method1("limit", (0,))?
+        .call_method0("collect")?
+        .extract::<PyDataFrame>()?
+        .0;
+
+    for c in head.columns() {
+        let s: &Series = c.as_materialized_series();
+        if !s.dtype().is_primitive_numeric() {
+            return Err(PyValueError::new_err(format!(
+                "fsum expected a numeric column, got '{}' of dtype {}", s.name(), s.dtype()
+            )));
+        }
+    }
+
+    let mut states: Vec<FsumState> = (0..head.width()).map(|_| FsumState::new()).collect();
+
+    if lf.hasattr("collect_batches")? {
+        let kwargs: Bound<'_, PyDict> = PyDict::new(py);
+        kwargs.set_item("engine", "streaming")?;
+        kwargs.set_item("maintain_order", true)?;
+        kwargs.set_item("chunk_size", FSUM_BATCH_ROWS)?;
+        let batches: Bound<'_, PyAny> = lf.call_method("collect_batches", (), Some(&kwargs))?;
+
+        for batch in PyIterator::from_object(&batches)? {
+            let df: DataFrame = batch?.extract::<PyDataFrame>()?.0;
+            py.detach(|| -> PolarsResult<()> {
+                states
+                    .par_iter_mut()
+                    .zip(df.columns().par_iter())
+                    .try_for_each(|(state, c)| {
+                        fsum_series_into(state, c.as_materialized_series())
+                    })
+            })
+            .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+        }
+    } else {
+        let df: DataFrame = lf.call_method0("collect")?.extract::<PyDataFrame>()?.0;
+        py.detach(|| -> PolarsResult<()> {
+                states
+                    .par_iter_mut()
+                    .zip(df.columns().par_iter())
+                    .try_for_each(|(state, c)| {
+                        fsum_series_into(state, c.as_materialized_series())
+                    })
+            })
+            .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+    }
+
+    // Same shape and same error rule as `fsum_dataframe`: overflow nulls one cell.
+    let cols: Vec<Column> = head
+        .columns()
+        .iter()
+        .zip(&states)
+        .map(|(c, st)| {
+            Float64Chunked::from_iter_options(
+                c.as_materialized_series().name().clone(),
+                core::iter::once(st.finish().ok()),
+            ).into_column()
+        })
+        .collect();
+
+    let out: DataFrame = DataFrame::new(1, cols)
+        .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+
+    Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind())
+}
+
+/// Feeds any scalar-yielding Python input into an accumulator.
+///
+/// Branch order is load-bearing: the `PySeries` arm has to precede the generic iterator
+/// fallback, which would otherwise sum a `pl.Series` one FFI crossing at a time - and
+/// raise on the first null instead of skipping it.
+fn extend_state(
+    py: Python<'_>,
+    state: &mut FsumState,
+    iterable: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    // Fast path: Python list - stream elements straight into the accumulator instead
+    // of collecting a throwaway `Vec<f64>` first. Extraction can fail, so the first
+    // error is captured out-of-band; `map_while` stops the iterator on that error, and
+    // it takes precedence over whatever was accumulated from the prefix.
+    if let Ok(list) = iterable.cast::<PyList>() {
+        let mut err: Option<PMFError> = None;
+        state.extend(list.iter().map_while(|item| {
+            match item.extract::<f64>() {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    err = Some(PMFError::from(e));
+                    None
+                }
+            }
+        }));
+        if let Some(e) = err {
+            return Err(e.into());
+        }
+        return Ok(());
+    }
+
+    // Polars Series. `PySeries::extract` duck-types on the `_s` attribute, exactly like
+    // `crate::utils::Arg`.
+    if let Ok(s) = iterable.extract::<PySeries>() {
+        py.detach(|| fsum_series_into(state, &s.0))
+            .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+        return Ok(());
+    }
+
+    // Slow path: arbitrary iterable - unavoidable per-element FFI crossing, but still
+    // streamed (no intermediate Vec). Both the iteration step and the extraction can
+    // fail; either failure is captured and stops the iterator.
+    let mut err: Option<PMFError> = None;
+    state.extend(
+        PyIterator::from_object(iterable)?.map_while(|item| {
+            match item.and_then(|obj| obj.extract::<f64>()) {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    err = Some(PMFError::from(e));
+                    None
+                }
+            }
+        })
+    );
+    if let Some(e) = err {
+        return Err(e.into());
+    }
+    Ok(())
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # fsum
@@ -177,13 +465,21 @@ fn fsum_dataframe(py: Python<'_>, df: DataFrame) -> PyResult<Py<PyAny>> {
 /// ![fsum](https://latex.codecogs.com/svg.image?%5Ctext%7Bfsum%7D(x_1,%5Cldots,x_n)=%5Ctext%7Bround%7D%5C!%5Cleft(%5Csum_%7Bi=1%7D%5E%7Bn%7Dx_i%5Cright))
 ///
 /// ## Arguments
-/// * `iter` — An iterable of `f64` values.
+/// * `iter` — An iterable of `f64` values. A `pl.Series` reduces to a float; a
+///   `pl.DataFrame` reduces to a one-row frame; a `pl.LazyFrame` is consumed in
+///   batches under the streaming engine, so it is never materialised whole.
+/// 
+/// ## Notes
+/// The Polars expression form, `expr.misc.fsum`, is a whole-column reduction: Polars
+/// buffers the column before calling it, under the in-memory and the streaming engine
+/// alike. Use `Fsum` with `LazyFrame.collect_batches` when the column does not fit.
 /// 
 /// ## Returns
 /// The correctly-rounded sum of all input values.
 ///
 /// ## Examples
 /// ```
+/// >>> import polars as pl
 /// >>> from rustylab import misc as rl
 /// 
 /// >>> rl.fsum([0.1, 0.2, 0.3])
@@ -192,84 +488,151 @@ fn fsum_dataframe(py: Python<'_>, df: DataFrame) -> PyResult<Py<PyAny>> {
 /// >>> rl.fsum([1e100, -1e100, 1.0])
 /// 1.0
 /// 
-/// >>> rl.fsum([1, float('inf'), 2])
-/// inf
+/// >>> lf = pl.LazyFrame({"a": [1e100, 1.0, -1e100, 1.0]})
+/// >>> rl.fsum(lf)
+/// shape: (1, 1)
+/// ┌─────┐
+/// │ a   │
+/// │ --- │
+/// │ f64 │
+/// ╞═════╡
+/// │ 2.0 │
+/// └─────┘
 /// ```
 /// 
 /// ## References
 /// * [Shewchuk (1997) — Adaptive Precision Floating-Point Arithmetic](https://doi.org/10.1007/PL00009321)
 #[pyfunction(name = "fsum")]
 pub fn fsum_py(py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-    // Fast path: Python list — stream elements straight into `fsum` instead of
-    // collecting a throwaway `Vec<f64>` first. This drops one O(n) allocation
-    // and the extra pass over that buffer. Extraction can fail, so the first
-    // error is captured out-of-band; `map_while` stops the iterator on that
-    // error (mirroring the short-circuit of the old `collect::<Result<_>>()?`),
-    // and it takes precedence over whatever `fsum` computed on the prefix.
-    if let Ok(list) = iterable.cast::<PyList>() {
-        let mut err: Option<PMFError> = None;
-        let result = fsum(list.iter().map_while(|item| {
-            match item.extract::<f64>() {
-                Ok(v) => Some(v),
-                Err(e) => {
-                    err = Some(PMFError::from(e));
-                    None
-                }
-            }
-        }));
-        let value: f64 = match err {
-            Some(e) => return Err(e.into()),
-            None => result?,
-        };
-        return Ok(value.into_pyobject(py)?.into_any().unbind());
-    }
-
-    // Polars Series: one column in, one Python float out. This branch has to come
-    // before the generic iterator fallback, which would otherwise sum a `pl.Series`
-    // one FFI crossing at a time - and raise on the first null instead of skipping
-    // it. `PySeries::extract` duck-types on the `_s` attribute, exactly like
-    // `crate::utils::Arg`.
-    if let Ok(s) = iterable.extract::<PySeries>() {
-        let value: f64 = py
-            .detach(|| fsum_series(&s.0))
-            .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))??;
-        return Ok(value.into_pyobject(py)?.into_any().unbind());
-    }
+    // Frames first: these two reduce to a one-row frame rather than to a scalar.
 
     // Polars DataFrame: reduced column by column into a one-row frame.
     if let Ok(df) = iterable.extract::<PyDataFrame>() {
         return fsum_dataframe(py, df.0);
     }
 
-    // Polars LazyFrame: collected here rather than through `pyo3_polars::PyLazyFrame`,
-    // which would mean enabling the `lazy` feature on both `pyo3-polars` and `polars`
-    // (the latter is `default-features = false`) to buy a single `.collect()` call.
-    // `_ldf` is the LazyFrame's internal handle, the same duck-type `PySeries` uses.
+    // Polars LazyFrame: consumed in batches, never materialised. Collected here rather
+    // than through `pyo3_polars::PyLazyFrame`, which would mean enabling the `lazy`
+    // feature on both `pyo3-polars` and `polars` (the latter is `default-features =
+    // false`). `_ldf` is the LazyFrame's internal handle, the same duck-type
+    // `PySeries` uses.
     if iterable.hasattr("_ldf")? {
-        let df: PyDataFrame = iterable.call_method0("collect")?.extract()?;
-        return fsum_dataframe(py, df.0);
+        return fsum_lazyframe(py, iterable);
     }
 
-    // Slow path: arbitrary iterable — unavoidable per-element FFI crossing, but
-    // still streamed (no intermediate Vec). Both the iteration step and the
-    // extraction can fail; either failure is captured and stops the iterator.
-    let mut err: Option<PMFError> = None;
-    let result = fsum(
-        PyIterator::from_object(iterable)?.map_while(|item| {
-            match item.and_then(|obj| obj.extract::<f64>()) {
-                Ok(v) => Some(v),
-                Err(e) => {
-                    err = Some(PMFError::from(e));
-                    None
-                }
-            }
-        })
-    );
-    let value: f64 = match err {
-        Some(e) => return Err(e.into()),
-        None => result?,
-    };
+    // Everything else reduces to a single float.
+    let mut state: FsumState = FsumState::new();
+    extend_state(py, &mut state, iterable)?;
+    let value: f64 = state.finish()?;
     Ok(value.into_pyobject(py)?.into_any().unbind())
+}
+
+/// # Fsum
+/// A resumable exact sum: feed it a stream in pieces, read the total at any point.
+///
+/// ## Description
+/// `fsum` needs the whole input to hand. `Fsum` does not - it carries the summation
+/// state between calls, so a source that never fits in memory (a chunked scan, a file
+/// read line by line, a generator) can be summed with the same guarantee: the result is
+/// the nearest double to the exact total, whatever the input was split into.
+///
+/// ## Methods
+/// * `update(x)` — Folds in one value.
+/// * `extend(iterable)` — Folds in a list, a `pl.Series` or any iterable of floats.
+/// * `merge(other)` — Absorbs another `Fsum`, exactly.
+/// * `value()` — The correctly-rounded total so far. `float(acc)` is the same thing.
+/// * `reset()` — Empties the accumulator.
+///
+/// ## Returns
+/// `value()` returns the correctly-rounded sum, and raises `OverflowError` on the same
+/// inputs as `fsum`.
+/// 
+/// ## Notes
+/// Splitting the input never changes the value, but it can change whether the sum
+/// overflows: a total that is representable may only be reachable through a partial
+/// sum that is not. `math.fsum` behaves the same way. Long columns are summed in
+/// parallel over fixed-size chunks, so the split is the same on every machine and
+/// every run, and `fsum` on a `pl.LazyFrame` reads its batches in row order.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab import misc as rl
+/// >>> import polars as pl
+///
+/// >>> acc = rl.Fsum()
+/// >>> acc.extend([1e100, 1.0])
+/// >>> acc.extend([-1e100, 1.0])
+/// >>> acc.value()
+/// 2.0
+/// 
+/// >>> lf = pl.LazyFrame({"a": [1e100, 1.0, -1e100, 1.0]})
+/// >>> acc = rl.Fsum()
+/// >>> for batch in lf.collect_batches(engine="streaming"):
+/// ...     acc.extend(batch["a"])
+/// >>> acc.value()
+/// 2.0
+/// ```
+///
+/// ## References
+/// * [Shewchuk (1997) — Adaptive Precision Floating-Point Arithmetic](https://doi.org/10.1007/PL00009321)
+#[pyclass(name = "Fsum", module = "rustylab.misc", skip_from_py_object)]
+#[derive(Debug, Clone, Default)]
+pub struct Fsum {
+    // Not `frozen`, unlike `optimize::RootResults`: the whole point of this object is
+    // that it changes. `FsumState` is `Send`, so no `unsendable` is needed.
+    state: FsumState,
+}
+
+#[pymethods]
+impl Fsum {
+    #[new]
+    fn new() -> Self {
+        Fsum { state: FsumState::new() }
+    }
+
+    /// Folds one value in.
+    fn update(&mut self, x: f64) {
+        self.state.update(x);
+    }
+
+    /// Folds in a list, a `pl.Series`, or any iterable of floats.
+    fn extend(&mut self, py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<()> {
+        // A frame is not a stream of values: which column would it be? Rejecting it
+        // here is clearer than letting the iterator fallback fail on a column name.
+        if iterable.extract::<PyDataFrame>().is_ok() || iterable.hasattr("_ldf")? {
+            return Err(PyTypeError::new_err(
+                "Fsum.extend expected a stream of values (list, Series or iterable of \
+                 floats), not a frame; feed one column at a time."
+            ));
+        }
+        extend_state(py, &mut self.state, iterable)
+    }
+
+    /// Absorbs another accumulator, exactly.
+    fn merge(&mut self, other: PyRef<'_, Fsum>) {
+        self.state.merge(&other.state);
+    }
+
+    /// The correctly-rounded total of everything folded in so far.
+    fn value(&self) -> PyResult<f64> {
+        Ok(self.state.finish()?)
+    }
+
+    /// Empties the accumulator, leaving it as if freshly constructed.
+    fn reset(&mut self) {
+        self.state.reset();
+    }
+
+    fn __float__(&self) -> PyResult<f64> {
+        self.value()
+    }
+
+    fn __repr__(&self) -> String {
+        match self.state.finish() {
+            Ok(v)  => format!("Fsum({v:?})"),
+            Err(_) => "Fsum(<overflow>)".to_string(),
+        }
+    }
 }
 
 //-----------------------------------------------------------------------------#
