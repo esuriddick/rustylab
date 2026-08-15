@@ -33,10 +33,10 @@ A Polars Series of length `size` containing independent beta random variates wit
 
 >>> beta.rvs(2, 3, 0, 1, 5, 123).to_list()
 [0.5840325367620999,
- 0.1757645166056008,
- 0.4696766701180283,
- 0.08247156062791616,
- 0.7338493965590681]
+0.1757645166056008,
+0.4696766701180283,
+0.08247156062791616,
+0.7338493965590681]
 
 >>> beta.rvs(0.5, 0.5, random_state = 123).to_list()
 [0.9378493373220834]
@@ -67,8 +67,6 @@ from rustylab import expr
 df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "a": [2]*8, "b": [5]*8})
 df.with_columns(draw = expr.stats.beta.rvs("a", "b", random_state=404).over("site"))
 ```
-
-The draws below are written symbolically, because their values depend on the generator; what matters is which rows share one:
 
 ```
 ┌──────┬─────┬─────┬──────────┐
