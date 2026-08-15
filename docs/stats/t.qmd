@@ -295,7 +295,7 @@ The value `x` such that `P(X ≤ x) = q` for a Student's t-distribution with deg
 0.5000000000000082
 
 >>> t.ppf(0.578264733517196, 20.3, -2.5, 7.5)
--1.000000000000018
+-1.0000000000000182
 ```
 
 **References**

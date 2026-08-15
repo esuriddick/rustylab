@@ -141,8 +141,8 @@ class Testnewton:
         assert rl.newton(f_trig, 1.0, fprime=f_trig_prime, fprime2=f_trig_prime2, args=(a,)) == pytest.approx(expected, abs=abs_thresh, rel=rel_thresh)
 
     def test_07(self):
-        assert rl.newton(f_cubic, 1.5, tol=1e-6, rtol=1e-6) == pytest.approx(1.0, abs=default_abs_thresh, rel=default_rel_thresh)
-        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, args=(8.0,), tol=1e-6, rtol=1e-6) == pytest.approx(math.sqrt(8), abs=default_abs_thresh, rel=default_rel_thresh)
+        assert rl.newton(f_cubic, 1.5, tol=1e-6, rtol=1e-6) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, args=(8.0,), tol=1e-6, rtol=1e-6) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
 
     def test_08(self):
         assert rl.newton(f_cubic, 1.5, x1=2.0) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)

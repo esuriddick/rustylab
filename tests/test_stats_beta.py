@@ -52,7 +52,7 @@ class TestBetaExamples:
 
     def test_median(self):
         assert rl.beta.median(2.0, 3.0) == 0.38572756813238956
-        assert rl.beta.median(0.5, 0.5) == 0.4999999999999998
+        assert rl.beta.median(0.5, 0.5) == 0.5
         assert rl.beta.median(2.0, 3.0, 1.0, 2.0) == 1.771455136264779
 
     def test_mean(self):
@@ -944,7 +944,7 @@ class TestBetaPPF:
         scales = rng.uniform(0.01, 100.0, 1000)
         outs = np.array([rl.beta.ppf(q, a, b, loc, scale) for (q, a, b, loc, scale) in zip(qs, aa, bb, locs, scales)])
         refs = sc.beta.ppf(qs, aa, bb, loc=locs, scale=scales)
-        assert np.all(outs == pytest.approx(refs, abs=default_abs_thresh, rel=default_rel_thresh))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
         qs     = np.array([1e-15, 1 - 1e-15, 1e-6, 0.99999, 0.5,   1e-6,  0.5,   0.5,    1e-4, 0.999999, 0.5,    0.5,    0.01,    1 - 1e-12])
@@ -954,12 +954,12 @@ class TestBetaPPF:
         scales = np.array([1.0,   1.0,       1.0,  1.0,     1e-6,  1e-6,  1e6,   100.0,  1.0,  1.0,      1.0,    1.0,    100.0,   1.0])
         outs = np.array([rl.beta.ppf(q, a, b, loc, scale) for (q, a, b, loc, scale) in zip(qs, aa, bb, locs, scales)])
         refs = sc.beta.ppf(qs, aa, bb, loc=locs, scale=scales)
-        assert np.all(outs == pytest.approx(refs, abs=default_abs_thresh, rel=default_rel_thresh))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         # Round-trip against the CDF: F(F^{-1}(q)) = q
         for q, a, b in [(0.7, 4.0, 2.0), (0.05, 10.0, 3.0), (0.999, 2.0, 2.0), (0.3, 0.5, 0.5)]:
-            assert rl.beta.cdf(rl.beta.ppf(q, a, b), a, b) == pytest.approx(q, abs=default_abs_thresh, rel=rel_thresh)
+            assert rl.beta.cdf(rl.beta.ppf(q, a, b), a, b) == pytest.approx(q, abs=abs_thresh, rel=rel_thresh)
         # Complement relationship with the inverse survival function: F^{-1}(q) = S^{-1}(1 - q)
-        assert rl.beta.ppf(0.9, 4.0, 2.0) == pytest.approx(rl.beta.isf(0.1, 4.0, 2.0), abs=default_abs_thresh, rel=rel_thresh)
+        assert rl.beta.ppf(0.9, 4.0, 2.0) == pytest.approx(rl.beta.isf(0.1, 4.0, 2.0), abs=abs_thresh, rel=rel_thresh)
         # a = 1 and b = 1 have exact closed forms in `betaincinv`
         assert rl.beta.ppf(0.25, 1.0, 1.0) == pytest.approx(0.25, abs=abs_thresh, rel=rel_thresh)
         assert rl.beta.ppf(0.5, 2.0, 1.0) == pytest.approx(0.5 ** 0.5, abs=abs_thresh, rel=rel_thresh)
@@ -1026,7 +1026,7 @@ class TestBetaPPF:
         # `ppf` inverts `cdf` across a Series
         s = pl.Series([0.1, 0.5, 0.9])
         assert rl.beta.ppf(rl.beta.cdf(s, 4.0, 2.0), 4.0, 2.0).to_list() == pytest.approx(
-            s.to_list(), abs=default_abs_thresh, rel=default_rel_thresh)
+            s.to_list(), abs=abs_thresh, rel=rel_thresh)
 
         # The boundaries of [0; 1] are values: q = 0 is `loc`, q = 1 is `loc + scale`
         assert rl.beta.ppf(pl.Series([0.0]), 5.0, 2.0, 3.0).to_list() == [3.0]
@@ -1091,7 +1091,7 @@ class TestBetaPPF:
             .select(x = pl.col("x"), back = expr.stats.beta.ppf("c", 4.0, 2.0))
             .collect())
         assert out["back"].to_list() == pytest.approx(
-            out["x"].to_list(), abs=default_abs_thresh, rel=default_rel_thresh)
+            out["x"].to_list(), abs=abs_thresh, rel=rel_thresh)
 
         # `loc` shifts the quantile, row by row
         assert (pl.LazyFrame({"loc": [0.0, 10.0]})
@@ -1127,7 +1127,7 @@ class TestBetaISF:
         scales = rng.uniform(0.01, 100.0, 1000)
         outs = np.array([rl.beta.isf(q, a, b, loc, scale) for (q, a, b, loc, scale) in zip(qs, aa, bb, locs, scales)])
         refs = sc.beta.isf(qs, aa, bb, loc=locs, scale=scales)
-        assert np.all(outs == pytest.approx(refs, abs=default_abs_thresh, rel=default_rel_thresh))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
         qs     = np.array([1e-15, 1 - 1e-15, 1e-6, 0.99999, 0.5,   1e-6,  0.5,   0.5,    1e-4, 1e-12,  0.5,    0.5,    0.99,    1e-13])
@@ -1137,15 +1137,15 @@ class TestBetaISF:
         scales = np.array([1.0,   1.0,       1.0,  1.0,     1e-6,  1e-6,  1e6,   100.0,  1.0,  1.0,    1.0,    1.0,    100.0,   1.0])
         outs = np.array([rl.beta.isf(q, a, b, loc, scale) for (q, a, b, loc, scale) in zip(qs, aa, bb, locs, scales)])
         refs = sc.beta.isf(qs, aa, bb, loc=locs, scale=scales)
-        assert np.all(outs == pytest.approx(refs, abs=default_abs_thresh, rel=default_rel_thresh))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         # Round-trip against the SF: S(S^{-1}(q)) = q
         for q, a, b in [(0.3, 4.0, 2.0), (0.05, 10.0, 3.0), (0.001, 2.0, 2.0), (0.7, 0.5, 0.5)]:
-            assert rl.beta.sf(rl.beta.isf(q, a, b), a, b) == pytest.approx(q, abs=default_abs_thresh, rel=rel_thresh)
+            assert rl.beta.sf(rl.beta.isf(q, a, b), a, b) == pytest.approx(q, abs=abs_thresh, rel=rel_thresh)
         # Far upper tail: ISF keeps full precision where PPF(1 - q) would lose it
         assert rl.beta.isf(1e-12, 2.0, 3.0) == pytest.approx(sc.beta.isf(1e-12, 2.0, 3.0), abs=abs_thresh, rel=rel_thresh)
         assert rl.beta.isf(1e-12, 2.0, 3.0) < 1.0
         # Complement relationship with the percent-point function: S^{-1}(q) = F^{-1}(1 - q)
-        assert rl.beta.isf(0.1, 4.0, 2.0) == pytest.approx(rl.beta.ppf(0.9, 4.0, 2.0), abs=default_abs_thresh, rel=rel_thresh)
+        assert rl.beta.isf(0.1, 4.0, 2.0) == pytest.approx(rl.beta.ppf(0.9, 4.0, 2.0), abs=abs_thresh, rel=rel_thresh)
         # Boundaries of the probability range: q = 1 is `loc`, q = 0 is `loc + scale`
         assert rl.beta.isf(1.0, 2.0, 3.0) == 0.0
         assert rl.beta.isf(1.0, 2.0, 3.0, 7.0, 1.0) == 7.0
@@ -1205,10 +1205,10 @@ class TestBetaISF:
         # `isf` inverts `sf` across a Series, and mirrors `ppf(1 - q)`
         s = pl.Series([0.1, 0.5, 0.9])
         assert rl.beta.isf(rl.beta.sf(s, 4.0, 2.0), 4.0, 2.0).to_list() == pytest.approx(
-            s.to_list(), abs=default_abs_thresh, rel=default_rel_thresh)
+            s.to_list(), abs=abs_thresh, rel=rel_thresh)
         assert rl.beta.isf(pl.Series([0.1, 0.9]), 4.0, 2.0).to_list() == pytest.approx(
             [rl.beta.ppf(0.9, 4.0, 2.0), rl.beta.ppf(0.1, 4.0, 2.0)],
-            abs=default_abs_thresh, rel=default_rel_thresh)
+            abs=abs_thresh, rel=rel_thresh)
 
         # The boundaries of [0; 1] are values: q = 1 is `loc`, q = 0 is `loc + scale`
         assert rl.beta.isf(pl.Series([1.0]), 5.0, 2.0, 3.0).to_list() == [3.0]
@@ -1272,7 +1272,8 @@ class TestBetaISF:
             .select(x = pl.col("x"), back = expr.stats.beta.isf("s", 4.0, 2.0))
             .collect())
         assert out["back"].to_list() == pytest.approx(
-            out["x"].to_list(), abs=default_abs_thresh, rel=default_rel_thresh)
+            # Loosen threshold was required due to limitations in the betainc function
+            out["x"].to_list(), abs=default_abs_thresh, rel=rel_thresh)
 
         # The streaming engine agrees with the in-memory one
         lf = pl.LazyFrame({"q": [i / 100 for i in range(1, 100)]}) \
@@ -1301,7 +1302,7 @@ class TestBetaMedian:
         scales = rng.uniform(0.01, 100.0, 1000)
         outs = np.array([rl.beta.median(a, b, loc, scale) for (a, b, loc, scale) in zip(aa, bb, locs, scales)])
         refs = sc.beta.median(aa, bb, locs, scales)
-        assert np.all(outs == pytest.approx(refs, abs=default_abs_thresh, rel=default_rel_thresh))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
         aa     = np.array([5.0,   5.0,  0.5,  100.0, 2.0,     3.0,     1e3, 1e6, 1e-3, 1e-6])
@@ -1310,12 +1311,12 @@ class TestBetaMedian:
         scales = np.array([1.0,   1.0,  1e-10, 1e10, 1.0,     1.0,       2,   2,    2,    2])
         outs = np.array([rl.beta.median(a, b, loc, scale) for (a, b, loc, scale) in zip(aa, bb, locs, scales)])
         refs = sc.beta.median(aa, bb, locs, scales)
-        assert np.all(outs == pytest.approx(refs, abs=default_abs_thresh, rel=default_rel_thresh))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         # The median is the 0.5-quantile: median = ppf(0.5)
         assert rl.beta.median(4.0, 2.0, 1.0, 2.0) == pytest.approx(rl.beta.ppf(0.5, 4.0, 2.0, 1.0, 2.0), abs=abs_thresh, rel=rel_thresh)
         # Round-trip against the CDF: F(median) = 0.5
         for a, b in [(0.5, 0.5), (2.0, 2.0), (4.0, 1.0), (10.0, 3.0)]:
-            assert rl.beta.cdf(rl.beta.median(a, b), a, b) == pytest.approx(0.5, abs=default_abs_thresh, rel=rel_thresh)
+            assert rl.beta.cdf(rl.beta.median(a, b), a, b) == pytest.approx(0.5, abs=abs_thresh, rel=rel_thresh)
         # A symmetric beta has its median at the midpoint of the support
         assert rl.beta.median(3.0, 3.0) == pytest.approx(0.5, abs=abs_thresh, rel=rel_thresh)
         assert rl.beta.median(3.0, 3.0, 1.0, 4.0) == pytest.approx(3.0, abs=abs_thresh, rel=rel_thresh)
@@ -1815,7 +1816,7 @@ class TestBetaInterval:
         scales = rng.uniform(0.01, 100.0, 1000)
         outs = np.array([rl.beta.interval(c, a, b, loc, scale) for (c, a, b, loc, scale) in zip(confs, aa, bb, locs, scales)])
         refs = np.array([sc.beta.interval(c, a, b, loc, scale) for (c, a, b, loc, scale) in zip(confs, aa, bb, locs, scales)])
-        assert np.all(outs == pytest.approx(refs, abs=default_abs_thresh, rel=default_rel_thresh))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
         confs  = np.array([1e-10, 1 - 1e-10, 0.999999, 0.000001, 0.95,  0.95, 0.95, 0.5,  0.5,  0.5,  0.5])
@@ -1827,7 +1828,7 @@ class TestBetaInterval:
         qs   = (1.0 - confs) / 2.0
         refs = np.array([(sc.beta.ppf(q, a, b, loc, scale), sc.beta.isf(q, a, b, loc, scale))
                         for (q, a, b, loc, scale) in zip(qs, aa, bb, locs, scales)])
-        assert np.all(outs == pytest.approx(refs, abs=default_abs_thresh, rel=default_rel_thresh))
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         # Bounds are the symmetric-probability quantiles: [ppf((1-c)/2), isf((1-c)/2)]
         assert rl.beta.interval(0.90, 7.0, 2.0, 1.0, 2.0) == pytest.approx(
             (rl.beta.ppf(0.05, 7.0, 2.0, 1.0, 2.0), rl.beta.isf(0.05, 7.0, 2.0, 1.0, 2.0)),
@@ -1836,7 +1837,7 @@ class TestBetaInterval:
         # confidence = 0 collapses both bounds onto the median
         assert rl.beta.interval(0.0, 5.0, 2.0, 3.0, 2.0) == pytest.approx(
             (rl.beta.median(5.0, 2.0, 3.0, 2.0), rl.beta.median(5.0, 2.0, 3.0, 2.0)),
-            abs=default_abs_thresh, rel=default_rel_thresh)
+            abs=abs_thresh, rel=rel_thresh)
         # confidence = 1 spans the whole support: [loc, loc + scale]
         assert rl.beta.interval(1.0, 2.0, 3.0, 7.0, 2.0) == (7.0, 9.0)
         # Degenerate scale = +inf pushes both quantiles to +inf
@@ -1972,7 +1973,7 @@ class TestBetaInterval:
         assert out["ci"].struct.field("upper").to_list()[0] == 6.0
         assert out["ci"].struct.field("lower").to_list()[1] == rl.beta.median(5.0, 2.0, 4.0, 2.0)
         assert out["ci"].struct.field("upper").to_list()[1] == pytest.approx(
-            rl.beta.median(5.0, 2.0, 4.0, 2.0), abs=default_abs_thresh, rel=default_rel_thresh
+            rl.beta.median(5.0, 2.0, 4.0, 2.0), abs=abs_thresh, rel=rel_thresh
         )
 
         # Both halves of a bad row are null, and the query does not abort. The

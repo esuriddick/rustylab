@@ -1458,7 +1458,7 @@ class TestRandintVar:
             .select(v = expr.stats.randint.var(0, "high"), s = expr.stats.randint.std(0, "high"))
             .collect())
         assert [s ** 2 for s in out["s"].to_list()] == \
-               pytest.approx(out["v"].to_list(), abs=default_abs_thresh, rel=default_rel_thresh)
+               pytest.approx(out["v"].to_list(), abs=abs_thresh, rel=rel_thresh)
 
         lf = pl.LazyFrame({"high": list(range(50))}) \
             .select(result = expr.stats.randint.var(0, "high"))

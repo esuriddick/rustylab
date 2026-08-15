@@ -48,12 +48,12 @@ class TestExamples:
  
     def test_betaincinv(self):
         assert rl.betaincinv(2, 3, 0.5) == 0.38572756813238956
-        assert rl.betaincinv(0.5, 0.5, 0.6) == 0.6545084971874734
+        assert rl.betaincinv(0.5, 0.5, 0.6) == 0.6545084971874733
         assert rl.betaincinv(20, 1, 1e-06) == 0.5011872336272722
  
     def test_betainccinv(self):
         assert rl.betainccinv(2, 3, 0.5) == 0.38572756813238956
-        assert rl.betainccinv(0.5, 0.5, 0.6) == 0.3454915028125266
+        assert rl.betainccinv(0.5, 0.5, 0.6) == 0.34549150281252666
         assert rl.betainccinv(20, 1, 1e-06) == 0.9999999499999762
  
     def test_erf(self):
@@ -463,21 +463,21 @@ class Testgammaincinv:
         ys    = np.array([0.5, 0.3, 0.6, 0.9, 0.001, 0.2, 0.99, 0.7, 0.5, 0.51, 0.2, 0.3, 0.7, 0.8, 0.4, 0.789])
         xs    = np.array([rl.gammaincinv(a, y) for a, y in zip(As, ys)])
         backs = np.array([rl.gammainc(a, x, True) for a, x in zip(As, xs)])
-        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+        assert np.all(backs == pytest.approx(ys, abs=abs_thresh, rel=rel_thresh))
  
     def test_05(self):
         As    = np.random.RandomState(7).uniform(0.5, 50, 500)
         ys    = np.random.RandomState(9).uniform(0.05, 0.95, 500)
         xs    = np.array([rl.gammaincinv(a, y) for a, y in zip(As, ys)])
         backs = np.array([rl.gammainc(a, x, True) for a, x in zip(As, xs)])
-        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+        assert np.all(backs == pytest.approx(ys, abs=abs_thresh, rel=rel_thresh))
  
     def test_06(self):
         As     = np.array([0.5, 1, 2, 3, 5, 10, 25, 100, 0.1, 50])
         ys     = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.05])
         lower  = np.array([rl.gammaincinv(a, y)        for a, y in zip(As, ys)])
         upper  = np.array([rl.gammainccinv(a, 1.0 - y) for a, y in zip(As, ys)])
-        assert np.all(lower == pytest.approx(upper, abs=default_abs_thresh, rel=rel_thresh))
+        assert np.all(lower == pytest.approx(upper, abs=abs_thresh, rel=rel_thresh))
  
     def test_07(self):
         ys   = np.array([0.1, 0.3, 0.5, 0.7, 0.9, 0.99, 0.001, 1e-10])
@@ -569,21 +569,21 @@ class Testgammainccinv:
         ys    = np.array([0.5, 0.3, 0.6, 0.9, 0.001, 0.2, 0.99, 0.7, 0.5, 0.51, 0.2, 0.3, 0.7, 0.8, 0.4, 0.789])
         xs    = np.array([rl.gammainccinv(a, y) for a, y in zip(As, ys)])
         backs = np.array([rl.gammaincc(a, x, True) for a, x in zip(As, xs)])
-        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+        assert np.all(backs == pytest.approx(ys, abs=abs_thresh, rel=rel_thresh))
  
     def test_05(self):
         As    = np.random.RandomState(7).uniform(0.5, 50, 500)
         ys    = np.random.RandomState(9).uniform(0.05, 0.95, 500)
         xs    = np.array([rl.gammainccinv(a, y) for a, y in zip(As, ys)])
         backs = np.array([rl.gammaincc(a, x, True) for a, x in zip(As, xs)])
-        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+        assert np.all(backs == pytest.approx(ys, abs=abs_thresh, rel=rel_thresh))
  
     def test_06(self):
         As     = np.array([0.5, 1, 2, 3, 5, 10, 25, 100, 0.1, 50])
         ys     = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.05])
         upper  = np.array([rl.gammainccinv(a, y)       for a, y in zip(As, ys)])
         lower  = np.array([rl.gammaincinv(a, 1.0 - y)  for a, y in zip(As, ys)])
-        assert np.all(upper == pytest.approx(lower, abs=default_abs_thresh, rel=rel_thresh))
+        assert np.all(upper == pytest.approx(lower, abs=abs_thresh, rel=rel_thresh))
  
     def test_07(self):
         ys   = np.array([0.1, 0.3, 0.5, 0.7, 0.9, 0.99, 0.001, 1e-10])
@@ -978,6 +978,10 @@ class Testbetaincc_reg:
             .select(result = expr.special.betaincc(pl.col("a"), pl.col("b"), pl.col("x")))
             .collect())["result"].to_list() == [rl.betaincc(1, 3, 0.25), rl.betaincc(2, 3, 0.75)]
 
+def betaincc_nonreg_exact(a, b, x, dps=40):
+    with mp.workdps(dps):
+        return float(mp.betainc(mp.mpf(a), mp.mpf(b), mp.mpf(x), mp.mpf(1), regularized=False))
+
 class Testbetaincc_nonreg:
     def test_01(self):
         As = np.array([1, 1, 0.5, 2, 5, 3, 0.1, 10, 20, 0.01, 100, 0.5, 100, 25, 1e-6, 1e6, 25, 10, 10, 25, 25, 1e5, 1e4, 1025, 1000, 0.5, 1, 2.5, 123, 101, 1e8, 1e10, 3e10])
@@ -992,7 +996,7 @@ class Testbetaincc_nonreg:
         Bs = np.random.RandomState(101).uniform(0.0001, 1000, 1000)
         xs = np.random.RandomState(404).uniform(0, 1, 1000)
         outs = np.array([rl.betaincc(a, b, x, False) for a, b, x in zip(As, Bs, xs)])
-        refs = sc.betaincc(As, Bs, xs) * sc.beta(As, Bs)
+        refs = np.array([betaincc_nonreg_exact(a, b, x) for a, b, x in zip(As, Bs, xs)])
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
@@ -1088,7 +1092,7 @@ class Testbetaincinv:
         ys    = np.array([0.5, 0.3, 0.6, 0.9, 0.001, 0.2, 0.99, 0.7, 0.5, 0.51, 0.2, 0.3, 0.7, 0.8, 0.4, 0.789])
         xs    = np.array([rl.betaincinv(a, b, y) for a, b, y in zip(As, Bs, ys)])
         backs = np.array([rl.betainc(a, b, x, True) for a, b, x in zip(As, Bs, xs)])
-        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+        assert np.all(backs == pytest.approx(ys, abs=abs_thresh, rel=rel_thresh))
 
     def test_05(self):
         As    = np.random.RandomState(7).uniform(0.5, 50, 500)
@@ -1096,7 +1100,7 @@ class Testbetaincinv:
         ys    = np.random.RandomState(9).uniform(0.05, 0.95, 500)
         xs    = np.array([rl.betaincinv(a, b, y) for a, b, y in zip(As, Bs, ys)])
         backs = np.array([rl.betainc(a, b, x, True) for a, b, x in zip(As, Bs, xs)])
-        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+        assert np.all(backs == pytest.approx(ys, abs=abs_thresh, rel=rel_thresh))
 
     def test_06(self):
         As  = np.array([2, 5, 0.5, 10, 0.1, 20, 3, 100, 25, 1.5])
@@ -1205,7 +1209,7 @@ class Testbetainccinv:
         ys    = np.array([0.5, 0.3, 0.6, 0.1, 0.001, 0.2, 0.99, 0.7, 0.5, 0.51, 0.2, 0.3, 0.7, 0.8, 0.4, 0.789])
         xs    = np.array([rl.betainccinv(a, b, y) for a, b, y in zip(As, Bs, ys)])
         backs = np.array([rl.betaincc(a, b, x, True) for a, b, x in zip(As, Bs, xs)])
-        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+        assert np.all(backs == pytest.approx(ys, abs=abs_thresh, rel=rel_thresh))
 
     def test_05(self):
         As    = np.random.RandomState(7).uniform(0.5, 50, 500)
@@ -1213,7 +1217,7 @@ class Testbetainccinv:
         ys    = np.random.RandomState(9).uniform(0.05, 0.95, 500)
         xs    = np.array([rl.betainccinv(a, b, y) for a, b, y in zip(As, Bs, ys)])
         backs = np.array([rl.betaincc(a, b, x, True) for a, b, x in zip(As, Bs, xs)])
-        assert np.all(backs == pytest.approx(ys, abs=default_abs_thresh, rel=rel_thresh))
+        assert np.all(backs == pytest.approx(ys, abs=abs_thresh, rel=rel_thresh))
 
     def test_06(self):
         As  = np.array([2, 5, 0.5, 10, 0.1, 20, 3, 100, 25, 1.5])

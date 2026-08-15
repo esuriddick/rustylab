@@ -241,7 +241,7 @@ pub(crate) fn betaincinv_pq(a: f64, b: f64, p: f64, q: f64) -> PMFResult<f64> {
                 }
 
                 // Tolerance reached - the normal exit.
-                if dx.abs() <= 4.0 * EPSILON * x.abs() {
+                if dx.abs() <= EPSILON * x.abs() {
                     converged = true;
                     break;
                 }
@@ -333,7 +333,7 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 /// 0.38572756813238956
 ///
 /// >>> sp.betaincinv(0.5, 0.5, 0.6)
-/// 0.6545084971874734
+/// 0.6545084971874733
 ///
 /// >>> sp.betaincinv(20, 1, 1e-06)
 /// 0.5011872336272722

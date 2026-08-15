@@ -945,7 +945,7 @@ class TestGammaPPF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         # Round-trip against the CDF: F(F^{-1}(q)) = q
         for q, a in [(0.7, 2.0), (0.05, 5.0), (0.999, 1.0), (0.3, 0.25)]:
-            assert rl.gamma.cdf(rl.gamma.ppf(q, a), a) == pytest.approx(q, abs=default_abs_thresh, rel=rel_thresh)
+            assert rl.gamma.cdf(rl.gamma.ppf(q, a), a) == pytest.approx(q, abs=abs_thresh, rel=rel_thresh)
         # Complement relationship with the inverse survival function: F^{-1}(q) = S^{-1}(1 - q)
         assert rl.gamma.ppf(0.9, 2.0) == pytest.approx(rl.gamma.isf(0.1, 2.0), abs=abs_thresh, rel=rel_thresh)
         # A gamma with a = 1 is an exponential, and with (df/2, 2) a chi-squared
@@ -1004,7 +1004,7 @@ class TestGammaPPF:
         # `ppf` inverts `cdf` across a Series
         s = pl.Series([0.5, 2.0, 7.0])
         assert rl.gamma.ppf(rl.gamma.cdf(s, 2.0), 2.0).to_list() == pytest.approx(
-            s.to_list(), abs=default_abs_thresh, rel=default_rel_thresh)
+            s.to_list(), abs=abs_thresh, rel=rel_thresh)
 
         # The boundaries of [0; 1] are values: q = 0 is `loc`, q = 1 is +inf
         assert rl.gamma.ppf(pl.Series([0.0]), 2.5, 3.0).to_list() == [3.0]
@@ -1066,7 +1066,7 @@ class TestGammaPPF:
             .select(x = pl.col("x"), back = expr.stats.gamma.ppf("c", 2.0))
             .collect())
         assert out["back"].to_list() == pytest.approx(
-            out["x"].to_list(), abs=default_abs_thresh, rel=default_rel_thresh)
+            out["x"].to_list(), abs=abs_thresh, rel=rel_thresh)
 
         # `loc` shifts the quantile, row by row
         assert (pl.LazyFrame({"loc": [0.0, 10.0]})
@@ -1112,7 +1112,7 @@ class TestGammaISF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         # Round-trip against the SF: S(S^{-1}(q)) = q
         for q, a in [(0.3, 2.0), (0.05, 5.0), (0.001, 1.0), (0.7, 0.25)]:
-            assert rl.gamma.sf(rl.gamma.isf(q, a), a) == pytest.approx(q, abs=default_abs_thresh, rel=rel_thresh)
+            assert rl.gamma.sf(rl.gamma.isf(q, a), a) == pytest.approx(q, abs=abs_thresh, rel=rel_thresh)
         # Far upper tail: ISF keeps full precision where PPF(1 - q) would lose it
         assert rl.gamma.isf(1e-12, 1.5) == pytest.approx(sc.gamma.isf(1e-12, 1.5), abs=abs_thresh, rel=rel_thresh)
         # Complement relationship with the percent-point function: S^{-1}(q) = F^{-1}(1 - q)
@@ -1173,10 +1173,10 @@ class TestGammaISF:
         # `isf` inverts `sf` across a Series, and mirrors `ppf(1 - q)`
         s = pl.Series([0.5, 2.0, 7.0])
         assert rl.gamma.isf(rl.gamma.sf(s, 2.0), 2.0).to_list() == pytest.approx(
-            s.to_list(), abs=default_abs_thresh, rel=default_rel_thresh)
+            s.to_list(), abs=abs_thresh, rel=rel_thresh)
         assert rl.gamma.isf(pl.Series([0.1, 0.9]), 2.0).to_list() == pytest.approx(
             [rl.gamma.ppf(0.9, 2.0), rl.gamma.ppf(0.1, 2.0)],
-            abs=default_abs_thresh, rel=default_rel_thresh)
+            abs=abs_thresh, rel=rel_thresh)
 
         # The boundaries of [0; 1] are values: q = 1 is `loc`, q = 0 is +inf
         assert rl.gamma.isf(pl.Series([1.0]), 2.5, 3.0).to_list() == [3.0]
@@ -1238,7 +1238,7 @@ class TestGammaISF:
             .select(x = pl.col("x"), back = expr.stats.gamma.isf("s", 2.0))
             .collect())
         assert out["back"].to_list() == pytest.approx(
-            out["x"].to_list(), abs=default_abs_thresh, rel=default_rel_thresh)
+            out["x"].to_list(), abs=abs_thresh, rel=rel_thresh)
 
         # The streaming engine agrees with the in-memory one
         lf = pl.LazyFrame({"q": [i / 100 for i in range(1, 100)]}) \
@@ -1278,7 +1278,7 @@ class TestGammaMedian:
         assert rl.gamma.median(2.0, 1.0, 2.0) == pytest.approx(rl.gamma.ppf(0.5, 2.0, 1.0, 2.0), abs=abs_thresh, rel=rel_thresh)
         # Round-trip against the CDF: F(median) = 0.5
         for a in [0.25, 1.0, 2.0, 5.0]:
-            assert rl.gamma.cdf(rl.gamma.median(a), a) == pytest.approx(0.5, abs=default_abs_thresh, rel=rel_thresh)
+            assert rl.gamma.cdf(rl.gamma.median(a), a) == pytest.approx(0.5, abs=abs_thresh, rel=rel_thresh)
         # A gamma with a = 1 is an exponential, and with (df/2, 2) a chi-squared
         assert rl.gamma.median(1.0, 0.0, 3.0) == pytest.approx(rl.expon.median(0.0, 3.0), abs=abs_thresh, rel=rel_thresh)
         assert rl.gamma.median(2.0, 0.0, 2.0) == pytest.approx(rl.chi2.median(4.0), abs=abs_thresh, rel=rel_thresh)

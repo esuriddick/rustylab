@@ -402,7 +402,7 @@ The median of the beta distribution with shapes `a` and `b`, location `loc`, and
 0.38572756813238956
 
 >>> beta.median(0.5, 0.5)
-0.4999999999999998
+0.5
 
 >>> beta.median(2.0, 3.0, 1.0, 2.0)
 1.771455136264779
