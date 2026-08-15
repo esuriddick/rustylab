@@ -98,9 +98,21 @@ pub fn rvs(a: f64, b: f64, loc: f64, scale: f64, size: usize, random_state: Opti
                         // In logs the ratio is a logistic of the difference, which is
                         // defined for every pair of exponents - including the ones whose
                         // linear variates would both have underflowed to 0.
+                        //
+                        // Branch on the sign so the exponential is never taken of a
+                        // positive argument: `1/(1 + exp(l2 - l1))` overflows at a
+                        // difference of 709.78 and clamps the whole subnormal band to a
+                        // hard 0 (24% of the draws at a = 0.002, b = 1). `e/(1 + e)` with
+                        // e = exp(l1 - l2) <= 1 reaches down to the smallest subnormal.
                         let l1: f64 = ln_gamma_std(a, &mut rng);
                         let l2: f64 = ln_gamma_std(b, &mut rng);
-                        let z: f64 = 1.0 / (1.0 + (l2 - l1).exp());
+                        let d:  f64 = l1 - l2;
+                        let z:  f64 = if d >= 0.0 {
+                            1.0 / (1.0 + (-d).exp())
+                        } else {
+                            let e: f64 = d.exp();
+                            e / (1.0 + e)
+                        };
                         z.mul_add(scale, loc)
                     }
                 }
@@ -152,10 +164,25 @@ fn rvs_at(a: f64, b: f64, loc: f64, scale: f64, base_seed: u64, index: u64) -> P
 
     let mut rng: Rng = Rng::with_seed(splitmix64(base_seed ^ splitmix64(index)));
 
-    // X = G1 / (G1 + G2), taken in logs - see `rvs`.
+    // X = G1 / (G1 + G2), with G1 ~ Gamma(a, 1) and G2 ~ Gamma(b, 1).
+    // In logs the ratio is a logistic of the difference, which is
+    // defined for every pair of exponents - including the ones whose
+    // linear variates would both have underflowed to 0.
+    //
+    // Branch on the sign so the exponential is never taken of a
+    // positive argument: `1/(1 + exp(l2 - l1))` overflows at a
+    // difference of 709.78 and clamps the whole subnormal band to a
+    // hard 0 (24% of the draws at a = 0.002, b = 1). `e/(1 + e)` with
+    // e = exp(l1 - l2) <= 1 reaches down to the smallest subnormal.
     let l1: f64 = ln_gamma_std(a, &mut rng);
     let l2: f64 = ln_gamma_std(b, &mut rng);
-    let z: f64 = 1.0 / (1.0 + (l2 - l1).exp());
+    let d:  f64 = l1 - l2;
+    let z:  f64 = if d >= 0.0 {
+        1.0 / (1.0 + (-d).exp())
+    } else {
+        let e: f64 = d.exp();
+        e / (1.0 + e)
+    };
     let result: f64 = z.mul_add(scale, loc);
 
     // Output(s)
@@ -195,9 +222,7 @@ pub fn pdf(x: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         // endpoint and then cancels down to `scale·(1 - z)`, so the absolute error is
         // amplified by `1 / (scale·(1 - z))` - 8.6e-14 relative on unlucky loc/scale pairs.
         // `1.0 - z` has no such term: Sterbenz's lemma makes it *exact* for z ≥ 0.5, and
-        // below that it carries at most half an ulp of 1. It also makes `z + w == 1` hold
-        // to the bit, which the saddle-point branch depends on - it is derived under
-        // `p + q = 1`, and an inconsistent pair walks it off the simplex.
+        // below that it carries at most half an ulp of 1.
         let z: f64 = (x - loc) / scale;
 
         // Outside the support: f(x) = 0 for x < loc and for x > loc + scale
@@ -232,9 +257,9 @@ pub fn pdf(x: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         // Interior 0 < z < 1.
         else {
             // The direct form
-            //   ln f = (a - 1)·ln z + (b - 1)·ln w - ln B(a, b)
+            //   ln f = (a - 1)*ln z + (b - 1)*ln(1 - z) - ln B(a, b)
             // has both shape terms and `ln B` at O(a + b), cancelling down to an O(1)
-            // exponent: the result is capped at |a + b|·ε, which is 1.2e-12 at a = b = 1e4.
+            // exponent: the result is capped at |a + b|*eps, which is 1.2e-12 at a = b = 1e4.
             // For large shapes the beta density is a rescaled binomial one, and Loader's
             // saddle-point form evaluates that with no large intermediate at all -
             // `cloader_bd0` builds each deviance from a convergent series rather than a
@@ -242,7 +267,7 @@ pub fn pdf(x: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
             //
             // The gate is `lbeta`'s: `cloader_stirlerr` indexes its table with `n as usize`,
             // so it is only correct for integer arguments below 15. Requiring both shapes
-            // ≥ 16 puts `x` and `n - x` at ≥ 15, always on the asymptotic series.
+            // >= 16 puts `x` and `n - x` at >= 15, always on the asymptotic series.
             let w: f64 = 1.0 - z;
             let n: f64 = a + b - 2.0;
 
@@ -253,12 +278,20 @@ pub fn pdf(x: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
                 let lc: f64 = cloader_stirlerr(n) - cloader_stirlerr(x) - cloader_stirlerr(nx)
                             - cloader_bd0(x, n * z) - cloader_bd0(nx, n * w);
 
-                // ln(2π·x·(n - x)/n), with `ln_1p` holding the last factor when x/n is small
-                let lf: f64 = LN_2PI + x.ln() + (-(x / n)).ln_1p();
+                // ln(2pi*x*(n - x)/n), split into three logs rather than
+                // `ln x + ln_1p(-x/n)`: the latter rounds `x/n` at O(1) and then divides
+                // by `1 - x/n`, so a shape ratio of 1e5 costs five digits of the exponent
+                // (9.2e-13 at a = 1e6, b = 16). Each log here is independently accurate
+                // and only their *sum* matters, so the ratio never enters.
+                let lf: f64 = LN_2PI + x.ln() + nx.ln() - n.ln();
 
                 (a + b - 1.0).ln() + lc - 0.5 * lf
             } else {
-                (a - 1.0).mul_add(z.ln(), (b - 1.0) * w.ln()) - lbeta(a, b)?
+                // `(-z).ln_1p()`, not `w.ln()`: `w` is already rounded for z < 0.5, and
+                // that half-ulp of 1 is then multiplied by `b - 1`. At z = 1e-8, b = 1e8
+                // it is the entire error of the density (5.0e-09 relative). For z >= 0.5
+                // Sterbenz makes `w` exact and the two spellings agree to the bit.
+                (a - 1.0).mul_add(z.ln(), (b - 1.0) * (-z).ln_1p()) - lbeta(a, b)?
             };
 
             let e: f64 = ln_f.exp();

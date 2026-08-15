@@ -597,15 +597,14 @@ class TestTCDF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        xs     = np.array([1e10, -1e10, 100.0, -100.0, 0.0,   0.0,  0.0,   0.0, 1e6])
-        dfs    = np.array([25.0,  25.0,  25.0,   25.0,  5.0,   5.0, 10.3, 85.7, 1e6])
-        locs   = np.array([ 0.0,   0.0,   0.0,    0.0,  0.0,   0.0,  0.0,  0.0, 0.0])
-        scales = np.array([ 1.0,   1.0,   1.0,    1.0, 100.0, 0.01, 1e-6,  1e6, 1.0])
+        xs     = np.array([1e10, -1e10, 100.0, -100.0, 0.0,   0.0,  0.0,   0.0, 1e6,          0.0])
+        dfs    = np.array([25.0,  25.0,  25.0,   25.0,  5.0,   5.0, 10.3, 85.7, 1e6,          1.0])
+        locs   = np.array([ 0.0,   0.0,   0.0,    0.0,  0.0,   0.0,  0.0,  0.0, 0.0,          0.0])
+        scales = np.array([ 1.0,   1.0,   1.0,    1.0, 100.0, 0.01, 1e-6,  1e6, 1.0, float('inf')])
         outs = np.array([rl.t.cdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
         refs = sc.t.cdf(xs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         assert rl.t.cdf(-1.2345, 6789.0) == pytest.approx(1.0 - rl.t.cdf(1.2345, 6789.0), abs=abs_thresh, rel=rel_thresh)
-        assert rl.t.cdf(0.0, 1.0, 0.0, float('inf')) == 0.0
  
     def test_04(self):
         for x in [float('inf'), float('-inf'), float('nan'), "abc"]:
@@ -767,15 +766,14 @@ class TestTSF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        xs     = np.array([1e10, -1e10, 100.0, -100.0, 0.0,   0.0,  0.0,   0.0, 1e6])
-        dfs    = np.array([25.0,  25.0,  25.0,   25.0,  5.0,   5.0, 10.3, 85.7, 1e6])
-        locs   = np.array([ 0.0,   0.0,   0.0,    0.0,  0.0,   0.0,  0.0,  0.0, 0.0])
-        scales = np.array([ 1.0,   1.0,   1.0,    1.0, 100.0, 0.01, 1e-6,  1e6, 1.0])
+        xs     = np.array([1e10, -1e10, 100.0, -100.0, 0.0,   0.0,  0.0,   0.0, 1e6,          0.0])
+        dfs    = np.array([25.0,  25.0,  25.0,   25.0,  5.0,   5.0, 10.3, 85.7, 1e6,          1.0])
+        locs   = np.array([ 0.0,   0.0,   0.0,    0.0,  0.0,   0.0,  0.0,  0.0, 0.0,          0.0])
+        scales = np.array([ 1.0,   1.0,   1.0,    1.0, 100.0, 0.01, 1e-6,  1e6, 1.0, float('inf')])
         outs = np.array([rl.t.sf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
         refs = sc.t.sf(xs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
         assert rl.t.sf(-1.2345, 6789.0) == pytest.approx(1.0 - rl.t.sf(1.2345, 6789.0), abs=abs_thresh, rel=rel_thresh)
-        assert rl.t.sf(0.0, 1.0, 0.0, float('inf')) == 0.0
  
     def test_04(self):
         for x in [float('inf'), float('-inf'), float('nan'), "abc"]:

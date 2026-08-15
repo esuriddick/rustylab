@@ -2453,7 +2453,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// 0.998260535091569
 ///
 /// >>> sp.betainc(20, 1, 0.5)
-/// 9.536743164062495e-07
+/// 9.536743164062513e-07
 /// ```
 /// 
 /// ## References

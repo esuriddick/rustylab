@@ -32,14 +32,14 @@ class TestExamples:
         assert rl.beta(5, 3) == 0.009523809523809525
  
     def test_lbeta(self):
-        assert rl.lbeta(1, 20) == -2.9957322735539904
+        assert rl.lbeta(1, 20) == -2.995732273553991
         assert rl.lbeta(175, 200) == -260.44472048261986
         assert rl.lbeta(5, 3) == -4.653960350157524
  
     def test_betainc(self):
         assert rl.betainc(1, 20, 0.1) == 0.8784233454094307
         assert rl.betainc(1.5, 5, 0.765) == 0.998260535091569
-        assert rl.betainc(20, 1, 0.5) == 9.536743164062495e-07
+        assert rl.betainc(20, 1, 0.5) == 9.536743164062513e-07
  
     def test_betaincc(self):
         assert rl.betaincc(1, 20, 0.1) == 0.1215766545905693

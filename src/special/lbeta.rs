@@ -12,7 +12,7 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 use polars::prelude::*;
 use core::f64::NAN;
 use crate::constants::LN_SQRT_2PI;
-use crate::special::{lfactorial::lfactorial, lgamma::lgamma};
+use crate::special::lgamma::lgamma;
 use crate::utils::cloader_stirlerr;
 //-----------------------------------------------------------------------------#
 // ---- NATURAL LOGARITHM BETA FUNCTION
@@ -42,80 +42,42 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
         let ratio: f64 = small / (small + big);
         let corr: f64 = cloader_stirlerr(small) + cloader_stirlerr(big)
                       - cloader_stirlerr(small + big);
- 
+
         result = (-0.5_f64).mul_add(big.ln(), LN_SQRT_2PI)
             + corr
             + (small - 0.5) * ratio.ln()
             + big * (-ratio).ln_1p();
     }
 
-    else if a.fract() == 0.0 && b.fract() == 0.0 {
-        let (big, small) = if a >= b { (a, b) } else { (b, a) };
+    else if big >= 16.0 {
+        // One shape too small for the Stirling branch, the other large enough for the
+        // Stirling *correction*. Substituting
+        //   lnG(z) = (z - 1/2)*ln z - z + (1/2)*ln 2pi + stirlerr(z)
+        // into ln B = lnG(small) + [lnG(big) - lnG(small + big)] cancels the (1/2)*ln 2pi
+        // and the leading (z - 1/2)*ln z algebraically, leaving
+        //   lnG(big) - lnG(small + big)
+        //     = (big - 1/2)*ln(1 - small/(small + big)) + small - small*ln(small + big)
+        //       + stirlerr(big) - stirlerr(small + big)
+        // - every term O(small*ln(small + big)) instead of two O(big*ln big) logs that
+        // then subtract. The naive `lgamma(a) + lgamma(b) - lgamma(a + b)` below costs
+        // eps*|lgamma(a + b)|, which is 3.5e-11 at (15, 8611); this form is 4.5e-14.
+        //
+        // Both `cloader_stirlerr` calls sit above 16, so neither reaches the integer
+        // table that indexes `SFE[n as usize]`.
+        let s: f64 = small + big;
+        let corr: f64 = cloader_stirlerr(big) - cloader_stirlerr(s);
 
-        if big > 1e3 && small < big * 1e-3 {
-            // Cancellation-free telescoping identity for integers:
-            // ln B(a, b) = ln (small-1)! - Σ_{k=0}^{small-1} ln(big + k)
-            // Builds the small log-difference additively instead of subtracting
-            // two near-equal huge log-factorials.
-            let n: u64 = small as u64;
-
-            // Iterative Kahan-Babuška-Neumaier compensated sum for s
-            let mut s: f64 = 0.0;
-            let mut cs: f64 = 0.0;  // First-level compensation
-            let mut ccs: f64 = 0.0; // Second-level compensation
-
-            for k in 0..n {
-                let cc: f64;
-                let term: f64 = (big + k as f64).ln();
-                let t: f64 = s + term;
-
-                // First-level compensation (Kahan-Babuška-Neumaier)
-                let c: f64 = if s.abs() >= term.abs() {
-                    (s - t) + term
-                } else {
-                    (term - t) + s
-                };
-                s = t;
-
-                // Second-level compensation (iterative Kahan-Babuška)
-                let t: f64 = cs + c;
-                if cs.abs() >= c.abs() {
-                    cc = (cs - t) + c;
-                } else {
-                    cc = (c - t) + cs;
-                }
-                cs = t;
-                ccs += cc;
-            }
-            s += cs + ccs;
-
-            result = lfactorial(small - 1.0)? - s;
-        } else {
-            result = lfactorial(a - 1.0)? + lfactorial(b - 1.0)? - lfactorial(a + b - 1.0)?;
-        }
+        result = lgamma(small)?
+            + corr
+            + small
+            - small * s.ln()
+            + (big - 0.5) * (-(small / s)).ln_1p();
     }
 
     else {
-        // Asymptotic expansion of ln B(big, small) to avoid catastrophic cancellation
-        let (big, small) = if a >= b { (a, b) } else { (b, a) };
-        if big > 1e3 && small < big * 1e-3 {
-            // ln B = lgamma(q) + [lgamma(p) - lgamma(p+q)], where the bracket is
-            // computed from the Stirling-series difference (no huge-minus-huge).
-            let x: f64 = big;
-            let d: f64 = small;
-            let xd: f64 = x + d;
-
-            let lgamma_diff: f64 =
-                (-d).mul_add(x.ln(), d)                  // -d*ln(x) + d
-                - (x + d - 0.5) * (d / x).ln_1p()             // -(x+d-0.5)*ln1p(d/x)
-                + (1.0 / 12.0)  * (d / (x * xd))              // 1/(12x) - 1/(12(x+d))
-                - (1.0 / 360.0) * (1.0 / x.powi(3) - 1.0 / xd.powi(3))
-                + (1.0 / 1260.0)* (1.0 / x.powi(5) - 1.0 / xd.powi(5));
-
-            result = lgamma(small)? + lgamma_diff;
-        } else {
-            result = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
-        }
+        // Both shapes below 16, so a + b < 32 and the largest log-gamma in play is
+        // ln G(32) ~ 78: the cancellation is bounded by 78*eps ~ 9e-15 absolute.
+        result = lgamma(a)? + lgamma(b)? - lgamma(a + b)?;
     }
 
     // Output(s)
@@ -145,7 +107,7 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 /// 
 /// >>> sp.lbeta(1, 20)
-/// -2.9957322735539904
+/// -2.995732273553991
 /// 
 /// >>> sp.lbeta(175, 200)
 /// -260.44472048261986

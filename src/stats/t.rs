@@ -12,14 +12,14 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NEG_INFINITY, EPSILON, NAN, consts::FRAC_PI_2};
+use core::f64::{INFINITY, NEG_INFINITY, EPSILON, NAN, consts::{FRAC_PI_2, LN_2}};
 use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
 use crate::optimize::newton::newton_full;
-use crate::special::{betainc::betainc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::lbeta};
+use crate::special::{betainc::betainc, betaincc::betaincc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::lbeta};
 use crate::utils::{vec_to_pyseries, splitmix64, ziggurat_normal, marsaglia_tsang_gamma};
 
 //-----------------------------------------------------------------------------#
@@ -192,6 +192,53 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(result);
 }
 
+/// `P(T > |z|)` for a standard t with `df` degrees of freedom - always the *smaller* of
+/// the two tails, whichever side `z` falls on.
+///
+/// Both `cdf` and `sf` are built from this, because the small tail is the only part of
+/// either that carries information at full relative precision: its complement sits within
+/// an ulp of 1 and can never do better than absolute accuracy anyway. Forming the small
+/// side as `½ - ½·I_u(½, ν/2)` - which is what the central branch of `cdf`/`sf` used to do -
+/// subtracts two numbers that agree to every bit once the tail falls under ~1e-17, and
+/// returns a flat 0 past that: at ν = 1000 the survival function was identically zero for
+/// every z ≥ 8.5, against true values running from 3.4e-17 down to 1e-148 at z = 31.
+///
+/// The identity is the standard one and is exact for every z:
+///
+///   P(T > |z|) = ½·I_t(ν/2, ½),   t = ν/(ν + z²) = 1 - u,   u = z²/(ν + z²)
+///
+/// `betaincc` evaluates `I_t(ν/2, ½)` as `I^c_u(½, ν/2)` straight from `u`, so the near-1
+/// argument is never constructed. Which of `u`, `t` is handed over is decided by which one
+/// is ≤ ½ and therefore exact - the same `zz < df` split the two branches already used,
+/// only now both of them come out as the tail rather than one of them as `½ - tail`.
+fn upper_tail(z: f64, df: f64) -> PMFResult<f64> {
+    let a:  f64 = df / 2.0;
+    let az: f64 = z.abs();
+
+    // z² overflows for |z| > 1.34e154, yet the tail there is still perfectly
+    // representable - 3.2e-156 at ν = 1, z = 1e155. Below that cliff `t = ν/z²` is deep
+    // inside the power-law regime, where
+    //   I_t(ν/2, ½) = t^(ν/2) / ((ν/2)·B(ν/2, ½)) · (1 + O(t))
+    // and the correction is under 1e-306. Same guard, same threshold, as `pdf`.
+    if az > 1e154 {
+        let ln_tail: f64 = a * (df.ln() - 2.0 * az.ln()) - LN_2 - a.ln() - lbeta(a, 0.5)?;
+        return Ok(ln_tail.exp());
+    }
+
+    let zz: f64 = az * az;
+
+    let result: f64 = if zz < df {
+        // u = z²/(z² + ν) < ½ is the exactly-representable argument.
+        0.5 * betaincc(0.5, a, zz / (zz + df), true)?
+    } else {
+        // t = ν/(z² + ν) ≤ ½ is now the exact one, and I_t(ν/2, ½) is already the tail.
+        0.5 * betainc(a, 0.5, df / (zz + df), true)?
+    };
+
+    // Output(s)
+    return Ok(result);
+}
+
 pub fn cdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
     if !(x.is_finite()) {
@@ -211,24 +258,17 @@ pub fn cdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = if scale == INFINITY {
-        0.0
-    } else {
-        let z:  f64 = (x - loc) / scale;
-        let a:  f64 = df / 2.0;
-        let zz: f64 = z * z;
-        // Feed the incomplete beta the argument that is ≤ ½ (far from 1) so it never
-        // reconstructs 1 − arg from a rounded near-1 value (the source of the error).
-        if zz < df {
-            // Central region: u = z²/(z²+df) is the small, full-precision argument.
-            let u: f64 = zz / (zz + df);
-            let g: f64 = 0.5 * betainc(0.5, a, u, true)?; // ½·I_u(½, ν/2)
-            if z > 0.0 { 0.5 + g } else { 0.5 - g }
+    //   F(z) = 1 - P(T > z) for z > 0, and F(z) = P(T > |z|) for z ≤ 0 by symmetry, so the
+    //   small side is read straight off `upper_tail` and never assembled from a difference
+    //   of two halves. The near-1 side is one subtraction from 1 - `tail` is at most ½, so
+    //   that costs at most ulp(1)/2, which is all a result of that size can hold.
+    let result: f64 = {
+        let z:    f64 = if scale == INFINITY { 0.0 } else { (x - loc) / scale };
+        let tail: f64 = upper_tail(z, df)?;
+        if z > 0.0 {
+            1.0 - tail
         } else {
-            // Tail region: t = df/(z²+df) is the small argument.
-            let t: f64 = df / (zz + df);
-            let f: f64 = 0.5 * betainc(a, 0.5, t, true)?;   // ½·I_t(ν/2, ½)
-            if z > 0.0 { 1.0 - f } else { f }
+            tail
         }
     };
 
@@ -255,20 +295,15 @@ pub fn sf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = if scale == INFINITY {
-        0.0
-    } else {
-        let z:  f64 = (x - loc) / scale;
-        let a:  f64 = df / 2.0;
-        let zz: f64 = z * z;
-        if zz < df {
-            let u: f64 = zz / (zz + df);
-            let g: f64 = 0.5 * betainc(0.5, a, u, true)?; // ½·I_u(½, ν/2)
-            if z > 0.0 { 0.5 - g } else { 0.5 + g }
+    //   S(z) = P(T > z) is `upper_tail` itself for z > 0, and its complement for z ≤ 0 -
+    //   the mirror of `cdf`. See `upper_tail` for why the tail is never built as ½ - g.
+    let result: f64 =  {
+        let z:    f64 = if scale == INFINITY { 0.0 } else { (x - loc) / scale };
+        let tail: f64 = upper_tail(z, df)?;
+        if z > 0.0 {
+            tail
         } else {
-            let t: f64 = df / (zz + df);
-            let f: f64 = 0.5 * betainc(a, 0.5, t, true)?;   // ½·I_t(ν/2, ½)
-            if z > 0.0 { f } else { 1.0 - f }
+            1.0 - tail
         }
     };
 
