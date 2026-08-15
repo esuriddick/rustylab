@@ -209,6 +209,7 @@ The list below includes all the currently implemented functions, classes and sub
   <summary><strong>stats</strong></summary>
   
 - [Bernoulli Distribution (Discrete)](./bernoulli.md) (submodule `bernoulli`)
+- [Beta Distribution (Continuous)](./beta.md) (submodule `beta`)
 - [Binomial Distribution (Discrete)](./binom.md) (submodule `binom`)
 - [Chi-Squared Distribution (Continuous)](./chi2.md) (submodule `chi2`)
 - [Exponential Distribution (Continuous)](./expon.md) (submodule `expon`)
@@ -230,7 +231,6 @@ The list below reflects features that are planned to be developed, but it is wor
 
 All distributions will have the following: probability density function (`pdf`), cumulative distribution function (`cdf`), survival function (`sf`), inverse of the cumulative distribution function (`ppf`), inverse of the survival function (`isf`) and random variates (`rvs`).
 
-- Beta
 - Cauchy
 - Chi
 - F

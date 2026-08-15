@@ -1,0 +1,599 @@
+### Beta (`beta`) 
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/beta.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+#### Random Variates [rvs(a, b, loc = 0, scale = 1, size = 1, random_state = None)]
+
+**Description**
+
+Generates random variates from the beta distribution with shape parameters `a` and `b`, shifted by `loc` and scaled by `scale`.
+
+The beta distribution is a continuous probability distribution supported on the bounded interval `[loc, loc + scale]`. It is the conjugate prior of the Bernoulli, binomial and geometric likelihoods, and is the standard model for a quantity that is itself a proportion.
+
+Sampling uses the gamma ratio `X = G1/(G1 + G2)` with `G1 ~ Gamma(a, 1)` and `G2 ~ Gamma(b, 1)`, drawn by the Marsaglia-Tsang algorithm. This is exact for every real `a, b > 0`. The ratio is formed in log space, because for a shape well below 1 both gamma variates underflow to 0 and the linear ratio would be `0/0`.
+
+**Arguments**
+
+* `a` — First shape parameter of the distribution.
+* `b` — Second shape parameter of the distribution.
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+* `size` — Number of random variates to generate (default: 1).
+* `random_state` — Seed for reproducible sampling (default: None).
+
+**Returns**
+
+A Polars Series of length `size` containing independent beta random variates with shape parameters `a` and `b`, shifted by `loc` and scaled by `scale`. If `scale` is 0, the output is a Polars Series of `loc` values.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import beta
+
+>>> beta.rvs(2, 3, 0, 1, 5, 123).to_list()
+[0.5840325367620999,
+ 0.1757645166056008,
+ 0.4696766701180283,
+ 0.08247156062791616,
+ 0.7338493965590681]
+
+>>> beta.rvs(0.5, 0.5, random_state = 123).to_list()
+[0.9378493373220834]
+
+>>> beta.rvs(2, 5, 1, 2, random_state = 123).to_list()
+[1.9329099294702767]
+```
+
+**Polars**
+
+Unlike every other function in this module, `a`, `b`, `loc` and `scale` are scalars here: `size` already says how many variates to draw, so a Series-valued parameter would be a second, conflicting way to spell the same thing. To draw one variate per row of a frame - each with that row's own `a`, `b`, `loc` and `scale` - use the expression form, where the frame supplies the length:
+
+```python
+>>> import polars as pl
+>>> from rustylab import expr
+>>> (pl.LazyFrame({"a": [1, 2, 3, 10], "b": [1, 5, 2, 2]})
+...     .with_columns(draw = expr.stats.beta.rvs("a", "b", random_state = 123))
+...     .collect())
+```
+
+`beta.rvs` and `expr.stats.beta.rvs` do **not** produce the same values for the same `random_state`, and cannot be made to. The function `beta.rvs` walks one sequential stream per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that the result survives however Polars splits, reorders or slices the column. Seed reproducibility holds *within* each form, never across them.
+
+Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+
+```python
+import polars as pl
+from rustylab import expr
+df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "a": [2]*8, "b": [5]*8})
+df.with_columns(draw = expr.stats.beta.rvs("a", "b", random_state=404).over("site"))
+```
+
+The draws below are written symbolically, because their values depend on the generator; what matters is which rows share one:
+
+```
+┌──────┬─────┬─────┬──────────┐
+│ site ┆  a  ┆  b  ┆ draw     │
+╞══════╪═════╪═════╪══════════╡
+│ A    ┆  2  ┆  5  ┆ 0.220736 │
+│ A    ┆  2  ┆  5  ┆ 0.287604 │
+│ A    ┆  2  ┆  5  ┆ 0.115786 │
+│ A    ┆  2  ┆  5  ┆ 0.349569 │
+│ B    ┆  2  ┆  5  ┆ 0.220736 │  ← site B is a carbon copy of site A
+│ B    ┆  2  ┆  5  ┆ 0.287604 │
+│ B    ┆  2  ┆  5  ┆ 0.115786 │
+│ B    ┆  2  ┆  5  ┆ 0.349569 │
+└──────┴─────┴─────┴──────────┘
+```
+
+`group_by().agg()` does the same thing — `A` and `B` both receive `[0.220736, 0.287604, 0.115786, 0.349569]`. Two sites you meant to simulate independently are perfectly correlated, and nothing errors.
+
+In order to fix this, add a global row index before grouping and pass it as `index`:
+
+```python
+df.with_row_index("row").with_columns(
+    draw = expr.stats.beta.rvs("a", "b", random_state=404, index="row").over("site")
+)
+```
+
+```
+┌─────┬──────┬─────┬─────┬──────────┐
+│ row ┆ site ┆  a  ┆  b  ┆ draw     │
+╞═════╪══════╪═════╪═════╪══════════╡
+│ 0   ┆ A    ┆  2  ┆  5  ┆ 0.220736 │
+│ 1   ┆ A    ┆  2  ┆  5  ┆ 0.287604 │
+│ 2   ┆ A    ┆  2  ┆  5  ┆ 0.115786 │
+│ 3   ┆ A    ┆  2  ┆  5  ┆ 0.349569 │
+│ 4   ┆ B    ┆  2  ┆  5  ┆ 0.258304 │  ← independent now
+│ 5   ┆ B    ┆  2  ┆  5  ┆ 0.234131 │
+│ 6   ┆ B    ┆  2  ┆  5  ┆ 0.44188  │
+│ 7   ┆ B    ┆  2  ┆  5  ┆ 0.104772 │
+└─────┴──────┴─────┴─────┴──────────┘
+```
+
+And for `agg`, with `with_row_index` before the `group_by`:
+
+```python
+df.with_row_index("row").group_by("site", maintain_order=True).agg(
+    draws = expr.stats.beta.rvs("a", "b", random_state=404, index="row")
+)
+```
+
+Because the index rides along with the row, grouping order stops mattering entirely. Shuffling the frame before the `over` and sorting back gives a result bit-identical to the ungrouped one.
+
+**References**
+
+* [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
+* [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
+
+#### Probability Density Function [pdf(x, a, b, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Probability Density Function (PDF) of the beta distribution, parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
+
+The beta distribution is a continuous probability distribution with bounded support `[loc, loc + scale]`, defined for any real `a > 0` and `b > 0`.
+
+**Mathematical Definition**
+
+For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale `scale`, the PDF is:
+
+![beta.pdf(x, a, b, loc, scale)](https://latex.codecogs.com/svg.image?f(x%5Cmid%20a,b,loc,scale)=%5Cfrac%7Bz%5E%7Ba-1%7D(1-z)%5E%7Bb-1%7D%7D%7Bscale%5C,B(a,b)%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cin%5B0,1%5D)
+
+**Arguments**
+
+* `x` — Evaluation point of the PDF.
+* `a` — First shape parameter of the distribution.
+* `b` — Second shape parameter of the distribution.
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The value of the PDF at `x` for a beta distribution with shapes `a` and `b`, location `loc`, and scale `scale`. Returns `0` outside `[loc, loc + scale]`. At the lower boundary `x = loc` the density is `+∞` for `a < 1`, `b/scale` for `a = 1`, and `0` for `a > 1`; at the upper boundary `x = loc + scale` it is `+∞` for `b < 1`, `a/scale` for `b = 1`, and `0` for `b > 1`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import beta
+
+>>> beta.pdf(0.5, 2, 3)
+1.5000000000000004
+
+>>> beta.pdf(0.25, 0.5, 0.5)
+0.7351051938957229
+
+>>> beta.pdf(1.5, 2.0, 3.0, 1.0, 2.0)
+0.8437500000000001
+```
+
+**References**
+
+* [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
+* [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
+* [Beta Function](https://en.wikipedia.org/wiki/Beta_function)
+
+#### Cumulative Distribution Function [cdf(x, a, b, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Cumulative Distribution Function (CDF) of the beta distribution, parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
+
+The CDF gives the probability that a random variable drawn from the distribution is less than or equal to a value `x`. It is the regularized incomplete beta function.
+
+**Mathematical Definition**
+
+For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale `scale`, the CDF is:
+
+![beta.cdf(x, a, b, loc, scale)](https://latex.codecogs.com/svg.image?F(x%5Cmid%20a,b,loc,scale)=I_z(a,b)=%5Cfrac%7B%5Cint_0%5E%7Bz%7Dt%5E%7Ba-1%7D(1-t)%5E%7Bb-1%7D%5C,dt%7D%7BB(a,b)%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+
+**Arguments**
+
+* `x` — Evaluation point of the CDF.
+* `a` — First shape parameter of the distribution.
+* `b` — Second shape parameter of the distribution.
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The value of the CDF at `x` for a beta distribution with shapes `a` and `b`, location `loc`, and scale `scale`. Returns `0` for `x ≤ loc` and `1` for `x ≥ loc + scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import beta
+
+>>> beta.cdf(0.5, 2, 3)
+0.6875
+
+>>> beta.cdf(0.25, 0.5, 0.5)
+0.33333333333333326
+
+>>> beta.cdf(1.5, 2.0, 3.0, 1.0, 2.0)
+0.26171875000000006
+```
+
+**References**
+
+* [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
+* [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+
+#### Survival Function [sf(x, a, b, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Survival Function (SF) of the beta distribution, parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
+
+The Survival Function gives the probability that a random variable drawn from the distribution is **greater than** a value `x`. It is evaluated through the symmetry identity `1 − I_z(a, b) = I_{1−z}(b, a)`, so the complement is never formed in floating point and the upper tail retains full relative precision.
+
+**Mathematical Definition**
+
+For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale `scale`, the SF is:
+
+![beta.sf(x, a, b, loc, scale)](https://latex.codecogs.com/svg.image?S(x%5Cmid%20a,b,loc,scale)=1-I_z(a,b)=%5Cfrac%7B%5Cint_%7Bz%7D%5E%7B1%7Dt%5E%7Ba-1%7D(1-t)%5E%7Bb-1%7D%5C,dt%7D%7BB(a,b)%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+
+**Arguments**
+
+* `x` — Evaluation point of the SF.
+* `a` — First shape parameter of the distribution.
+* `b` — Second shape parameter of the distribution.
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The value of the SF at `x` for a beta distribution with shapes `a` and `b`, location `loc`, and scale `scale`. Returns `1` for `x ≤ loc` and `0` for `x ≥ loc + scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import beta
+
+>>> beta.sf(0.5, 2, 3)
+0.3125
+
+>>> beta.sf(0.25, 0.5, 0.5)
+0.6666666666666667
+
+>>> beta.sf(1.5, 2.0, 3.0, 1.0, 2.0)
+0.73828125
+```
+
+**References**
+
+* [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+
+#### Percent-Point Function [ppf(q, a, b, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Percent-Point Function (PPF), i.e. the inverse of the CDF (quantile function), of the beta distribution, parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
+
+The PPF returns the value `x` such that the probability of the distribution being less than or equal to `x` equals `q`. It is obtained by inverting the regularized incomplete beta function with respect to its argument.
+
+**Mathematical Definition**
+
+For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale `scale`, the PPF is:
+
+![beta.ppf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?x=F%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc+scale%5C,I%5E%7B-1%7D_q(a,b))
+
+Where `I⁻¹` is the inverse of the regularized incomplete beta function.
+
+**Arguments**
+
+* `q` — Lower-tail probability at which to evaluate the quantile, within `[0; 1]`.
+* `a` — First shape parameter of the distribution.
+* `b` — Second shape parameter of the distribution.
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The quantile `x` for a beta distribution with shapes `a` and `b`, location `loc`, and scale `scale`. Returns `loc` (the lower boundary of the support) for `q = 0` and `loc + scale` (the upper boundary) for `q = 1`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import beta
+
+>>> beta.ppf(0.5, 2, 3)
+0.38572756813238956
+
+>>> beta.ppf(0.95, 0.5, 0.5)
+0.9938441702975689
+
+>>> beta.ppf(0.5, 2.0, 3.0, 1.0, 2.0)
+1.771455136264779
+```
+
+**References**
+
+* [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+
+#### Inverse Survival Function [isf(q, a, b, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Inverse Survival Function (ISF) of the beta distribution, parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
+
+The ISF returns the value `x` such that the probability of the distribution being **greater than** `x` equals `q`; it is the inverse of the survival function and the quantile of the upper tail.
+
+Unlike `ppf(1 − q)`, the ISF accepts the upper-tail probability `q` directly, so the complement `1 − q` is never formed. Deep upper-tail quantiles (small `q`) therefore retain full relative precision.
+
+**Mathematical Definition**
+
+For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale `scale`, the ISF is:
+
+![beta.isf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?x=S%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc+scale%5C,%5Cleft(I%5E%7B%5Cmathrm%7Bc%7D%7D%5Cright)%5E%7B-1%7D_q(a,b))
+
+Where `(Iᶜ)⁻¹` is the inverse of the regularized complemented incomplete beta function.
+
+**Arguments**
+
+* `q` — Upper-tail probability at which to evaluate the quantile, within `[0; 1]`.
+* `a` — First shape parameter of the distribution.
+* `b` — Second shape parameter of the distribution.
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The upper-tail quantile `x` for a beta distribution with shapes `a` and `b`, location `loc`, and scale `scale`. Returns `loc` (the lower boundary of the support) for `q = 1` and `loc + scale` (the upper boundary) for `q = 0`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import beta
+
+>>> beta.isf(0.05, 2, 3)
+0.7513953742698185
+
+>>> beta.isf(1e-12, 2, 3)
+0.9999370029553327
+
+>>> beta.isf(0.5, 2.0, 3.0, 1.0, 2.0)
+1.771455136264779
+```
+
+**References**
+
+* [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+
+#### Median [median(a, b, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the median of the beta distribution, parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
+
+The beta distribution has no closed-form median in general. It is obtained as the `0.5`-quantile of the distribution, i.e. the value `x` for which `F(x) = 0.5`, by inverting the regularized incomplete beta function.
+
+**Mathematical Definition**
+
+For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale `scale`, the median is:
+
+![beta.median(a, b, loc, scale)](https://latex.codecogs.com/svg.image?m=loc+scale%5C,I%5E%7B-1%7D_%7B1%2F2%7D(a,b))
+
+Where `I⁻¹` is the inverse of the regularized incomplete beta function.
+
+**Arguments**
+
+* `a` — First shape parameter of the distribution.
+* `b` — Second shape parameter of the distribution.
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The median of the beta distribution with shapes `a` and `b`, location `loc`, and scale `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import beta
+
+>>> beta.median(2.0, 3.0)
+0.38572756813238956
+
+>>> beta.median(0.5, 0.5)
+0.4999999999999998
+
+>>> beta.median(2.0, 3.0, 1.0, 2.0)
+1.771455136264779
+```
+
+**References**
+
+* [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
+* [Median](https://en.wikipedia.org/wiki/Median)
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+
+#### Mean [mean(a, b, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the mean of the beta distribution, parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
+
+The mean of the beta distribution always exists for any `a > 0` and `b > 0`, because the support is bounded.
+
+**Mathematical Definition**
+
+For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale `scale`, the mean is:
+
+![beta.mean(a, b, loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=loc+scale%5C,%5Cfrac%7Ba%7D%7Ba+b%7D)
+
+**Arguments**
+
+* `a` — First shape parameter of the distribution.
+* `b` — Second shape parameter of the distribution.
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The mean of the beta distribution with shapes `a` and `b`, location `loc`, and scale `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import beta
+
+>>> beta.mean(2.0, 3.0)
+0.4
+
+>>> beta.mean(0.5, 0.5)
+0.5
+
+>>> beta.mean(2.0, 3.0, 1.0, 2.0)
+1.8
+```
+
+**References**
+
+* [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
+* [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
+
+#### Variance [var(a, b, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the variance of the beta distribution, parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
+
+The variance of the beta distribution always exists and is finite for any `a > 0` and `b > 0`. It is independent of the location parameter `loc`.
+
+**Mathematical Definition**
+
+For a beta distribution with shape parameters `a` and `b` and scale `scale`, the variance is:
+
+![beta.var(a, b, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=scale%5E2%5C,%5Cfrac%7Bab%7D%7B(a+b)%5E2(a+b+1)%7D)
+
+**Arguments**
+
+* `a` — First shape parameter of the distribution.
+* `b` — Second shape parameter of the distribution.
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The variance of the beta distribution with shapes `a` and `b` and scale `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import beta
+
+>>> beta.var(2.0, 3.0)
+0.04
+
+>>> beta.var(0.5, 0.5)
+0.125
+
+>>> beta.var(2.0, 3.0, 1.0, 2.0)
+0.16
+```
+
+**References**
+
+* [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
+* [Variance](https://en.wikipedia.org/wiki/Variance)
+
+#### Standard Deviation [std(a, b, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the standard deviation of the beta distribution, parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
+
+The standard deviation is the square root of the variance and always exists and is finite for any `a > 0` and `b > 0`. It is independent of the location parameter `loc`.
+
+**Mathematical Definition**
+
+For a beta distribution with shape parameters `a` and `b` and scale `scale`, the standard deviation is:
+
+![beta.std(a, b, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma(X)=scale%5C,%5Csqrt%7B%5Cfrac%7Bab%7D%7B(a+b)%5E2(a+b+1)%7D%7D)
+
+**Arguments**
+
+* `a` — First shape parameter of the distribution.
+* `b` — Second shape parameter of the distribution.
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The standard deviation of the beta distribution with shapes `a` and `b` and scale `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import beta
+
+>>> beta.std(2.0, 3.0)
+0.2
+
+>>> beta.std(0.5, 0.5)
+0.3535533905932738
+
+>>> beta.std(2.0, 3.0, 1.0, 2.0)
+0.4
+```
+
+**References**
+
+* [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
+* [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
+
+#### Confidence Interval [interval(confidence, a, b, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the central confidence interval of the beta distribution, parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
+
+The interval is symmetric in probability: it places equal tail mass `α/2 = (1 − confidence)/2` below the lower bound and above the upper bound, so that the enclosed probability equals `confidence`.
+
+**Mathematical Definition**
+
+For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale `scale`, the central confidence interval at confidence level `confidence` is:
+
+![beta.interval(confidence, a, b, loc, scale)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5C!%5Cleft(%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,a,b,loc,scale%5Cright),Q%5C!%5Cleft(1-%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,a,b,loc,scale%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+
+Where `Q(q | a, b, loc, scale)` is the beta quantile function (PPF).
+
+**Arguments**
+
+* `confidence` — Desired confidence level in `[0, 1]`.
+* `a` — First shape parameter of the distribution.
+* `b` — Second shape parameter of the distribution.
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+A tuple `(L, U)` representing the lower and upper bounds of the central confidence interval for the beta distribution.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import beta
+
+>>> beta.interval(0.95, 2.0, 3.0)
+(0.067585986488543, 0.8058795503167566)
+
+>>> beta.interval(0.99, 0.5, 0.5, 2.0, 1.0)
+(2.00006168375917, 2.99993831624083)
+
+>>> beta.interval(0.90, 2.0, 3.0, 0.0, 2.0)
+(0.19522292577282865, 1.502790748539637)
+```
+
+**References**
+
+* [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
+* [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)

@@ -12,6 +12,8 @@
 
 ## Continuous Distributions
 
+{{< include ./stats/beta.qmd >}}
+
 {{< include ./stats/chi2.qmd >}}
 
 {{< include ./stats/expon.qmd >}}

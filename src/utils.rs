@@ -504,6 +504,92 @@ where
     Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
 }
 
+pub fn broadcast5_series<A, B, C, D, E, R, F>(
+    name: &str,
+    a: &Series,
+    b: &Series,
+    c: &Series,
+    d: &Series,
+    e: &Series,
+    f: F,
+) -> PolarsResult<Series>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    D: BroadcastIn,
+    E: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C, D, E) -> PMFResult<R> + Sync,
+{
+    let ca_a: ChunkedArray<A::Poly> = A::to_ca(a)?;
+    let ca_b: ChunkedArray<B::Poly> = B::to_ca(b)?;
+    let ca_c: ChunkedArray<C::Poly> = C::to_ca(c)?;
+    let ca_d: ChunkedArray<D::Poly> = D::to_ca(d)?;
+    let ca_e: ChunkedArray<E::Poly> = E::to_ca(e)?;
+
+    let n: usize = broadcast_len(&[ca_a.len(), ca_b.len(), ca_c.len(), ca_d.len(), ca_e.len()])?;
+
+    let col_a: Col<'_, A> = Col::new(&ca_a, n)?;
+    let col_b: Col<'_, B> = Col::new(&ca_b, n)?;
+    let col_c: Col<'_, C> = Col::new(&ca_c, n)?;
+    let col_d: Col<'_, D> = Col::new(&ca_d, n)?;
+    let col_e: Col<'_, E> = Col::new(&ca_e, n)?;
+
+    Ok(run_kernel::<R, _>(name, n, |i| {
+        match (col_a.get(i), col_b.get(i), col_c.get(i), col_d.get(i), col_e.get(i)) {
+            (Some(v), Some(w), Some(x), Some(y), Some(z)) => f(v, w, x, y, z).ok(),
+            _ => None,                              // null in -> null out
+        }
+    }))
+}
+
+pub fn broadcast5<A, B, C, D, E, R, F>(
+    py: Python<'_>,
+    a: Arg<A>,
+    b: Arg<B>,
+    c: Arg<C>,
+    d: Arg<D>,
+    e: Arg<E>,
+    f: F,
+) -> PyResult<Py<PyAny>>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    D: BroadcastIn,
+    E: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C, D, E) -> PMFResult<R> + Sync + Send,
+{
+    if let (Arg::Scalar(v), Arg::Scalar(w), Arg::Scalar(x), Arg::Scalar(y), Arg::Scalar(z)) =
+        (&a, &b, &c, &d, &e)
+    {
+        return f(*v, *w, *x, *y, *z)?.to_py(py);
+    }
+
+    let name: PlSmallStr = a
+        .name()
+        .or_else(|| b.name())
+        .or_else(|| c.name())
+        .or_else(|| d.name())
+        .or_else(|| e.name())
+        .unwrap_or(PlSmallStr::EMPTY);
+
+    let sa: Series = a.into_series();
+    let sb: Series = b.into_series();
+    let sc: Series = c.into_series();
+    let sd: Series = d.into_series();
+    let se: Series = e.into_series();
+
+    let out: Series = py
+        .detach(|| {
+            broadcast5_series::<A, B, C, D, E, R, _>(name.as_str(), &sa, &sb, &sc, &sd, &se, f)
+        })
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
+}
+
 /// Grain for the elementwise broadcasts.
 ///
 /// Unlike `constants::CHUNK_SIZE` and `misc::fsum`'s grain, this one is free to vary:
@@ -767,6 +853,100 @@ where
     let (lo, hi): (Series, Series) = py
         .detach(|| {
             broadcast4_pair_series::<A, B, C, D, R, _>(name.as_str(), &sa, &sb, &sc, &sd, f)
+        })
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok((PySeries(lo), PySeries(hi)).into_pyobject(py)?.into_any().unbind())
+}
+
+pub fn broadcast5_pair_series<A, B, C, D, E, R, F>(
+    name: &str,
+    a: &Series,
+    b: &Series,
+    c: &Series,
+    d: &Series,
+    e: &Series,
+    f: F,
+) -> PolarsResult<(Series, Series)>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    D: BroadcastIn,
+    E: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C, D, E) -> PMFResult<(R, R)> + Sync,
+{
+    let ca_a: ChunkedArray<A::Poly> = A::to_ca(a)?;
+    let ca_b: ChunkedArray<B::Poly> = B::to_ca(b)?;
+    let ca_c: ChunkedArray<C::Poly> = C::to_ca(c)?;
+    let ca_d: ChunkedArray<D::Poly> = D::to_ca(d)?;
+    let ca_e: ChunkedArray<E::Poly> = E::to_ca(e)?;
+
+    let n: usize = broadcast_len(&[ca_a.len(), ca_b.len(), ca_c.len(), ca_d.len(), ca_e.len()])?;
+
+    let col_a: Col<'_, A> = Col::new(&ca_a, n)?;
+    let col_b: Col<'_, B> = Col::new(&ca_b, n)?;
+    let col_c: Col<'_, C> = Col::new(&ca_c, n)?;
+    let col_d: Col<'_, D> = Col::new(&ca_d, n)?;
+    let col_e: Col<'_, E> = Col::new(&ca_e, n)?;
+
+    Ok(run_kernel2::<R, _>(name, n, |i| {
+        match (col_a.get(i), col_b.get(i), col_c.get(i), col_d.get(i), col_e.get(i)) {
+            (Some(v), Some(w), Some(x), Some(y), Some(z)) => f(v, w, x, y, z).ok(),
+            _ => None,                              // null in -> null out
+        }
+    }))
+}
+
+/// Two-output twin of `broadcast5`, for the `interval` of a two-shape distribution. The
+/// all-scalar case returns a Python tuple of two numbers, exactly as today; any Series
+/// argument turns it into a tuple of two Series, both named after the first Series
+/// argument.
+pub fn broadcast5_pair<A, B, C, D, E, R, F>(
+    py: Python<'_>,
+    a: Arg<A>,
+    b: Arg<B>,
+    c: Arg<C>,
+    d: Arg<D>,
+    e: Arg<E>,
+    f: F,
+) -> PyResult<Py<PyAny>>
+where
+    A: BroadcastIn,
+    B: BroadcastIn,
+    C: BroadcastIn,
+    D: BroadcastIn,
+    E: BroadcastIn,
+    R: BroadcastOut,
+    F: Fn(A, B, C, D, E) -> PMFResult<(R, R)> + Sync + Send,
+{
+    // All-scalar: identical to today, errors and all. No Series is built.
+    if let (Arg::Scalar(v), Arg::Scalar(w), Arg::Scalar(x), Arg::Scalar(y), Arg::Scalar(z)) =
+        (&a, &b, &c, &d, &e)
+    {
+        let (lo, hi): (R, R) = f(*v, *w, *x, *y, *z)?;
+        return Ok((lo.to_py(py)?, hi.to_py(py)?).into_pyobject(py)?.into_any().unbind());
+    }
+
+    let name: PlSmallStr = a
+        .name()
+        .or_else(|| b.name())
+        .or_else(|| c.name())
+        .or_else(|| d.name())
+        .or_else(|| e.name())
+        .unwrap_or(PlSmallStr::EMPTY);
+
+    let sa: Series = a.into_series();
+    let sb: Series = b.into_series();
+    let sc: Series = c.into_series();
+    let sd: Series = d.into_series();
+    let se: Series = e.into_series();
+
+    let (lo, hi): (Series, Series) = py
+        .detach(|| {
+            broadcast5_pair_series::<A, B, C, D, E, R, _>(
+                name.as_str(), &sa, &sb, &sc, &sd, &se, f,
+            )
         })
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok((PySeries(lo), PySeries(hi)).into_pyobject(py)?.into_any().unbind())

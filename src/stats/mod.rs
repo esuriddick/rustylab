@@ -8,6 +8,7 @@ use pyo3::types::PyDict;
 // ---- MODULE STATS - FUNCTIONS
 //-----------------------------------------------------------------------------#
 pub mod bernoulli;
+pub mod beta;
 pub mod binom;
 pub mod chi2;
 pub mod expon;
@@ -30,6 +31,13 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_submodule(&bernoulli_mod)?; // Attach as attribute
     let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
     modules.set_item("rustylab.stats.bernoulli", &bernoulli_mod)?; // Register as importable module name (2/2)
+
+    // Submodule: beta
+    let beta_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "beta")?; // Create submodule
+    beta::register_py(&beta_mod)?; // Register functions in the submodule
+    m.add_submodule(&beta_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.stats.beta", &beta_mod)?; // Register as importable module name (2/2)
 
     // Submodule: binom
     let binom_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "binom")?; // Create submodule
