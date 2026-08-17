@@ -6,7 +6,7 @@ use pyo3_polars::PySeries;
 use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::utils::{
-    Arg, broadcast2, broadcast2_series, broadcast3, broadcast3_pair, broadcast3_series,
+    Arg, rvs_detach, broadcast2, broadcast2_series, broadcast3, broadcast3_pair, broadcast3_series
 };
 
 //-----------------------------------------------------------------------------#
@@ -691,8 +691,8 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (mu, loc = 0, size = 1, random_state = None))]
-pub fn rvs_py(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
-    let result: Vec<i64> = rvs(mu, loc, size, random_state)?;
+pub fn rvs_py(py: Python<'_>, mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<i64> = rvs_detach(py, size, || rvs(mu, loc, size, random_state))?;
     return Ok(vec_to_pyseries("poisson", result));
 }
 

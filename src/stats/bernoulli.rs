@@ -6,7 +6,7 @@ use pyo3_polars::PySeries;
 use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::utils::{
-    Arg, broadcast2, broadcast2_series, broadcast3, broadcast3_pair, broadcast3_series,
+    Arg, rvs_detach, broadcast2, broadcast2_series, broadcast3, broadcast3_pair, broadcast3_series
 };
 
 //-----------------------------------------------------------------------------#
@@ -410,8 +410,8 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (p, loc = 0, size = 1, random_state = None))]
-pub fn rvs_py(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
-    let result: Vec<i64> = rvs(p, loc, size, random_state)?;
+pub fn rvs_py(py: Python<'_>, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<i64> = rvs_detach(py, size, || rvs(p, loc, size, random_state))?;
     return Ok(vec_to_pyseries("bernoulli", result));
 }
 

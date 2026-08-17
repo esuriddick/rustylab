@@ -15,7 +15,7 @@ use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use polars::prelude::*;
 use rayon::prelude::*;
 use crate::constants::FSUM_BATCH_ROWS;
-use crate::utils::{BroadcastIn, two_sum};
+use crate::utils::{BroadcastIn, in_pool, two_sum};
 
 //-----------------------------------------------------------------------------#
 // ---- FSUM FUNCTION
@@ -290,22 +290,24 @@ fn fsum_series(s: &Series) -> PolarsResult<PMFResult<f64>> {
 fn fsum_dataframe(py: Python<'_>, df: DataFrame) -> PyResult<Py<PyAny>> {
     let out: DataFrame = py
         .detach(|| -> PolarsResult<DataFrame> {
-            let cols: Vec<Column> = df
-                .columns()
-                .par_iter()
-                .map(|c| {
-                    let s: &Series = c.as_materialized_series();
-                    // `?` on the dtype error fails the whole frame; `.ok()` on the
-                    // kernel error nulls only this cell. That is the module rule:
-                    // a Polars result never fails wholesale on a value error.
-                    let v: Option<f64> = fsum_series(s)?.ok();
-                    Ok(Float64Chunked::from_iter_options(
-                        s.name().clone(),
-                        core::iter::once(v),
-                    ).into_column())
-                })
-                .collect::<PolarsResult<Vec<Column>>>()?;
-            DataFrame::new(1, cols)
+            in_pool(|| -> PolarsResult<DataFrame> {
+                let cols: Vec<Column> = df
+                    .columns()
+                    .par_iter()
+                    .map(|c| {
+                        let s: &Series = c.as_materialized_series();
+                        // `?` on the dtype error fails the whole frame; `.ok()` on the
+                        // kernel error nulls only this cell. That is the module rule:
+                        // a Polars result never fails wholesale on a value error.
+                        let v: Option<f64> = fsum_series(s)?.ok();
+                        Ok(Float64Chunked::from_iter_options(
+                            s.name().clone(),
+                            core::iter::once(v),
+                        ).into_column())
+                    })
+                    .collect::<PolarsResult<Vec<Column>>>()?;
+                DataFrame::new(1, cols)
+            })
         })
         .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
 
@@ -352,24 +354,28 @@ fn fsum_lazyframe(py: Python<'_>, lf: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> 
         for batch in PyIterator::from_object(&batches)? {
             let df: DataFrame = batch?.extract::<PyDataFrame>()?.0;
             py.detach(|| -> PolarsResult<()> {
-                states
-                    .par_iter_mut()
-                    .zip(df.columns().par_iter())
-                    .try_for_each(|(state, c)| {
-                        fsum_series_into(state, c.as_materialized_series())
-                    })
+                in_pool(|| {
+                    states
+                        .par_iter_mut()
+                        .zip(df.columns().par_iter())
+                        .try_for_each(|(state, c)| {
+                            fsum_series_into(state, c.as_materialized_series())
+                        })
+                })
             })
             .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
         }
     } else {
         let df: DataFrame = lf.call_method0("collect")?.extract::<PyDataFrame>()?.0;
         py.detach(|| -> PolarsResult<()> {
-                states
-                    .par_iter_mut()
-                    .zip(df.columns().par_iter())
-                    .try_for_each(|(state, c)| {
-                        fsum_series_into(state, c.as_materialized_series())
-                    })
+                in_pool(|| {
+                    states
+                        .par_iter_mut()
+                        .zip(df.columns().par_iter())
+                        .try_for_each(|(state, c)| {
+                            fsum_series_into(state, c.as_materialized_series())
+                        })
+                })
             })
             .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
     }
@@ -430,7 +436,7 @@ fn extend_state_direct(
     // otherwise sum a `pl.Series` one FFI crossing at a time - and raise on the first
     // null instead of skipping it.
     if let Ok(s) = iterable.extract::<PySeries>() {
-        py.detach(|| fsum_series_into(state, &s.0))
+        py.detach(|| in_pool(|| fsum_series_into(state, &s.0)))
             .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
         return Ok(true);
     }
@@ -666,7 +672,7 @@ impl Fsum {
 fn misc_fsum_expr(inputs: &[Series]) -> PolarsResult<Series> {
     let s: &Series = &inputs[0];
     // Overflow nulls the single output cell; only a wrong dtype fails the query.
-    let value: Option<f64> = fsum_series(s)?.ok();
+    let value: Option<f64> = in_pool(|| fsum_series(s))?.ok();
     Ok(Float64Chunked::from_iter_options(
         s.name().clone(),
         core::iter::once(value),

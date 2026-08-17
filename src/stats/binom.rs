@@ -6,7 +6,7 @@ use pyo3_polars::PySeries;
 use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::utils::{
-    Arg, broadcast3, broadcast3_series, broadcast4, broadcast4_pair, broadcast4_series,
+    Arg, rvs_detach, broadcast3, broadcast3_series, broadcast4, broadcast4_pair, broadcast4_series
 };
 
 //-----------------------------------------------------------------------------#
@@ -827,8 +827,8 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 /// * [On the Average Runtime of an Open Source Binomial Random Variate Generation Algorithm](https://doi.org/10.48550/arXiv.2403.11018)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (n, p, loc = 0, size = 1, random_state = None))]
-pub fn rvs_py(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
-    let result: Vec<i64> = rvs(n, p, loc, size, random_state)?;
+pub fn rvs_py(py: Python<'_>, n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<i64> = rvs_detach(py, size, || rvs(n, p, loc, size, random_state))?;
     return Ok(vec_to_pyseries("binom", result));
 }
 

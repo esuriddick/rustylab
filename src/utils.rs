@@ -11,10 +11,84 @@ use pyo3_polars::PySeries;
 use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2, INFINITY, NEG_INFINITY};
 use polars::prelude::*;
 use rayon::prelude::*;
+use rayon::{ThreadPool, ThreadPoolBuilder};
+use std::sync::OnceLock;
 use fastrand::Rng;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::constants::{LN_2PI, LN_2PI_LO, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO};
 use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta, lgamma::lgamma};
+
+//-----------------------------------------------------------------------------#
+// ---- THREAD POOL
+//-----------------------------------------------------------------------------#
+/// The pool every parallel section in this crate runs on.
+///
+/// Polars keeps its own rayon pool rather than using the global one, sized from
+/// `POLARS_MAX_THREADS`. Submitting to the global pool would therefore mean two
+/// live pools of N threads each, and would make `POLARS_MAX_THREADS` a lie for
+/// half the library. One pool of our own, read from the same variable, keeps a
+/// single knob over the whole process.
+static POOL: OnceLock<ThreadPool> = OnceLock::new();
+
+fn pool() -> &'static ThreadPool {
+    POOL.get_or_init(|| {
+        let threads: usize = std::env::var("RUSTYLAB_MAX_THREADS")
+            .or_else(|_| std::env::var("POLARS_MAX_THREADS"))
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&n| n > 0)
+            .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
+
+        ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .thread_name(|i| format!("rustylab-{i}"))
+            .build()
+            .expect("could not build the rustylab thread pool")
+    })
+}
+
+/// Runs `f` on the crate pool - unless a rayon pool already owns this thread.
+///
+/// Under the in-memory engine a `#[polars_expr]` body executes on a thread of
+/// Polars' pool, and the right move there is to split into the pool we are
+/// already on: `install`ing a *different* pool would park this worker while the
+/// work migrates, which is how nested pools starve a saturated machine. Under
+/// the streaming engine, and on every eager `#[pyfunction]` path, the caller is
+/// not a rayon thread and the pool is entered normally.
+pub fn in_pool<R, F>(f: F) -> R
+where
+    F: FnOnce() -> R + Send,
+    R: Send,
+{
+    match rayon::current_thread_index() {
+        Some(_) => f(),
+        None    => pool().install(f),
+    }
+}
+
+/// GIL-and-pool wrapper for the eager `rvs` entry points.
+///
+/// `in_pool` is unconditional. `rvs` reaches for `par_chunks_mut(CHUNK_SIZE)`
+/// whatever the size, and rayon serves a non-worker caller out of its *global*
+/// registry - so skipping the install on the short path would stand a second
+/// pool up just to run a single chunk. One pool for the crate means entering it
+/// even when there is nothing to split; the injection costs the same either way.
+/// 
+/// `size` therefore gates only the GIL. Below one chunk the draw is sequential
+/// and shorter than the release/acquire wrapped around it - a `norm.rvs()` in a
+/// Python loop must stay cheap - and there is no long-running work for another
+/// thread to overlap with anyway. `CHUNK_SIZE` is the exact boundary at which
+/// `rvs` starts producing a second chunk, so it is the right threshold to reuse.
+pub fn rvs_detach<R, F>(py: Python<'_>, size: usize, f: F) -> PMFResult<Vec<R>>
+where
+    F: FnOnce() -> PMFResult<Vec<R>> + Send,
+    R: Send,
+{
+    if size <= CHUNK_SIZE {
+        return in_pool(f);
+    }
+    py.detach(|| in_pool(f))
+}
 
 //-----------------------------------------------------------------------------#
 // ---- BROADCASTING OVER POLARS SERIES
@@ -601,7 +675,14 @@ fn broadcast_grain(n: usize) -> usize {
     const MIN_GRAIN: usize = 1024;
     const MAX_GRAIN: usize = 1 << 16;
 
-    let threads: usize = rayon::current_num_threads().max(1);
+    // The pool this work will actually land on: the surrounding one when Polars
+    // has already put us on a rayon thread, ours otherwise. Plain
+    // `rayon::current_num_threads()` would report the global pool, which is no
+    // longer where anything runs.
+    let threads: usize = match rayon::current_thread_index() {
+        Some(_) => rayon::current_num_threads(),
+        None    => pool().current_num_threads(),
+    };
     n.div_ceil(threads * 4).clamp(MIN_GRAIN, MAX_GRAIN)
 }
 
@@ -633,7 +714,7 @@ where
     };
 
     // Small inputs - including every length-1 Series arriving from the expression
-    // path - skip rayon's split/join entirely
+    // path - skip rayon's split/join, and the pool handoff, entirely
     let grain: usize = broadcast_grain(n);
     let any_null: bool = if n <= grain {
         chunk(&mut values, &mut null, 0)
@@ -641,12 +722,14 @@ where
         // Same par_chunks_mut idiom as every `rvs`, but sized from the machine rather
         // than from a constant. `reduce` folds the has-nulls test into the parallel
         // pass, replacing a serial O(n) scan in `assemble`
-        values
-            .par_chunks_mut(grain)
-            .zip(null.par_chunks_mut(grain))
-            .enumerate()
-            .map(|(idx, (vchunk, nchunk))| chunk(vchunk, nchunk, idx * grain))
-            .reduce(|| false, |a: bool, b: bool| a | b)
+        in_pool(|| {
+            values
+                .par_chunks_mut(grain)
+                .zip(null.par_chunks_mut(grain))
+                .enumerate()
+                .map(|(idx, (vchunk, nchunk))| chunk(vchunk, nchunk, idx * grain))
+                .reduce(|| false, |a: bool, b: bool| a | b)
+        })
     };
 
     assemble::<R>(name, values, &null, any_null)
@@ -689,14 +772,14 @@ where
         // Same par_chunks_mut idiom as every `rvs`, but sized from the machine rather
         // than from a constant. `reduce` folds the has-nulls test into the parallel
         // pass, replacing a serial O(n) scan in `assemble`
-        lo.par_chunks_mut(grain)
+        in_pool(|| lo.par_chunks_mut(grain)
             .zip(hi.par_chunks_mut(grain))
             .zip(null.par_chunks_mut(grain))
             .enumerate()
             .map(|(idx, ((lchunk, hchunk), nchunk))| {
                 chunk(lchunk, hchunk, nchunk, idx * grain)
             })
-            .reduce(|| false, |a: bool, b: bool| a | b)
+            .reduce(|| false, |a: bool, b: bool| a | b))
     };
 
     (

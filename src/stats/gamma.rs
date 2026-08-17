@@ -6,7 +6,7 @@ use pyo3_polars::PySeries;
 use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::utils::{
-    Arg, broadcast3, broadcast3_series, broadcast4, broadcast4_pair, broadcast4_series,
+    Arg, rvs_detach, broadcast3, broadcast3_series, broadcast4, broadcast4_pair, broadcast4_series
 };
 
 //-----------------------------------------------------------------------------#
@@ -534,8 +534,8 @@ pub fn interval(confidence: f64, a: f64, loc: f64, scale: f64) -> PMFResult<(f64
 /// * [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (a, loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
-    let result: Vec<f64> = rvs(a, loc, scale, size, random_state)?;
+pub fn rvs_py(py: Python<'_>, a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<f64> = rvs_detach(py, size, || rvs(a, loc, scale, size, random_state))?;
     return Ok(vec_to_pyseries("gamma", result));
 }
 

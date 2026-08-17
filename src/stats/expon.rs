@@ -6,7 +6,7 @@ use pyo3_polars::PySeries;
 use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::utils::{
-    Arg, broadcast2, broadcast2_series, broadcast3, broadcast3_pair, broadcast3_series,
+    Arg, rvs_detach, broadcast2, broadcast2_series, broadcast3, broadcast3_pair, broadcast3_series
 };
 
 //-----------------------------------------------------------------------------#
@@ -476,8 +476,8 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// * [Python implementation - Licence](https://opensource.org/license/MIT)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (loc = 0.0, scale = 1.0, size = 1, random_state = None))]
-pub fn rvs_py(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
-    let result: Vec<f64> = rvs(loc, scale, size, random_state)?;
+pub fn rvs_py(py: Python<'_>, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
+    let result: Vec<f64> = rvs_detach(py, size, || rvs(loc, scale, size, random_state))?;
     return Ok(vec_to_pyseries("expon", result));
 }
 
