@@ -26,9 +26,9 @@ class TestBetaExamples:
         assert rl.beta.rvs(2, 5, 1, 2, random_state = 123).to_list() == [1.9329099294702767]
 
     def test_pdf(self):
-        assert rl.beta.pdf(0.5, 2, 3) == 1.5000000000000004
-        assert rl.beta.pdf(0.25, 0.5, 0.5) == 0.7351051938957229
-        assert rl.beta.pdf(1.5, 2.0, 3.0, 1.0, 2.0) == 0.8437500000000001
+        assert rl.beta.pdf(0.5, 2, 3) == 1.5
+        assert rl.beta.pdf(0.25, 0.5, 0.5) == 0.7351051938957227
+        assert rl.beta.pdf(1.5, 2.0, 3.0, 1.0, 2.0) == 0.84375
 
     def test_cdf(self):
         assert rl.beta.cdf(0.5, 2, 3) == 0.6875
@@ -396,49 +396,24 @@ class TestBetaPDF:
 
     def test_02(self):
         rng    = np.random.RandomState(42)
-        aa     = rng.uniform(0.01, 100.0, 1000)
-        bb     = rng.uniform(0.01, 100.0, 1000)
-        locs   = rng.uniform(-100.0, 100.0, 1000)
-        scales = rng.uniform(0.01, 100.0, 1000)
+        aa     = rng.uniform(0.00001, 1000.0, 1000)
+        bb     = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         xs     = locs + scales * rng.uniform(0.0, 1.0, 1000)
         outs = np.array([rl.beta.pdf(x, a, b, loc, scale) for (x, a, b, loc, scale) in zip(xs, aa, bb, locs, scales)])
         refs = sc.beta.pdf(xs, aa, bb, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        xs     = np.array([1e-300, 1e-300, 0.5,  0.5,    1 - 1e-15, 1e-15, 0.5,   0.5,    0.5,   0.5])
-        aa     = np.array([1e-3,   2.0,    1e-3, 1e3,    2.0,       2.0,   1e4,   1e-4,   500.0, 1e-6])
-        bb     = np.array([1e-3,   2.0,    1e-3, 1e3,    5.0,       5.0,   1e4,   1e-4,   500.0, 1e-6])
-        locs   = np.array([0.0,    0.0,    0.0,  0.0,    0.0,       0.0,   0.0,   0.0,    0.0,   0.0])
-        scales = np.array([1.0,    1.0,    1.0,  1.0,    1.0,       1.0,   1.0,   1.0,    1.0,   1.0])
+        xs     = np.array([1e-300, 1e-300, 0.5,  0.5,    1 - 1e-15, 1e-15, 0.5,   0.5,    0.5,    0.5, -1.0, 2.0, 0.5, 2.5, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 3.0, 0.3, 1.6, 1.0])
+        aa     = np.array([1e-3,   2.0,    1e-3, 1e3,    2.0,       2.0,   1e4,   1e-4,   500.0, 1e-6,  2.0, 2.0, 2.0, 2.0, 0.5, 0.5, 1.0, 1.0, 2.0, 3.0, 3.0, 1.0, 1.0, 2.0])
+        bb     = np.array([1e-3,   2.0,    1e-3, 1e3,    5.0,       5.0,   1e4,   1e-4,   500.0, 1e-6,  3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 0.5, 0.5, 1.0, 1.0, 3.0])
+        locs   = np.array([0.0,    0.0,    0.0,  0.0,    0.0,       0.0,   0.0,   0.0,    0.0,    0.0,  0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0])
+        scales = np.array([1.0,    1.0,    1.0,  1.0,    1.0,       1.0,   1.0,   1.0,    1.0,    1.0,  1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 2.0, 1.0, 1.0, 2.0, 1.0, 2.0, 1.0])
         outs = np.array([rl.beta.pdf(x, a, b, loc, scale) for (x, a, b, loc, scale) in zip(xs, aa, bb, locs, scales)])
         refs = sc.beta.pdf(xs, aa, bb, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        # Outside the support: f(x) = 0
-        assert rl.beta.pdf(-1.0, 2.0, 3.0) == 0.0
-        assert rl.beta.pdf(2.0, 2.0, 3.0) == 0.0
-        assert rl.beta.pdf(0.5, 2.0, 3.0, 1.0, 1.0) == 0.0
-        assert rl.beta.pdf(2.5, 2.0, 3.0, 1.0, 1.0) == 0.0
-        # Lower boundary x = loc: +inf for a < 1, b/scale for a = 1, 0 for a > 1
-        assert rl.beta.pdf(0.0, 0.5, 3.0) == float('inf')
-        assert rl.beta.pdf(1.0, 0.5, 3.0, 1.0, 2.0) == float('inf')
-        assert rl.beta.pdf(0.0, 1.0, 3.0) == pytest.approx(3.0, abs=abs_thresh, rel=rel_thresh)
-        assert rl.beta.pdf(1.0, 1.0, 3.0, 1.0, 2.0) == pytest.approx(1.5, abs=abs_thresh, rel=rel_thresh)
-        assert rl.beta.pdf(0.0, 2.0, 3.0) == 0.0
-        # Upper boundary x = loc + scale: +inf for b < 1, a/scale for b = 1, 0 for b > 1
-        assert rl.beta.pdf(1.0, 3.0, 0.5) == float('inf')
-        assert rl.beta.pdf(3.0, 3.0, 0.5, 1.0, 2.0) == float('inf')
-        assert rl.beta.pdf(1.0, 3.0, 1.0) == pytest.approx(3.0, abs=abs_thresh, rel=rel_thresh)
-        assert rl.beta.pdf(3.0, 3.0, 1.0, 1.0, 2.0) == pytest.approx(1.5, abs=abs_thresh, rel=rel_thresh)
-        assert rl.beta.pdf(1.0, 3.0, 2.0) == 0.0
-        # a = b = 1 is the uniform density on the support
-        assert rl.beta.pdf(0.3, 1.0, 1.0) == 1.0
-        assert rl.beta.pdf(1.6, 1.0, 1.0, 1.0, 2.0) == 0.5
-        # Symmetry: f(z | a, b) = f(1 - z | b, a)
-        assert rl.beta.pdf(0.3, 2.0, 5.0) == pytest.approx(
-            rl.beta.pdf(0.7, 5.0, 2.0), abs=abs_thresh, rel=rel_thresh)
-        # Degenerate scale = +inf
-        assert rl.beta.pdf(1.0, 2.0, 3.0, 0.0, float('inf')) == 0.0
 
     def test_04(self):
         for x in [float('inf'), float('-inf'), float('nan'), "abc"]:
@@ -598,40 +573,24 @@ class TestBetaCDF:
 
     def test_02(self):
         rng    = np.random.RandomState(101)
-        aa     = rng.uniform(0.01, 100.0, 1000)
-        bb     = rng.uniform(0.01, 100.0, 1000)
-        locs   = rng.uniform(-100.0, 100.0, 1000)
-        scales = rng.uniform(0.01, 100.0, 1000)
+        aa     = rng.uniform(0.00001, 1000.0, 1000)
+        bb     = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         xs     = locs + scales * rng.uniform(-0.1, 1.1, 1000)
         outs = np.array([rl.beta.cdf(x, a, b, loc, scale) for (x, a, b, loc, scale) in zip(xs, aa, bb, locs, scales)])
         refs = sc.beta.cdf(xs, aa, bb, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        xs     = np.array([1e-300, 1e-10, 0.5,  0.5,  1 - 1e-12, 1e-12, 0.5,   0.5,   0.5,   0.5])
-        aa     = np.array([2.0,    2.0,   1e-3, 1e3,  2.0,       2.0,   1e4,   1e-4,  500.0, 1e-6])
-        bb     = np.array([3.0,    3.0,   1e-3, 1e3,  5.0,       5.0,   1e4,   1e-4,  500.0, 1e-6])
-        locs   = np.array([0.0,    0.0,   0.0,  0.0,  0.0,       0.0,   0.0,   0.0,   0.0,   0.0])
-        scales = np.array([1.0,    1.0,   1.0,  1.0,  1.0,       1.0,   1.0,   1.0,   1.0,   1.0])
+        xs     = np.array([1e-300, 1e-10, 0.5,  0.5,  1 - 1e-12, 1e-12, 0.5,   0.5,   0.5,    0.5, 0.3, 0.0, -5.0, 1.0, 5.0, 1.0, 3.0, 0.3,          1.0])
+        aa     = np.array([2.0,    2.0,   1e-3, 1e3,  2.0,       2.0,   1e4,   1e-4,  500.0, 1e-6, 2.0, 2.0,  2.0, 2.0, 2.0, 2.0, 2.0, 1.0,          2.0])
+        bb     = np.array([3.0,    3.0,   1e-3, 1e3,  5.0,       5.0,   1e4,   1e-4,  500.0, 1e-6, 5.0, 3.0,  3.0, 3.0, 3.0, 3.0, 3.0, 1.0,          3.0])
+        locs   = np.array([0.0,    0.0,   0.0,  0.0,  0.0,       0.0,   0.0,   0.0,   0.0,    0.0, 0.0, 0.0,  0.0, 0.0, 0.0, 1.0, 1.0, 0.0,          0.0])
+        scales = np.array([1.0,    1.0,   1.0,  1.0,  1.0,       1.0,   1.0,   1.0,   1.0,    1.0, 1.0, 1.0,  1.0, 1.0, 1.0, 2.0, 2.0, 1.0, float('inf')])
         outs = np.array([rl.beta.cdf(x, a, b, loc, scale) for (x, a, b, loc, scale) in zip(xs, aa, bb, locs, scales)])
         refs = sc.beta.cdf(xs, aa, bb, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        # Complement relationship with the survival function
-        assert rl.beta.cdf(0.3, 2.0, 5.0) == pytest.approx(1.0 - rl.beta.sf(0.3, 2.0, 5.0), abs=abs_thresh, rel=rel_thresh)
-        # At/below the lower support F(x) = 0, at/above the upper support F(x) = 1
-        assert rl.beta.cdf(0.0, 2.0, 3.0) == 0.0
-        assert rl.beta.cdf(-5.0, 2.0, 3.0) == 0.0
-        assert rl.beta.cdf(1.0, 2.0, 3.0) == 1.0
-        assert rl.beta.cdf(5.0, 2.0, 3.0) == 1.0
-        assert rl.beta.cdf(1.0, 2.0, 3.0, 1.0, 2.0) == 0.0
-        assert rl.beta.cdf(3.0, 2.0, 3.0, 1.0, 2.0) == 1.0
-        # a = b = 1 is the uniform CDF on the support
-        assert rl.beta.cdf(0.3, 1.0, 1.0) == pytest.approx(0.3, abs=abs_thresh, rel=rel_thresh)
-        # Symmetry: F(z | a, b) = 1 - F(1 - z | b, a)
-        assert rl.beta.cdf(0.3, 2.0, 5.0) == pytest.approx(
-            1.0 - rl.beta.cdf(0.7, 5.0, 2.0), abs=abs_thresh, rel=rel_thresh)
-        # Degenerate scale = +inf collapses to the lower support (z = 0)
-        assert rl.beta.cdf(1.0, 2.0, 3.0, 0.0, float('inf')) == 0.0
 
     def test_04(self):
         for x in [float('inf'), float('-inf'), float('nan'), "abc"]:
@@ -780,38 +739,24 @@ class TestBetaSF:
 
     def test_02(self):
         rng    = np.random.RandomState(202)
-        aa     = rng.uniform(0.01, 100.0, 1000)
-        bb     = rng.uniform(0.01, 100.0, 1000)
-        locs   = rng.uniform(-100.0, 100.0, 1000)
-        scales = rng.uniform(0.01, 100.0, 1000)
+        aa     = rng.uniform(0.00001, 1000.0, 1000)
+        bb     = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         xs     = locs + scales * rng.uniform(-0.1, 1.1, 1000)
         outs = np.array([rl.beta.sf(x, a, b, loc, scale) for (x, a, b, loc, scale) in zip(xs, aa, bb, locs, scales)])
         refs = sc.beta.sf(xs, aa, bb, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        xs     = np.array([1 - 1e-12, 1 - 1e-15, 0.9999, 0.5,  0.5,  1e-12, 0.5,   0.5,   0.5,   0.5])
-        aa     = np.array([2.0,       2.0,       5.0,    1e-3, 1e3,  2.0,   1e4,   1e-4,  500.0, 1e-6])
-        bb     = np.array([3.0,       3.0,       2.0,    1e-3, 1e3,  5.0,   1e4,   1e-4,  500.0, 1e-6])
-        locs   = np.array([0.0,       0.0,       0.0,    0.0,  0.0,  0.0,   0.0,   0.0,   0.0,   0.0])
-        scales = np.array([1.0,       1.0,       1.0,    1.0,  1.0,  1.0,   1.0,   1.0,   1.0,   1.0])
+        xs     = np.array([1 - 1e-12, 1 - 1e-15, 0.9999, 0.5,  0.5,  1e-12, 0.5,   0.5,   0.5,    0.5, 1-1e-12, 0.0, -5.0, 1.0, 5.0, 1.0, 3.0,          1.0])
+        aa     = np.array([2.0,       2.0,       5.0,    1e-3, 1e3,  2.0,   1e4,   1e-4,  500.0, 1e-6,     2.0, 2.0,  2.0, 2.0, 2.0, 2.0, 2.0,          2.0])
+        bb     = np.array([3.0,       3.0,       2.0,    1e-3, 1e3,  5.0,   1e4,   1e-4,  500.0, 1e-6,     3.0, 3.0,  3.0, 3.0, 3.0, 3.0, 3.0,          3.0])
+        locs   = np.array([0.0,       0.0,       0.0,    0.0,  0.0,  0.0,   0.0,   0.0,   0.0,    0.0,     0.0, 0.0,  0.0, 0.0, 0.0, 1.0, 1.0,          0.0])
+        scales = np.array([1.0,       1.0,       1.0,    1.0,  1.0,  1.0,   1.0,   1.0,   1.0,    1.0,     1.0, 1.0,  1.0, 1.0, 1.0, 2.0, 2.0, float('inf')])
         outs = np.array([rl.beta.sf(x, a, b, loc, scale) for (x, a, b, loc, scale) in zip(xs, aa, bb, locs, scales)])
         refs = sc.beta.sf(xs, aa, bb, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        # The deep upper tail is where `betaincc` earns its keep: `1 - cdf` would be 0
-        assert rl.beta.sf(1 - 1e-12, 2.0, 3.0) > 0.0
-        # At/below the lower support S(x) = 1, at/above the upper support S(x) = 0
-        assert rl.beta.sf(0.0, 2.0, 3.0) == 1.0
-        assert rl.beta.sf(-5.0, 2.0, 3.0) == 1.0
-        assert rl.beta.sf(1.0, 2.0, 3.0) == 0.0
-        assert rl.beta.sf(5.0, 2.0, 3.0) == 0.0
-        assert rl.beta.sf(1.0, 2.0, 3.0, 1.0, 2.0) == 1.0
-        assert rl.beta.sf(3.0, 2.0, 3.0, 1.0, 2.0) == 0.0
-        # Symmetry: S(z | a, b) = F(1 - z | b, a)
-        assert rl.beta.sf(0.3, 2.0, 5.0) == pytest.approx(
-            rl.beta.cdf(0.7, 5.0, 2.0), abs=abs_thresh, rel=rel_thresh)
-        # Degenerate scale = +inf collapses to the lower support (z = 0)
-        assert rl.beta.sf(1.0, 2.0, 3.0, 0.0, float('inf')) == 1.0
 
     def test_04(self):
         for x in [float('inf'), float('-inf'), float('nan'), "abc"]:
@@ -938,38 +883,24 @@ class TestBetaPPF:
     def test_02(self):
         rng    = np.random.RandomState(303)
         qs     = rng.uniform(0.00001, 0.99999, 1000)
-        aa     = rng.uniform(0.01, 100.0, 1000)
-        bb     = rng.uniform(0.01, 100.0, 1000)
-        locs   = rng.uniform(-100.0, 100.0, 1000)
-        scales = rng.uniform(0.01, 100.0, 1000)
+        aa     = rng.uniform(0.00001, 1000.0, 1000)
+        bb     = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.beta.ppf(q, a, b, loc, scale) for (q, a, b, loc, scale) in zip(qs, aa, bb, locs, scales)])
         refs = sc.beta.ppf(qs, aa, bb, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        qs     = np.array([1e-15, 1 - 1e-15, 1e-6, 0.99999, 0.5,   1e-6,  0.5,   0.5,    1e-4, 0.999999, 0.5,    0.5,    0.01,    1 - 1e-12])
-        aa     = np.array([5.0,   5.0,       10.0, 10.0,    0.5,   1e-3,  0.05,  100.0,  2.5,  1000.0,   2000.0, 1e-4,   0.5,     3.0])
-        bb     = np.array([2.0,   2.0,       3.0,  3.0,     0.5,   1e-3,  0.05,  100.0,  1.5,  1000.0,   2000.0, 1e-4,   0.5,     3.0])
-        locs   = np.array([0.0,   0.0,       0.0,  0.0,     1e6,   1e6,  -1e6,   1000.0, 0.0,  0.0,      0.0,    0.0,    -1000.0, 0.0])
-        scales = np.array([1.0,   1.0,       1.0,  1.0,     1e-6,  1e-6,  1e6,   100.0,  1.0,  1.0,      1.0,    1.0,    100.0,   1.0])
+        qs     = np.array([1e-15, 1 - 1e-15, 1e-6, 0.99999, 0.5,   1e-6,  0.5,   0.5,    1e-4, 0.999999, 0.5,    0.5,    0.01,    1 - 1e-12, 0.25, 0.5, 0.0, 0.0, 1.0, 1.0,          0.5, ])
+        aa     = np.array([5.0,   5.0,       10.0, 10.0,    0.5,   1e-3,  0.05,  100.0,  2.5,  1000.0,   2000.0, 1e-4,   0.5,           3.0,  1.0, 2.0, 2.0, 2.0, 2.0, 2.0,          2.0, ])
+        bb     = np.array([2.0,   2.0,       3.0,  3.0,     0.5,   1e-3,  0.05,  100.0,  1.5,  1000.0,   2000.0, 1e-4,   0.5,           3.0,  1.0, 1.0, 3.0, 3.0, 3.0, 3.0,          3.0, ])
+        locs   = np.array([0.0,   0.0,       0.0,  0.0,     1e6,   1e6,  -1e6,   1000.0, 0.0,  0.0,      0.0,    0.0,    -1000.0,       0.0,  0.0, 0.0, 0.0, 7.0, 0.0, 7.0,          0.0, ])
+        scales = np.array([1.0,   1.0,       1.0,  1.0,     1e-6,  1e-6,  1e6,   100.0,  1.0,  1.0,      1.0,    1.0,    100.0,         1.0,  1.0, 1.0, 1.0, 1.0, 1.0, 2.0, float('inf')])
         outs = np.array([rl.beta.ppf(q, a, b, loc, scale) for (q, a, b, loc, scale) in zip(qs, aa, bb, locs, scales)])
-        refs = sc.beta.ppf(qs, aa, bb, loc=locs, scale=scales)
+        with np.errstate(over="ignore", invalid="ignore"):
+            refs = sc.beta.ppf(qs, aa, bb, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        # Round-trip against the CDF: F(F^{-1}(q)) = q
-        for q, a, b in [(0.7, 4.0, 2.0), (0.05, 10.0, 3.0), (0.999, 2.0, 2.0), (0.3, 0.5, 0.5)]:
-            assert rl.beta.cdf(rl.beta.ppf(q, a, b), a, b) == pytest.approx(q, abs=abs_thresh, rel=rel_thresh)
-        # Complement relationship with the inverse survival function: F^{-1}(q) = S^{-1}(1 - q)
-        assert rl.beta.ppf(0.9, 4.0, 2.0) == pytest.approx(rl.beta.isf(0.1, 4.0, 2.0), abs=abs_thresh, rel=rel_thresh)
-        # a = 1 and b = 1 have exact closed forms in `betaincinv`
-        assert rl.beta.ppf(0.25, 1.0, 1.0) == pytest.approx(0.25, abs=abs_thresh, rel=rel_thresh)
-        assert rl.beta.ppf(0.5, 2.0, 1.0) == pytest.approx(0.5 ** 0.5, abs=abs_thresh, rel=rel_thresh)
-        # Boundaries of the probability range: q = 0 is `loc`, q = 1 is `loc + scale`
-        assert rl.beta.ppf(0.0, 2.0, 3.0) == 0.0
-        assert rl.beta.ppf(0.0, 2.0, 3.0, 7.0, 1.0) == 7.0
-        assert rl.beta.ppf(1.0, 2.0, 3.0) == 1.0
-        assert rl.beta.ppf(1.0, 2.0, 3.0, 7.0, 2.0) == 9.0
-        # Degenerate scale = +inf
-        assert rl.beta.ppf(0.5, 2.0, 3.0, 0.0, float('inf')) == float('inf')
         assert rl.beta.ppf(0.0, 2.0, 3.0, 4.0, float('inf')) == 4.0
 
     def test_04(self):
@@ -1121,38 +1052,24 @@ class TestBetaISF:
     def test_02(self):
         rng    = np.random.RandomState(404)
         qs     = rng.uniform(0.00001, 0.99999, 1000)
-        aa     = rng.uniform(0.01, 100.0, 1000)
-        bb     = rng.uniform(0.01, 100.0, 1000)
-        locs   = rng.uniform(-100.0, 100.0, 1000)
-        scales = rng.uniform(0.01, 100.0, 1000)
+        aa     = rng.uniform(0.00001, 1000.0, 1000)
+        bb     = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.beta.isf(q, a, b, loc, scale) for (q, a, b, loc, scale) in zip(qs, aa, bb, locs, scales)])
         refs = sc.beta.isf(qs, aa, bb, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        qs     = np.array([1e-15, 1 - 1e-15, 1e-6, 0.99999, 0.5,   1e-6,  0.5,   0.5,    1e-4, 1e-12,  0.5,    0.5,    0.99,    1e-13])
-        aa     = np.array([5.0,   5.0,       10.0, 10.0,    0.5,   1e-3,  0.05,  100.0,  2.5,  1000.0, 2000.0, 1e-4,   0.5,     3.0])
-        bb     = np.array([2.0,   2.0,       3.0,  3.0,     0.5,   1e-3,  0.05,  100.0,  1.5,  1000.0, 2000.0, 1e-4,   0.5,     3.0])
-        locs   = np.array([0.0,   0.0,       0.0,  0.0,     1e6,   1e6,  -1e6,   1000.0, 0.0,  0.0,    0.0,    0.0,    -1000.0, 0.0])
-        scales = np.array([1.0,   1.0,       1.0,  1.0,     1e-6,  1e-6,  1e6,   100.0,  1.0,  1.0,    1.0,    1.0,    100.0,   1.0])
+        qs     = np.array([1e-15, 1 - 1e-15, 1e-6, 0.99999, 0.5,   1e-6,  0.5,   0.5,    1e-4, 1e-12,  0.5,    0.5,    0.99,    1e-13, 1e-12, 1.0, 1.0, 0.0, 0.0,          0.5])
+        aa     = np.array([5.0,   5.0,       10.0, 10.0,    0.5,   1e-3,  0.05,  100.0,  2.5,  1000.0, 2000.0, 1e-4,   0.5,       3.0,   2.0, 2.0, 2.0, 2.0, 2.0,          2.0])
+        bb     = np.array([2.0,   2.0,       3.0,  3.0,     0.5,   1e-3,  0.05,  100.0,  1.5,  1000.0, 2000.0, 1e-4,   0.5,       3.0,   3.0, 3.0, 3.0, 3.0, 3.0,          3.0])
+        locs   = np.array([0.0,   0.0,       0.0,  0.0,     1e6,   1e6,  -1e6,   1000.0, 0.0,  0.0,    0.0,    0.0,    -1000.0,   0.0,   0.0, 0.0, 7.0, 0.0, 7.0,          0.0])
+        scales = np.array([1.0,   1.0,       1.0,  1.0,     1e-6,  1e-6,  1e6,   100.0,  1.0,  1.0,    1.0,    1.0,    100.0,     1.0,   1.0, 1.0, 1.0, 1.0, 2.0, float('inf')])
         outs = np.array([rl.beta.isf(q, a, b, loc, scale) for (q, a, b, loc, scale) in zip(qs, aa, bb, locs, scales)])
-        refs = sc.beta.isf(qs, aa, bb, loc=locs, scale=scales)
+        with np.errstate(over="ignore", invalid="ignore"):
+            refs = sc.beta.isf(qs, aa, bb, loc=locs, scale=scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        # Round-trip against the SF: S(S^{-1}(q)) = q
-        for q, a, b in [(0.3, 4.0, 2.0), (0.05, 10.0, 3.0), (0.001, 2.0, 2.0), (0.7, 0.5, 0.5)]:
-            assert rl.beta.sf(rl.beta.isf(q, a, b), a, b) == pytest.approx(q, abs=abs_thresh, rel=rel_thresh)
-        # Far upper tail: ISF keeps full precision where PPF(1 - q) would lose it
-        assert rl.beta.isf(1e-12, 2.0, 3.0) == pytest.approx(sc.beta.isf(1e-12, 2.0, 3.0), abs=abs_thresh, rel=rel_thresh)
-        assert rl.beta.isf(1e-12, 2.0, 3.0) < 1.0
-        # Complement relationship with the percent-point function: S^{-1}(q) = F^{-1}(1 - q)
-        assert rl.beta.isf(0.1, 4.0, 2.0) == pytest.approx(rl.beta.ppf(0.9, 4.0, 2.0), abs=abs_thresh, rel=rel_thresh)
-        # Boundaries of the probability range: q = 1 is `loc`, q = 0 is `loc + scale`
-        assert rl.beta.isf(1.0, 2.0, 3.0) == 0.0
-        assert rl.beta.isf(1.0, 2.0, 3.0, 7.0, 1.0) == 7.0
-        assert rl.beta.isf(0.0, 2.0, 3.0) == 1.0
-        assert rl.beta.isf(0.0, 2.0, 3.0, 7.0, 2.0) == 9.0
-        # Degenerate scale = +inf
-        assert rl.beta.isf(0.5, 2.0, 3.0, 0.0, float('inf')) == float('inf')
         assert rl.beta.isf(1.0, 2.0, 3.0, 4.0, float('inf')) == 4.0
 
     def test_04(self):
@@ -1296,32 +1213,23 @@ class TestBetaMedian:
 
     def test_02(self):
         rng    = np.random.RandomState(505)
-        aa     = rng.uniform(0.01, 100.0, 1000)
-        bb     = rng.uniform(0.01, 100.0, 1000)
-        locs   = rng.uniform(-100.0, 100.0, 1000)
-        scales = rng.uniform(0.01, 100.0, 1000)
+        aa     = rng.uniform(0.00001, 1000.0, 1000)
+        bb     = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.beta.median(a, b, loc, scale) for (a, b, loc, scale) in zip(aa, bb, locs, scales)])
         refs = sc.beta.median(aa, bb, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        aa     = np.array([5.0,   5.0,  0.5,  100.0, 2.0,     3.0,     1e3, 1e6, 1e-3, 1e-6])
-        bb     = np.array([2.0,   2.0,  0.5,    1.0, 2.0,     3.0,     1e3, 1e6, 1e-3, 1e-6])
-        locs   = np.array([1e10, -1e10, 0.0,    0.0, 1e-300, -1e-300,   10,  10,   10,   10])
-        scales = np.array([1.0,   1.0,  1e-10, 1e10, 1.0,     1.0,       2,   2,    2,    2])
+        aa     = np.array([5.0,   5.0,  0.5,  100.0, 2.0,     3.0,     1e3, 1e6, 1e-3, 1e-6, 4.0, 3.0, 3.0,          2.0])
+        bb     = np.array([2.0,   2.0,  0.5,    1.0, 2.0,     3.0,     1e3, 1e6, 1e-3, 1e-6, 2.0, 3.0, 3.0,          3.0])
+        locs   = np.array([1e10, -1e10, 0.0,    0.0, 1e-300, -1e-300,   10,  10,   10,   10, 1.0, 0.0, 1.0,          0.0])
+        scales = np.array([1.0,   1.0,  1e-10, 1e10, 1.0,     1.0,       2,   2,    2,    2, 2.0, 1.0, 4.0, float('inf')])
         outs = np.array([rl.beta.median(a, b, loc, scale) for (a, b, loc, scale) in zip(aa, bb, locs, scales)])
-        refs = sc.beta.median(aa, bb, locs, scales)
+        with np.errstate(over="ignore", invalid="ignore"):
+            refs = sc.beta.median(aa, bb, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        # The median is the 0.5-quantile: median = ppf(0.5)
-        assert rl.beta.median(4.0, 2.0, 1.0, 2.0) == pytest.approx(rl.beta.ppf(0.5, 4.0, 2.0, 1.0, 2.0), abs=abs_thresh, rel=rel_thresh)
-        # Round-trip against the CDF: F(median) = 0.5
-        for a, b in [(0.5, 0.5), (2.0, 2.0), (4.0, 1.0), (10.0, 3.0)]:
-            assert rl.beta.cdf(rl.beta.median(a, b), a, b) == pytest.approx(0.5, abs=abs_thresh, rel=rel_thresh)
-        # A symmetric beta has its median at the midpoint of the support
-        assert rl.beta.median(3.0, 3.0) == pytest.approx(0.5, abs=abs_thresh, rel=rel_thresh)
-        assert rl.beta.median(3.0, 3.0, 1.0, 4.0) == pytest.approx(3.0, abs=abs_thresh, rel=rel_thresh)
-        # Degenerate scale = +inf pushes the quantile to +inf
-        assert rl.beta.median(2.0, 3.0, 0.0, float('inf')) == float('inf')
 
     def test_04(self):
         for a in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
@@ -1426,33 +1334,25 @@ class TestBetaMean:
 
     def test_02(self):
         rng    = np.random.RandomState(606)
-        aa     = rng.uniform(0.01, 1000.0, 1000)
-        bb     = rng.uniform(0.01, 1000.0, 1000)
+        aa     = rng.uniform(0.00001, 1000.0, 1000)
+        bb     = rng.uniform(0.00001, 1000.0, 1000)
         locs   = rng.uniform(-1000.0, 1000.0, 1000)
-        scales = rng.uniform(0.01, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.beta.mean(a, b, loc, scale) for (a, b, loc, scale) in zip(aa, bb, locs, scales)])
         refs = sc.beta.mean(aa, bb, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        aa     = np.array([5.0,   5.0,  1e-6,  1e6,  1e-6, 1e6, 1e300, 1.0])
-        bb     = np.array([2.0,   2.0,  1e6,   1e-6, 1e-6, 1e6, 1.0,   1e300])
-        locs   = np.array([1e10, -1e10, 0.0,   0.0,  10.0, 10.0, 0.0,  0.0])
-        scales = np.array([1.0,   1.0,  1e10,  1e-10, 2.0,  2.0, 1.0,  1.0])
+        aa     = np.array([5.0,   5.0,  1e-6,  1e6,  1e-6, 1e6, 1e300,   1.0, 3.0, 3.0,          2.0])
+        bb     = np.array([2.0,   2.0,  1e6,   1e-6, 1e-6, 1e6, 1.0,   1e300, 3.0, 3.0,          3.0])
+        locs   = np.array([1e10, -1e10, 0.0,   0.0,  10.0, 10.0, 0.0,    0.0, 0.0, 1.0,          0.0])
+        scales = np.array([1.0,   1.0,  1e10,  1e-10, 2.0,  2.0, 1.0,    1.0, 1.0, 4.0, float('inf')])
         outs = np.array([rl.beta.mean(a, b, loc, scale) for (a, b, loc, scale) in zip(aa, bb, locs, scales)])
         # SciPy computes skew and kurtosis eagerly, and those overflow at these shapes
         # even though the moment under test does not
         with np.errstate(over="ignore", invalid="ignore"):
             refs = sc.beta.mean(aa, bb, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        # A symmetric beta has its mean at the midpoint of the support
-        assert rl.beta.mean(3.0, 3.0) == 0.5
-        assert rl.beta.mean(3.0, 3.0, 1.0, 4.0) == 3.0
-        # The mean always lies inside the support
-        for a, b in [(0.5, 0.5), (1.0, 10.0), (10.0, 1.0)]:
-            assert 0.0 < rl.beta.mean(a, b) < 1.0
-        # Degenerate scale = +inf
-        assert rl.beta.mean(2.0, 3.0, 0.0, float('inf')) == float('inf')
 
     def test_04(self):
         for a in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
@@ -1553,36 +1453,25 @@ class TestBetaVar:
 
     def test_02(self):
         rng    = np.random.RandomState(707)
-        aa     = rng.uniform(0.01, 1000.0, 1000)
-        bb     = rng.uniform(0.01, 1000.0, 1000)
+        aa     = rng.uniform(0.00001, 1000.0, 1000)
+        bb     = rng.uniform(0.00001, 1000.0, 1000)
         locs   = rng.uniform(-1000.0, 1000.0, 1000)
-        scales = rng.uniform(0.01, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.beta.var(a, b, loc, scale) for (a, b, loc, scale) in zip(aa, bb, locs, scales)])
         refs = sc.beta.var(aa, bb, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        aa     = np.array([5.0,   5.0,  1e-6,  1e6,   1e-6, 1e6, 1e150, 1.0])
-        bb     = np.array([2.0,   2.0,  1e6,   1e-6,  1e-6, 1e6, 1e150, 1.0])
-        locs   = np.array([1e10, -1e10, 0.0,   0.0,   10.0, 10.0, 0.0,  0.0])
-        scales = np.array([1.0,   1.0,  1e10,  1e-10,  2.0,  2.0, 1.0,  1.0])
+        aa     = np.array([5.0,   5.0,  1e-6,  1e6,   1e-6, 1e6, 1e150, 1.0, 2.0, 1.0, 2.0])
+        bb     = np.array([2.0,   2.0,  1e6,   1e-6,  1e-6, 1e6, 1e150, 1.0, 3.0, 1.0, 3.0])
+        locs   = np.array([1e10, -1e10, 0.0,   0.0,   10.0, 10.0, 0.0,  0.0, 0.0, 0.0, 1.0])
+        scales = np.array([1.0,   1.0,  1e10,  1e-10,  2.0,  2.0, 1.0,  1.0, 1.0, 3.0, 2.0])
         outs = np.array([rl.beta.var(a, b, loc, scale) for (a, b, loc, scale) in zip(aa, bb, locs, scales)])
         # SciPy computes skew and kurtosis eagerly, and those overflow at these shapes
         # even though the moment under test does not
         with np.errstate(over="ignore", invalid="ignore"):
             refs = sc.beta.var(aa, bb, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        # The variance does not depend on `loc`
-        assert rl.beta.var(2.0, 3.0, 0.0, 1.0) == rl.beta.var(2.0, 3.0, 1e10, 1.0)
-        # a = b = 1 is the uniform variance, scale^2/12
-        assert rl.beta.var(1.0, 1.0) == pytest.approx(1.0 / 12.0, abs=abs_thresh, rel=rel_thresh)
-        assert rl.beta.var(1.0, 1.0, 0.0, 3.0) == pytest.approx(9.0 / 12.0, abs=abs_thresh, rel=rel_thresh)
-        # The variance of a bounded variable never exceeds (scale/2)^2
-        for a, b in [(0.01, 0.01), (0.5, 0.5), (1.0, 1.0), (100.0, 1.0)]:
-            assert rl.beta.var(a, b) <= 0.25
-        # `var` is the square of `std`
-        assert rl.beta.var(2.0, 3.0, 1.0, 2.0) == pytest.approx(
-            rl.beta.std(2.0, 3.0, 1.0, 2.0) ** 2, abs=abs_thresh, rel=rel_thresh)
 
     def test_04(self):
         for a in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
@@ -1680,35 +1569,25 @@ class TestBetaStd:
 
     def test_02(self):
         rng    = np.random.RandomState(808)
-        aa     = rng.uniform(0.01, 1000.0, 1000)
-        bb     = rng.uniform(0.01, 1000.0, 1000)
+        aa     = rng.uniform(0.00001, 1000.0, 1000)
+        bb     = rng.uniform(0.00001, 1000.0, 1000)
         locs   = rng.uniform(-1000.0, 1000.0, 1000)
-        scales = rng.uniform(0.01, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.beta.std(a, b, loc, scale) for (a, b, loc, scale) in zip(aa, bb, locs, scales)])
         refs = sc.beta.std(aa, bb, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        aa     = np.array([5.0,   5.0,  1e-6,  1e6,   1e-6, 1e6, 1e150, 1.0])
-        bb     = np.array([2.0,   2.0,  1e6,   1e-6,  1e-6, 1e6, 1e150, 1.0])
-        locs   = np.array([1e10, -1e10, 0.0,   0.0,   10.0, 10.0, 0.0,  0.0])
-        scales = np.array([1.0,   1.0,  1e10,  1e-10,  2.0,  2.0, 1.0,  1.0])
+        aa     = np.array([5.0,   5.0,  1e-6,  1e6,   1e-6, 1e6, 1e150, 1.0, 2.0, 2.0, 2.0])
+        bb     = np.array([2.0,   2.0,  1e6,   1e-6,  1e-6, 1e6, 1e150, 1.0, 3.0, 3.0, 3.0])
+        locs   = np.array([1e10, -1e10, 0.0,   0.0,   10.0, 10.0, 0.0,  0.0, 0.0, 1.0, 0.0])
+        scales = np.array([1.0,   1.0,  1e10,  1e-10,  2.0,  2.0, 1.0,  1.0, 1.0, 2.0, 6.0])
         outs = np.array([rl.beta.std(a, b, loc, scale) for (a, b, loc, scale) in zip(aa, bb, locs, scales)])
         # SciPy computes skew and kurtosis eagerly, and those overflow at these shapes
         # even though the moment under test does not
         with np.errstate(over="ignore", invalid="ignore"):
             refs = sc.beta.std(aa, bb, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        # The standard deviation does not depend on `loc`
-        assert rl.beta.std(2.0, 3.0, 0.0, 1.0) == rl.beta.std(2.0, 3.0, 1e10, 1.0)
-        # a = b = 1 is the uniform standard deviation, scale/sqrt(12)
-        assert rl.beta.std(1.0, 1.0) == pytest.approx(1.0 / math.sqrt(12.0), abs=abs_thresh, rel=rel_thresh)
-        # `std` is the square root of `var`
-        assert rl.beta.std(2.0, 3.0, 1.0, 2.0) == pytest.approx(
-            math.sqrt(rl.beta.var(2.0, 3.0, 1.0, 2.0)), abs=abs_thresh, rel=rel_thresh)
-        # `std` scales linearly with `scale`
-        assert rl.beta.std(2.0, 3.0, 0.0, 6.0) == pytest.approx(
-            6.0 * rl.beta.std(2.0, 3.0), abs=abs_thresh, rel=rel_thresh)
 
     def test_04(self):
         for a in [0.0, -1.0, -5.0, float('inf'), float('nan'), "abc"]:
@@ -1810,38 +1689,26 @@ class TestBetaInterval:
     def test_02(self):
         rng    = np.random.RandomState(909)
         confs  = rng.uniform(0.00001, 0.99999, 1000)
-        aa     = rng.uniform(0.01, 100.0, 1000)
-        bb     = rng.uniform(0.01, 100.0, 1000)
-        locs   = rng.uniform(-100.0, 100.0, 1000)
-        scales = rng.uniform(0.01, 100.0, 1000)
+        aa     = rng.uniform(0.00001, 1000.0, 1000)
+        bb     = rng.uniform(0.00001, 1000.0, 1000)
+        locs   = rng.uniform(-1000.0, 1000.0, 1000)
+        scales = rng.uniform(0.00001, 1000.0, 1000)
         outs = np.array([rl.beta.interval(c, a, b, loc, scale) for (c, a, b, loc, scale) in zip(confs, aa, bb, locs, scales)])
         refs = np.array([sc.beta.interval(c, a, b, loc, scale) for (c, a, b, loc, scale) in zip(confs, aa, bb, locs, scales)])
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        confs  = np.array([1e-10, 1 - 1e-10, 0.999999, 0.000001, 0.95,  0.95, 0.95, 0.5,  0.5,  0.5,  0.5])
-        aa     = np.array([  5.0,       5.0,     10.0,     10.0,  5.0,   5.0,  5.0,  1e3,  1e6, 1e-3, 1e-6])
-        bb     = np.array([  2.0,       2.0,      3.0,      3.0,  2.0,   2.0,  2.0,  1e3,  1e6, 1e-3, 1e-6])
-        locs   = np.array([  0.0,       0.0,      0.0,      0.0,  1e6,  -1e6,  0.0,   10,   10,   10,   10])
-        scales = np.array([  1.0,       1.0,      1.0,      1.0, 1e-6,   1e6,  1e6,    2,    2,    2,    2])
+        confs  = np.array([1e-10, 1 - 1e-10, 0.999999, 0.000001, 0.95,  0.95, 0.95, 0.5,  0.5,  0.5,   0.5, 0.9, 0.0, 1.0,         0.95])
+        aa     = np.array([  5.0,       5.0,     10.0,     10.0,  5.0,   5.0,  5.0,  1e3,  1e6, 1e-3, 1e-6, 7.0, 5.0, 2.0,          0.4])
+        bb     = np.array([  2.0,       2.0,      3.0,      3.0,  2.0,   2.0,  2.0,  1e3,  1e6, 1e-3, 1e-6, 2.0, 2.0, 3.0,          2.0])
+        locs   = np.array([  0.0,       0.0,      0.0,      0.0,  1e6,  -1e6,  0.0,   10,   10,   10,   10, 1.0, 3.0, 7.0,          0.0])
+        scales = np.array([  1.0,       1.0,      1.0,      1.0, 1e-6,   1e6,  1e6,    2,    2,    2,    2, 2.0, 2.0, 2.0, float('inf')])
         outs = np.array([rl.beta.interval(c, a, b, loc, scale) for (c, a, b, loc, scale) in zip(confs, aa, bb, locs, scales)])
         qs   = (1.0 - confs) / 2.0
-        refs = np.array([(sc.beta.ppf(q, a, b, loc, scale), sc.beta.isf(q, a, b, loc, scale))
+        with np.errstate(over="ignore", invalid="ignore"):
+            refs = np.array([(sc.beta.ppf(q, a, b, loc, scale), sc.beta.isf(q, a, b, loc, scale))
                         for (q, a, b, loc, scale) in zip(qs, aa, bb, locs, scales)])
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
-        # Bounds are the symmetric-probability quantiles: [ppf((1-c)/2), isf((1-c)/2)]
-        assert rl.beta.interval(0.90, 7.0, 2.0, 1.0, 2.0) == pytest.approx(
-            (rl.beta.ppf(0.05, 7.0, 2.0, 1.0, 2.0), rl.beta.isf(0.05, 7.0, 2.0, 1.0, 2.0)),
-            abs=abs_thresh, rel=rel_thresh,
-        )
-        # confidence = 0 collapses both bounds onto the median
-        assert rl.beta.interval(0.0, 5.0, 2.0, 3.0, 2.0) == pytest.approx(
-            (rl.beta.median(5.0, 2.0, 3.0, 2.0), rl.beta.median(5.0, 2.0, 3.0, 2.0)),
-            abs=abs_thresh, rel=rel_thresh)
-        # confidence = 1 spans the whole support: [loc, loc + scale]
-        assert rl.beta.interval(1.0, 2.0, 3.0, 7.0, 2.0) == (7.0, 9.0)
-        # Degenerate scale = +inf pushes both quantiles to +inf
-        assert rl.beta.interval(0.95, 4.0, 2.0, 0.0, float('inf')) == (float('inf'), float('inf'))
 
     def test_04(self):
         for conf in [-0.1, -1.0, 1.1, 2.0, float('inf'), float('-inf'), float('nan'), "abc"]:

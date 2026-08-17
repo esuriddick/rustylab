@@ -17,9 +17,9 @@ use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
 use fastrand::Rng;
-use crate::constants::{CHUNK_SIZE, LN_2PI};
-use crate::special::{lbeta::lbeta, betainc::betainc, betaincc::betaincc, betaincinv::betaincinv, betainccinv::betainccinv};
-use crate::utils::{vec_to_pyseries, splitmix64, marsaglia_tsang_gamma, cloader_stirlerr, cloader_bd0};
+use crate::constants::CHUNK_SIZE;
+use crate::special::{lbeta::lbeta_dd, betainc::betainc, betaincc::betaincc, betaincinv::betaincinv, betainccinv::betainccinv};
+use crate::utils::{vec_to_pyseries, splitmix64, marsaglia_tsang_gamma, two_sum, dd_add, dd_sub, dd_mul, dd_ln};
 
 //-----------------------------------------------------------------------------#
 // ---- BETA DISTRIBUTION
@@ -38,7 +38,7 @@ use crate::utils::{vec_to_pyseries, splitmix64, marsaglia_tsang_gamma, cloader_s
 ///
 /// The draws are taken in the same order, from the same generator, as the linear form
 /// would take them, so the underlying stream is unchanged.
-fn ln_gamma_std(a: f64, rng: &mut Rng) -> f64 {
+pub fn ln_gamma_std(a: f64, rng: &mut Rng) -> f64 {
     if a == 1.0 {
         // Gamma(1, 1) is Exp(1): G = -ln U, so ln G = ln(-ln U).
         (-rng.f64().max(MIN_POSITIVE).ln()).ln()
@@ -215,14 +215,17 @@ pub fn pdf(x: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = if scale == INFINITY {
         0.0
     } else {
-        // One standardised variable, with the complement taken as `1 - z`.
+        // One standardised variable, with the complement recovered from it rather than
+        // re-derived from the upper endpoint as `((loc + scale) - x) / scale`: that rounds
+        // `loc + scale` at the magnitude of the endpoint and then cancels down to
+        // `scale·(1 - z)`, so the absolute error is amplified by `1 / (scale·(1 - z))` -
+        // 8.6e-14 relative on unlucky loc/scale pairs.
         //
-        // The complement is deliberately *not* re-derived from the upper endpoint as
-        // `((loc + scale) - x) / scale`: that rounds `loc + scale` at the magnitude of the
-        // endpoint and then cancels down to `scale·(1 - z)`, so the absolute error is
-        // amplified by `1 / (scale·(1 - z))` - 8.6e-14 relative on unlucky loc/scale pairs.
-        // `1.0 - z` has no such term: Sterbenz's lemma makes it *exact* for z ≥ 0.5, and
-        // below that it carries at most half an ulp of 1.
+        // The complement is never formed as a single f64 at all. The interior branch takes
+        // it as `two_sum(1.0, -z)`, an error-free transformation, so the pair it returns is
+        // the true `1 - z` to the last bit and not even the half ulp of 1 that `1.0 - z`
+        // carries for z < 0.5 enters. The boundary tests below only need the sign and the
+        // endpoints, which `z` alone decides.
         let z: f64 = (x - loc) / scale;
 
         // Outside the support: f(x) = 0 for x < loc and for x > loc + scale
@@ -256,53 +259,54 @@ pub fn pdf(x: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
         // Interior 0 < z < 1.
         else {
-            // The direct form
-            //   ln f = (a - 1)*ln z + (b - 1)*ln(1 - z) - ln B(a, b)
-            // has both shape terms and `ln B` at O(a + b), cancelling down to an O(1)
-            // exponent: the result is capped at |a + b|*eps, which is 1.2e-12 at a = b = 1e4.
-            // For large shapes the beta density is a rescaled binomial one, and Loader's
-            // saddle-point form evaluates that with no large intermediate at all -
-            // `cloader_bd0` builds each deviance from a convergent series rather than a
-            // difference of logs. Same identity, same two helpers, as `binom::pmf`.
+            //   ln f(z) = (a - 1)·ln z + (b - 1)·ln(1 - z) - ln B(a, b)
             //
-            // The gate is `lbeta`'s: `cloader_stirlerr` indexes its table with `n as usize`,
-            // so it is only correct for integer arguments below 15. Requiring both shapes
-            // >= 16 puts `x` and `n - x` at >= 15, always on the asymptotic series.
-            let w: f64 = 1.0 - z;
-            let n: f64 = a + b - 2.0;
+            // Assembled as an unevaluated pair and exponentiated as `exp(hi)·(1 + lo)`, for
+            // the reason `chi2::pdf`, `gamma::pdf` and `f::pdf` do the same: `exp` turns an
+            // *absolute* error in the exponent into a *relative* error in the density, so an
+            // exponent squeezed into one f64 caps the density at |ln f|·eps - 1.1e-13 at
+            // a = 50, b = 30, z = 1e-6, where |ln f| = 624.
+            //
+            // The pair retires the Loader/saddle-point branch this function used to carry,
+            // on two counts. It absorbs the O(a + b)·eps cancellation that branch existed to
+            // dodge - at a = b = 1e4 the two shape terms are 8.0e3 and 6.0e3 against a result
+            // of 95, which 106 bits of exponent take at 1.4e-28 - and it removes an error the
+            // branch introduced on its own account: `cloader_bd0` is handed `n·z`, and
+            // d(bd0)/d(mu) = 1 - x/mu amplifies that argument's rounding, which at a = b = 1e4,
+            // z = 0.45 is 2e-13 - an order of magnitude past the 1.1e-14 the exponent's own
+            // representation would have cost. Measured there: 1.25e-13 now, 7.5e-17 with the
+            // pair. Nothing downstream of `cloader_bd0` could have reached that term, because
+            // the helper returns a single f64.
+            //
+            // `two_sum(1.0, -z)` is an error-free transformation, so the pair it returns is
+            // the true `1 - z` to the last bit - in *both* regimes, which is why no branch on
+            // z is needed here and `f::pdf`, whose two variables come from separate divisions,
+            // needs `log_pair_dd`. It is strictly better than the `(-z).ln_1p()` it replaces,
+            // which was itself chosen over `w.ln()` because `w` carries half an ulp of 1 for
+            // z < 0.5; neither spelling's compromise survives.
+            //
+            // The shape coefficients go through `two_sum` for the reason `lgamma_dd` forms
+            // its factors that way: `a - 1.0` rounds once `a` passes 2^53, and below that the
+            // residual is exactly 0, so the guard costs nothing where it is not needed.
+            let ln_z: (f64, f64) = dd_ln((z, 0.0));
+            let ln_w: (f64, f64) = dd_ln(two_sum(1.0, -z));
 
-            let ln_f: f64 = if a >= 16.0 && b >= 16.0 && n.is_finite() {
-                let x:  f64 = a - 1.0; // Successes
-                let nx: f64 = b - 1.0; // Failures - exactly n - x, formed without the subtraction
+            let mut lf: (f64, f64) = dd_add(
+                dd_mul(two_sum(a, -1.0), ln_z),
+                dd_mul(two_sum(b, -1.0), ln_w),
+            );
+            lf = dd_sub(lf, lbeta_dd(a, b));
 
-                let lc: f64 = cloader_stirlerr(n) - cloader_stirlerr(x) - cloader_stirlerr(nx)
-                            - cloader_bd0(x, n * z) - cloader_bd0(nx, n * w);
-
-                // ln(2pi*x*(n - x)/n), split into three logs rather than
-                // `ln x + ln_1p(-x/n)`: the latter rounds `x/n` at O(1) and then divides
-                // by `1 - x/n`, so a shape ratio of 1e5 costs five digits of the exponent
-                // (9.2e-13 at a = 1e6, b = 16). Each log here is independently accurate
-                // and only their *sum* matters, so the ratio never enters.
-                let lf: f64 = LN_2PI + x.ln() + nx.ln() - n.ln();
-
-                (a + b - 1.0).ln() + lc - 0.5 * lf
-            } else {
-                // `(-z).ln_1p()`, not `w.ln()`: `w` is already rounded for z < 0.5, and
-                // that half-ulp of 1 is then multiplied by `b - 1`. At z = 1e-8, b = 1e8
-                // it is the entire error of the density (5.0e-09 relative). For z >= 0.5
-                // Sterbenz makes `w` exact and the two spellings agree to the bit.
-                (a - 1.0).mul_add(z.ln(), (b - 1.0) * (-z).ln_1p()) - lbeta(a, b)?
-            };
-
-            let e: f64 = ln_f.exp();
+            let (hi, lo): (f64, f64) = lf;
+            let e: f64 = hi.exp();
 
             // Safeguard: the true density underflows the smallest representable positive
             // f64, or overflows it. Folding `scale` into the exponent costs a rounding of
-            // `ln scale`, so it is only paid where the alternative is a flat 0 or ∞.
+            // `ln scale`, so it is only paid where the alternative is a flat 0 or infinity.
             if e > MIN_POSITIVE && e.is_finite() {
-                e / scale
+                e.mul_add(lo, e) / scale // e·(1 + lo) = exp(hi + lo)
             } else {
-                (ln_f - scale.ln()).exp()
+                (hi + (lo - scale.ln())).exp()
             }
         }
     };
@@ -770,13 +774,13 @@ pub fn rvs_py(a: f64, b: f64, loc: f64, scale: f64, size: usize, random_state: O
 /// >>> from rustylab.stats import beta
 ///
 /// >>> beta.pdf(0.5, 2, 3)
-/// 1.5000000000000004
+/// 1.5
 ///
 /// >>> beta.pdf(0.25, 0.5, 0.5)
-/// 0.7351051938957229
+/// 0.7351051938957227
 ///
 /// >>> beta.pdf(1.5, 2.0, 3.0, 1.0, 2.0)
-/// 0.8437500000000001
+/// 0.84375
 /// ```
 ///
 /// ## References
@@ -903,12 +907,12 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64
 /// For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale
 /// `scale`, the PPF is:
 ///
-/// ![beta.ppf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?x=F%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc+scale%5C,I%5E%7B-1%7D_q(a,b))
+/// ![beta.ppf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?%20F%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc&plus;scale%5C,I%5E%7B-1%7D_q(a,b))
 ///
 /// Where `I⁻¹` is the inverse of the regularized incomplete beta function.
 ///
 /// ## Arguments
-/// * `q` — Lower-tail probability at which to evaluate the quantile, within `[0; 1]`.
+/// * `q` — Target cumulative probability.
 /// * `a` — First shape parameter of the distribution.
 /// * `b` — Second shape parameter of the distribution.
 /// * `loc` — Location parameter of the distribution (default: 0).
@@ -952,20 +956,16 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f6
 /// **greater than** `x` equals `q`; it is the inverse of the survival function and the
 /// quantile of the upper tail.
 ///
-/// Unlike `ppf(1 − q)`, the ISF accepts the upper-tail probability `q` directly, so the
-/// complement `1 − q` is never formed. Deep upper-tail quantiles (small `q`) therefore
-/// retain full relative precision.
-///
 /// ## Mathematical Definition
 /// For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale
 /// `scale`, the ISF is:
 ///
-/// ![beta.isf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?x=S%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc+scale%5C,%5Cleft(I%5E%7B%5Cmathrm%7Bc%7D%7D%5Cright)%5E%7B-1%7D_q(a,b))
+/// ![beta.isf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc&plus;scale%5C,%5Cleft(I%5E%7B%5Cmathrm%7Bc%7D%7D%5Cright)%5E%7B-1%7D_q(a,b))
 ///
 /// Where `(Iᶜ)⁻¹` is the inverse of the regularized complemented incomplete beta function.
 ///
 /// ## Arguments
-/// * `q` — Upper-tail probability at which to evaluate the quantile, within `[0; 1]`.
+/// * `q` — Target upper‑tail (survival) probability.
 /// * `a` — First shape parameter of the distribution.
 /// * `b` — Second shape parameter of the distribution.
 /// * `loc` — Location parameter of the distribution (default: 0).

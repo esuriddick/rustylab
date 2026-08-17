@@ -95,9 +95,10 @@ pub(crate) fn betaincinv_pq(a: f64, b: f64, p: f64, q: f64) -> PMFResult<f64> {
         let ln_p: f64 = if q < p { (-q).ln_1p() } else { p.ln() };
         result = (ln_p / a).exp();
     }
-    //   I_x(1, b) = 1 - (1 - x)^b    =>  x = 1 - q^(1/b)
+    //   I_x(1, b) = 1 - (1 - x)^b    =>  x = 1 - q^(1/b) = -expm1((ln q)/b)
     else if a == 1.0 {
-        result = -(q.ln() / b).exp_m1();
+        let ln_q: f64 = if p < q { (-p).ln_1p() } else { q.ln() };
+        result = -(ln_q / b).exp_m1();
     }
 
     else {

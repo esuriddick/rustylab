@@ -436,7 +436,7 @@ If `regularized = False`, it returns the value of the non-regularized incomplete
 0.998260535091569
 
 >>> sp.betainc(20, 1, 0.5)
-9.536743164062513e-07
+9.5367431640625e-07
 ```
 
 **References**

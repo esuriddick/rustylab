@@ -13,8 +13,8 @@ use polars::prelude::*;
 use serde::Deserialize;
 use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY, consts::LN_2, consts::LOG10_2};
 use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, PIOV4, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
-use crate::utils::{two_sum, two_prod, betainc_engine};
-use crate::special::{lbeta::lbeta, erf::erf, erfc::erfc};
+use crate::utils::{two_sum, two_prod, betainc_engine, dd_add, dd_div, dd_ln, dd_mul, dd_neg, dd_sub};
+use crate::special::{lbeta::lbeta, lbeta::lbeta_dd, erf::erf, erfc::erfc};
 
 //-----------------------------------------------------------------------------#
 // ---- INCOMPLETE BETA FUNCTION
@@ -167,7 +167,36 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
     // a0 >= 1
     if a0 >= 1.0 {
         let z: f64 = a.mul_add(x.ln(), -lbeta(a, b).unwrap());
-        ans = if log_p { z - a.ln() } else { (z.exp()) / a };
+
+        if log_p {
+            ans = z - a.ln();
+        }
+
+        // The exponent is the whole answer here: `exp` turns an absolute error in `z` into
+        // a relative error in the result, and a `z` held in one f64 carries |z|·eps/2 of
+        // representation error before `exp` is ever called. The deep beta tails - every F,
+        // t or chi-squared p-value worth quoting - reach |z| ~ 500 and pay for it:
+        // 7.8e-14 at a = b = 20, x = 1e-8, where the pair below costs 1.5e-16.
+        //
+        // Re-forming `z` as a pair costs three `lgamma_dd` and one `dd_ln`, so it is only
+        // paid where it buys more than an ulp. Below |z| = 8 the single f64 is already
+        // within ~4 ulp and the cheap spelling stands - which is most of the domain, and
+        // all of the mid-range where `bpser` is called in bulk.
+        else if z.abs() <= 8.0 {
+            ans = z.exp() / a;
+        } else {
+            let (hi, lo): (f64, f64) = dd_sub(dd_mul((a, 0.0), dd_ln((x, 0.0))), lbeta_dd(a, b));
+            let e: f64 = hi.exp();
+
+            // Underflow or overflow: the residual is worth less than an ulp of a subnormal,
+            // and folding it back into the exponent is the only way to keep the leading
+            // digits. Mirrors the safeguard in `chi2::pdf`.
+            ans = if e > MIN_POSITIVE && e.is_finite() {
+                e.mul_add(lo, e) / a // e·(1 + lo) = exp(hi + lo)
+            } else {
+                (hi + lo).exp() / a
+            };
+        }
 
     // a0 <=1
     } else {
@@ -980,6 +1009,27 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
         return r_d_0(log_p);
     }
 
+    // The (x, y) pair arrives as two separately rounded f64s: `betainc` forms `y = 1.0 - x`,
+    // which is exact only for x >= 1/2. Both exponents below read a logarithm of one of
+    // them, so half an ulp of 1 in `y` is worth `b·eps` in the exponent - 1.1e-14 at
+    // b = 100, larger than anything else this function does, and larger than the error the
+    // extra limb below removes.
+    //
+    // Whichever of the two is the smaller is the one still carrying information; the other
+    // is recovered from it by `two_sum`, an error-free transformation, so the pair is
+    // complementary to the last bit in both regimes. Same rule, and the same reason, as
+    // `f::standardise` and the interior branch of `beta::pdf`.
+    //
+    // The two corrections are not separable. Today's rounded `y` and today's rounded
+    // exponent partly cancel, so fixing the exponent alone *regresses* the mid-range -
+    // 4.18e-15 to 4.99e-14 at a = b = 500, x = 0.45 (measured). Together they take that
+    // point to 3.51e-16.
+    let (x_dd, y_dd): ((f64, f64), (f64, f64)) = if x <= y {
+        ((x, 0.0), two_sum(1.0, -x))
+    } else {
+        (two_sum(1.0, -y), (y, 0.0))
+    };
+
     let a0: f64 = a.min(b);
     if a0 < 8.0 {
         let (lnx, lny) = if x <= 0.375 {
@@ -993,7 +1043,27 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
         let mut z: f64 = b.mul_add(lny, a * lnx);
         if a0 >= 1.0 {
             z -= lbeta(a, b).unwrap();
-            return r_d_exp(log_p, z);
+
+            // Same trade as `bpser`'s prefactor: below |z| = 8 the single f64 is already
+            // within ~4 ulp, and the pair is not worth its three `lgamma_dd`. Above it, the
+            // logs are re-taken from `x_dd` / `y_dd`, which also retires the `x <= 0.375`
+            // selection above - that branch exists to choose between `ln` and `ln_1p` on a
+            // rounded complement, and there is no longer a rounded complement to choose on.
+            if log_p || z.abs() <= 8.0 {
+                return r_d_exp(log_p, z);
+            }
+
+            let (hi, lo): (f64, f64) = dd_sub(
+                dd_add(dd_mul((a, 0.0), dd_ln(x_dd)), dd_mul((b, 0.0), dd_ln(y_dd))),
+                lbeta_dd(a, b),
+            );
+            let e: f64 = hi.exp();
+
+            return if e > MIN_POSITIVE && e.is_finite() {
+                e.mul_add(lo, e) // e·(1 + lo) = exp(hi + lo)
+            } else {
+                (hi + lo).exp()
+            };
         }
 
         /* -----------------------------------------------------------------------*/
@@ -1061,46 +1131,64 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
         /* -----------------------------------------------------------------------*/
         /*		PROCEDURE FOR A >= 8 AND B >= 8 */
         /* -----------------------------------------------------------------------*/
-        let h: f64;
-        let x0: f64;
-        let y0: f64;
-        let lambda: f64;
-        if a <= b {
-            h = a / b;
-            x0 = h / (h + 1.0);
-            y0 = 1.0 / (h + 1.0);
-            lambda = a - (a + b) * x;
-        } else {
-            h = b / a;
-            x0 = 1.0 / (h + 1.0);
-            y0 = h / (h + 1.0);
-            lambda = (a + b) * y - b;
-        }
+        let s_dd: (f64, f64) = two_sum(a, b); // Exact a + b
 
-        let mut e: f64 = -lambda / a;
-        let u: f64 = if e.abs() > 0.6 {
-            e - (x / x0).ln()
+        //   lambda = a - (a + b)x = (a + b)y - b
+        // Two spellings of one quantity; the f64 code picks whichever subtraction does not
+        // cancel, and that choice is kept here so the value stays the one `bfrac` is told it
+        // has. In double-double neither spelling cancels: both operands are O(a), so the
+        // difference is resolved to ~1e-32 of them however small lambda gets.
+        let lambda_dd: (f64, f64) = if a <= b {
+            dd_sub((a, 0.0), dd_mul(s_dd, x_dd))
         } else {
-            rlog1(e)
+            dd_sub(dd_mul(s_dd, y_dd), (b, 0.0))
         };
 
-        e = lambda / b;
-        let v: f64 = if e.abs() > 0.6 {
-            e - (y / y0).ln()
-        } else {
-            rlog1(e)
-        };
+        //   u = rlog1(-lambda/a) = -lambda/a - ln((a + b)x/a)
+        //   v = rlog1( lambda/b) =  lambda/b - ln((a + b)y/b)
+        //
+        // One spelling now covers the whole range, so the `|e| > 0.6` split and the `rlog1`
+        // rational approximation both go. The split existed because `1 + e` cancels as
+        // e -> -1; here each log's argument is built from its own product - `(a + b)x/a` *is*
+        // `1 + e`, formed without the subtraction - so the cancellation cannot arise. Near
+        // the mode the *outer* subtraction cancels instead, down to e²/2, and 106 bits
+        // resolve that unaided: the same argument `log_prefactor_dd` makes for `ln(1 + t) - t`.
+        //
+        // Building `u` and `v` as pairs is the point, not decorating the products. Held in
+        // one f64, `u` is 12.34 at a = 30, b = 50, x = 6e-7, and `a·ulp(u)/2` is 2.7e-14 on
+        // its own - `two_prod` on `a·u` would have bought nothing.
+        let u_dd: (f64, f64) = dd_sub(
+            dd_div(dd_neg(lambda_dd), (a, 0.0)),
+            dd_ln(dd_div(dd_mul(s_dd, x_dd), (a, 0.0))),
+        );
+        let v_dd: (f64, f64) = dd_sub(
+            dd_div(lambda_dd, (b, 0.0)),
+            dd_ln(dd_div(dd_mul(s_dd, y_dd), (b, 0.0))),
+        );
 
-        let z: f64 = if log_p {
-            -(a * u + b * v)
-        } else {
-            (-(a * u + b * v)).exp()
-        };
+        let z_dd: (f64, f64) =
+            dd_neg(dd_add(dd_mul((a, 0.0), u_dd), dd_mul((b, 0.0), v_dd)));
+
+        // b·x0 = ab/(a + b) in both orientations - the `h`, `x0`, `y0` triple the old code
+        // carried only ever fed this one product. Grouped so the quotient is taken first:
+        // `b/(a + b) <= 1`, so `a·(b/(a + b))` cannot overflow the way `a·b` can, and it
+        // costs two roundings where the old spelling cost four.
+        let bx0: f64 = a * (b / (a + b));
 
         if log_p {
-            (0.5_f64).mul_add((b * x0).ln(), -M_LN_SQRT_2PI) + z - bcorr(a, b)
+            (0.5_f64).mul_add(bx0.ln(), -M_LN_SQRT_2PI) + (z_dd.0 + z_dd.1) - bcorr(a, b)
         } else {
-            ONE_OVER_SQRT_2PI * (b * x0).sqrt() * z * (-bcorr(a, b)).exp()
+            // `bcorr` is O(1/(12·min(a,b))) <= 0.083, so its own f64 rounding is ~1e-17
+            // absolute - under a tenth of an ulp of the density - and it stays a plain f64.
+            let (hi, lo): (f64, f64) = dd_add(z_dd, (-bcorr(a, b), 0.0));
+            let pref: f64 = ONE_OVER_SQRT_2PI * bx0.sqrt();
+            let e: f64 = hi.exp();
+
+            if e > MIN_POSITIVE && e.is_finite() {
+                pref * e.mul_add(lo, e) // e·(1 + lo) = exp(hi + lo)
+            } else {
+                pref * (hi + lo).exp()
+            }
         }
     }
 }
@@ -1114,11 +1202,21 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
     let mut c: f64;
     let t: f64;
     let mut u: f64;
-    let v: f64;
     let mut z: f64;
     let a0: f64;
     let mut b0: f64;
     let apb: f64;
+
+    // The (x, y) pair arrives as two separately rounded f64s - `betainc` forms `y = 1.0 - x`,
+    // exact only for x >= 1/2 - and both branches below read a logarithm of one of them.
+    // Half an ulp of 1 in `y` is worth `b·eps` in the exponent. Whichever of the two is the
+    // smaller still carries information; the other is recovered from it by `two_sum`, an
+    // error-free transformation. Same rule as `brcomp`, `f::standardise` and `beta::pdf`.
+    let (x_dd, y_dd): ((f64, f64), (f64, f64)) = if x <= y {
+        ((x, 0.0), two_sum(1.0, -x))
+    } else {
+        (two_sum(1.0, -y), (y, 0.0))
+    };
 
     a0 = a.min(b);
     if a0 < 8.0 {
@@ -1141,7 +1239,28 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
         z = a * lnx + b * lny;
         if a0 >= 1.0 {
             z -= lbeta(a, b).unwrap();
-            return esum(mu, z, give_log);
+
+            // Gate on the largest *term*, not on `z`. The three terms can cancel - `-ln B`
+            // is positive and O(a·ln b) - so a small `z` does not imply a small error, and
+            // it is the terms' roundings that `exp` will turn into relative error. This is
+            // the same trade `bpser` and `brcomp` make, tightened: both of those gate on
+            // `|z|`, which is safe for the shapes they see but is the looser test. Worth
+            // back-applying to them as a follow-up.
+            let mag: f64 = (a * lnx).abs().max((b * lny).abs());
+
+            if give_log || mag <= 8.0 {
+                return esum(mu, z, give_log);
+            }
+
+            // Re-taken from `x_dd` / `y_dd`, which also retires the `x <= 0.375` selection
+            // above: that exists to choose between `ln` and `ln_1p` on a rounded complement,
+            // and there is no longer a rounded complement to choose on.
+            let z_dd: (f64, f64) = dd_sub(
+                dd_add(dd_mul((a, 0.0), dd_ln(x_dd)), dd_mul((b, 0.0), dd_ln(y_dd))),
+                lbeta_dd(a, b),
+            );
+
+            return esum_dd(mu, z_dd, give_log);
         }
 
         // else :
@@ -1222,51 +1341,53 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
         // -------------------------------------------------------------------
         //              PROCEDURE FOR A >= 8 AND B >= 8
         // -------------------------------------------------------------------
-        // L100:
-        let h: f64;
-        let x0: f64;
-        let y0: f64;
-        let lambda: f64;
+        let s_dd: (f64, f64) = two_sum(a, b); // Exact a + b
 
-        if a > b {
-            // L101:
-            h = b / a;
-            x0 = 1.0 / (h + 1.0); // => lx0 := log(x0) = -log1p(h) = -log1p(b/a)
-            y0 = h / (h + 1.0);
-            lambda = (a + b) * y - b;
+        //   lambda = a - (a + b)x = (a + b)y - b
+        // Two spellings of one quantity; the f64 code picks whichever subtraction does not
+        // cancel, and that choice is kept. In double-double neither cancels: both operands
+        // are O(a), so the difference resolves to ~1e-32 of them however small lambda gets.
+        let lambda_dd: (f64, f64) = if a > b {
+            dd_sub(dd_mul(s_dd, y_dd), (b, 0.0))
         } else {
-            h = a / b;
-            x0 = h / (h + 1.0); // => lx0 := log(x0) = -log1p(b/a) [same formula as a > b branch]
-            y0 = 1.0 / (h + 1.0);
-            lambda = a - (a + b) * x;
-        }
-        let lx0: f64 = -(1.0 + b / a).ln(); // in both cases
-
-        // L110:
-        let mut e: f64 = -lambda / a;
-        if e.abs() > 0.6 {
-            // L111:
-            u = e - (x / x0).ln();
-        } else {
-            u = rlog1(e);
-        }
-
-        // L120:
-        e = lambda / b;
-        if e.abs() > 0.6 {
-            // L121:
-            v = e - (y / y0).ln();
-        } else {
-            v = rlog1(e);
-        }
-
-        // L130:
-        z = esum(mu, -(a * u + b * v), give_log);
-        return if give_log {
-            ONE_OVER_SQRT_2PI.ln() + (b.ln() + lx0) / 2.0 - bcorr(a, b) + z
-        } else {
-            ONE_OVER_SQRT_2PI * (b * x0).sqrt() * z * (-bcorr(a, b)).exp()
+            dd_sub((a, 0.0), dd_mul(s_dd, x_dd))
         };
+
+        //   u = rlog1(-lambda/a) = -lambda/a - ln((a + b)x/a)
+        //   v = rlog1( lambda/b) =  lambda/b - ln((a + b)y/b)
+        //
+        // One spelling covers the whole range, so the `|e| > 0.6` split and the `rlog1`
+        // rational approximation both go: each log's argument is built from its own product
+        // - `(a + b)x/a` *is* `1 + e`, formed without the subtraction - so the cancellation
+        // that forced the split cannot arise. Near the mode the outer subtraction cancels
+        // instead, down to e²/2, which 106 bits resolve unaided.
+        let u_dd: (f64, f64) = dd_sub(
+            dd_div(dd_neg(lambda_dd), (a, 0.0)),
+            dd_ln(dd_div(dd_mul(s_dd, x_dd), (a, 0.0))),
+        );
+        let v_dd: (f64, f64) = dd_sub(
+            dd_div(lambda_dd, (b, 0.0)),
+            dd_ln(dd_div(dd_mul(s_dd, y_dd), (b, 0.0))),
+        );
+
+        let z_dd: (f64, f64) =
+            dd_neg(dd_add(dd_mul((a, 0.0), u_dd), dd_mul((b, 0.0), v_dd)));
+
+        // x0 = a/(a + b) in both orientations, so b·x0 = ab/(a + b) and ln x0 = -ln1p(b/a).
+        // The `h`, `x0`, `y0` triple only ever fed these two. `ln_1p` rather than
+        // `(1.0 + b/a).ln()`: for b << a the latter rounds the 1 away.
+        let lx0: f64 = -(b / a).ln_1p();
+        let bx0: f64 = a * (b / (a + b));
+
+        if give_log {
+            ONE_OVER_SQRT_2PI.ln() + (b.ln() + lx0) / 2.0 - bcorr(a, b)
+                + esum_dd(mu, z_dd, true)
+        } else {
+            // `bcorr` is O(1/(12·min(a,b))) <= 0.083, so its own rounding is ~1e-17
+            // absolute - under a tenth of an ulp of the result - and it stays a plain f64.
+            let z: f64 = esum_dd(mu, dd_add(z_dd, (-bcorr(a, b), 0.0)), false);
+            ONE_OVER_SQRT_2PI * bx0.sqrt() * z
+        }
     }
 }
 
@@ -1623,6 +1744,29 @@ fn exparg(l: i32) -> f64 {
         i1mach(15) as i32 - 1
     };
     m as f64 * lnb * 0.99999
+}
+
+/// `exp(mu + hi)·(1 + lo)` - `esum` with the exponent's second limb carried in.
+///
+/// The `hi` path is `esum` unchanged, so all of its overflow branching is reused; the
+/// residual is applied afterwards as a single fused multiply-add, and only where the result
+/// is a normal number. Where it is not, `lo` is worth less than an ulp of a subnormal and
+/// folding it back into the exponent is the only thing that keeps the leading digits.
+///
+/// The `give_log` path collapses the pair: the caller wants a logarithm, and one f64 is all
+/// it can hold.
+fn esum_dd(mu: i32, z: (f64, f64), give_log: bool) -> f64 {
+    if give_log {
+        return z.0 + z.1 + mu as f64;
+    }
+
+    let e: f64 = esum(mu, z.0, false);
+
+    if e > MIN_POSITIVE && e.is_finite() {
+        e.mul_add(z.1, e) // e·(1 + lo)
+    } else {
+        esum(mu, z.0 + z.1, false)
+    }
 }
 
 fn esum(mu: i32, x: f64, give_log: bool) -> f64 {
@@ -2453,7 +2597,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// 0.998260535091569
 ///
 /// >>> sp.betainc(20, 1, 0.5)
-/// 9.536743164062513e-07
+/// 9.5367431640625e-07
 /// ```
 /// 
 /// ## References

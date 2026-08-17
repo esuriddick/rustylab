@@ -37,7 +37,7 @@ class TestBinomExamples:
     def test_sf(self):
         assert rl.binom.sf(3, 20, 0.1) == 0.1329533234343351
         assert rl.binom.sf(0, 20, 0) == 0.0
-        assert rl.binom.sf(300, 500, 0.5) == 2.9257782599031375e-06
+        assert rl.binom.sf(300, 500, 0.5) == 2.9257782599031383e-06
  
     def test_ppf(self):
         assert rl.binom.ppf(0.86704667656566, 20, 0.1) == 3

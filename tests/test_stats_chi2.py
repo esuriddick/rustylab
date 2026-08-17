@@ -1007,7 +1007,7 @@ class TestChi2PPF:
         # `ppf` inverts `cdf` across a Series
         s = pl.Series([0.5, 2.0, 7.0])
         assert rl.chi2.ppf(rl.chi2.cdf(s, 4.0), 4.0).to_list() == pytest.approx(
-            s.to_list(), abs=abs_thresh, rel=default_rel_thresh)
+            s.to_list(), abs=abs_thresh, rel=rel_thresh)
 
         # The boundaries of [0; 1] are values: q = 0 is `loc`, q = 1 is +inf
         assert rl.chi2.ppf(pl.Series([0.0]), 5.0, 3.0).to_list() == [3.0]
@@ -1069,7 +1069,7 @@ class TestChi2PPF:
             .select(x = pl.col("x"), back = expr.stats.chi2.ppf("c", 4.0))
             .collect())
         assert out["back"].to_list() == pytest.approx(
-            out["x"].to_list(), abs=abs_thresh, rel=default_rel_thresh)
+            out["x"].to_list(), abs=abs_thresh, rel=rel_thresh)
 
         # `loc` shifts the quantile, row by row
         assert (pl.LazyFrame({"loc": [0.0, 10.0]})
@@ -1173,10 +1173,10 @@ class TestChi2ISF:
         # `isf` inverts `sf` across a Series, and mirrors `ppf(1 - q)`
         s = pl.Series([0.5, 2.0, 7.0])
         assert rl.chi2.isf(rl.chi2.sf(s, 4.0), 4.0).to_list() == pytest.approx(
-            s.to_list(), abs=abs_thresh, rel=default_rel_thresh)
+            s.to_list(), abs=abs_thresh, rel=rel_thresh)
         assert rl.chi2.isf(pl.Series([0.1, 0.9]), 4.0).to_list() == pytest.approx(
             [rl.chi2.ppf(0.9, 4.0), rl.chi2.ppf(0.1, 4.0)],
-            abs=abs_thresh, rel=default_rel_thresh)
+            abs=abs_thresh, rel=rel_thresh)
 
         # The boundaries of [0; 1] are values: q = 1 is `loc`, q = 0 is +inf
         assert rl.chi2.isf(pl.Series([1.0]), 5.0, 3.0).to_list() == [3.0]
@@ -1238,7 +1238,7 @@ class TestChi2ISF:
             .select(x = pl.col("x"), back = expr.stats.chi2.isf("s", 4.0))
             .collect())
         assert out["back"].to_list() == pytest.approx(
-            out["x"].to_list(), abs=abs_thresh, rel=default_rel_thresh)
+            out["x"].to_list(), abs=abs_thresh, rel=rel_thresh)
 
         # The streaming engine agrees with the in-memory one
         lf = pl.LazyFrame({"q": [i / 100 for i in range(1, 100)]}) \

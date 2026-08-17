@@ -155,13 +155,13 @@ The value of the PDF at `x` for a beta distribution with shapes `a` and `b`, loc
 >>> from rustylab.stats import beta
 
 >>> beta.pdf(0.5, 2, 3)
-1.5000000000000004
+1.5
 
 >>> beta.pdf(0.25, 0.5, 0.5)
-0.7351051938957229
+0.7351051938957227
 
 >>> beta.pdf(1.5, 2.0, 3.0, 1.0, 2.0)
-0.8437500000000001
+0.84375
 ```
 
 **References**
@@ -276,13 +276,13 @@ The PPF returns the value `x` such that the probability of the distribution bein
 
 For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale `scale`, the PPF is:
 
-![beta.ppf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?x=F%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc+scale%5C,I%5E%7B-1%7D_q(a,b))
+![beta.ppf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?%20F%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc&plus;scale%5C,I%5E%7B-1%7D_q(a,b))
 
 Where `I⁻¹` is the inverse of the regularized incomplete beta function.
 
 **Arguments**
 
-* `q` — Lower-tail probability at which to evaluate the quantile, within `[0; 1]`.
+* `q` — Target cumulative probability.
 * `a` — First shape parameter of the distribution.
 * `b` — Second shape parameter of the distribution.
 * `loc` — Location parameter of the distribution (default: 0).
@@ -321,19 +321,17 @@ Computes the Inverse Survival Function (ISF) of the beta distribution, parameter
 
 The ISF returns the value `x` such that the probability of the distribution being **greater than** `x` equals `q`; it is the inverse of the survival function and the quantile of the upper tail.
 
-Unlike `ppf(1 − q)`, the ISF accepts the upper-tail probability `q` directly, so the complement `1 − q` is never formed. Deep upper-tail quantiles (small `q`) therefore retain full relative precision.
-
 **Mathematical Definition**
 
 For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale `scale`, the ISF is:
 
-![beta.isf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?x=S%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc+scale%5C,%5Cleft(I%5E%7B%5Cmathrm%7Bc%7D%7D%5Cright)%5E%7B-1%7D_q(a,b))
+![beta.isf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc&plus;scale%5C,%5Cleft(I%5E%7B%5Cmathrm%7Bc%7D%7D%5Cright)%5E%7B-1%7D_q(a,b))
 
 Where `(Iᶜ)⁻¹` is the inverse of the regularized complemented incomplete beta function.
 
 **Arguments**
 
-* `q` — Upper-tail probability at which to evaluate the quantile, within `[0; 1]`.
+* `q` — Target upper‑tail (survival) probability.
 * `a` — First shape parameter of the distribution.
 * `b` — Second shape parameter of the distribution.
 * `loc` — Location parameter of the distribution (default: 0).

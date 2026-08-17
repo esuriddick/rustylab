@@ -213,6 +213,7 @@ The list below includes all the currently implemented functions, classes and sub
 - [Binomial Distribution (Discrete)](./binom.md) (submodule `binom`)
 - [Chi-Squared Distribution (Continuous)](./chi2.md) (submodule `chi2`)
 - [Exponential Distribution (Continuous)](./expon.md) (submodule `expon`)
+- [F Distribution (Continuous)](./f.md) (submodule `f`)
 - [Gamma Distribution (Continuous)](./gamma.md) (submodule `gamma`)
 - [Normal Distribution (Continuous)](./norm.md) (submodule `norm`)
 - [Poisson Distribution (Discrete)](./poisson.md) (submodule `poisson`)
@@ -233,7 +234,6 @@ All distributions will have the following: probability density function (`pdf`),
 
 - Cauchy
 - Chi
-- F
 - Uniform
 </details>
 

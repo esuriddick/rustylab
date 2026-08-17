@@ -18,6 +18,8 @@
 
 {{< include ./stats/expon.qmd >}}
 
+{{< include ./stats/f.qmd >}}
+
 {{< include ./stats/gamma.qmd >}}
 
 {{< include ./stats/norm.qmd >}}

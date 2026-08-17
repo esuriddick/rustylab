@@ -1,0 +1,591 @@
+### F (`f`) 
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/f.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+#### Random Variates [rvs(dfn, dfd, loc = 0, scale = 1, size = 1, random_state = None)]
+
+**Description**
+
+Generates random variates from the F distribution with `dfn` numerator and `dfd` denominator degrees of freedom, shifted by `loc` and scaled by `scale`.
+
+The F distribution is the continuous distribution of the ratio of two independent chi-squared variables, each divided by its own degrees of freedom. It is the null distribution of every variance ratio — the ANOVA F statistic, the Chow test, the nested-model Wald test — and is defined for any real `dfn > 0` and `dfd > 0`, not only integer ones.
+
+Sampling uses that definition directly. Because a chi-squared with `k` degrees of freedom is `2·Gamma(k/2, 1)`, the two factors of 2 cancel and a variate is `(dfd/dfn)·G1/G2` with `G1 ~ Gamma(dfn/2, 1)` and `G2 ~ Gamma(dfd/2, 1)`, drawn by the Marsaglia-Tsang algorithm. The ratio is formed in log space, because for a shape well below 1 both gamma variates underflow to 0 and the linear ratio would be `0/0`.
+
+**Arguments**
+
+* `dfn` — Degrees of freedom of the numerator (d₁).
+* `dfd` — Degrees of freedom of the denominator (d₂).
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+* `size` — Number of random variates to generate (default: 1).
+* `random_state` — Seed for reproducible sampling (default: None).
+
+**Returns**
+
+A Polars Series of length `size` containing independent F random variates with `dfn` and `dfd` degrees of freedom, shifted by `loc` and scaled by `scale`. If `scale` is 0, the output is a Polars Series of `loc` values. A draw whose true value exceeds the f64 range comes back as `+∞`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import f
+
+>>> f.rvs(5, 2, 0, 1, 5, 123).to_list()
+[1.8975658071905934,
+0.4536127392806251,
+0.6288726973710396,
+5.002901087613868,
+0.25709988275024237]
+
+>>> f.rvs(10, 20, random_state = 123).to_list()
+[1.6879990502896347]
+
+>>> f.rvs(4, 6, 1, 2, random_state = 123).to_list()
+[5.212102544386362]
+```
+
+**Polars**
+
+Unlike every other function in this module, `dfn`, `dfd`, `loc` and `scale` are scalars here: `size` already says how many variates to draw, so a Series-valued parameter would be a second, conflicting way to spell the same thing. To draw one variate per row of a frame - each with that row's own `dfn`, `dfd`, `loc` and `scale` - use the expression form, where the frame supplies the length:
+
+```python
+>>> import polars as pl
+>>> from rustylab import expr
+>>> (pl.LazyFrame({"dfn": [1, 2, 5, 10], "dfd": [1, 5, 2, 20]})
+...     .with_columns(draw = expr.stats.f.rvs("dfn", "dfd", random_state = 123))
+...     .collect())
+```
+
+`f.rvs` and `expr.stats.f.rvs` do **not** produce the same values for the same `random_state`, and cannot be made to. The function `f.rvs` walks one sequential stream per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that the result survives however Polars splits, reorders or slices the column. Seed reproducibility holds *within* each form, never across them.
+
+Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+
+```python
+import polars as pl
+from rustylab import expr
+df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "dfn": [5]*8, "dfd": [10]*8})
+df.with_columns(draw = expr.stats.f.rvs("dfn", "dfd", random_state=404).over("site"))
+```
+
+```
+┌──────┬───────┬───────┬──────────┐
+│ site ┆  dfn  ┆  dfd  ┆ draw     │
+╞══════╪═══════╪═══════╪══════════╡
+│ A    ┆  5    ┆  10   ┆ 0.791873 │
+│ A    ┆  5    ┆  10   ┆ 0.979147 │
+│ A    ┆  5    ┆  10   ┆ 0.397268 │
+│ A    ┆  5    ┆  10   ┆ 1.316659 │
+│ B    ┆  5    ┆  10   ┆ 0.791873 │  ← site B is a carbon copy of site A
+│ B    ┆  5    ┆  10   ┆ 0.979147 │
+│ B    ┆  5    ┆  10   ┆ 0.397268 │
+│ B    ┆  5    ┆  10   ┆ 1.316659 │
+└──────┴───────┴───────┴──────────┘
+```
+
+`group_by().agg()` does the same thing — `A` and `B` both receive `[0.791873, 0.979147, 0.397268, 1.316659]`. Two sites you meant to simulate independently are perfectly correlated, and nothing errors.
+
+In order to fix this, add a global row index before grouping and pass it as `index`:
+
+```python
+df.with_row_index("row").with_columns(
+    draw = expr.stats.f.rvs("dfn", "dfd", random_state=404, index="row").over("site")
+)
+```
+
+```
+┌──────┬───────┬───────┬──────────┐
+│ site ┆  dfn  ┆  dfd  ┆ draw     │
+╞══════╪═══════╪═══════╪══════════╡
+│ A    ┆  5    ┆  10   ┆ 0.791873 │
+│ A    ┆  5    ┆  10   ┆ 0.979147 │
+│ A    ┆  5    ┆  10   ┆ 0.397268 │
+│ A    ┆  5    ┆  10   ┆ 1.316659 │
+│ B    ┆  5    ┆  10   ┆ 0.88209  │  ← independent now
+│ B    ┆  5    ┆  10   ┆ 0.822383 │
+│ B    ┆  5    ┆  10   ┆ 1.974683 │
+│ B    ┆  5    ┆  10   ┆ 0.34923  │
+└──────┴───────┴───────┴──────────┘
+```
+
+And for `agg`, with `with_row_index` before the `group_by`:
+
+```python
+df.with_row_index("row").group_by("site", maintain_order=True).agg(
+    draws = expr.stats.f.rvs("dfn", "dfd", random_state=404, index="row")
+)
+```
+
+Because the index rides along with the row, grouping order stops mattering entirely. Shuffling the frame before the `over` and sorting back gives a result bit-identical to the ungrouped one.
+
+**References**
+
+* [F Distribution](https://en.wikipedia.org/wiki/F-distribution)
+* [A simple method for generating gamma variables](https://doi.org/10.1145/358407.358414)
+
+#### Probability Density Function [pdf(x, dfn, dfd, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Probability Density Function (PDF) of the F distribution, parameterized by the numerator degrees of freedom (`dfn`), the denominator degrees of freedom (`dfd`), location (`loc`), and scale (`scale`).
+
+The F distribution is a continuous probability distribution with support on `[loc, +∞)`, defined for any real `dfn > 0` and `dfd > 0`.
+
+**Mathematical Definition**
+
+For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location `loc`, and scale `scale`, the PDF is:
+
+![f.pdf(x, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?f(x%5Cmid%20d_1,d_2,loc,scale)=%5Cfrac%7B1%7D%7Bscale%5C,y%5C,B%5C%21%5Cleft(%5Cfrac%7Bd_1%7D%7B2%7D,%5Cfrac%7Bd_2%7D%7B2%7D%5Cright)%7D%5Cleft(%5Cfrac%7Bd_1y%7D%7Bd_1y+d_2%7D%5Cright)%5E%7B%5Cfrac%7Bd_1%7D%7B2%7D%7D%5Cleft(%5Cfrac%7Bd_2%7D%7Bd_1y+d_2%7D%5Cright)%5E%7B%5Cfrac%7Bd_2%7D%7B2%7D%7D,%5Cquad%20y=%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+
+**Arguments**
+
+* `x` — Evaluation point of the PDF.
+* `dfn` — Degrees of freedom of the numerator (d₁).
+* `dfd` — Degrees of freedom of the denominator (d₂).
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The value of the PDF at `x` for an F distribution with `dfn` and `dfd` degrees of freedom, location `loc`, and scale `scale`. Returns `0` for `x < loc`. At the lower boundary `x = loc` the density is `+∞` for `dfn < 2`, `1/scale` for `dfn = 2`, and `0` for `dfn > 2`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import f
+
+>>> f.pdf(1.0, 5, 2)
+0.3080008216940658
+
+>>> f.pdf(2.0, 10, 20)
+0.152740478515625
+
+>>> f.pdf(3.0, 4.0, 6.0, 1.0, 2.0)
+0.20736
+```
+
+**References**
+
+* [F Distribution](https://en.wikipedia.org/wiki/F-distribution)
+* [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
+* [Beta Function](https://en.wikipedia.org/wiki/Beta_function)
+
+#### Cumulative Distribution Function [cdf(x, dfn, dfd, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Cumulative Distribution Function (CDF) of the F distribution, parameterized by the numerator degrees of freedom (`dfn`), the denominator degrees of freedom (`dfd`), location (`loc`), and scale (`scale`).
+
+The CDF gives the probability that a random variable drawn from the distribution is less than or equal to a value `x`. It is the regularized incomplete beta function evaluated at `u = d₁y/(d₁y + d₂)`, the Beta(d₁/2, d₂/2) variable the F variate maps onto.
+
+**Mathematical Definition**
+
+For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location `loc`, and scale `scale`, the CDF is:
+
+![f.cdf(x, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?F(x%5Cmid%20d_1,d_2,loc,scale)=I_u%5C%21%5Cleft(%5Cfrac%7Bd_1%7D%7B2%7D,%5Cfrac%7Bd_2%7D%7B2%7D%5Cright),%5Cquad%20u=%5Cfrac%7Bd_1y%7D%7Bd_1y+d_2%7D,%5Cquad%20y=%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+
+**Arguments**
+
+* `x` — Evaluation point of the CDF.
+* `dfn` — Degrees of freedom of the numerator (d₁).
+* `dfd` — Degrees of freedom of the denominator (d₂).
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The value of the CDF at `x` for an F distribution with `dfn` and `dfd` degrees of freedom, location `loc`, and scale `scale`. Returns `0` for `x ≤ loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import f
+
+>>> f.cdf(1.0, 5, 2)
+0.4312011503716914
+
+>>> f.cdf(2.0, 10, 20)
+0.9102172851562499
+
+>>> f.cdf(3.0, 4.0, 6.0, 1.0, 2.0)
+0.5248
+```
+
+**References**
+
+* [F Distribution](https://en.wikipedia.org/wiki/F-distribution)
+* [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+
+#### Survival Function [sf(x, dfn, dfd, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Survival Function (SF) of the F distribution, parameterized by the numerator degrees of freedom (`dfn`), the denominator degrees of freedom (`dfd`), location (`loc`), and scale (`scale`).
+
+The Survival Function gives the probability that a random variable drawn from the distribution is **greater than** a value `x` — the p-value of an F test. It is evaluated as `I_v(d₂/2, d₁/2)` with `v = d₂/(d₁y + d₂)`, so the complement of the CDF is never formed in floating point and the upper tail retains full relative precision.
+
+**Mathematical Definition**
+
+For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location `loc`, and scale `scale`, the SF is:
+
+![f.sf(x, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?S(x%5Cmid%20d_1,d_2,loc,scale)=1-F(x%5Cmid%20d_1,d_2,loc,scale)=I_v%5C%21%5Cleft(%5Cfrac%7Bd_2%7D%7B2%7D,%5Cfrac%7Bd_1%7D%7B2%7D%5Cright),%5Cquad%20v=%5Cfrac%7Bd_2%7D%7Bd_1y+d_2%7D)
+
+**Arguments**
+
+* `x` — Evaluation point of the SF.
+* `dfn` — Degrees of freedom of the numerator (d₁).
+* `dfd` — Degrees of freedom of the denominator (d₂).
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The value of the SF at `x` for an F distribution with `dfn` and `dfd` degrees of freedom, location `loc`, and scale `scale`. Returns `1` for `x ≤ loc`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import f
+
+>>> f.sf(1.0, 5, 2)
+0.5687988496283086
+
+>>> f.sf(2.0, 10, 20)
+0.0897827148437501
+
+>>> f.sf(3.0, 4.0, 6.0, 1.0, 2.0)
+0.47519999999999996
+```
+
+**References**
+
+* [F Distribution](https://en.wikipedia.org/wiki/F-distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+
+#### Percent-Point Function [ppf(q, dfn, dfd, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Percent-Point Function (PPF), i.e. the inverse of the CDF (quantile function), of the F distribution, parameterized by the numerator degrees of freedom (`dfn`), the denominator degrees of freedom (`dfd`), location (`loc`), and scale (`scale`).
+
+The PPF returns the value `x` such that the probability of the distribution being less than or equal to `x` equals `q`. It inverts the regularized incomplete beta function and then undoes the standardising map.
+
+**Mathematical Definition**
+
+For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location `loc`, and scale `scale`, the PPF is:
+
+![f.ppf(q, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%5Cmid%20d_1,d_2,loc,scale)=loc&plus;scale%5C,%5Cfrac%7Bd_2%7D%7Bd_1%7D%5C,%5Cfrac%7Bu%7D%7B1-u%7D,%5Cquad%20u=I%5E%7B-1%7D_q%5C!%5Cleft(%5Cfrac%7Bd_1%7D%7B2%7D,%5Cfrac%7Bd_2%7D%7B2%7D%5Cright))
+
+Where `I⁻¹` is the inverse of the regularized incomplete beta function. Above the median the equation is inverted for `v = 1 − u` instead, because the map `u/(1 − u)` amplifies error by `1/(1 − u)` while `(1 − v)/v` does not.
+
+**Arguments**
+
+* `q` — Target cumulative probability.
+* `dfn` — Degrees of freedom of the numerator (d₁).
+* `dfd` — Degrees of freedom of the denominator (d₂).
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The quantile `x` for an F distribution with `dfn` and `dfd` degrees of freedom, location `loc`, and scale `scale`. Returns `loc` (the lower boundary of the support) for `q = 0` and `+∞` for `q = 1`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import f
+
+>>> f.ppf(0.5, 5, 2)
+1.251925184050668
+
+>>> f.ppf(0.95, 10, 20)
+2.347877566998313
+
+>>> f.ppf(0.5, 4.0, 6.0, 1.0, 2.0)
+2.8838265309724456
+```
+
+**References**
+
+* [F Distribution](https://en.wikipedia.org/wiki/F-distribution)
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+
+#### Inverse Survival Function [isf(q, dfn, dfd, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Inverse Survival Function (ISF) of the F distribution, parameterized by the numerator degrees of freedom (`dfn`), the denominator degrees of freedom (`dfd`), location (`loc`), and scale (`scale`).
+
+The ISF returns the value `x` such that the probability of the distribution being **greater than** `x` equals `q`; it is the inverse of the survival function and the quantile of the upper tail — the critical value of an F test at level `q`.
+
+**Mathematical Definition**
+
+For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location `loc`, and scale `scale`, the ISF is:
+
+![f.isf(q, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%5Cmid%20d_1,d_2,loc,scale)=loc&plus;scale%5C,%5Cfrac%7Bd_2%7D%7Bd_1%7D%5C,%5Cfrac%7B1-v%7D%7Bv%7D,%5Cquad%20v=I%5E%7B-1%7D_q%5C!%5Cleft(%5Cfrac%7Bd_2%7D%7B2%7D,%5Cfrac%7Bd_1%7D%7B2%7D%5Cright))
+
+**Arguments**
+
+* `q` — Target upper‑tail (survival) probability.
+* `dfn` — Degrees of freedom of the numerator (d₁).
+* `dfd` — Degrees of freedom of the denominator (d₂).
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The upper-tail quantile `x` for an F distribution with `dfn` and `dfd` degrees of freedom, location `loc`, and scale `scale`. Returns `loc` (the lower boundary of the support) for `q = 1` and `+∞` for `q = 0`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import f
+
+>>> f.isf(0.05, 10, 20)
+2.347877566998313
+
+>>> f.isf(1e-12, 5, 5)
+124163.66879164989
+
+>>> f.isf(0.5, 4.0, 6.0, 1.0, 2.0)
+2.8838265309724456
+```
+
+**References**
+
+* [F Distribution](https://en.wikipedia.org/wiki/F-distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+
+#### Median [median(dfn, dfd, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the median of the F distribution, parameterized by the numerator degrees of freedom (`dfn`), the denominator degrees of freedom (`dfd`), location (`loc`), and scale (`scale`).
+
+The F distribution has no closed-form median. It is obtained as the `0.5`-quantile of the distribution, i.e. the value `x` for which `F(x) = 0.5`.
+
+**Mathematical Definition**
+
+For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location `loc`, and scale `scale`, the median is:
+
+![f.median(dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?m=loc+scale%5C,%5Cfrac%7Bd_2%7D%7Bd_1%7D%5C,%5Cfrac%7Bu%7D%7B1-u%7D,%5Cquad%20u=I%5E%7B-1%7D_%7B1/2%7D%5C%21%5Cleft(%5Cfrac%7Bd_1%7D%7B2%7D,%5Cfrac%7Bd_2%7D%7B2%7D%5Cright))
+
+**Arguments**
+
+* `dfn` — Degrees of freedom of the numerator (d₁).
+* `dfd` — Degrees of freedom of the denominator (d₂).
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The median of the F distribution with `dfn` and `dfd` degrees of freedom, location `loc`, and scale `scale`. Unlike the mean it exists for every `dfn, dfd > 0`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import f
+
+>>> f.median(5.0, 2.0)
+1.251925184050668
+
+>>> f.median(10.0, 20.0)
+0.9662638885929162
+
+>>> f.median(4.0, 6.0, 1.0, 2.0)
+2.8838265309724456
+```
+
+**References**
+
+* [F Distribution](https://en.wikipedia.org/wiki/F-distribution)
+* [Median](https://en.wikipedia.org/wiki/Median)
+* [Incomplete Beta Function](https://en.wikipedia.org/wiki/Beta_function#Incomplete_beta_function)
+
+#### Mean [mean(dfn, dfd, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the mean of the F distribution, parameterized by the numerator degrees of freedom (`dfn`), the denominator degrees of freedom (`dfd`), location (`loc`), and scale (`scale`).
+
+The mean depends only on the denominator degrees of freedom, and exists as a finite number only for `dfd > 2`. For `dfd ≤ 2` the integral diverges; because the support is one-sided the divergence has a sign, so the mean is `+∞` rather than undefined.
+
+**Mathematical Definition**
+
+For an F distribution with `dfd` (d₂) denominator degrees of freedom, location `loc`, and scale `scale`, the mean is:
+
+![f.mean(dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=loc+scale%5C,%5Cfrac%7Bd_2%7D%7Bd_2-2%7D,%5Cquad%20d_2%3E2)
+
+**Arguments**
+
+* `dfn` — Degrees of freedom of the numerator (d₁).
+* `dfd` — Degrees of freedom of the denominator (d₂).
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The mean of the F distribution with `dfn` and `dfd` degrees of freedom, location `loc`, and scale `scale`. Returns `+∞` for `dfd ≤ 2`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import f
+
+>>> f.mean(10.0, 20.0)
+1.1111111111111112
+
+>>> f.mean(5.0, 2.0)
+inf
+
+>>> f.mean(4.0, 6.0, 1.0, 2.0)
+4.0
+```
+
+**References**
+
+* [F Distribution](https://en.wikipedia.org/wiki/F-distribution)
+* [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
+
+#### Variance [var(dfn, dfd, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the variance of the F distribution, parameterized by the numerator degrees of freedom (`dfn`), the denominator degrees of freedom (`dfd`), location (`loc`), and scale (`scale`).
+
+The variance is finite only for `dfd > 4`, and is `+∞` below that. It is independent of the location parameter `loc`.
+
+**Mathematical Definition**
+
+For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom and scale `scale`, the variance is:
+
+![f.var(dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=scale%5E2%5C,%5Cfrac%7B2d_2%5E2(d_1+d_2-2)%7D%7Bd_1(d_2-2)%5E2(d_2-4)%7D,%5Cquad%20d_2%3E4)
+
+**Arguments**
+
+* `dfn` — Degrees of freedom of the numerator (d₁).
+* `dfd` — Degrees of freedom of the denominator (d₂).
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The variance of the F distribution with `dfn` and `dfd` degrees of freedom and scale `scale`. Returns `+∞` for `dfd ≤ 4`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import f
+
+>>> f.var(10.0, 20.0)
+0.4320987654320988
+
+>>> f.var(5.0, 4.0)
+inf
+
+>>> f.var(4.0, 6.0, 1.0, 2.0)
+18.0
+```
+
+**References**
+
+* [F Distribution](https://en.wikipedia.org/wiki/F-distribution)
+* [Variance](https://en.wikipedia.org/wiki/Variance)
+
+#### Standard Deviation [std(dfn, dfd, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the standard deviation of the F distribution, parameterized by the numerator degrees of freedom (`dfn`), the denominator degrees of freedom (`dfd`), location (`loc`), and scale (`scale`).
+
+The standard deviation is the square root of the variance, so it is finite only for `dfd > 4` and `+∞` below that. It is independent of the location parameter `loc`.
+
+**Mathematical Definition**
+
+For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom and scale `scale`, the standard deviation is:
+
+![f.std(dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma(X)=scale%5C,%5Cfrac%7Bd_2%7D%7Bd_2-2%7D%5Csqrt%7B%5Cfrac%7B2(d_1+d_2-2)%7D%7Bd_1(d_2-4)%7D%7D,%5Cquad%20d_2%3E4)
+
+**Arguments**
+
+* `dfn` — Degrees of freedom of the numerator (d₁).
+* `dfd` — Degrees of freedom of the denominator (d₂).
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+The standard deviation of the F distribution with `dfn` and `dfd` degrees of freedom and scale `scale`. Returns `+∞` for `dfd ≤ 4`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import f
+
+>>> f.std(10.0, 20.0)
+0.6573421981221795
+
+>>> f.std(5.0, 4.0)
+inf
+
+>>> f.std(4.0, 6.0, 1.0, 2.0)
+4.242640687119286
+```
+
+**References**
+
+* [F Distribution](https://en.wikipedia.org/wiki/F-distribution)
+* [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
+
+#### Confidence Interval [interval(confidence, dfn, dfd, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the central confidence interval of the F distribution, parameterized by the numerator degrees of freedom (`dfn`), the denominator degrees of freedom (`dfd`), location (`loc`), and scale (`scale`).
+
+The interval is symmetric in probability: it places equal tail mass `α/2 = (1 − confidence)/2` below the lower bound and above the upper bound, so that the enclosed probability equals `confidence`. It is *not* symmetric about the median — the F distribution is right-skewed.
+
+**Mathematical Definition**
+
+For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location `loc`, and scale `scale`, the central confidence interval at confidence level `confidence` is:
+
+![f.interval(confidence, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5C%21%5Cleft(%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,d_1,d_2,loc,scale%5Cright),Q%5C%21%5Cleft(1-%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,d_1,d_2,loc,scale%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+
+Where `Q(q | d₁, d₂, loc, scale)` is the F quantile function (PPF).
+
+**Arguments**
+
+* `confidence` — Desired confidence level in `[0, 1]`.
+* `dfn` — Degrees of freedom of the numerator (d₁).
+* `dfd` — Degrees of freedom of the denominator (d₂).
+* `loc` — Location parameter of the distribution (default: 0).
+* `scale` — Scale parameter of the distribution (default: 1).
+
+**Returns**
+
+A tuple `(L, U)` representing the lower and upper bounds of the central confidence interval for the F distribution.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import f
+
+>>> f.interval(0.95, 10.0, 20.0)
+(0.2925222379839592, 2.773671375199082)
+
+>>> f.interval(0.99, 5.0, 5.0, 2.0, 1.0)
+(2.066936171954696, 16.939605459912222)
+
+>>> f.interval(0.90, 4.0, 6.0, 0.0, 2.0)
+(0.3245103152528003, 9.06735390055049)
+```
+
+**References**
+
+* [F Distribution](https://en.wikipedia.org/wiki/F-distribution)
+* [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)

@@ -39,7 +39,7 @@ class TestExamples:
     def test_betainc(self):
         assert rl.betainc(1, 20, 0.1) == 0.8784233454094307
         assert rl.betainc(1.5, 5, 0.765) == 0.998260535091569
-        assert rl.betainc(20, 1, 0.5) == 9.536743164062513e-07
+        assert rl.betainc(20, 1, 0.5) == 9.5367431640625e-07
  
     def test_betaincc(self):
         assert rl.betaincc(1, 20, 0.1) == 0.1215766545905693

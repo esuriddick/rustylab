@@ -13,13 +13,33 @@ use polars::prelude::*;
 use core::f64::NAN;
 use crate::constants::LN_SQRT_2PI;
 use crate::special::lgamma::lgamma;
-use crate::utils::cloader_stirlerr;
+use crate::utils::{cloader_stirlerr, lgamma_dd, dd_add, dd_sub};
 //-----------------------------------------------------------------------------#
 // ---- NATURAL LOGARITHM BETA FUNCTION
 //-----------------------------------------------------------------------------#
 
 // RUST
 //-----------------------------------------------------------------------------#
+/// `ln B(a, b)` as an unevaluated `(hi, lo)` pair, for `a, b > 0`.
+///
+/// The identity `lbeta` uses on its last branch, evaluated in double-double so that the
+/// cancellation between `lnG(a) + lnG(b)` and `lnG(a + b)` stops costing anything: at
+/// a = b = 5e3 the two sides agree to four digits out of five, which is 1.5e-12 absolute
+/// in one f64 and 8e-28 in a pair. No branch on the shapes is needed here - the
+/// cancellation the branches of `lbeta` exist to dodge is exactly what the extra limb
+/// removes.
+///
+/// Callers exponentiate `hi` and correct with `lo`, so what matters is the *absolute*
+/// accuracy of the pair: that is what caps the *relative* accuracy of `exp`. It is set by
+/// `lgamma_dd`, whose Stirling correction is itself held in a single f64 and is good to
+/// ~3e-17, so the pair lands at ~1e-16 absolute however large the shapes get.
+///
+/// `a + b` is rounded before `lgamma_dd` ever sees it, exactly as in `lbeta`. When the two
+/// shapes sit decades apart that rounding, not this arithmetic, is the limit.
+pub fn lbeta_dd(a: f64, b: f64) -> (f64, f64) {
+    dd_sub(dd_add(lgamma_dd(a), lgamma_dd(b)), lgamma_dd(a + b))
+}
+
 pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
     // Input(s)
     if a <= 0.0 {
