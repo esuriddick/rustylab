@@ -14,11 +14,11 @@
 
 > 🚧 RustyLab is under active development and its functionality is subject to change.
 
-**RustyLab** is a high-performance scientific computing and machine learning library for Python, written entirely in **Rust**.
+**RustyLab** is a high-performance scientific computing and machine learning library for Python, with its numerical core written entirely in **Rust**.
 
 It aims to unify the core functionality of **SciPy**, **statsmodels**, and **scikit-learn** into a single, cohesive Python library with a strong focus on **speed**, **safety**, and **ergonomics**.
 
-RustyLab is built in Rust and exposed to Python using **PyO3** and **maturin**, combining Rust’s performance with Python’s ease of use.
+RustyLab is built in Rust and exposed to Python using **PyO3** and **maturin**, with a thin Python layer that offers the same routines as native **Polars expressions** - combining Rust's performance with Python's ease of use.
 
 ---
 
@@ -33,7 +33,7 @@ The Python scientific ecosystem is powerful, but fragmented:
 
 RustyLab takes a different approach:
 
-- **Pure Rust core** - memory safe, fast, and modern;
+- **Rust numerical core** - memory safe, fast, and modern (i.e., the Python layer only builds expressions);
 - **Polars-native data model** - designed for full compatibility with Polars;
 - **Unified API** - statistics, optimization, and ML under one roof;
 - **Python bindings** - no compromises in usability;
@@ -59,6 +59,12 @@ Once installed, you can import the **RustyLab** library, any of its modules, or 
 
 >>> from rustylab.special import beta   # Import a function directly
 >>> beta(0.5, 0.5)
+
+>>> import polars as pl                 # Use the same routines as Polars expressions
+>>> from rustylab import expr
+>>> pl.DataFrame({"x": [0.0, 1.0, 2.0]}).with_columns(
+...     pdf = expr.stats.norm.pdf("x")
+... )
 ```
 
 ## 📏 Numerical Accuracy

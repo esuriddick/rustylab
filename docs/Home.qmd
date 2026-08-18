@@ -41,9 +41,7 @@ You may import the `rustylab` library, one of its modules, or a module's functio
 ```
 
 #### Polars Series
-Most numeric arguments also accept a Polars `Series`, so a DataFrame column can be
-passed straight into a function. The result is a `Series` of the same length, named
-after the first `Series` argument:
+Most numeric arguments also accept a Polars `Series`, so a DataFrame column can be passed straight into a function. The result is a `Series` of the same length, named after the first `Series` argument:
 
 ```python
 >>> import polars as pl
@@ -74,11 +72,7 @@ Series: 'a' [f64]
 ```
 
 #### Expression plugins
-To use `rustylab` *inside* a Polars query — `select`, `with_columns`, `group_by(...).agg`
-or a lazy pipeline — the same functions are also exposed as native Polars expression
-plugins under `rustylab.expr`, mirroring the module layout of the library
-(`expr.<module>.<function>`). They execute in Rust within the Polars engine, so there is
-no per-row Python callback, and they work unchanged in lazy mode:
+To use `rustylab` *inside* a Polars query — `select`, `with_columns`, `group_by(...).agg` or a lazy pipeline — the same functions are also exposed as native Polars expression plugins under `rustylab.expr`, mirroring the module layout of the library (`expr.<module>.<function>`). They execute in Rust within the Polars engine, so there is no per-row Python callback, and they work unchanged in lazy mode:
 
 ```python
 >>> import polars as pl
@@ -98,9 +92,7 @@ shape: (3, 3)
 └─────┴─────┴──────────┘
 ```
 
-Arguments may be anything Polars accepts as an expression: a column name, `pl.col(...)`,
-`pl.lit(...)`, or a more complex expression. A literal is length 1 and therefore
-broadcasts across the column:
+Arguments may be anything Polars accepts as an expression: a column name, `pl.col(...)`, `pl.lit(...)`, or a more complex expression. A literal is length 1 and therefore broadcasts across the column:
 
 ```python
 >>> df.with_columns(beta = expr.special.beta(pl.col("a"), pl.lit(3.0)))
@@ -135,10 +127,7 @@ shape: (3, 1)
 ```
 
 #### Nulls, domains and lengths
-In the `Series` and expression paths, a `null` input produces a `null` output, and an
-input outside the function's domain (above, `a = 0.0`, whereas `beta` requires
-`a > 0`) also produces a `null` rather than an error — a single invalid row therefore
-does not abort the query. The scalar path is stricter and raises instead:
+In the `Series` and expression paths, a `null` input produces a `null` output, and an input outside the function's domain (above, `a = 0.0`, whereas `beta` requires `a > 0`) also produces a `null` rather than an error — a single invalid row therefore does not abort the query. The scalar path is stricter and raises instead:
 
 ```python
 >>> special.beta(0.0, 3.0)
@@ -147,8 +136,7 @@ Traceback (most recent call last):
 ValueError: Parameter 'a' must be > 0.0.
 ```
 
-Lengths that cannot be broadcast (that is, differing lengths where neither is 1) are an
-error in every path:
+Lengths that cannot be broadcast (that is, differing lengths where neither is 1) are an error in every path:
 
 ```python
 >>> special.beta(pl.Series([1.0, 2.0, 3.0]), pl.Series([1.0, 2.0]))

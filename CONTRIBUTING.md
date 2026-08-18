@@ -22,13 +22,25 @@ Examples:
 
 ### Prerequisites
 
-* **Python:** 3.12 or higher
+* **Python:** 3.12 or higher for development; released wheels support 3.10+.
 * **Rust:** 1.92.0 or higher
 
 ### Optional Tools
 
 * **Python package manager:** [uv](https://docs.astral.sh/uv/)
 * **IDE:** [Positron](https://positron.posit.co/)
+
+### Project layout
+
+RustyLab is a hybrid package - a Rust core plus a Python layer, both shipped in the wheel:
+
+* `src/**` - the Rust core. Eager functions are exposed with `pyo3`; expression functions
+  are exposed with `#[polars_expr]`, which turns each one into an exported symbol.
+* `python/rustylab/**` - the Python layer. The `expr/**` modules are thin wrappers that call
+  `register_plugin_function(..., function_name="…")`, where the name **must** match the
+  symbol exported by the Rust side.
+* `tests/**` and `benchmarks/**` - the numerical accuracy suite and the benchmark notebooks.
+* `docs/**` - the Quarto sources rendered into the Wiki.
 
 ### Quick setup
 1. **Clone the repository**:
@@ -75,12 +87,22 @@ When adding new functions or classes:
 - Ensure your implementation is testable.
 - Include benchmarks and tests where appropriate.
 
+An expression function is not finished until all five exist:
+
+1. The Rust implementation, exposed with `#[polars_expr]` in the right `crate::` module;
+2. The Python wrapper in `python/rustylab/expr/**`, whose `function_name` matches the exported symbol - `tests/test_plugin_symbols.py` enforces this;
+3. A test that collects the expression under **both** the `in-memory` and `streaming` engines and compares the results;
+4. A docstring on both sides - the eager one in `src/**`, the expression one in the Python wrapper;
+5. The matching section in `docs/**`.
+
 To debug your work before submission, build the RustyLab Python package using the Development environment:
 ```bash
 source .venv/bin/activate # Linux / macOS
 .\.venv\Scripts\activate  # Windows
 maturin develop --release --strip
 ```
+
+`maturin develop` installs **both** halves of the package, and it *copies* the modules under `python/rustylab/**` into `site-packages`. A Python-only edit is therefore not live: rebuild after touching `python/rustylab/**`, exactly as you would after touching `src/**`.
 
 This allows you to import and test RustyLab directly from your local environment.
 

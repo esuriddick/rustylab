@@ -38,8 +38,85 @@ jobs:
             --strip
           manylinux: "2014"   # only used on Linux
 
+      - name: Verify the wheel ships the Python layer
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, sys, zipfile
+
+          want = {p.relative_to("python").as_posix()
+                  for p in pathlib.Path("python/rustylab").rglob("*.py")}
+          bad = False
+          for whl in sorted(pathlib.Path("target/wheels").glob("*.whl")):
+              have = {n for n in zipfile.ZipFile(whl).namelist() if n.endswith(".py")}
+              missing = sorted(want - have)
+              print(whl.name, "OK" if not missing else f"MISSING {missing}")
+              bad |= bool(missing)
+          sys.exit(1 if bad else 0)
+          PY
+
+      - name: Smoke-test the wheel
+        shell: bash
+        run: |
+          python -m venv smoke
+          PY=smoke/bin/python
+          [ -x smoke/Scripts/python.exe ] && PY=smoke/Scripts/python.exe
+          "$PY" -m pip install --upgrade pip
+          "$PY" -m pip install target/wheels/*.whl
+          "$PY" - <<'PY'
+          import polars as pl
+          from rustylab import expr, stats
+
+          print("eager:", stats.norm.pdf(0.0))
+          lf = pl.LazyFrame({"x": [0.0, 1.0, 2.0]}).select(p=expr.stats.norm.pdf("x"))
+          a = lf.collect(engine="in-memory")["p"].to_list()
+          b = lf.collect(engine="streaming")["p"].to_list()
+          assert a == b, (a, b)
+          print("plugin:", a)
+          PY
+
       - name: Upload wheels
         uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.os }}
           path: target/wheels/*.whl
+
+  build-sdist:
+    name: Build sdist
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python (for maturin & metadata)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist with maturin
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out target/wheels
+
+      - name: Verify the sdist carries both halves of the package
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, tarfile
+
+          sdist = next(pathlib.Path("target/wheels").glob("*.tar.gz"))
+          names = tarfile.open(sdist).getnames()
+          for required in ("Cargo.toml", "pyproject.toml", "src/lib.rs",
+                           "python/rustylab/__init__.py",
+                           "python/rustylab/expr/stats/norm.py"):
+              assert any(n.endswith("/" + required) for n in names), required
+          print(sdist.name, "OK -", len(names), "entries")
+          PY
+
+      - name: Upload sdist
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: target/wheels/*.tar.gz
