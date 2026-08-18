@@ -4,7 +4,7 @@
 use pyo3::prelude::*;
 use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
-use crate::utils::{Arg, broadcast2, broadcast2_series};
+use crate::utils::{Arg, broadcast1, broadcast2, broadcast2_series};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
@@ -81,11 +81,14 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// ## References
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.2)
+/// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.12)
+/// * [The Asymptotic Expansion of the Incomplete Gamma Functions](https://doi.org/10.1137/0510071)
 /// * [Series Expansion](https://en.wikipedia.org/wiki/Series_expansion)
 /// * [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
 /// * [Stirling's approximation](https://en.wikipedia.org/wiki/Stirling%27s_approximation)
 /// * [Continued Fraction](https://en.wikipedia.org/wiki/Continued_fraction)
 /// * [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
+/// * [Error Function](https://en.wikipedia.org/wiki/Error_function)
 #[pyfunction(name = "gammainc")]
 #[pyo3(signature = (s, x, regularized = true))]
 pub fn gammainc_py(
@@ -94,6 +97,22 @@ pub fn gammainc_py(
     x: Arg<f64>,
     regularized: bool,
 ) -> PyResult<Py<PyAny>> {
+    // Scalar `s` against a column of `x`: lnGamma(s) does not depend on `x`, so compute
+    // it once instead of once per element. `pre` is None exactly when `s` is invalid, and
+    // that case falls through to `gammainc` so the error is raised verbatim - a per-
+    // element `Err` still becomes a null on the Series path, as before.
+    if let Arg::Scalar(sv) = s {
+        let pre: Option<(f64, f64)> = if sv > 0.0 && sv.is_finite() {
+            Some(lgamma_dd(sv))
+        } else {
+            None
+        };
+        return broadcast1(py, x, move |xv: f64| match pre {
+            Some(lg) if xv >= 0.0 && xv.is_finite() =>
+                gammainc_with_lg(sv, xv, regularized, lg),
+            _ => gammainc(sv, xv, regularized),
+        });
+    }
     broadcast2(py, s, x, move |s: f64, x: f64| gammainc(s, x, regularized))
 }
 

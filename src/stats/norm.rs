@@ -12,13 +12,13 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NEG_INFINITY, MIN_POSITIVE};
+use core::f64::{INFINITY, NEG_INFINITY};
 use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2, ONE_OVER_SQRT_2PI, LN_SQRT_2PI};
-use crate::utils::{vec_to_pyseries, splitmix64, two_sum, two_prod, ziggurat_normal};
+use crate::utils::{vec_to_pyseries, splitmix64, two_prod, ziggurat_normal, norm_ppf_raw};
 use crate::special::erfc::erfc;
 
 //-----------------------------------------------------------------------------#
@@ -198,7 +198,7 @@ pub fn sf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(result);
 }
 
-pub fn ppf(mut q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
+pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
     if q < 0.0 || q > 1.0 || !(q.is_finite()) {
         return Err(PMFError::value("Parameter 'q' must be within the interval [0; 1]."));
@@ -235,210 +235,7 @@ pub fn ppf(mut q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
     // Algorithm AS 241
     else {
-        
-        // Coefficients for q close to 0.5    
-        const A: [f64; 8] = [
-            3.3871328727963666080e+00,
-            1.3314166789178437745e+02,
-            1.9715909503065514427e+03,
-            1.3731693765509461125e+04,
-            4.5921953931549871457e+04,
-            6.7265770927008700853e+04,
-            3.3430575583588128105e+04,
-            2.5090809287301226727e+03,
-        ];
-
-        const B: [f64; 8] = [
-            1.0e+00,
-            4.2313330701600911252e+01,
-            6.8718700749205790830e+02,
-            5.3941960214247511077e+03,
-            2.1213794301586595867e+04,
-            3.9307895800092710610e+04,
-            2.8729085735721942674e+04,
-            5.2264952788528545610e+03,
-        ];
-
-        // Coefficients for q not close to 0.0, 0.5 and 1.0
-        const C: [f64; 8] = [
-            1.42343711074968357734e+00,
-            4.63033784615654529590e+00,
-            5.76949722146069140550e+00,
-            3.64784832476320460504e+00,
-            1.27045825245236838258e+00,
-            2.41780725177450611770e-01,
-            2.27238449892691845833e-02,
-            7.74545014278341407640e-04,
-        ];
-
-        const D: [f64; 8] = [
-            1.0e+00,
-            2.05319162663775882187e+00,
-            1.67638483018380384940e+00,
-            6.89767334985100004550e-01,
-            1.48103976427480074590e-01,
-            1.51986665636164571966e-02,
-            5.47593808499534494600e-04,
-            1.05075007164441684324e-09,
-        ];
-
-        // Coefficiens for q close to 0.0 or 1.0
-        const E: [f64; 8] = [
-            6.65790464350110377720e+00,
-            5.46378491116411436990e+00,
-            1.78482653991729133580e+00,
-            2.96560571828504891230e-01,
-            2.65321895265761230930e-02,
-            1.24266094738807843860e-03,
-            2.71155556874348757815e-05,
-            2.01033439929228813265e-07,
-        ];
-
-        const F: [f64; 8] = [
-            1.0e+00,
-            5.99832206555887937690e-01,
-            1.36929880922735805310e-01,
-            1.48753612908506148525e-02,
-            7.86869131145613259100e-04,
-            1.84631831751005468180e-05,
-            1.42151175831644588870e-07,
-            2.04426310338993978564e-15,
-        ];
-
-        const CONST1: f64 = 0.180625e+00;
-        const CONST2: f64 = 1.6e+00;
-        const SPLIT1: f64 = 0.425e+00;
-        const SPLIT2: f64 = 5.0e+00;
-
-        // Algorithm
-        let mut r: f64;
-        let p: f64 = q;
-        q -= 0.5;
-        let z: f64 = if q.abs() <= SPLIT1 {
-            // Central region
-            let r: f64 = CONST1 - q * q;
-
-            // Compensated Horner Scheme
-            let mut chs_s: f64 = A[7];
-            let mut chs_c: f64 = 0.0;
-            for &coeff in &[A[6], A[5], A[4], A[3], A[2], A[1], A[0]] {
-                let (p2, p_err) = two_prod(chs_s, r);
-                let (s, s_err) = two_sum(p2, coeff);
-                chs_s = s;
-                let (c_prod, c_prod_err) = two_prod(chs_c, r);
-                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
-                chs_c = c_sum + (c_prod_err + c_sum_err);
-            }
-            let num: f64 = chs_s + chs_c;
-
-            // Compensated Horner Scheme
-            let mut chs_s: f64 = B[7];
-            let mut chs_c: f64 = 0.0;
-            for &coeff in &[B[6], B[5], B[4], B[3], B[2], B[1], B[0]] {
-                let (p2, p_err) = two_prod(chs_s, r);
-                let (s, s_err) = two_sum(p2, coeff);
-                chs_s = s;
-                let (c_prod, c_prod_err) = two_prod(chs_c, r);
-                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
-                chs_c = c_sum + (c_prod_err + c_sum_err);
-            }
-            let den: f64 = chs_s + chs_c;
-
-            q * num / den
-
-        } else {
-            // Tail region
-            r = if q < 0.0 {
-                p.ln()
-            } else {
-                (-p).ln_1p()
-            };
-            r = (-r).sqrt();
-
-            let result: f64 = if r <= SPLIT2 {
-                r -= CONST2;
-
-                // Compensated Horner Scheme
-                let mut chs_s: f64 = C[7];
-                let mut chs_c: f64 = 0.0;
-                for &coeff in &[C[6], C[5], C[4], C[3], C[2], C[1], C[0]] {
-                    let (p2, p_err) = two_prod(chs_s, r);
-                    let (s, s_err) = two_sum(p2, coeff);
-                    chs_s = s;
-                    let (c_prod, c_prod_err) = two_prod(chs_c, r);
-                    let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
-                    chs_c = c_sum + (c_prod_err + c_sum_err);
-                }
-                let num: f64 = chs_s + chs_c;
-
-                // Compensated Horner Scheme
-                let mut chs_s: f64 = D[7];
-                let mut chs_c: f64 = 0.0;
-                for &coeff in &[D[6], D[5], D[4], D[3], D[2], D[1], D[0]] {
-                    let (p2, p_err) = two_prod(chs_s, r);
-                    let (s, s_err) = two_sum(p2, coeff);
-                    chs_s = s;
-                    let (c_prod, c_prod_err) = two_prod(chs_c, r);
-                    let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
-                    chs_c = c_sum + (c_prod_err + c_sum_err);
-                }
-                let den: f64 = chs_s + chs_c;
-
-                num / den
-
-            } else {
-                r -= SPLIT2;
-
-                // Compensated Horner Scheme
-                let mut chs_s: f64 = E[7];
-                let mut chs_c: f64 = 0.0;
-                for &coeff in &[E[6], E[5], E[4], E[3], E[2], E[1], E[0]] {
-                    let (p2, p_err) = two_prod(chs_s, r);
-                    let (s, s_err) = two_sum(p2, coeff);
-                    chs_s = s;
-                    let (c_prod, c_prod_err) = two_prod(chs_c, r);
-                    let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
-                    chs_c = c_sum + (c_prod_err + c_sum_err);
-                }
-                let num: f64 = chs_s + chs_c;
-
-                // Compensated Horner Scheme
-                let mut chs_s: f64 = F[7];
-                let mut chs_c: f64 = 0.0;
-                for &coeff in &[F[6], F[5], F[4], F[3], F[2], F[1], F[0]] {
-                    let (p2, p_err) = two_prod(chs_s, r);
-                    let (s, s_err) = two_sum(p2, coeff);
-                    chs_s = s;
-                    let (c_prod, c_prod_err) = two_prod(chs_c, r);
-                    let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
-                    chs_c = c_sum + (c_prod_err + c_sum_err);
-                }
-                let den: f64 = chs_s + chs_c;
-
-                num / den
-            };
-
-            let x: f64 = if q < 0.0 {
-                -result
-            } else {
-                result
-            };
-
-            // Halley refinement
-            let d: f64 = ONE_OVER_SQRT_2PI * (-0.5 * x * x).exp();
-            if d >= MIN_POSITIVE && x.is_finite() {
-                let g: f64 = if q < 0.0 {
-                    0.5 * erfc(-x * ONE_OVER_SQRT_2)? - p
-                } else {
-                    (1.0 - p) - 0.5 * erfc(x * ONE_OVER_SQRT_2)?
-                };
-                let u: f64 = g / d;
-                u.mul_add(-1.0 / (0.5f64.mul_add(x * u, 1.0)), x)  // x - u/(1 + x·u/2), Halley since φ'= -xφ
-            } else {
-                x
-            }
-        };
-        result = z.mul_add(scale, loc);
+        result = norm_ppf_raw(q).mul_add(scale, loc);
     }
    
     // Output(s)

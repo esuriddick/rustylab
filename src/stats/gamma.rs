@@ -716,7 +716,7 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Arg
 /// >>> from rustylab.stats import gamma
 ///
 /// >>> gamma.ppf(0.5, 2.0)
-/// 1.6783469900166605
+/// 1.6783469900166608
 ///
 /// >>> gamma.ppf(0.95, 4.0)
 /// 7.753656527932725
@@ -816,10 +816,10 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// >>> from rustylab.stats import gamma
 ///
 /// >>> gamma.median(2.0)
-/// 1.6783469900166605
+/// 1.6783469900166608
 ///
 /// >>> gamma.median(4.0)
-/// 3.6720607488508965
+/// 3.672060748850897
 ///
 /// >>> gamma.median(3.0, 1.0, 2.0)
 /// 6.348120627447122
@@ -1004,7 +1004,7 @@ pub fn std_py(py: Python<'_>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// (5.716922131467118, 21.998423156469322)
 ///
 /// >>> gamma.interval(0.90, 3.0, 0.0, 2.0)
-/// (1.6353828943279067, 12.59158724374398)
+/// (1.6353828943279065, 12.59158724374398)
 /// ```
 ///
 /// ## References

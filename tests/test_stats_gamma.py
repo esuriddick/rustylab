@@ -42,7 +42,7 @@ class TestGammaExamples:
         assert rl.gamma.sf(5.0, 3.0, 1.0, 2.0) == 0.6766764161830635
  
     def test_ppf(self):
-        assert rl.gamma.ppf(0.5, 2.0) == 1.6783469900166605
+        assert rl.gamma.ppf(0.5, 2.0) == 1.6783469900166608
         assert rl.gamma.ppf(0.95, 4.0) == 7.753656527932725
         assert rl.gamma.ppf(0.5, 3.0, 1.0, 2.0) == 6.348120627447122
  
@@ -52,8 +52,8 @@ class TestGammaExamples:
         assert rl.gamma.isf(0.5, 3.0, 1.0, 2.0) == 6.348120627447122
  
     def test_median(self):
-        assert rl.gamma.median(2.0) == 1.6783469900166605
-        assert rl.gamma.median(4.0) == 3.6720607488508965
+        assert rl.gamma.median(2.0) == 1.6783469900166608
+        assert rl.gamma.median(4.0) == 3.672060748850897
         assert rl.gamma.median(3.0, 1.0, 2.0) == 6.348120627447122
  
     def test_mean(self):
@@ -74,7 +74,7 @@ class TestGammaExamples:
     def test_interval(self):
         assert rl.gamma.interval(0.95, 4.0) == (1.089865373626325, 8.767273069742325)
         assert rl.gamma.interval(0.99, 10.0, 2.0, 1.0) == (5.716922131467118, 21.998423156469322)
-        assert rl.gamma.interval(0.90, 3.0, 0.0, 2.0) == (1.6353828943279067, 12.59158724374398)
+        assert rl.gamma.interval(0.90, 3.0, 0.0, 2.0) == (1.6353828943279065, 12.59158724374398)
 
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT

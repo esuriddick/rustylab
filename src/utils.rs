@@ -8,15 +8,18 @@ use pyo3_polars::PySeries;
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2, INFINITY, NEG_INFINITY};
+use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2, NEG_INFINITY, INFINITY};
+use std::cell::Cell;
 use polars::prelude::*;
 use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use std::sync::OnceLock;
 use fastrand::Rng;
 use crate::pyerr::{PMFError, PMFResult};
-use crate::constants::{LN_2PI, LN_2PI_LO, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO};
-use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta, lgamma::lgamma};
+use crate::constants::{
+    TWO_PI, LN_2PI, LN_2PI_LO, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO, ONE_OVER_SQRT_2PI, LN_1P_J64, LN_1P_J64_OFFSET, ATANH_COEFF_8, TEMME_D
+};
+use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta, lgamma::lgamma, erfc::erfc};
 
 //-----------------------------------------------------------------------------#
 // ---- THREAD POOL
@@ -1043,6 +1046,7 @@ pub fn vec_to_pyseries<R: BroadcastOut>(name: &str, v: Vec<R>) -> PySeries {
 //-----------------------------------------------------------------------------#
 // ---- ERROR-FREE TRANSFORMATION FUNCTIONS
 //-----------------------------------------------------------------------------#
+#[inline(always)]
 pub fn two_sum(a: f64, b: f64) -> (f64, f64) {
     let s: f64 = a + b;
     let bb: f64 = s - a;
@@ -1050,6 +1054,7 @@ pub fn two_sum(a: f64, b: f64) -> (f64, f64) {
     (s, err)
 }
 
+#[inline(always)]
 pub fn two_prod(a: f64, b: f64) -> (f64, f64) {
     let p: f64 = a * b;
     let err: f64 = f64::mul_add(a, b, -p);
@@ -1059,6 +1064,7 @@ pub fn two_prod(a: f64, b: f64) -> (f64, f64) {
 //-----------------------------------------------------------------------------#
 // ---- DOUBLE-DOUBLE ARITHMETIC
 //-----------------------------------------------------------------------------#
+#[inline(always)]
 pub fn quick_two_sum(a: f64, b: f64) -> (f64, f64) {
     // Exact only when |a| ≥ |b|, which every call site below guarantees
     let s: f64 = a + b;
@@ -1066,24 +1072,29 @@ pub fn quick_two_sum(a: f64, b: f64) -> (f64, f64) {
     (s, err)
 }
 
+#[inline(always)]
 pub fn dd_add(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
     let (s, e): (f64, f64) = two_sum(a.0, b.0);
     quick_two_sum(s, e + (a.1 + b.1))
 }
 
+#[inline(always)]
 pub fn dd_neg(a: (f64, f64)) -> (f64, f64) {
     (-a.0, -a.1)
 }
 
+#[inline(always)]
 pub fn dd_sub(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
     dd_add(a, dd_neg(b))
 }
 
+#[inline(always)]
 pub fn dd_mul(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
     let (p, e): (f64, f64) = two_prod(a.0, b.0);
     quick_two_sum(p, e + (a.0 * b.1 + a.1 * b.0))
 }
 
+#[inline(always)]
 pub fn dd_div(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
     // Three corrected quotient digits: enough for the full double-double mantissa
     let q1: f64 = a.0 / b.0;
@@ -1179,6 +1190,23 @@ pub fn neg_ln_dd(a: (f64, f64)) -> (f64, f64) {
 // and ln m = 2·atanh(w) = 2·Σ w^(2n+1)/(2n+1) converges in ~20 terms. The scaling is by
 // a power of two and therefore exact, so the reduction costs nothing, and ln 2 is the
 // only irrational constant involved.
+// Natural logarithm of a double-double, for v.0 > 0.
+//
+// Two reductions. First v = m*2^e with m in [1/sqrt(2), sqrt(2)) - exact, since it is a
+// power-of-two scaling, so ln 2 is the only irrational constant it introduces. Then m is
+// snapped to the nearest node c = 1 + j/64 and
+//
+//   ln m = ln c + 2*atanh(w),   w = (m - c)/(m + c),   |w| <= 0.0056
+//
+// with ln c read from `LN_1P_J64`. Without the second reduction |w| would be up to 0.1716
+// and the series would converge only as w^2 <= 0.0295 per term - ~16 terms, each needing
+// its own `dd_div` to divide by 2n+1. With it, w^2 <= 3.1e-5 and 8 terms with precomputed
+// reciprocals suffice, so the whole function performs exactly one division chain.
+//
+// `c` is exact (an integer scaled by a power of two) and `m.0 - c` is exact by Sterbenz,
+// so the node reduction contributes no error of its own. Measured against 60-digit mpmath
+// over 300k random inputs spanning the full exponent range: 2.63e-32 relative, against
+// 3.20e-32 for the single-stage form this replaces.
 pub fn dd_ln(v: (f64, f64)) -> (f64, f64) {
     // Subnormal input: prescale so the exponent field is meaningful and so that the
     // rescaling below cannot overflow
@@ -1188,30 +1216,31 @@ pub fn dd_ln(v: (f64, f64)) -> (f64, f64) {
         (v, 0)
     };
 
-    let (m0, mut e): (f64, i32) = frexp(v.0); // v.0 = m0·2^e, m0 ∈ [0.5, 1)
+    let (m0, mut e): (f64, i32) = frexp(v.0); // v.0 = m0*2^e, m0 in [0.5, 1)
     if m0 < ONE_OVER_SQRT_2 {
         e -= 1;
     }
 
     let m: (f64, f64) = (ldexp(v.0, -e), ldexp(v.1, -e)); // Exact - power of two
 
-    let w: (f64, f64) = dd_div(dd_add(m, (-1.0, 0.0)), dd_add(m, (1.0, 0.0)));
+    // Node reduction. `m.0 - 1` lies in [-0.2929, 0.4143), so `j` cannot leave -19 ..= 27;
+    // the clamp is there so that a table index can never be the thing that panics.
+    let j: i32 = (((m.0 - 1.0) * 64.0).round() as i32).clamp(-19, 27);
+    let c: f64 = 1.0 + (j as f64) * (1.0 / 64.0);
+
+    let w:  (f64, f64) = dd_div(dd_add(m, (-c, 0.0)), dd_add(m, (c, 0.0)));
     let w2: (f64, f64) = dd_mul(w, w);
 
-    // Σ w^(2n+1)/(2n+1). The division by (2n+1) has to be a double-double division;
-    // doing it limb-wise leaves the sum good to only ~59 bits.
-    let mut acc: (f64, f64) = (0.0, 0.0);
-    let mut term: (f64, f64) = w;
-    let mut n: f64 = 1.0;
-    loop {
-        acc = dd_add(acc, dd_div(term, (n, 0.0)));
-        term = dd_mul(term, w2);
-        n += 2.0;
-        if term.0.abs() < 1e-36 || n > 61.0 {
-            break;
-        }
+    // Horner over the precomputed odd reciprocals - fixed length, no division inside.
+    let mut acc: (f64, f64) = ATANH_COEFF_8[ATANH_COEFF_8.len() - 1];
+    for k in (0..ATANH_COEFF_8.len() - 1).rev() {
+        acc = dd_add(dd_mul(acc, w2), ATANH_COEFF_8[k]);
     }
-    let ln_m: (f64, f64) = (2.0 * acc.0, 2.0 * acc.1); // Exact - doubling
+
+    let ln_m: (f64, f64) = dd_add(
+        LN_1P_J64[(j + LN_1P_J64_OFFSET) as usize],
+        dd_mul((2.0, 0.0), dd_mul(w, acc)),
+    );
 
     dd_add(dd_mul(((e + bias) as f64, 0.0), (LN_2_HI, LN_2_LO)), ln_m)
 }
@@ -1261,6 +1290,26 @@ pub fn log_prefactor_dd(s: f64, x: f64, lgamma_s: (f64, f64)) -> (f64, f64) {
     dd_add(dd_mul((s, 0.0), l1pmx), stirling_corr_dd(s))
 }
 
+// `lgamma_dd` is a pure function of `s`, and every caller in the incomplete-gamma path
+// hits it with the same `s` many times in a row: once per element of a broadcast column,
+// and once per root-finder evaluation. One entry keyed on the bit pattern is enough, and
+// a hit is bit-for-bit the value the uncached path would have produced.
+thread_local! {
+    static LGAMMA_DD_MEMO: Cell<(u64, f64, f64)> =
+        const { Cell::new((u64::MAX, 0.0, 0.0)) };  // u64::MAX is a NaN - never a live key
+}
+
+pub fn lgamma_dd(s: f64) -> (f64, f64) {
+    let key: u64 = s.to_bits();
+    let cached: (u64, f64, f64) = LGAMMA_DD_MEMO.with(|c| c.get());
+    if cached.0 == key {
+        return (cached.1, cached.2);
+    }
+    let r: (f64, f64) = lgamma_dd_uncached(s);
+    LGAMMA_DD_MEMO.with(|c| c.set((key, r.0, r.1)));
+    r
+}
+
 // lnΓ(s) as an unevaluated pair, for s > 0.
 //
 //   lnΓ(s) = lnΓ(z) − ln( s(s+1)···(z−1) ),   z = s + n ≥ 32
@@ -1274,7 +1323,7 @@ pub fn log_prefactor_dd(s: f64, x: f64, lgamma_s: (f64, f64)) -> (f64, f64) {
 // Every factor is formed as `two_sum(s, k)` from the original `s` and an integer counter,
 // never by accumulating `z += 1.0`: fl(3.7) + 1 ≠ fl(4.7), and after ~30 factors that
 // drift is worth ~64 ulp of density.
-pub fn lgamma_dd(s: f64) -> (f64, f64) {
+pub fn lgamma_dd_uncached(s: f64) -> (f64, f64) {
     // Argument reduction
     let mut n: u32 = 0;
     while s + (n as f64) < 32.0 {
@@ -1437,6 +1486,65 @@ pub fn log1pmx(t: f64) -> f64 {
     }
 }
 
+// `log1pmx` widened for the asymptotic branch: the same quantity, held to ~1e-16 relative
+// out to |t| = 0.35 instead of 0.01.
+//
+// `log1pmx` itself deliberately does not change. It sits inside the accept/reject test of
+// `marsaglia_tsang_gamma` (`utils.rs:2551`), so its last bits decide which variates are
+// kept - moving them would change every seeded draw from gamma, beta, F, t and chi2, the
+// same reproducibility contract `constants::CHUNK_SIZE` is documented to protect. Hence a
+// second entry point rather than a wider threshold.
+//
+// Above |t| = 0.01 the naive `ln(1+t) - t` loses a factor |t|/|log1pmx(t)| ~ 2/|t| to
+// cancellation: 4.4e-14 relative at t = 0.01 (measured 1.23e-14), falling to 1.5e-15 by
+// t = 0.3. `igam_asymptotic_series` then multiplies the result by `s` before exponentiating,
+// which amplifies it tenfold at a = 1e5 - the whole of the 8.79e-14 the Temme branch shows
+// without this.
+//
+// For 0.01 <= |t| < 0.35 the identity ln(1+t) = 2·atanh(u), u = t/(2+t), gives
+//
+//   log1pmx(t) = 2·atanh(u) - t = -t²/(2+t) + 2·(u³/3 + u⁵/5 + u⁷/7 + …)
+//
+// since 2u - t = -t²/(2+t) exactly. The cancellation is therefore done in closed form, and
+// what is left is a same-sign correction worth under a tenth of the result. |u| <= 0.212
+// over that range, so u² <= 0.045 and the sum closes in at most 11 terms - against 31 for
+// the plain -t²/2 + t³/3 - t⁴/4 + … series, which matters because `log1pmx` is not the only
+// thing this competes with.
+pub fn log1pmx_wide(t: f64) -> f64 {
+    // Below the original threshold the two agree by construction.
+    if t.abs() < 1e-2 {
+        return log1pmx(t);
+    }
+
+    // Beyond 0.35 the cancellation is mild - |t|/|log1pmx(t)| < 7.1, i.e. under 8 ulp - and
+    // the band this serves never reaches it anyway: |σ| < 0.3 for s <= 200, and
+    // |σ| < 4.5/√s <= 0.3182 above.
+    if t.abs() >= 0.35 {
+        return t.ln_1p() - t;
+    }
+
+    let u:    f64 = t / (2.0 + t);
+    let u2:   f64 = u * u;
+    let lead: f64 = -t * t / (2.0 + t);   // = 2u - t, formed without ever cancelling
+
+    // Σ_{k≥1} 2·u^(2k+1)/(2k+1), by the ratio u²·(2k-1)/(2k+1) between consecutive terms.
+    let mut term: f64 = 2.0 * u * u2 / 3.0;
+    let mut acc:  f64 = term;
+    let mut k:    f64 = 1.0;
+    loop {
+        k += 1.0;
+        term *= u2 * (2.0 * k - 1.0) / (2.0 * k + 1.0);
+        acc += term;
+        // Tested against the total, not against `acc`: the correction is a small part of
+        // the answer, so stopping on its own magnitude would stop far later than needed.
+        if term.abs() <= EPSILON * (lead + acc).abs() {
+            break;
+        }
+    }
+
+    lead + acc
+}
+
 // Regularized upper incomplete gamma `Q(s, x)` via DLMF 8.7.3, computed
 // directly (no `1 - P`). 
 pub fn igamc_series(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<f64> {
@@ -1464,6 +1572,83 @@ pub fn igamc_series(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<f64> {
     Ok(term1 - pref * sum)
 }
 
+// Branch predicate for the uniform asymptotic expansion, on cephes' thresholds. Outside
+// this band the series and the continued fraction are both cheap and at least as accurate;
+// inside it they need O(sqrt(s)) terms - 8222 at s = 1e6, 821137 at s = 1e10 (measured) -
+// where the expansion is a fixed ~12.
+//
+// The band never reaches x <= 1.1, so it cannot shadow `igamc_series`: s > 20 together
+// with |x - s|/s < 0.3 already forces x > 14.
+#[inline]
+pub fn igam_use_asymptotic(s: f64, x: f64) -> bool {
+    let absxma_a: f64 = (x - s).abs() / s;
+    (s > 20.0 && s <= 200.0 && absxma_a < 0.3) || (s > 200.0 && absxma_a < 4.5 / s.sqrt())
+}
+
+// Temme's uniform asymptotic expansion, DLMF 8.12.7:
+//
+//   Q(s, x) ~ ½·erfc( η·√(s/2)) + (e^(-s·η²/2)/√(2πs))·S(s, η)
+//   P(s, x) ~ ½·erfc(-η·√(s/2)) - (e^(-s·η²/2)/√(2πs))·S(s, η)
+//   ½·η² = λ - 1 - ln λ = -log1pmx(σ),   λ = x/s,   σ = (x - s)/s,   sign η = sign σ
+//   S(s, η) = Σ_k c_k(η)/s^k,   c_k(η) = Σ_n TEMME_D[k][n]·η^n
+//
+// `η` is used only as a polynomial argument and for a sign. The two quantities that carry
+// the value — the erfc argument and the Gaussian — are formed from `log1pmx` directly:
+// |η|·√(s/2) = √(-s·log1pmx(σ)) and e^(-s·η²/2) = e^(s·log1pmx(σ)). Going through `η·η`
+// instead would square away half the digits `log1pmx` exists to protect, and at s = 1e10
+// that alone costs three orders of magnitude (3.4e-11 measured, against 8.8e-14 this way).
+//
+// Both tails are computed directly, so `1 - P` is never formed anywhere in the band.
+pub fn igam_asymptotic_series(s: f64, x: f64, upper: bool) -> PMFResult<f64> {
+    let sigma: f64 = (x - s) / s;
+    let l1pmx: f64 = log1pmx_wide(sigma);      // = -η²/2, and <= 0
+
+    let eta_abs: f64 = (-2.0 * l1pmx).sqrt();
+    let eta: f64 = if sigma < 0.0 { -eta_abs } else { eta_abs };
+
+    let sgn: f64 = if upper { 1.0 } else { -1.0 };
+
+    // ½·erfc(sgn·η·√(s/2)), magnitude taken from `l1pmx` rather than from `η`.
+    let z: f64 = (-s * l1pmx).sqrt();
+    let res: f64 = 0.5 * erfc(if sgn * eta < 0.0 { -z } else { z })?;
+
+    let mut sum:  f64 = 0.0;
+    let mut afac: f64 = 1.0;
+    let mut prev: f64 = INFINITY;
+
+    for k in 0..TEMME_D.len() {
+        // c_k(η) in ascending powers, stopped as soon as a term falls under the running
+        // value — at the |η| ≤ 0.36 this band allows, that is typically 6-8 of the 25.
+        let mut ck: f64 = TEMME_D[k][0];
+        let mut ep: f64 = 1.0;
+        for n in 1..TEMME_D[k].len() {
+            ep *= eta;
+            let t: f64 = TEMME_D[k][n] * ep;
+            ck += t;
+            if t.abs() < EPSILON * ck.abs() {
+                break;
+            }
+        }
+
+        let term: f64 = ck * afac;
+
+        // Asymptotic, not convergent. Once the terms stop shrinking the expansion has hit
+        // its own accuracy floor for this (s, η) and continuing makes the answer worse —
+        // so this is an exit, not a failure, and there is no error path here.
+        if term.abs() > prev {
+            break;
+        }
+        sum += term;
+        if term.abs() < EPSILON * sum.abs() {
+            break;
+        }
+        prev = term.abs();
+        afac /= s;
+    }
+
+    Ok(res + sgn * (s * l1pmx).exp() * sum / (TWO_PI * s).sqrt())
+}
+
 pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, f64)> {
     // x == 0  =>  P(s, 0) = 0. The prefactor is unused by callers at x = 0
     // (the density there is 0), so a sentinel is returned.
@@ -1486,49 +1671,55 @@ pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, 
         e // Under/overflowed: the residual cannot be applied, and is worth nothing there
     };
  
-    let result: f64 = if x <= s + 1.0 {
+    let result: f64 = if igam_use_asymptotic(s, x) {
+        // Uniform asymptotic expansion (DLMF 8.12.7) — a fixed ~12 terms where the series
+        // below would need O(sqrt(s)).
+        igam_asymptotic_series(s, x, false)?
+
+    } else if x <= s + 1.0 {
         // Series expansion for the lower incomplete gamma (x <= s + 1).
-        let mut sum: f64 = 1.0 / s;
-        let mut cs:  f64 = 0.0;  // First-level compensation
-        let mut ccs: f64 = 0.0;  // Second-level compensation
+        let mut sum:  f64 = 1.0 / s;
+        let mut cs:   f64 = 0.0;
         let mut term: f64 = sum;
-        let mut fi:  f64 = 1.0;  // Counter carried as f64
- 
+        let mut fi:   f64 = 1.0;
+        let mut r:    f64 = x / (s + fi);   // ratio to the next term - one divide per iteration
+        // Safety net only. The series needs ~8.2*sqrt(s) terms at x ~= s (measured:
+        // 8222 at s = 1e6, 821137 at s = 1e10), so any cap that a real input can reach
+        // is a truncation, not a guard - and a truncated partial sum is indistinguishable
+        // from a converged one at the call site. Hitting this is a bug, so it errors.
+        const MAX_TERMS: u64 = 2_000_000;
+        let mut n: u64 = 1;
+
         loop {
-            term *= x / (s + fi);
- 
-            // First-level compensation (Kahan-Babuška-Neumaier)
-            let mut t: f64 = sum + term;
-            let c: f64 = if sum.abs() >= term.abs() {
-                (sum - t) + term
-            } else {
-                (term - t) + sum
-            };
+            term *= r;
+
+            // Kahan-Babuska-Neumaier. Every term is > 0, so `sum` is monotone and the
+            // second-level compensation the previous revision carried has nothing to correct.
+            let t: f64 = sum + term;
+            cs += if sum.abs() >= term.abs() { (sum - t) + term } else { (term - t) + sum };
             sum = t;
- 
-            // Second-level compensation (iterative Kahan-Babuška)
-            t = cs + c;
-            let cc: f64 = if cs.abs() >= c.abs() {
-                (cs - t) + c
-            } else {
-                (c - t) + cs
-            };
-            cs = t;
-            ccs += cc;
- 
-            let comp: f64 = sum + cs + ccs;
-            let r: f64 = x / (s + fi + 1.0);
-            let tail: f64 = if r < 1.0 {
-                term.abs() * r / (1.0 - r)
-            } else {
-                INFINITY
-            };
-            if tail < EPSILON * comp.abs() {
+
+            fi += 1.0;
+            r = x / (s + fi);               // reused as the next multiplier AND the tail ratio
+
+            // Geometric tail bound  term*r/(1 - r) < eps*|sum|, rearranged so `1 - r` multiplies
+            // instead of divides.
+            let comp: f64 = sum + cs;
+            if r < 1.0 && term * r <= EPSILON * comp.abs() * (1.0 - r) {
                 break;
             }
-            fi += 1.0;
+
+            // Loop counter control
+            if n > MAX_TERMS {
+                return Err(PMFError::convergence(
+                    "incomplete gamma series failed to converge.",
+                    Some(n as usize),
+                    Some(x),
+                ));
+            }
+            n += 1;
         }
-        let sum_compensated: f64 = sum + cs + ccs;
+        let sum_compensated: f64 = sum + cs;
         sum_compensated * pref
  
     } else {
@@ -1539,6 +1730,11 @@ pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, 
         let mut d: f64 = 1.0 / b;
         let mut h: f64 = d;
         let mut fi: f64 = 1.0; // Counter carried as f64
+        // Safety net only. Lentz needs ~1.9*sqrt(s) iterations at x ~= s (measured:
+        // 19276 at s = 1e10). Hitting this cap is a bug, so it errors rather than
+        // returning the partial convergent.
+        const MAX_TERMS: u64 = 1_000_000;
+        let mut n: u64 = 1;
  
         loop {
             let an: f64 = fi * (s - fi);
@@ -1558,6 +1754,16 @@ pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, 
                 break;
             }
             fi += 1.0;
+
+            // Loop counter control
+            if n > MAX_TERMS {
+                return Err(PMFError::convergence(
+                    "incomplete gamma continued fraction failed to converge.",
+                    Some(n as usize),
+                    Some(x),
+                ));
+            }
+            n += 1;
         }
  
         // Upper incomplete gamma, then convert to the lower incomplete gamma.
@@ -1602,19 +1808,29 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64,
         e // Under/overflowed: the residual cannot be applied, and is worth nothing there
     };
 
-    let result: f64 = if x <= 1.1 {
+    let result: f64 = if igam_use_asymptotic(s, x) {
+        // Uniform asymptotic expansion (DLMF 8.12.7). Returns Q directly, so the
+        // `1 - P` the `1.1 < x <= s` band below relies on is never formed in this range.
+        igam_asymptotic_series(s, x, true)?
+
+    } else if x <= 1.1 {
         // Direct upper-tail series (DLMF 8.7.3) — avoids forming 1 - P where
         // the cancellation would otherwise destroy the deep tail.
         igamc_series(s, x, lgamma_s)?
 
-    } else if x > s {
+    } else if x > s + 1.0 {
         // Continued fraction (Lentz's algorithm) for the upper incomplete gamma
         // — returns Q directly.
-        let mut b: f64 = x + 1.0 - s;      // x > s  =>  b > 1, bounded away from 0
+        let mut b: f64 = x + 1.0 - s;      // x > s + 1  =>  b > 2, bounded away from 0
         let mut c: f64 = 1.0 / MIN_POSITIVE;
         let mut d: f64 = 1.0 / b;
         let mut h: f64 = d;
         let mut fi: f64 = 1.0; // Counter carried as f64
+        // Safety net only. Lentz needs ~1.9*sqrt(s) iterations at x ~= s (measured:
+        // 19276 at s = 1e10). Hitting this cap is a bug, so it errors rather than
+        // returning the partial convergent.
+        const MAX_TERMS: u64 = 1_000_000;
+        let mut n: u64 = 1;
 
         loop {
             let an: f64 = fi * (s - fi);
@@ -1634,54 +1850,65 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64,
                 break;
             }
             fi += 1.0;
+
+            // Loop counter control
+            if n > MAX_TERMS {
+                return Err(PMFError::convergence(
+                    "incomplete gamma continued fraction failed to converge.",
+                    Some(n as usize),
+                    Some(x),
+                ));
+            }
+            n += 1;
         }
 
         // Value of the upper incomplete gamma.
         h * pref
 
     } else {
-        // Band 1.1 < x <= s: lower-incomplete-gamma series, then Q = 1 - P.
-        let mut sum: f64 = 1.0 / s;
-        let mut cs:  f64 = 0.0;  // First-level compensation
-        let mut ccs: f64 = 0.0;  // Second-level compensation
+        // Band 1.1 < x <= s + 1: lower-incomplete-gamma series, then Q = 1 - P.
+        let mut sum:  f64 = 1.0 / s;
+        let mut cs:   f64 = 0.0;
         let mut term: f64 = sum;
-        let mut fi:  f64 = 1.0;  // Counter carried as f64
+        let mut fi:   f64 = 1.0;
+        let mut r:    f64 = x / (s + fi);   // ratio to the next term - one divide per iteration
+        // Safety net only. The series needs ~8.2*sqrt(s) terms at x ~= s (measured:
+        // 8222 at s = 1e6, 821137 at s = 1e10), so any cap that a real input can reach
+        // is a truncation, not a guard - and a truncated partial sum is indistinguishable
+        // from a converged one at the call site. Hitting this is a bug, so it errors.
+        const MAX_TERMS: u64 = 2_000_000;
+        let mut n: u64 = 1;
 
         loop {
-            term *= x / (s + fi);
+            term *= r;
 
-            // First-level compensation (Kahan-Babuška-Neumaier)
-            let mut t: f64 = sum + term;
-            let c: f64 = if sum.abs() >= term.abs() {
-                (sum - t) + term
-            } else {
-                (term - t) + sum
-            };
+            // Kahan-Babuska-Neumaier. Every term is > 0, so `sum` is monotone and the
+            // second-level compensation the previous revision carried has nothing to correct.
+            let t: f64 = sum + term;
+            cs += if sum.abs() >= term.abs() { (sum - t) + term } else { (term - t) + sum };
             sum = t;
 
-            // Second-level compensation (iterative Kahan-Babuška)
-            t = cs + c;
-            let cc: f64 = if cs.abs() >= c.abs() {
-                (cs - t) + c
-            } else {
-                (c - t) + cs
-            };
-            cs = t;
-            ccs += cc;
+            fi += 1.0;
+            r = x / (s + fi);               // reused as the next multiplier AND the tail ratio
 
-            let comp: f64 = sum + cs + ccs;
-            let r: f64 = x / (s + fi + 1.0);
-            let tail: f64 = if r < 1.0 {
-                term.abs() * r / (1.0 - r)
-            } else {
-                INFINITY
-            };
-            if tail < EPSILON * comp.abs() {
+            // Geometric tail bound  term*r/(1 - r) < eps*|sum|, rearranged so `1 - r` multiplies
+            // instead of divides.
+            let comp: f64 = sum + cs;
+            if r < 1.0 && term * r <= EPSILON * comp.abs() * (1.0 - r) {
                 break;
             }
-            fi += 1.0;
+
+            // Loop counter control
+            if n > MAX_TERMS {
+                return Err(PMFError::convergence(
+                    "incomplete gamma series failed to converge.",
+                    Some(n as usize),
+                    Some(x),
+                ));
+            }
+            n += 1;
         }
-        let sum_compensated: f64 = sum + cs + ccs;
+        let sum_compensated: f64 = sum + cs;
         1.0 - sum_compensated * pref
     };
 
@@ -1749,6 +1976,215 @@ pub fn cloader_bd0(x: f64, mu: f64) -> f64 {
         }
     }
     x * (x / mu).ln() + mu - x
+}
+
+//-----------------------------------------------------------------------------#
+// ---- NORMAL PDF HELPER FUNCTIONS
+//-----------------------------------------------------------------------------#
+pub fn norm_ppf_raw(mut q: f64) -> f64 {
+    // Coefficients for q close to 0.5    
+    const A: [f64; 8] = [
+        3.3871328727963666080e+00,
+        1.3314166789178437745e+02,
+        1.9715909503065514427e+03,
+        1.3731693765509461125e+04,
+        4.5921953931549871457e+04,
+        6.7265770927008700853e+04,
+        3.3430575583588128105e+04,
+        2.5090809287301226727e+03,
+    ];
+
+    const B: [f64; 8] = [
+        1.0e+00,
+        4.2313330701600911252e+01,
+        6.8718700749205790830e+02,
+        5.3941960214247511077e+03,
+        2.1213794301586595867e+04,
+        3.9307895800092710610e+04,
+        2.8729085735721942674e+04,
+        5.2264952788528545610e+03,
+    ];
+
+    // Coefficients for q not close to 0.0, 0.5 and 1.0
+    const C: [f64; 8] = [
+        1.42343711074968357734e+00,
+        4.63033784615654529590e+00,
+        5.76949722146069140550e+00,
+        3.64784832476320460504e+00,
+        1.27045825245236838258e+00,
+        2.41780725177450611770e-01,
+        2.27238449892691845833e-02,
+        7.74545014278341407640e-04,
+    ];
+
+    const D: [f64; 8] = [
+        1.0e+00,
+        2.05319162663775882187e+00,
+        1.67638483018380384940e+00,
+        6.89767334985100004550e-01,
+        1.48103976427480074590e-01,
+        1.51986665636164571966e-02,
+        5.47593808499534494600e-04,
+        1.05075007164441684324e-09,
+    ];
+
+    // Coefficiens for q close to 0.0 or 1.0
+    const E: [f64; 8] = [
+        6.65790464350110377720e+00,
+        5.46378491116411436990e+00,
+        1.78482653991729133580e+00,
+        2.96560571828504891230e-01,
+        2.65321895265761230930e-02,
+        1.24266094738807843860e-03,
+        2.71155556874348757815e-05,
+        2.01033439929228813265e-07,
+    ];
+
+    const F: [f64; 8] = [
+        1.0e+00,
+        5.99832206555887937690e-01,
+        1.36929880922735805310e-01,
+        1.48753612908506148525e-02,
+        7.86869131145613259100e-04,
+        1.84631831751005468180e-05,
+        1.42151175831644588870e-07,
+        2.04426310338993978564e-15,
+    ];
+
+    const CONST1: f64 = 0.180625e+00;
+    const CONST2: f64 = 1.6e+00;
+    const SPLIT1: f64 = 0.425e+00;
+    const SPLIT2: f64 = 5.0e+00;
+
+    // Algorithm
+    let mut r: f64;
+    let p: f64 = q;
+    q -= 0.5;
+    let z: f64 = if q.abs() <= SPLIT1 {
+        // Central region
+        r = CONST1 - q * q;
+
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = A[7];
+        let mut chs_c: f64 = 0.0;
+        for &coeff in &[A[6], A[5], A[4], A[3], A[2], A[1], A[0]] {
+            let (p2, p_err) = two_prod(chs_s, r);
+            let (s, s_err) = two_sum(p2, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, r);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let num: f64 = chs_s + chs_c;
+
+        // Compensated Horner Scheme
+        let mut chs_s: f64 = B[7];
+        let mut chs_c: f64 = 0.0;
+        for &coeff in &[B[6], B[5], B[4], B[3], B[2], B[1], B[0]] {
+            let (p2, p_err) = two_prod(chs_s, r);
+            let (s, s_err) = two_sum(p2, coeff);
+            chs_s = s;
+            let (c_prod, c_prod_err) = two_prod(chs_c, r);
+            let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+            chs_c = c_sum + (c_prod_err + c_sum_err);
+        }
+        let den: f64 = chs_s + chs_c;
+
+        q * num / den
+
+    } else {
+        // Tail region
+        r = if q < 0.0 {
+            p.ln()
+        } else {
+            (-p).ln_1p()
+        };
+        r = (-r).sqrt();
+
+        let result: f64 = if r <= SPLIT2 {
+            r -= CONST2;
+
+            // Compensated Horner Scheme
+            let mut chs_s: f64 = C[7];
+            let mut chs_c: f64 = 0.0;
+            for &coeff in &[C[6], C[5], C[4], C[3], C[2], C[1], C[0]] {
+                let (p2, p_err) = two_prod(chs_s, r);
+                let (s, s_err) = two_sum(p2, coeff);
+                chs_s = s;
+                let (c_prod, c_prod_err) = two_prod(chs_c, r);
+                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+                chs_c = c_sum + (c_prod_err + c_sum_err);
+            }
+            let num: f64 = chs_s + chs_c;
+
+            // Compensated Horner Scheme
+            let mut chs_s: f64 = D[7];
+            let mut chs_c: f64 = 0.0;
+            for &coeff in &[D[6], D[5], D[4], D[3], D[2], D[1], D[0]] {
+                let (p2, p_err) = two_prod(chs_s, r);
+                let (s, s_err) = two_sum(p2, coeff);
+                chs_s = s;
+                let (c_prod, c_prod_err) = two_prod(chs_c, r);
+                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+                chs_c = c_sum + (c_prod_err + c_sum_err);
+            }
+            let den: f64 = chs_s + chs_c;
+
+            num / den
+
+        } else {
+            r -= SPLIT2;
+
+            // Compensated Horner Scheme
+            let mut chs_s: f64 = E[7];
+            let mut chs_c: f64 = 0.0;
+            for &coeff in &[E[6], E[5], E[4], E[3], E[2], E[1], E[0]] {
+                let (p2, p_err) = two_prod(chs_s, r);
+                let (s, s_err) = two_sum(p2, coeff);
+                chs_s = s;
+                let (c_prod, c_prod_err) = two_prod(chs_c, r);
+                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+                chs_c = c_sum + (c_prod_err + c_sum_err);
+            }
+            let num: f64 = chs_s + chs_c;
+
+            // Compensated Horner Scheme
+            let mut chs_s: f64 = F[7];
+            let mut chs_c: f64 = 0.0;
+            for &coeff in &[F[6], F[5], F[4], F[3], F[2], F[1], F[0]] {
+                let (p2, p_err) = two_prod(chs_s, r);
+                let (s, s_err) = two_sum(p2, coeff);
+                chs_s = s;
+                let (c_prod, c_prod_err) = two_prod(chs_c, r);
+                let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
+                chs_c = c_sum + (c_prod_err + c_sum_err);
+            }
+            let den: f64 = chs_s + chs_c;
+
+            num / den
+        };
+
+        let x: f64 = if q < 0.0 {
+            -result
+        } else {
+            result
+        };
+
+        // Halley refinement
+        let d: f64 = ONE_OVER_SQRT_2PI * (-0.5 * x * x).exp();
+        if d >= MIN_POSITIVE && x.is_finite() {
+            let g: f64 = if q < 0.0 {
+                0.5 * erfc(-x * ONE_OVER_SQRT_2).unwrap() - p
+            } else {
+                (1.0 - p) - 0.5 * erfc(x * ONE_OVER_SQRT_2).unwrap()
+            };
+            let u: f64 = g / d;
+            u.mul_add(-1.0 / (0.5f64.mul_add(x * u, 1.0)), x)  // x - u/(1 + x·u/2), Halley since φ'= -xφ
+        } else {
+            x
+        }
+    };
+    z
 }
 
 //-----------------------------------------------------------------------------#

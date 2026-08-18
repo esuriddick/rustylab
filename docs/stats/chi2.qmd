@@ -296,10 +296,10 @@ The quantile `x` for a chi-squared distribution with `df` degrees of freedom, lo
 1.3862943611198906
 
 >>> chi2.ppf(0.95, 4)
-9.487729036781156
+9.487729036781154
 
 >>> chi2.ppf(0.5, 3, 1.0, 2.0)
-5.731947768750677
+5.731947768750678
 ```
 
 **References**
@@ -343,13 +343,13 @@ The upper-tail quantile `x` for a chi-squared distribution with `df` degrees of 
 >>> from rustylab.stats import chi2
 
 >>> chi2.isf(0.05, 4)
-9.487729036781158
+9.487729036781156
 
 >>> chi2.isf(1e-12, 3)
 58.919755683202155
 
 >>> chi2.isf(0.5, 3, 1.0, 2.0)
-5.731947768750676
+5.731947768750678
 ```
 
 **References**
@@ -393,10 +393,10 @@ The median of the chi-squared distribution with `df` degrees of freedom, locatio
 1.3862943611198906
 
 >>> chi2.median(4.0)
-3.356693980033321
+3.3566939800333215
 
 >>> chi2.median(3.0, 1.0, 2.0)
-5.731947768750677
+5.731947768750678
 ```
 
 **References**
@@ -570,13 +570,13 @@ A tuple `(L, U)` representing the lower and upper bounds of the central confiden
 >>> from rustylab.stats import chi2
 
 >>> chi2.interval(0.95, 4.0)
-(0.48441855708793, 11.143286781877794)
+(0.48441855708793, 11.143286781877796)
 
 >>> chi2.interval(0.99, 10.0, 2.0, 1.0)
 (4.15585648130464, 27.18817957197117)
 
 >>> chi2.interval(0.90, 3.0, 0.0, 2.0)
-(0.7036926354985426, 15.62945580650236)
+(0.7036926354985427, 15.62945580650236)
 ```
 
 **References**

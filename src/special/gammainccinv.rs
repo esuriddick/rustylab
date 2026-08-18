@@ -12,7 +12,7 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 use polars::prelude::*;
 use core::f64::{EPSILON, INFINITY, NAN};
 use crate::constants::LN_MIN_SUBNORMAL;
-use crate::utils::{gammainc_engine, gammaincc_engine, lgamma_dd};
+use crate::utils::{gammainc_engine, gammaincc_engine, lgamma_dd, norm_ppf_raw};
 
 //-----------------------------------------------------------------------------#
 // ---- INVERSE OF THE COMPLEMENTED REGULARIZED INCOMPLETE GAMMA FUNCTION
@@ -89,14 +89,15 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
             };
  
             // Initial guess (Wilson-Hilferty), evaluated at the LOWER probability 1 - y:
-            //   x ≈ a·(1 - g + Φ⁻¹(1 - y)·√g)³,  g = 1/(9a).
+            //   x ≈ a·(1 - g + Φ⁻¹(1 - y)·√g)³, g = 1/(9a).
             // The normal quantile reuses the same A&S 26.2.22 rational approximation as
             // `betaincinv`; the sign is taken from `y < 0.5` so 1 - y is never formed.
-            let pp: f64 = if y < 0.5 { y } else { 1.0 - y };
-            let t:  f64 = (-2.0 * pp.ln()).sqrt();
-            let m:  f64 =
-                (2.30753 + t * 0.27061) / (1.0 + t * (0.99229 + t * 0.04481)) - t;
-            let z:  f64 = if y < 0.5 { -m } else { m };   // = Φ⁻¹(1 - y)
+            // Initial guess (Wilson-Hilferty), evaluated at the LOWER probability 1 - y:
+            //   x ~= a*(1 - g + Φ^-1(1 - y)·√g)^3, g = 1/(9a).
+            // Φ^-1 is Algorithm AS 241 (`crate::utils::norm_ppf_raw`). Φ^-1 is odd, so
+            // -Φ^-1(y) gives Φ^-1(1 - y) without ever forming `1 - y`, which would
+            // lose precision for small `y`.
+            let z: f64 = -norm_ppf_raw(y);
  
             let g: f64 = 1.0 / (9.0 * a);
             let mut x: f64 = a * (1.0 - g + z * g.sqrt()).powi(3);
@@ -114,41 +115,54 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
             // Establish a finite bracket [xlo, xhi] with resid(xlo) <= 0 <= resid(xhi).
             // Domain is [0, ∞): grow the upper bound geometrically. Bracket expansion
             // only needs the residual, so the density is discarded.
+            // Bracket around the seed rather than at it: the seed IS the first iterate,
+            // and its residual and derivative feed the loop directly, so the separate
+            // pre-loop `eval(x)` the previous revision needed is gone.
             let mut xlo: f64 = 0.0;
-            let mut xhi: f64 = x;
-            let mut fhi: f64 = eval(xhi)?.0;
-            let mut guard: usize = 0;
-            while fhi < 0.0 {
-                xlo = xhi;
-                xhi *= 2.0;
-                fhi = eval(xhi)?.0;
-                guard += 1;
-                if guard > 100 || !xhi.is_finite() {
-                    break;
+            let mut xhi: f64;
+            let (mut f, mut df) = eval(x)?;
+
+            if f >= 0.0 {
+                // Seed overshoots the root, so [0, x] already brackets it.
+                xhi = x;
+            } else {
+                // Seed undershoots: walk up geometrically. The seed stays the iterate
+                // through the first doubling - it is usually accurate to a fraction of a
+                // percent, and replacing it with 2x itself would throw that away. Only
+                // once `xlo` moves past `x` does the iterate have to follow, and it takes
+                // the probe's derivative with it so no evaluation is spent on a sign bit.
+                xlo = x;
+                let mut hi: f64 = x;
+                let mut guard: usize = 0;
+                loop {
+                    hi *= 2.0;
+                    if !hi.is_finite() || guard > 100 {
+                        // The root lies beyond the representable f64 range.
+                        return Ok(INFINITY);
+                    }
+                    let (fh, dfh) = eval(hi)?;
+                    if fh >= 0.0 {
+                        xhi = hi;
+                        break;
+                    }
+                    xlo = hi;
+                    x   = hi;
+                    f   = fh;
+                    df  = dfh;
+                    guard += 1;
                 }
             }
- 
-            // The root lies beyond the representable f64 range.
-            if !xhi.is_finite() || fhi < 0.0 {
-                return Ok(INFINITY);
-            }
- 
-            // Seed must sit strictly inside the bracket.
-            if !(x > xlo && x < xhi) {
-                x = 0.5 * (xlo + xhi);
-            }
- 
+
             // Safeguarded Halley iteration (Halley/Newton steps bracketed by bisection).
             let mut dx_old: f64 = xhi - xlo;
             let mut dx:     f64 = dx_old;
- 
-            let (mut f, mut df) = eval(x)?;
  
             // Reaching the cap means broken, not slow — report it rather than return an
             // unrefined `x`. Every other exit below is a genuine convergence.
             const MAX_ITER: usize = 1000;
             let mut converged: bool = false;
             let mut iters: usize = 0;
+            let f_floor: f64 = 4.0 * EPSILON * if use_lower { 1.0 - y } else { y };
  
             for i in 0..MAX_ITER {
                 iters = i + 1;
@@ -201,6 +215,10 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
                 let (fv, dfv) = eval(x)?;
                 f  = fv;
                 df = dfv;
+                if f.abs() <= f_floor {
+                    converged = true;
+                    break;
+                }
                 if f == 0.0 {
                     converged = true;
                     break;
@@ -254,10 +272,10 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
 /// >>> from rustylab import special as sp
 ///
 /// >>> sp.gammainccinv(2, 0.5)
-/// 1.6783469900166605
+/// 1.6783469900166608
 ///
 /// >>> sp.gammainccinv(0.5, 0.1)
-/// 1.3527717270477049
+/// 1.3527717270477086
 ///
 /// >>> sp.gammainccinv(3, 1e-06)
 /// 19.129168188604844
@@ -267,6 +285,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.11)
 /// * [Wilson-Hilferty transformation](https://en.wikipedia.org/wiki/Chi-squared_distribution#Approximation)
+/// * [Algorithm AS 241: The Percentage Points of the Normal Distribution](https://doi.org/10.2307/2347330)
 /// * [Computation of the Incomplete Gamma Function Ratios and their Inverse](https://doi.org/10.1145/22721.23109)
 /// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 /// * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)

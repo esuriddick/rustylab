@@ -142,11 +142,14 @@ If `regularized = False`, it returns the value of the non-regularized lower inco
 
 * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.2)
+* [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.12)
+* [The Asymptotic Expansion of the Incomplete Gamma Functions](https://doi.org/10.1137/0510071)
 * [Series Expansion](https://en.wikipedia.org/wiki/Series_expansion)
 * [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
 * [Stirling's approximation](https://en.wikipedia.org/wiki/Stirling%27s_approximation)
 * [Continued Fraction](https://en.wikipedia.org/wiki/Continued_fraction)
 * [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
+* [Error Function](https://en.wikipedia.org/wiki/Error_function)
 
 ## Upper Incomplete Gamma [gammaincc(s, x, regularized)]
 <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/gammaincc.rs" target="_blank">
@@ -189,7 +192,7 @@ If `regularized = False`, it returns the value of the non-regularized upper inco
 0.0
 
 >>> sp.gammaincc(1.5, 2.5)
-0.17179714429673343
+0.17179714429673332
 ```
 
 **References**
@@ -197,11 +200,14 @@ If `regularized = False`, it returns the value of the non-regularized upper inco
 * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.2)
 * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.7)
+* [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.12)
+* [The Asymptotic Expansion of the Incomplete Gamma Functions](https://doi.org/10.1137/0510071)
 * [Series Expansion](https://en.wikipedia.org/wiki/Series_expansion)
 * [Improved Kahan–Babuška algorithm](https://en.wikipedia.org/wiki/Kahan_summation_algorithm#Precision)
 * [Stirling's approximation](https://en.wikipedia.org/wiki/Stirling%27s_approximation)
 * [Continued Fraction](https://en.wikipedia.org/wiki/Continued_fraction)
 * [Lentz's algorithm](https://en.wikipedia.org/wiki/Lentz%27s_algorithm)
+* [Error Function](https://en.wikipedia.org/wiki/Error_function)
 
 ## Inverse of the Regularized Lower Incomplete Gamma [gammaincinv(a, y)]
 <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/special/gammaincinv.rs" target="_blank">
@@ -233,10 +239,10 @@ The value `x` within `[0; ∞)` such that `gammainc(a, x) == y`, as a `f64`.
 >>> from rustylab import special as sp
 
 >>> sp.gammaincinv(2, 0.5)
-1.6783469900166605
+1.6783469900166608
 
 >>> sp.gammaincinv(0.5, 0.9)
-1.3527717270477053
+1.352771727047709
 
 >>> sp.gammaincinv(3, 1e-06)
 0.018254282963279293
@@ -247,6 +253,7 @@ The value `x` within `[0; ∞)` such that `gammainc(a, x) == y`, as a `f64`.
 * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.11)
 * [Wilson-Hilferty transformation](https://en.wikipedia.org/wiki/Chi-squared_distribution#Approximation)
+* [Algorithm AS 241: The Percentage Points of the Normal Distribution](https://doi.org/10.2307/2347330)
 * [Computation of the Incomplete Gamma Function Ratios and their Inverse](https://doi.org/10.1145/22721.23109)
 * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
@@ -282,10 +289,10 @@ The value `x` within `[0; ∞)` such that `gammaincc(a, x) == y`, as a `f64`.
 >>> from rustylab import special as sp
 
 >>> sp.gammainccinv(2, 0.5)
-1.6783469900166605
+1.6783469900166608
 
 >>> sp.gammainccinv(0.5, 0.1)
-1.3527717270477049
+1.3527717270477086
 
 >>> sp.gammainccinv(3, 1e-06)
 19.129168188604844
@@ -296,6 +303,7 @@ The value `x` within `[0; ∞)` such that `gammaincc(a, x) == y`, as a `f64`.
 * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
 * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.11)
 * [Wilson-Hilferty transformation](https://en.wikipedia.org/wiki/Chi-squared_distribution#Approximation)
+* [Algorithm AS 241: The Percentage Points of the Normal Distribution](https://doi.org/10.2307/2347330)
 * [Computation of the Incomplete Gamma Function Ratios and their Inverse](https://doi.org/10.1145/22721.23109)
 * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)

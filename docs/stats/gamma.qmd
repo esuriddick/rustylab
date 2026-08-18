@@ -293,7 +293,7 @@ The value `x` such that `P(X ≤ x) = q` for a gamma distribution with shape `a`
 >>> from rustylab.stats import gamma
 
 >>> gamma.ppf(0.5, 2.0)
-1.6783469900166605
+1.6783469900166608
 
 >>> gamma.ppf(0.95, 4.0)
 7.753656527932725
@@ -388,10 +388,10 @@ The median of the gamma distribution with shape `a`, location `loc`, and scale `
 >>> from rustylab.stats import gamma
 
 >>> gamma.median(2.0)
-1.6783469900166605
+1.6783469900166608
 
 >>> gamma.median(4.0)
-3.6720607488508965
+3.672060748850897
 
 >>> gamma.median(3.0, 1.0, 2.0)
 6.348120627447122
@@ -574,7 +574,7 @@ A tuple `(L, U)` representing the lower and upper bounds of the central confiden
 (5.716922131467118, 21.998423156469322)
 
 >>> gamma.interval(0.90, 3.0, 0.0, 2.0)
-(1.6353828943279067, 12.59158724374398)
+(1.6353828943279065, 12.59158724374398)
 ```
 
 **References**
