@@ -382,9 +382,9 @@ class TestRandintPMF:
  
     def test_02(self):
         rng  = np.random.RandomState(123)
-        lows = rng.randint(-500, 500, 1000)
-        highs= lows + rng.randint(0, 200, 1000)
-        locs = rng.randint(-100, 100, 1000)
+        lows = rng.randint(-1000, 1000, 1000)
+        highs= lows + rng.randint(0, 1000, 1000)
+        locs = rng.randint(-1000, 1000, 1000)
         ks   = np.array([rng.randint(low + loc, high + loc + 1)
                          for (low, high, loc) in zip(lows, highs, locs)])
         outs = np.array([rl.randint.pmf(int(k), int(low), int(high), int(loc))
@@ -557,9 +557,9 @@ class TestRandintCDF:
  
     def test_02(self):
         rng  = np.random.RandomState(101)
-        lows = rng.randint(-500, 500, 1000)
-        highs= lows + rng.randint(0, 200, 1000)
-        locs = rng.randint(-100, 100, 1000)
+        lows = rng.randint(-1000, 1000, 1000)
+        highs= lows + rng.randint(0, 1000, 1000)
+        locs = rng.randint(-1000, 1000, 1000)
         ks   = np.array([rng.randint(low + loc - 10, high + loc + 11)
                          for (low, high, loc) in zip(lows, highs, locs)])
         outs = np.array([rl.randint.cdf(int(k), int(low), int(high), int(loc))
@@ -691,9 +691,9 @@ class TestRandintSF:
  
     def test_02(self):
         rng  = np.random.RandomState(202)
-        lows = rng.randint(-500, 500, 1000)
-        highs= lows + rng.randint(0, 200, 1000)
-        locs = rng.randint(-100, 100, 1000)
+        lows = rng.randint(-1000, 1000, 1000)
+        highs= lows + rng.randint(0, 1000, 1000)
+        locs = rng.randint(-1000, 1000, 1000)
         ks   = np.array([rng.randint(low + loc - 10, high + loc + 11)
                          for (low, high, loc) in zip(lows, highs, locs)])
         outs = np.array([rl.randint.sf(int(k), int(low), int(high), int(loc))
@@ -814,9 +814,9 @@ class TestRandintPPF:
  
     def test_02(self):
         rng  = np.random.RandomState(303)
-        lows = rng.randint(-200, 200, 500)
-        highs= lows + rng.randint(1, 200, 500)
-        locs = rng.randint(-50, 50, 500)
+        lows = rng.randint(-1000, 1000, 500)
+        highs= lows + rng.randint(1, 1000, 500)
+        locs = rng.randint(-1000, 1000, 500)
         qs   = rng.rand(500)
         mask = qs > 0
         qs, lows, highs, locs = qs[mask], lows[mask], highs[mask], locs[mask]
@@ -951,9 +951,9 @@ class TestRandintISF:
  
     def test_02(self):
         rng  = np.random.RandomState(404)
-        lows = rng.randint(-200, 200, 500)
-        highs= lows + rng.randint(1, 200, 500)
-        locs = rng.randint(-50, 50, 500)
+        lows = rng.randint(-1000, 1000, 500)
+        highs= lows + rng.randint(1, 1000, 500)
+        locs = rng.randint(-1000, 1000, 500)
         qs   = rng.rand(500)
         mask = qs < 1
         qs, lows, highs, locs = qs[mask], lows[mask], highs[mask], locs[mask]
@@ -1085,7 +1085,7 @@ class TestRandintMedian:
         rng  = np.random.RandomState(404)
         lows = rng.randint(-1000, 1000, 1000)
         highs= lows + rng.randint(0, 1000, 1000)
-        locs = rng.randint(-50, 50, 1000)
+        locs = rng.randint(-1000, 1000, 1000)
         outs = np.array([rl.randint.median(int(low), int(high), int(loc))
                          for (low, high, loc) in zip(lows, highs, locs)])
         refs = sc.randint.median(lows, highs + 1, locs)
@@ -1209,9 +1209,9 @@ class TestRandintMean:
  
     def test_02(self):
         rng  = np.random.RandomState(123)
-        lows = rng.randint(-100, 100, 1000)
-        highs= lows + rng.randint(1, 201, 1000)
-        locs = rng.randint(-20, 20, 1000)
+        lows = rng.randint(-1000, 1000, 1000)
+        highs= lows + rng.randint(1, 1000, 1000)
+        locs = rng.randint(-1000, 1000, 1000)
         outs = np.array([rl.randint.mean(int(low), int(high), int(loc))
                          for (low, high, loc) in zip(lows, highs, locs)])
         refs = sc.randint.mean(lows, highs + 1, locs)
@@ -1341,9 +1341,9 @@ class TestRandintVar:
  
     def test_02(self):
         rng  = np.random.RandomState(123)
-        lows = rng.randint(-100, 100, 1000)
-        highs= lows + rng.randint(1, 201, 1000)
-        locs = rng.randint(-20, 20, 1000)
+        lows = rng.randint(-1000, 1000, 1000)
+        highs= lows + rng.randint(1, 1000, 1000)
+        locs = rng.randint(-1000, 1000, 1000)
         outs = np.array([rl.randint.var(int(low), int(high), int(loc))
                          for (low, high, loc) in zip(lows, highs, locs)])
         refs = sc.randint.var(lows, highs + 1, locs)
@@ -1480,9 +1480,9 @@ class TestRandintStd:
  
     def test_02(self):
         rng  = np.random.RandomState(123)
-        lows = rng.randint(-100, 100, 1000)
-        highs= lows + rng.randint(1, 201, 1000)
-        locs = rng.randint(-20, 20, 1000)
+        lows = rng.randint(-1000, 1000, 1000)
+        highs= lows + rng.randint(1, 1000, 1000)
+        locs = rng.randint(-1000, 1000, 1000)
         outs = np.array([rl.randint.std(int(low), int(high), int(loc))
                          for (low, high, loc) in zip(lows, highs, locs)])
         refs = sc.randint.std(lows, highs + 1, locs)
@@ -1618,9 +1618,9 @@ class TestRandintInterval:
     def test_02(self):
         rng  = np.random.RandomState(123)
         confs= rng.uniform(0.00001, 0.99999, 1000)
-        lows = rng.randint(-100, 100, 1000)
-        highs= lows + rng.randint(1, 201, 1000)
-        locs = rng.randint(-20, 20, 1000)
+        lows = rng.randint(-1000, 1000, 1000)
+        highs= lows + rng.randint(1, 1000, 1000)
+        locs = rng.randint(-1000, 1000, 1000)
         assert all(
             rl.randint.interval(float(c), int(low), int(high), int(loc))
             == sc.randint.interval(c, low, high + 1, loc)

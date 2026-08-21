@@ -196,17 +196,23 @@ The list below includes all the currently implemented functions, classes and sub
 <details>
   <summary><strong>stats</strong></summary>
   
+**Discrete Distributions**
+
 - [Bernoulli Distribution (Discrete)](./bernoulli.md) (submodule `bernoulli`)
-- [Beta Distribution (Continuous)](./beta.md) (submodule `beta`)
 - [Binomial Distribution (Discrete)](./binom.md) (submodule `binom`)
+- [Poisson Distribution (Discrete)](./poisson.md) (submodule `poisson`)
+- [Uniform Distribution (Discrete)](./randint.md) (submodule `randint`)
+
+**Continuous Distributions**
+
+- [Beta Distribution (Continuous)](./beta.md) (submodule `beta`)
 - [Chi-Squared Distribution (Continuous)](./chi2.md) (submodule `chi2`)
 - [Exponential Distribution (Continuous)](./expon.md) (submodule `expon`)
 - [F Distribution (Continuous)](./f.md) (submodule `f`)
 - [Gamma Distribution (Continuous)](./gamma.md) (submodule `gamma`)
 - [Normal Distribution (Continuous)](./norm.md) (submodule `norm`)
-- [Poisson Distribution (Discrete)](./poisson.md) (submodule `poisson`)
 - [Student's t-Distribution (Continuous)](./t.md) (submodule `t`)
-- [Uniform Distribution (Discrete)](./randint.md) (submodule `randint`)
+- [Uniform Distribution (Continuous)](./uniform.md) (submodule `uniform`)
 
 </details>
 
@@ -216,13 +222,69 @@ The list below reflects features that are planned to be developed, but it is wor
 <details>
   <summary><strong>stats</strong></summary>
 
-**Continuous distributions**
+**Continuous Distributions**
 
 All distributions will have the following: probability density function (`pdf`), cumulative distribution function (`cdf`), survival function (`sf`), inverse of the cumulative distribution function (`ppf`), inverse of the survival function (`isf`) and random variates (`rvs`).
 
-- Cauchy
-- Chi
-- Uniform
+- Cauchy (`cauchy`)
+- Chi (`chi`)
+
+**Hypothesis Testing**
+
+A hypothesis test asks whether the pattern you see in your data could plausibly have arisen by chance. Each function takes your data, computes a number summarizing the pattern, and reports how surprising that number would be if nothing interesting were going on — a small p-value means chance is a poor explanation. The following table lists the available tests, grouped by **Category** (how many samples or variables the test compares) and **Dimension** (which aspect of the data it looks at, such as the centre, the spread, or the shape).
+
+| Category | Dimension | Name | Function | Description |
+|---|---|---|---|---|
+| One-Sample | Centre | T-Test | `ttest_1samp` | Compare a mean to a fixed value |
+| One-Sample | Centre | Binomial Test | `binomtest` | Compare a success rate to a fixed value |
+| One-Sample | Centre | Quantile Test | `quantile_test` | Compare a quantile, such as the median, to a fixed value |
+| One-Sample | Shape | Skew Test | `skewtest` | Is the data lopsided to one side? |
+| One-Sample | Shape | Kurtosis Test | `kurtosistest` | Are the tails heavier or lighter than a normal curve? |
+| One-Sample | Shape | Normal Test | `normaltest` | Skew and kurtosis combined into one normality check |
+| One-Sample | Shape | Jarque-Bera Test | `jarque_bera` | Skew and kurtosis combined; the econometrics convention |
+| One-Sample | Shape | Shapiro-Wilk Test | `shapiro` | Normality check with the best power at small sample sizes |
+| One-Sample | Distribution | Anderson-Darling Test | `anderson` | Fit to a named distribution, sensitive to the tails |
+| One-Sample | Distribution | Cramér-von Mises Test | `cramervonmises` | Fit to a named distribution, sensitive to the middle |
+| One-Sample | Distribution | Kolmogorov-Smirnov Test | `ks_1samp` | Largest gap between the data and the expected distribution |
+| One-Sample | Distribution | Goodness of Fit Test | `goodness_of_fit` | Fit to any distribution, with unknown parameters handled by simulation |
+| One-Sample | Counts | Chi-squared Test | `chisquare` | Do observed category counts match the expected counts? |
+| One-Sample | Counts | Cressie-Read Power Divergence | `power_divergence` | Family of count-comparison tests; chi-squared is one member |
+| Paired | Centre | Paired T-Test | `ttest_rel` | Did the average change within each subject? |
+| Paired | Centre | Wilcoxon Signed-Rank Test | `wilcoxon` | Did the typical value change within each subject, without assuming normality? |
+| Two-Sample | Centre | Independent T-Test | `ttest_ind` | Compare the means of two independent groups |
+| Two-Sample | Centre | Independent T-Test from Statistics | `ttest_ind_from_stats` | The same comparison using only summary numbers |
+| Two-Sample | Centre | Poisson Means Test | `poisson_means_test` | Compare two event rates or counts |
+| Two-Sample | Centre | Mann-Whitney U Test | `mannwhitneyu` | Compare two groups by rank, without assuming normality |
+| Two-Sample | Centre | Brunner-Munzel Test | `brunnermunzel` | Rank comparison that tolerates unequal spread |
+| Two-Sample | Centre | Wilcoxon Rank-Sum Test | `ranksums` | Rank comparison, large-sample shortcut with no tie correction |
+| Two-Sample | Spread | Mood's Test | `mood` | Do the two groups differ in variability? |
+| Two-Sample | Spread | Ansari-Bradley Test | `ansari` | Rank-based check for differing variability |
+| Two-Sample | Distribution | Kolmogorov-Smirnov Test | `ks_2samp` | Largest gap between the two distributions |
+| Two-Sample | Distribution | Cramér-von Mises Test | `cramervonmises_2samp` | Overall difference between the two distributions |
+| Two-Sample | Distribution | Epps-Singleton Test | `epps_singleton_2samp` | Distribution difference; also works on discrete data |
+| Two-Sample | Distribution | Baumgartner-Weiss-Schindler Test | `bws_test` | Distribution difference with good all-round power |
+| One/Two-Sample | Distribution | Kolmogorov-Smirnov Test | `kstest` | Dispatches to the one- or two-sample version based on the input |
+| K-Sample | Centre | One-Way ANOVA | `f_oneway` | Do three or more group means differ? |
+| K-Sample | Centre | Alexander-Govern Test | `alexandergovern` | Compare three or more means when the spread differs between groups |
+| K-Sample | Centre | Kruskal-Wallis Test | `kruskal` | Compare three or more groups by rank |
+| K-Sample | Centre | Mood's Median Test | `median_test` | Do three or more groups have different medians? |
+| K-Sample | Centre | Friedman Test | `friedmanchisquare` | Compare three or more repeated measures on the same subjects |
+| K-Sample | Distribution | K-Sample Anderson-Darling Test | `anderson_ksamp` | Do several samples come from the same distribution? |
+| Association | Linear | Pearson Correlation | `pearsonr` | Straight-line relationship between two variables |
+| Association | Monotonic | Spearman Rho Correlation | `spearmanrho` | Any consistently increasing or decreasing relationship |
+| Association | Ordinal | Kendall's Tau | `kendalltau` | Agreement in the ordering of two variables |
+| Association | Ordinal | Somers' D | `somersd` | Ordering agreement for ordinal tables, treating one variable as the outcome |
+| Contingency | Independence | Chi-square Test of Independence | `chi2_contingency` | Are two categorical variables related? |
+| Contingency | Independence | Fisher Exact Test | `fisher_exact` | Exact test for small 2x2 tables |
+| Contingency | Independence | Barnard Exact Test | `barnard_exact` | Exact 2x2 test, more powerful than Fisher |
+| Contingency | Independence | Boschloo's Exact Test | `boschloo_exact` | Exact 2x2 test, more powerful than Fisher |
+| Framework | Resampling | Permutation Test | `permutation_test` | Build a p-value by reshuffling the observed data |
+| Framework | Resampling | Monte Carlo Test | `monte_carlo_test` | Build a p-value by simulating from the null hypothesis |
+| Framework | Estimation | Bootstrap | `bootstrap` | Confidence interval by resampling; returns an interval, not a p-value |
+| Framework | Planning | Power | `power` | Estimate the chance of detecting a real effect |
+| Framework | Aggregation | Combine P-values | `combine_pvalues` | Pool the results of several independent tests |
+| Framework | Aggregation | False Discovery Rate | `false_discovery_control` | Adjust p-values for multiple comparisons |
+
 </details>
 
 <details>

@@ -18,6 +18,7 @@ pub mod norm;
 pub mod poisson;
 pub mod randint;
 pub mod t;
+pub mod uniform;
 
 //-----------------------------------------------------------------------------#
 // ---- PYTHON INTEGRATION
@@ -102,6 +103,13 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_submodule(&t_mod)?; // Attach as attribute
     let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
     modules.set_item("rustylab.stats.t", &t_mod)?; // Register as importable module name (2/2)
+
+    // Submodule: uniform
+    let uniform_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "uniform")?; // Create submodule
+    uniform::register_py(&uniform_mod)?; // Register functions in the submodule
+    m.add_submodule(&uniform_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.stats.uniform", &uniform_mod)?; // Register as importable module name (2/2)
 
     Ok(())
 }
