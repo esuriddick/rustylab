@@ -198,21 +198,22 @@ The list below includes all the currently implemented functions, classes and sub
   
 **Discrete Distributions**
 
-- [Bernoulli Distribution (Discrete)](./bernoulli.md) (submodule `bernoulli`)
-- [Binomial Distribution (Discrete)](./binom.md) (submodule `binom`)
-- [Poisson Distribution (Discrete)](./poisson.md) (submodule `poisson`)
-- [Uniform Distribution (Discrete)](./randint.md) (submodule `randint`)
+- [Bernoulli Distribution](./bernoulli.md) (submodule `bernoulli`)
+- [Binomial Distribution](./binom.md) (submodule `binom`)
+- [Poisson Distribution](./poisson.md) (submodule `poisson`)
+- [Uniform Distribution](./randint.md) (submodule `randint`)
 
 **Continuous Distributions**
 
-- [Beta Distribution (Continuous)](./beta.md) (submodule `beta`)
-- [Chi-Squared Distribution (Continuous)](./chi2.md) (submodule `chi2`)
-- [Exponential Distribution (Continuous)](./expon.md) (submodule `expon`)
-- [F Distribution (Continuous)](./f.md) (submodule `f`)
-- [Gamma Distribution (Continuous)](./gamma.md) (submodule `gamma`)
-- [Normal Distribution (Continuous)](./norm.md) (submodule `norm`)
-- [Student's t-Distribution (Continuous)](./t.md) (submodule `t`)
-- [Uniform Distribution (Continuous)](./uniform.md) (submodule `uniform`)
+- [Beta Distribution](./beta.md) (submodule `beta`)
+- [Cauchy Distribution](./cauchy.md) (submodule `cauchy`)
+- [Chi-Squared Distribution](./chi2.md) (submodule `chi2`)
+- [Exponential Distribution](./expon.md) (submodule `expon`)
+- [F Distribution](./f.md) (submodule `f`)
+- [Gamma Distribution](./gamma.md) (submodule `gamma`)
+- [Normal Distribution](./norm.md) (submodule `norm`)
+- [Student's t-Distribution](./t.md) (submodule `t`)
+- [Uniform Distribution](./uniform.md) (submodule `uniform`)
 
 </details>
 
@@ -222,12 +223,23 @@ The list below reflects features that are planned to be developed, but it is wor
 <details>
   <summary><strong>stats</strong></summary>
 
+**Discrete Distributions**
+
+All distributions will have the following: probability mass function (`pmf`), cumulative distribution function (`cdf`), survival function (`sf`), inverse of the cumulative distribution function (`ppf`), inverse of the survival function (`isf`), central confidence interval function (`interval`) and random variates generation (`rvs`).
+
+- Geometric (`geom`)
+- Hypergeometric (`hypergeom`)
+- Multinomial (`multinomial`)
+- Negative Binomial (`nbinom`)
+
 **Continuous Distributions**
 
-All distributions will have the following: probability density function (`pdf`), cumulative distribution function (`cdf`), survival function (`sf`), inverse of the cumulative distribution function (`ppf`), inverse of the survival function (`isf`) and random variates (`rvs`).
+All distributions will have the following: probability density function (`pdf`), cumulative distribution function (`cdf`), survival function (`sf`), inverse of the cumulative distribution function (`ppf`), inverse of the survival function (`isf`), central confidence interval function (`interval`) and random variates generation (`rvs`).
 
-- Cauchy (`cauchy`)
-- Chi (`chi`)
+- Lognormal (`lognorm`)
+- Pareto (`pareto`)
+- Weibull minimum (`weibull_min`)
+- Triangular (`triang`)
 
 **Hypothesis Testing**
 

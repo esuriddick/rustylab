@@ -1,0 +1,565 @@
+### Cauchy (`cauchy`) 
+<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/stats/cauchy.rs" target="_blank">
+    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
+</a>
+
+#### Random Variates [rvs(loc = 0, scale = 1, size = 1, random_state = None)]
+
+**Description**
+
+Generates random variates from the Cauchy (Lorentz) distribution with location `loc` and scale `scale`.
+
+The Cauchy distribution is a continuous probability distribution whose density is symmetric about `loc` but whose tails decay only like `1/x²`, so slowly that no moment of any order exists. It is the ratio of two independent standard normals, and the Student's t distribution with one degree of freedom.
+
+The returned values are sampled by inverse transform: a uniform draw is folded into the half-open interval around the median and passed through the cotangent, which is what keeps the far tails - the part of a Cauchy sample that actually matters - correct to the last bit.
+
+**Arguments**
+
+* `loc` — Location parameter (x₀) of the distribution (default: 0).
+* `scale` — Scale parameter (γ) of the distribution (default: 1).
+* `size` — Number of random variates to generate (default: 1).
+* `random_state` — Seed for reproducible sampling (default: None).
+
+**Returns**
+
+A Polars Series of length `size` containing independent Cauchy random variates with location `loc` and scale `scale`. If `scale` is 0, the output is a Polars Series of `loc` values.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import cauchy
+
+>>> cauchy.rvs(0, 1, 5, 123).to_list()
+[-0.3621221520373409,
+-0.16186968550871747,
+-0.8867091704093626,
+-9.804072258249866,
+1.081370128676041]
+
+>>> cauchy.rvs(-10, 1, random_state = 123).to_list()
+[-10.36212215203734]
+
+>>> cauchy.rvs(0, 2, random_state = 123).to_list()
+[-0.7242443040746818]
+```
+
+**Polars**
+
+Unlike every other function in this module, `loc` and `scale` are scalars here: `size` already says how many variates to draw, so a Series-valued parameter would be a second, conflicting way to spell the same thing. To draw one variate per row of a frame - each with that row's own `loc` and `scale` - use the expression form, where the frame supplies the length:
+
+```python
+>>> import polars as pl
+>>> from rustylab import expr
+>>> (pl.LazyFrame({"loc": [1, 2, 3, 10]})
+...     .with_columns(draw = expr.stats.cauchy.rvs("loc", random_state = 123))
+...     .collect())
+```
+
+`cauchy.rvs` and `expr.stats.cauchy.rvs` do **not** produce the same values for the same `random_state`, and cannot be made to. The function `cauchy.rvs` walks one sequential stream per `CHUNK_SIZE` chunk, so the j-th variate is unreachable without first drawing and discarding the `j % CHUNK_SIZE` before it; the expression keys each draw off the row index instead, so that the result survives however Polars splits, reorders or slices the column. Seed reproducibility holds *within* each form, never across them.
+
+Inside `group_by(...).agg(...)` or `.over(...)` the row index restarts at 0 for each group, so every group silently receives the same draws — with or without a `random_state`. Pass a global identifier through the expression's `index` argument, for instance a column added by `with_row_index()` before grouping, to avoid it.
+
+```python
+import polars as pl
+from rustylab import expr
+df = pl.DataFrame({"site": ["A"]*4 + ["B"]*4, "loc": [2]*8})
+df.with_columns(draw = expr.stats.cauchy.rvs("loc", random_state=404).over("site"))
+```
+
+```
+┌──────┬──────┬────────────┐
+│ site ┆ loc  ┆  draw      │
+╞══════╪══════╪════════════╡
+│ A    ┆  2   ┆  2.9594    │
+│ A    ┆  2   ┆  0.999045  │
+│ A    ┆  2   ┆  2.286145  │
+│ A    ┆  2   ┆  1.404491  │
+│ B    ┆  2   ┆  2.9594    │  ← site B is a carbon copy of site A
+│ B    ┆  2   ┆  0.999045  │
+│ B    ┆  2   ┆  2.286145  │
+│ B    ┆  2   ┆  1.404491  │
+└──────┴──────┴────────────┘
+```
+
+`group_by().agg()` does the same thing — `A` and `B` both receive `[2.9594, 0.999045, 2.286145, 1.404491]`. Two sites you meant to simulate independently are perfectly correlated, and nothing errors.
+
+In order to fix this, add a global row index before grouping and pass it as `index`:
+
+```python
+df.with_row_index("row").with_columns(
+    draw = expr.stats.cauchy.rvs("loc", random_state=404, index="row").over("site")
+)
+```
+
+```
+┌─────┬──────┬──────┬────────────┐
+│ row ┆ site ┆ loc  ┆  draw      │
+╞═════╪══════╪══════╪════════════╡
+│ 0   ┆ A    ┆  2   ┆  2.9594    │
+│ 1   ┆ A    ┆  2   ┆  0.999045  │
+│ 2   ┆ A    ┆  2   ┆  2.286145  │
+│ 3   ┆ A    ┆  2   ┆  1.404491  │
+│ 4   ┆ B    ┆  2   ┆ -1.157574  │  ← independent now
+│ 5   ┆ B    ┆  2   ┆  2.761     │
+│ 6   ┆ B    ┆  2   ┆  1.438492  │
+│ 7   ┆ B    ┆  2   ┆  3.13855   │
+└─────┴──────┴──────┴────────────┘
+```
+
+And for `agg`, with `with_row_index` before the `group_by`:
+
+```python
+df.with_row_index("row").group_by("site", maintain_order=True).agg(
+    draws = expr.stats.cauchy.rvs("loc", random_state=404, index="row")
+)
+```
+
+Because the index rides along with the row, grouping order stops mattering entirely. Shuffling the frame before the `over` and sorting back gives a result bit-identical to the ungrouped one.
+
+**References**
+
+* [Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution)
+* [Inverse Transform Sampling](https://en.wikipedia.org/wiki/Inverse_transform_sampling)
+* [Trigonometric Identities](https://en.wikipedia.org/wiki/List_of_trigonometric_identities)
+
+#### Probability Density Function [pdf(x, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Probability Density Function (PDF) of the Cauchy (Lorentz) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The Cauchy distribution is a continuous probability distribution symmetric about `loc`, with tails so heavy that no moment exists. The PDF gives the relative likelihood of the random variable taking a specific value `x`, given the distribution's location (`loc`) and scale (`scale`).
+
+**Mathematical Definition**
+
+For a Cauchy distribution with location `loc` and scale `scale`, the PDF is:
+
+![cauchy.pdf(x, loc, scale)](https://latex.codecogs.com/svg.image?f%28x%7Cx_0%2C%5Cgamma%29%3D%5Cfrac%7B1%7D%7B%5Cpi%5Cgamma%5Cleft%5B1%2B%5Cleft%28%5Cfrac%7Bx-x_0%7D%7B%5Cgamma%7D%5Cright%29%5E2%5Cright%5D%7D)
+
+**Arguments**
+
+* `x` — Evaluation point of the PDF.
+* `loc` — Location parameter (x₀) of the distribution (default: 0).
+* `scale` — Scale parameter (γ) of the distribution (default: 1).
+
+**Returns**
+
+The value of the PDF at `x` for a Cauchy distribution with location `loc` and scale `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import cauchy
+
+>>> cauchy.pdf(0.0)
+0.3183098861837907
+
+>>> cauchy.pdf(1.0)
+0.15915494309189535
+
+>>> cauchy.pdf(0.0, 0.0, 0.5)
+0.6366197723675814
+```
+
+**References**
+
+* [Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution)
+* [Probability Density Function](https://en.wikipedia.org/wiki/Probability_density_function)
+
+#### Cumulative Distribution Function [cdf(x, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Cumulative Distribution Function (CDF) of the Cauchy (Lorentz) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The CDF of a Cauchy distribution gives the probability that a random variable drawn from the distribution is less than or equal to a value `x`. Because the tails decay only like `1/x`, the CDF approaches 0 and 1 far more slowly than a normal one: it is still short of its bounds by about 3.2e-11 ten billion scales away from `loc`.
+
+**Mathematical Definition**
+
+For a Cauchy distribution with location `loc` and scale `scale`, the CDF is:
+
+![cauchy.cdf(x, loc, scale)](https://latex.codecogs.com/svg.image?F%28x%7Cx_0%2C%5Cgamma%29%3D%5Cfrac%7B1%7D%7B2%7D%2B%5Cfrac%7B1%7D%7B%5Cpi%7D%5Carctan%5Cleft%28%5Cfrac%7Bx-x_0%7D%7B%5Cgamma%7D%5Cright%29)
+
+**Arguments**
+
+* `x` — Evaluation point of the CDF.
+* `loc` — Location parameter (x₀) of the distribution (default: 0).
+* `scale` — Scale parameter (γ) of the distribution (default: 1).
+
+**Returns**
+
+The value of the CDF at `x` for a Cauchy distribution with location `loc` and scale `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import cauchy
+
+>>> cauchy.cdf(0)
+0.5
+
+>>> cauchy.cdf(1)
+0.75
+
+>>> cauchy.cdf(0, 0, 0.5)
+0.5
+```
+
+**References**
+
+* [Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution)
+* [Cumulative Distribution Function](https://en.wikipedia.org/wiki/Cumulative_distribution_function)
+* [atan2](https://en.wikipedia.org/wiki/Atan2)
+
+#### Survival Function [sf(x, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Survival Function (SF) of the Cauchy (Lorentz) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The SF of a Cauchy distribution gives the probability that a random variable drawn from the distribution is greater than a value `x`. It is evaluated from the small side rather than as `1 - cdf(x)`, so the upper tail keeps its full relative accuracy.
+
+**Mathematical Definition**
+
+For a Cauchy distribution with location `loc` and scale `scale`, the SF is:
+
+![cauchy.sf(x, loc, scale)](https://latex.codecogs.com/svg.image?S%28x%7Cx_0%2C%5Cgamma%29%3D%5Cfrac%7B1%7D%7B2%7D-%5Cfrac%7B1%7D%7B%5Cpi%7D%5Carctan%5Cleft%28%5Cfrac%7Bx-x_0%7D%7B%5Cgamma%7D%5Cright%29)
+
+**Arguments**
+
+* `x` — Evaluation point of the SF.
+* `loc` — Location parameter (x₀) of the distribution (default: 0).
+* `scale` — Scale parameter (γ) of the distribution (default: 1).
+
+**Returns**
+
+The value of the SF at `x` for a Cauchy distribution with location `loc` and scale `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import cauchy
+
+>>> cauchy.sf(0)
+0.5
+
+>>> cauchy.sf(1)
+0.25
+
+>>> cauchy.sf(0, 0, 0.5)
+0.5
+```
+
+**References**
+
+* [Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+* [atan2](https://en.wikipedia.org/wiki/Atan2)
+
+#### Percent-Point Function [ppf(q, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Percent Point Function (PPF), also known as the quantile function, of the Cauchy (Lorentz) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The PPF of a Cauchy distribution gives the value `x` such that the probability of a random variable drawn from the distribution being less than or equal to `x` is `q`. The quantiles grow like `1/q` as `q` approaches 0, which is why the tangent is evaluated through its reciprocal rather than next to ±π/2.
+
+**Mathematical Definition**
+
+For a Cauchy distribution with location `loc` and scale `scale`, the PPF is:
+
+![cauchy.ppf(q, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D%28q%7Cx_0%2C%5Cgamma%29%3Dx_0%2B%5Cgamma%5Ctan%5Cleft%5B%5Cpi%5Cleft%28q-%5Cfrac%7B1%7D%7B2%7D%5Cright%29%5Cright%5D)
+
+**Arguments**
+
+* `q` — Target cumulative probability.
+* `loc` — Location parameter (x₀) of the distribution (default: 0).
+* `scale` — Scale parameter (γ) of the distribution (default: 1).
+
+**Returns**
+
+The value `x` such that `P(X ≤ x) = q` for a Cauchy distribution with location `loc` and scale `scale`. Returns `-∞` when `q = 0` and `+∞` when `q = 1`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import cauchy
+
+>>> cauchy.ppf(0.5)
+0.0
+
+>>> cauchy.ppf(0.75)
+1.0000000000000002
+
+>>> cauchy.ppf(0.5, 0, 0.5)
+0.0
+```
+
+**References**
+
+* [Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
+* [Trigonometric Identities](https://en.wikipedia.org/wiki/List_of_trigonometric_identities)
+
+#### Inverse Survival Function [isf(q, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival Function (SF), of the Cauchy distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The ISF returns the value `x` such that the probability of a random variable being **greater than** `x` equals `q`; equivalently `isf(q) = ppf(1 − q)`.
+
+**Mathematical Definition**
+
+For a Cauchy distribution with location `loc` and scale `scale`, the ISF is:
+
+![cauchy.isf(q, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D%28q%7Cx_0%2C%5Cgamma%29%3Dx_0-%5Cgamma%5Ctan%5Cleft%5B%5Cpi%5Cleft%28q-%5Cfrac%7B1%7D%7B2%7D%5Cright%29%5Cright%5D)
+
+**Arguments**
+
+* `q` — Target upper‑tail (survival) probability.
+* `loc` — Location parameter (x₀) of the distribution (default: 0).
+* `scale` — Scale parameter (γ) of the distribution (default: 1).
+
+**Returns**
+
+The value `x` such that `P(X > x) = q` for a Cauchy distribution with location `loc` and scale `scale`. Returns `+∞` when `q = 0` and `-∞` when `q = 1`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import cauchy
+
+>>> cauchy.isf(0.75)
+-1.0000000000000002
+
+>>> cauchy.isf(0.25)
+1.0000000000000002
+
+>>> cauchy.isf(0.1, 5.0, 2.0)
+11.155367074350508
+```
+
+**References**
+
+* [Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution)
+* [Survival Function](https://en.wikipedia.org/wiki/Survival_function)
+
+#### Median [median(loc = 0, scale = 1)]
+
+**Description**
+
+Computes the median of the Cauchy (Lorentz) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The median of a Cauchy distribution is its location (`loc`) parameter, the distribution being symmetric about it. It is also the only measure of centre the Cauchy has: the mean does not exist.
+
+**Mathematical Definition**
+
+For a Cauchy distribution with location `loc` and scale `scale`, the median is:
+
+![cauchy.median(loc, scale)](https://latex.codecogs.com/svg.image?m%3Dx_0)
+
+**Arguments**
+
+* `loc` — Location parameter (x₀) of the distribution (default: 0).
+* `scale` — Scale parameter (γ) of the distribution (default: 1).
+
+**Returns**
+
+The median of the Cauchy distribution with location `loc` and scale `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import cauchy
+
+>>> cauchy.median(0.0, 1.0)
+0.0
+
+>>> cauchy.median(2.0, 0.5)
+2.0
+
+>>> cauchy.median(3.5, 1.2)
+3.5
+```
+
+**References**
+
+* [Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution)
+* [Median](https://en.wikipedia.org/wiki/Median)
+
+#### Mean [mean(loc = 0, scale = 1)]
+
+**Description**
+
+Computes the mean of the Cauchy (Lorentz) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The Cauchy distribution has **no** mean. Its tails decay like `1/x²`, so the integral defining the first moment diverges at both ends and no principal value is assigned; a sample mean therefore does not converge as the sample grows, and is itself Cauchy with the same scale. Use `median` instead.
+
+**Mathematical Definition**
+
+For a Cauchy distribution with location `loc` and scale `scale`, the mean is:
+
+![cauchy.mean(loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D%5C%3B%5Ctext%7Bdoes%20not%20exist%7D)
+
+**Arguments**
+
+* `loc` — Location parameter (x₀) of the distribution (default: 0).
+* `scale` — Scale parameter (γ) of the distribution (default: 1).
+
+**Returns**
+
+`NaN`, the mean of a Cauchy distribution being undefined for every `loc` and `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import cauchy
+
+>>> cauchy.mean(0.0, 1.0)
+nan
+
+>>> cauchy.mean(2.0, 0.5)
+nan
+
+>>> cauchy.mean(3.5, 1.2)
+nan
+```
+
+**References**
+
+* [Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution)
+* [Expected Value](https://en.wikipedia.org/wiki/Expected_value)
+
+#### Variance [var(loc = 0, scale = 1)]
+
+**Description**
+
+Computes the variance of the Cauchy (Lorentz) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The Cauchy distribution has **no** variance. There is no mean to take a second moment about, so the variance is undefined rather than infinite. The half-width at half-maximum - the `scale` parameter itself - is the usual replacement measure of spread.
+
+**Mathematical Definition**
+
+For a Cauchy distribution with location `loc` and scale `scale`, the variance is:
+
+![cauchy.var(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%5C%3B%5Ctext%7Bdoes%20not%20exist%7D)
+
+**Arguments**
+
+* `loc` — Location parameter (x₀) of the distribution (default: 0).
+* `scale` — Scale parameter (γ) of the distribution (default: 1).
+
+**Returns**
+
+`NaN`, the variance of a Cauchy distribution being undefined for every `loc` and `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import cauchy
+
+>>> cauchy.var(0.0, 1.0)
+nan
+
+>>> cauchy.var(2.0, 0.5)
+nan
+
+>>> cauchy.var(3.5, 1.2)
+nan
+```
+
+**References**
+
+* [Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution)
+* [Variance](https://en.wikipedia.org/wiki/Variance)
+
+#### Standard Deviation [std(loc = 0, scale = 1)]
+
+**Description**
+
+Computes the standard deviation of the Cauchy (Lorentz) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+The Cauchy distribution has **no** standard deviation, the variance it would be the square root of being undefined. Use `scale`, the half-width at half-maximum, or an interquantile range from `interval`.
+
+**Mathematical Definition**
+
+For a Cauchy distribution with location `loc` and scale `scale`, the standard deviation is:
+
+![cauchy.std(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%5C%3B%5Ctext%7Bdoes%20not%20exist%7D)
+
+**Arguments**
+
+* `loc` — Location parameter (x₀) of the distribution (default: 0).
+* `scale` — Scale parameter (γ) of the distribution (default: 1).
+
+**Returns**
+
+`NaN`, the standard deviation of a Cauchy distribution being undefined for every `loc` and `scale`.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import cauchy
+
+>>> cauchy.std(0.0, 1.0)
+nan
+
+>>> cauchy.std(2.0, 0.5)
+nan
+
+>>> cauchy.std(3.5, 1.2)
+nan
+```
+
+**References**
+
+* [Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution)
+* [Standard Deviation](https://en.wikipedia.org/wiki/Standard_deviation)
+
+#### Confidence Interval [interval(confidence, loc = 0, scale = 1)]
+
+**Description**
+
+Computes the confidence interval of the Cauchy (Lorentz) distribution, parameterized by location (`loc`) and scale (`scale`).
+
+Because the Cauchy has no moments, this quantile interval is the only summary of spread it admits - and it widens far faster with `confidence` than a normal one does: the 95% interval is ±12.7 scales, against ±1.96 for a normal.
+
+**Mathematical Definition**
+
+For a Cauchy distribution with location `loc` and scale `scale`, the central confidence interval at confidence level `confidence` is:
+
+![cauchy.interval(confidence, loc, scale)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5B%5Ctext%7BQ%7D%5Cleft%28%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%2C%5Ctext%7BQ%7D%5Cleft%281-%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+
+Where `Q(q, loc, scale)` is the Cauchy distribution quantile function (PPF).
+
+**Arguments**
+
+* `confidence` — Desired confidence level in `[0, 1]`.
+* `loc` — Location parameter (x₀) of the distribution (default: 0).
+* `scale` — Scale parameter (γ) of the distribution (default: 1).
+
+**Returns**
+
+A tuple `(L, U)` representing the lower and upper bounds of the central confidence interval for the Cauchy distribution.
+
+**Examples**
+
+```python
+>>> from rustylab.stats import cauchy
+
+cauchy.interval(0.95, 0.0, 1.0)
+(-12.706204736174694, 12.706204736174694)
+
+cauchy.interval(0.99, 5.0, 2.0)
+(-122.31348232574305, 132.31348232574305)
+
+cauchy.interval(0.27, 3.0, 0.5)
+(2.7742413434565085, 3.2257586565434915)
+```
+
+**References**
+
+* [Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution)
+* [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+* [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)

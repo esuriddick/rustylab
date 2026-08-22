@@ -10,6 +10,7 @@ use pyo3::types::PyDict;
 pub mod bernoulli;
 pub mod beta;
 pub mod binom;
+pub mod cauchy;
 pub mod chi2;
 pub mod expon;
 pub mod f;
@@ -47,6 +48,13 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_submodule(&binom_mod)?; // Attach as attribute
     let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
     modules.set_item("rustylab.stats.binom", &binom_mod)?; // Register as importable module name (2/2)
+
+    // Submodule: cauchy
+    let cauchy_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "cauchy")?; // Create submodule
+    cauchy::register_py(&cauchy_mod)?; // Register functions in the submodule
+    m.add_submodule(&cauchy_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.stats.cauchy", &cauchy_mod)?; // Register as importable module name (2/2)
 
     // Submodule: chi2
     let chi2_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "chi2")?; // Create submodule
