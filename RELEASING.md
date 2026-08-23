@@ -14,11 +14,180 @@ This guide outlines the steps required to publish a new version of **RustyLab** 
 | `uv`       | 0.11.12+        | Python package manager.                                   |
 | `quarto`   | 1.9.37+         | For documentation rendering.                              |
 | Python     | 3.12+           | For development. Wheels target 3.10+ (`abi3-py310`).      |
+| `forgejo-runner` | 13.0.0+ | Runs the numerical accuracy workflow. See *Continuous Integration*. |
+| Node.js    | 20.0.0+         | Required by `actions/checkout` inside the runner.         |
 
 **Access Requirements:**
 
 * Maintainer access to the [Codeberg repository](https://codeberg.org/esuriddick/rustylab)
 * Maintainer access to the [PyPI project](https://pypi.org/project/rustylab/)
+
+## Continuous Integration
+
+The `Numerical Accuracy Testing` workflow (`.forgejo/workflows/num_acc_testing.yml`) does not run on Codeberg's shared runners. It requires a **self-hosted Forgejo runner**, which is a one-time setup per machine. This section covers that setup; the release workflow below assumes it is already done.
+
+### Why a self-hosted runner is required
+
+Codeberg's hosted runners are capped, and the largest tier is the smallest of the three constraints that matter:
+
+| Label             | CPU | RAM | Max job runtime |
+|-------------------|-----|-----|-----------------|
+| `codeberg-tiny`   | 1   | 2 GB  | 2 min         |
+| `codeberg-small`  | 2   | 4 GB  | 5 min         |
+| `codeberg-medium` | 4   | 8 GB  | 10 min        |
+
+The workflow builds RustyLab from source with `maturin develop --release  --strip`. Since RustyLab became a Polars plugin, that means compiling roughly 190 crates - the entire `polars` crate graph - and then linking `rustylab` with `lto = "fat"` and `codegen-units = 1`, as declared in `[profile.release]` of `Cargo.toml`. On four cores this takes far longer than ten minutes, so the job is terminated mid-build. The failure is reported not as a timeout but as a container error, which makes it easy to misread as a transient infrastructure fault:
+
+​```
+Compiling rustylab v0.3.0 (/workspace/esuriddick/rustylab)
+⚙️ [runner]: context deadline exceeded ... podman.sock ...
+​```
+
+Note also that Codeberg counts **filesystem writes against the RAM quota**, with only 2 GB of extra scratch space per container - and a release build of the `polars` graph produces several GB of artifacts. No combination of caching or reduced optimisation brings the job inside the limits.
+
+> Re-running a failed job will not help. If the log stops at `Compiling rustylab`, the runner ran out of budget.
+
+### Installing the runner
+
+Forgejo publishes **official binaries for Linux (amd64 and arm64) only**. The container image is the portable route and works on any host with Docker or Podman.
+
+| Host OS | Recommended route |
+|---------|-------------------|
+| Linux   | Official signed binary |
+| macOS   | Container image, or build from source with Go |
+| Windows | WSL2 (then follow the Linux route inside it), or the container image |
+
+Official documentation - follow it rather than reproducing commands here, since
+they change between releases:
+
+* Overview: <https://forgejo.org/docs/latest/admin/actions/>
+* Binary install: <https://forgejo.org/docs/latest/admin/actions/installation/binary/>
+* Container install: <https://forgejo.org/docs/latest/admin/actions/installation/docker/>
+* Packaging: <https://forgejo.org/docs/latest/admin/actions/installation/packaging/>
+* Configuration: <https://forgejo.org/docs/latest/admin/actions/configuration/>
+* Codeberg specifics: <https://docs.codeberg.org/ci/actions/>
+
+The container image is `data.forgejo.org/forgejo/runner:13`; verify with:
+
+​```bash
+docker run --rm data.forgejo.org/forgejo/runner:13 forgejo-runner --version
+​```
+
+The binary releases are GPG-signed. Verify before use:
+
+​```bash
+gpg --keyserver hkps://keys.openpgp.org --recv EB114F5E6C0DC2BCDD183550A4B61A2DC5923710
+gpg --verify forgejo-runner.asc forgejo-runner
+​```
+
+> A `WARNING: This key is not certified with a trusted signature` message is expected and is **not** a failure - it means the key has no assigned ownertrust. What matters is the line `Good signature from "Forgejo ..."` and a primary key fingerprint matching the one above.
+
+Whichever route is taken, the machine must also provide **Node.js 20+**, which `actions/checkout` needs, plus the toolchain listed in *Prerequisites* - Rust, Python and `uv`. Distribution packages are often too old for Node; check with `node --version`.
+
+> **Execution model.** The workflow uses a `host` label, meaning steps run directly on the machine with its own toolchain. If the runner is installed as a container - the usual choice on macOS and Windows - "host" means *inside that container*, so either give the container the full toolchain or switch the label to a `docker://` image that has it. The label in `config.yml` and the `runs-on:` value in `num_acc_testing.yml` must always match.
+
+### Registering the runner for this repository only
+
+Register at repository scope so the runner can never pick up jobs from other repositories or organizations.
+
+1. On Codeberg, open the repository's **Settings → Units → Overview** and enable **Actions**. It is disabled by default.
+
+2. Open **Settings → Actions → Runners** and press **Create new Runner**. Copy the registration token.
+
+   > Registering from the *repository's* settings page - not the user or organization settings page - is what scopes the runner to this repository.
+
+3. Register. `register` is deprecated as of runner 13.0.0 but still functional, and it keeps the credential out of `config.yml`:
+
+​```bash
+forgejo-runner register \
+  --no-interactive \
+  --instance https://codeberg.org \
+  --token <REGISTRATION-TOKEN> \
+  --name rustylab-local \
+  --config config.yml
+​```
+
+Expect three warnings, all benign: the `register` deprecation notice, `Runner in user-mode` (the runner is deliberately not root), and `Labels from command will be ignored` (labels come from `config.yml`, see below).
+
+The successor mechanism is a `server.connections` map inside `config.yml`, documented in the configuration link above. Either works; prefer `connections` if a second Forgejo instance is ever added.
+
+4. Restrict the credential file that registration writes, and reset the registration token:
+
+​```bash
+chmod 600 .runner        # created world-readable
+​```
+
+> A registration token stays valid for registering **further** runners until it is rotated - it is not consumed by a single use. Treat any token that has appeared in a terminal transcript or screenshot as burned and reset it under **Settings → Actions → Runners**. Already-registered runners keep working, because they authenticate with the separate credential in `.runner`.
+
+### Configuring the runner
+
+Generate the template and edit it - do not hand-write the file, since its schema changes between releases:
+
+​```bash
+forgejo-runner generate-config > config.yml
+​```
+
+Change only these keys. Paths below use a placeholder `<RUNNER_HOME>` for the directory holding `config.yml` (for example `~/.local/share/forgejo-runner` on Linux or macOS, `C:\Users\<user>\forgejo-runner` on Windows).
+
+​```yaml
+runner:
+  capacity: 1                      # already the default; a fat-LTO link is memory-hungry
+  envs:                            # REPLACE the A_TEST_ENV_NAME_* placeholders
+    CARGO_TARGET_DIR: <RUNNER_HOME>/cargo-target
+    CARGO_HOME: <RUNNER_HOME>/cargo-home
+    UV_CACHE_DIR: <RUNNER_HOME>/uv-cache
+    CARGO_TERM_COLOR: always
+  timeout: 3h                      # already the default
+  fetch_interval: 30s              # raise from 2s
+  labels:
+    - "rustylab-host:host"         # replaces `labels: []`
+
+host:
+  workdir_parent: <RUNNER_HOME>/workspace
+
+cache:
+  enabled: true                    # already the default
+  dir: <RUNNER_HOME>/cache
+​```
+
+Why each of these matters:
+
+* **`runner.envs`** is the whole performance story. The job workspace is wiped between runs, so any build artifacts left inside it are recompiled from scratch. Pointing `CARGO_TARGET_DIR` *outside* the workspace turns every run after the first into an incremental build - roughly one minute instead of twenty. A separate `CARGO_HOME` also keeps CI from disturbing the `~/.cargo` used for development.
+* **`runner.labels`** must match `runs-on:` in `num_acc_testing.yml`. If this is left as `labels: []`, the runner accepts no jobs at all and every run sits pending forever.
+* **`host.workdir_parent`**, *not* `container.workdir_parent`. The `container:` section applies only to `docker://` labels. The `host:` section sits near the bottom of the generated file, past the long `cache:` and `container:` blocks, and its key is present but blank - it is easy to edit the wrong one. Verify with `grep -A4 '^host:' config.yml`.
+* **`fetch_interval`** defaults to 2 seconds, i.e. a poll to Codeberg every two seconds for as long as the runner is up. Codeberg asks users to keep CI usage to a minimum, and the runner's own template warns that Codeberg may enforce a floor. A job measured in minutes loses nothing to a 30 seconds pickup delay.
+
+> Neither `config.yml` nor `.runner` belongs in version control. Both live in the runner's own directory, outside the repository.
+
+### Maintaining the runner's cargo cache
+
+The persistent `CARGO_TARGET_DIR` grows only when the **dependency graph** changes: every `pyo3-polars` / `polars` / `pyo3` bump orphans the previous versions' artifacts, which are never reclaimed. Ordinary commits reuse the same artifacts and add almost nothing, so there is no reason to clean on a schedule - clean when the pins move, which is <ins>Step 1</ins> of the release workflow.
+
+​```bash
+rm -rf <RUNNER_HOME>/cargo-target
+​```
+
+Or equivalently, through cargo:
+
+​```bash
+CARGO_TARGET_DIR=<RUNNER_HOME>/cargo-target \
+  cargo clean --manifest-path /path/to/rustylab/Cargo.toml
+​```
+
+The next CI run is then a full cold build; every run after it is incremental again. `<RUNNER_HOME>/cargo-home` may be deleted on the same occasion - it holds only downloaded crates and repopulates itself:
+
+​```bash
+rm -rf <RUNNER_HOME>/cargo-home
+​```
+
+**Optionally, the same applies to the local development checkout.** The repository's own `target/` accumulates in exactly the same way and is typically far larger, because it also carries debug artifacts:
+
+​```bash
+cargo clean                  # from the repository root
+cargo clean --release        # release artifacts only, keeping debug ones
+​```
+
+If a size cap is preferred over occasional manual cleaning, `cargo install cargo-sweep` provides `cargo sweep --maxsize 10GiB <project>` and `cargo sweep --time 30 <project>` (drop artifacts unused for 30 days), with `--dry-run` to preview. Note that `cargo-sweep` expects to find a directory literally named `target` beneath the path given, so using it against the runner's cache means naming that directory `<RUNNER_HOME>/cargo/target` and updating `CARGO_TARGET_DIR` to match.
 
 ## Release Workflow
 
@@ -51,6 +220,7 @@ Order of operations when bumping:
 2. Set the `pyproject.toml` `polars` bound to the matching Python `polars` release, keeping the `<1.(N+1).0` upper bound - the plugin ABI is not stable across minor releases.
 3. Pin the same `polars` **and** `polars-runtime-32` version in all three requirements files, so the development, testing and benchmarking environments cannot disagree.
 4. If the supported Python floor changes, update all of `requires-python`, the `abi3-pyXY` feature in `Cargo.toml`, and the `Programming Language :: Python :: 3.XY` classifiers.
+5. If any pin above changed, clear the self-hosted runner's cargo cache - stale artifacts from the previous `polars` graph are never reclaimed otherwise. See *Continuous Integration → Maintaining the runner's cargo cache*.
 
 ### Step 2. Build the Package into the Testing Environment
 
@@ -221,9 +391,38 @@ git push origin main
 
 This is also the right moment to push any updated Wiki files.
 
-### Step 8. Mirror to GitHub
+### Step 8. Run the numerical accuracy workflow
 
-Codeberg CI only supports Linux. The `main` branch must be mirrored to the private GitHub repository, where Windows, macOS, and Linux builds are compiled via GitHub Actions.
+Pushing to `main` in <ins>Step 7</ins> queues the `Numerical Accuracy Testing` workflow on Codeberg. Because the runner is self-hosted and deliberately not configured to start automatically, the job waits until a runner is started by hand. Queued jobs are never lost - Codeberg holds them until a matching runner appears.
+
+1. Start the runner for exactly one job:
+
+​```bash
+cd <RUNNER_HOME>
+forgejo-runner --config config.yml one-job --wait
+​```
+
+`--wait` blocks until Codeberg assigns a task, runs that single job, then exits. Logs stream to the terminal. `Ctrl-C` abandons the wait without affecting the queued job.
+
+> Reminder that `<RUNNER_HOME>` refers to the directory holding `config.yml` (for example `~/.local/share/forgejo-runner` on Linux or macOS, `C:\Users\<user>\forgejo-runner` on Windows)
+
+2. Watch the run in the repository's **Actions** tab and confirm it is green.
+
+> **Do not proceed if the workflow fails.** This is the same suite as <ins>Step 3</ins>, but built and run on a clean checkout, so a failure here with a green local run usually means something needed by the build is untracked or gitignored.
+
+3. To keep the runner up across several pushes instead - for example while iterating on a fix - run the daemon and stop it when finished:
+
+​```bash
+forgejo-runner --config config.yml daemon
+​```
+
+On Linux this can be wrapped in a **user** systemd unit that is installed but never enabled, so it starts only on `systemctl --user start forgejo-runner` and never at login. Omit the `[Install]` section so it cannot be enabled by accident, and set `Environment=PATH=...` explicitly to include the directories holding `cargo` and `uv` - a systemd user service does not reliably inherit an interactive shell's `PATH`.
+
+> `forgejo-runner exec` runs a workflow locally without involving Codeberg, which is the quickest way to iterate on `num_acc_testing.yml` itself before pushing changes to it.
+
+### Step 9. Mirror to GitHub
+
+The self-hosted runner covers only the platform it runs on. The `main` branch must be mirrored to the private GitHub repository, where Windows, macOS, and Linux builds are compiled via GitHub Actions.
 
 1. Go to the repository's settings on Codeberg.
 
@@ -231,7 +430,7 @@ Codeberg CI only supports Linux. The `main` branch must be mirrored to the priva
 
 Once mirrored, the GitHub Actions workflow will start automatically.
 
-### Step 9. Upload to PyPI
+### Step 10. Upload to PyPI
 
 1. Download the compiled artifacts from the Actions tab on GitHub (listed under "Artifacts").
 
