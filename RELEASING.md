@@ -38,12 +38,12 @@ Codeberg's hosted runners are capped, and the largest tier is the smallest of th
 
 The workflow builds RustyLab from source with `maturin develop --release  --strip`. Since RustyLab became a Polars plugin, that means compiling roughly 190 crates - the entire `polars` crate graph - and then linking `rustylab` with `lto = "fat"` and `codegen-units = 1`, as declared in `[profile.release]` of `Cargo.toml`. On four cores this takes far longer than ten minutes, so the job is terminated mid-build. The failure is reported not as a timeout but as a container error, which makes it easy to misread as a transient infrastructure fault:
 
-​```
+```
 Compiling rustylab v0.3.0 (/workspace/esuriddick/rustylab)
 ⚙️ [runner]: context deadline exceeded ... podman.sock ...
-​```
+```
 
-Note also that Codeberg counts **filesystem writes against the RAM quota**, with only 2 GB of extra scratch space per container - and a release build of the `polars` graph produces several GB of artifacts. No combination of caching or reduced optimisation brings the job inside the limits.
+Note also that Codeberg counts **filesystem writes against the RAM quota**, with only 2 GB of extra scratch space per container - and a release build of the `polars` graph produces several GB of artifacts. No combination of caching or reduced optimization brings the job inside the limits.
 
 > Re-running a failed job will not help. If the log stops at `Compiling rustylab`, the runner ran out of budget.
 
@@ -69,16 +69,16 @@ they change between releases:
 
 The container image is `data.forgejo.org/forgejo/runner:13`; verify with:
 
-​```bash
+```bash
 docker run --rm data.forgejo.org/forgejo/runner:13 forgejo-runner --version
-​```
+```
 
 The binary releases are GPG-signed. Verify before use:
 
-​```bash
+```bash
 gpg --keyserver hkps://keys.openpgp.org --recv EB114F5E6C0DC2BCDD183550A4B61A2DC5923710
 gpg --verify forgejo-runner.asc forgejo-runner
-​```
+```
 
 > A `WARNING: This key is not certified with a trusted signature` message is expected and is **not** a failure - it means the key has no assigned ownertrust. What matters is the line `Good signature from "Forgejo ..."` and a primary key fingerprint matching the one above.
 
@@ -98,14 +98,14 @@ Register at repository scope so the runner can never pick up jobs from other rep
 
 3. Register. `register` is deprecated as of runner 13.0.0 but still functional, and it keeps the credential out of `config.yml`:
 
-​```bash
+```bash
 forgejo-runner register \
   --no-interactive \
   --instance https://codeberg.org \
   --token <REGISTRATION-TOKEN> \
   --name rustylab-local \
   --config config.yml
-​```
+```
 
 Expect three warnings, all benign: the `register` deprecation notice, `Runner in user-mode` (the runner is deliberately not root), and `Labels from command will be ignored` (labels come from `config.yml`, see below).
 
@@ -113,9 +113,9 @@ The successor mechanism is a `server.connections` map inside `config.yml`, docum
 
 4. Restrict the credential file that registration writes, and reset the registration token:
 
-​```bash
+```bash
 chmod 600 .runner        # created world-readable
-​```
+```
 
 > A registration token stays valid for registering **further** runners until it is rotated - it is not consumed by a single use. Treat any token that has appeared in a terminal transcript or screenshot as burned and reset it under **Settings → Actions → Runners**. Already-registered runners keep working, because they authenticate with the separate credential in `.runner`.
 
@@ -123,13 +123,13 @@ chmod 600 .runner        # created world-readable
 
 Generate the template and edit it - do not hand-write the file, since its schema changes between releases:
 
-​```bash
+```bash
 forgejo-runner generate-config > config.yml
-​```
+```
 
 Change only these keys. Paths below use a placeholder `<RUNNER_HOME>` for the directory holding `config.yml` (for example `~/.local/share/forgejo-runner` on Linux or macOS, `C:\Users\<user>\forgejo-runner` on Windows).
 
-​```yaml
+```yaml
 runner:
   capacity: 1                      # already the default; a fat-LTO link is memory-hungry
   envs:                            # REPLACE the A_TEST_ENV_NAME_* placeholders
@@ -148,7 +148,7 @@ host:
 cache:
   enabled: true                    # already the default
   dir: <RUNNER_HOME>/cache
-​```
+```
 
 Why each of these matters:
 
@@ -163,29 +163,29 @@ Why each of these matters:
 
 The persistent `CARGO_TARGET_DIR` grows only when the **dependency graph** changes: every `pyo3-polars` / `polars` / `pyo3` bump orphans the previous versions' artifacts, which are never reclaimed. Ordinary commits reuse the same artifacts and add almost nothing, so there is no reason to clean on a schedule - clean when the pins move, which is <ins>Step 1</ins> of the release workflow.
 
-​```bash
+```bash
 rm -rf <RUNNER_HOME>/cargo-target
-​```
+```
 
 Or equivalently, through cargo:
 
-​```bash
+```bash
 CARGO_TARGET_DIR=<RUNNER_HOME>/cargo-target \
   cargo clean --manifest-path /path/to/rustylab/Cargo.toml
-​```
+```
 
 The next CI run is then a full cold build; every run after it is incremental again. `<RUNNER_HOME>/cargo-home` may be deleted on the same occasion - it holds only downloaded crates and repopulates itself:
 
-​```bash
+```bash
 rm -rf <RUNNER_HOME>/cargo-home
-​```
+```
 
 **Optionally, the same applies to the local development checkout.** The repository's own `target/` accumulates in exactly the same way and is typically far larger, because it also carries debug artifacts:
 
-​```bash
+```bash
 cargo clean                  # from the repository root
 cargo clean --release        # release artifacts only, keeping debug ones
-​```
+```
 
 If a size cap is preferred over occasional manual cleaning, `cargo install cargo-sweep` provides `cargo sweep --maxsize 10GiB <project>` and `cargo sweep --time 30 <project>` (drop artifacts unused for 30 days), with `--dry-run` to preview. Note that `cargo-sweep` expects to find a directory literally named `target` beneath the path given, so using it against the runner's cache means naming that directory `<RUNNER_HOME>/cargo/target` and updating `CARGO_TARGET_DIR` to match.
 
@@ -397,10 +397,10 @@ Pushing to `main` in <ins>Step 7</ins> queues the `Numerical Accuracy Testing` w
 
 1. Start the runner for exactly one job:
 
-​```bash
+```bash
 cd <RUNNER_HOME>
 forgejo-runner --config config.yml one-job --wait
-​```
+```
 
 `--wait` blocks until Codeberg assigns a task, runs that single job, then exits. Logs stream to the terminal. `Ctrl-C` abandons the wait without affecting the queued job.
 
@@ -412,9 +412,9 @@ forgejo-runner --config config.yml one-job --wait
 
 3. To keep the runner up across several pushes instead - for example while iterating on a fix - run the daemon and stop it when finished:
 
-​```bash
+```bash
 forgejo-runner --config config.yml daemon
-​```
+```
 
 On Linux this can be wrapped in a **user** systemd unit that is installed but never enabled, so it starts only on `systemctl --user start forgejo-runner` and never at login. Omit the `[Install]` section so it cannot be enabled by accident, and set `Environment=PATH=...` explicitly to include the directories holding `cargo` and `uv` - a systemd user service does not reliably inherit an interactive shell's `PATH`.
 
@@ -432,7 +432,7 @@ Once mirrored, the GitHub Actions workflow will start automatically.
 
 ### Step 10. Upload to PyPI
 
-1. Download the compiled artifacts from the Actions tab on GitHub (listed under "Artifacts").
+1. Download the compiled artifacts from the Actions tab on GitHub (listed under "Artifacts"), and unzip each of the files.
 
 2. Create a `dist/` temporary folder in the `rustylab` repository and place the downloaded files there:
 ```
@@ -442,6 +442,17 @@ rustylab/
     ├── rustylab-X.Y.Z-cp310-abi3-macosx_*.whl
     ├── rustylab-X.Y.Z-cp310-abi3-manylinux_*.whl
     └── rustylab-X.Y.Z.tar.gz
+```
+
+Example of how the structure looked like in version 0.3.0:
+
+```
+rustylab/
+└── dist/
+    ├── rustylab-0.3.0-cp310-abi3-win_amd64.whl
+    ├── rustylab-0.3.0-cp310-abi3-macosx_11_0_arm64.whl
+    ├── rustylab-0.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+    └── rustylab-0.3.0.tar.gz
 ```
 
 3. Navigate to the repository root:

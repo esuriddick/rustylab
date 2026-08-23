@@ -321,6 +321,7 @@ RustyLab includes a growing suite of performance benchmarks designed to compare 
 All benchmark notebooks have been exported to Markdown, so users can explore them in their browser — no local setup required.
 
 - [misc](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_misc.md)
+- [optimize](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_optimize.md)
 - [special](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_special.md)
 - [stats](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats.md)
 
