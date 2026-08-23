@@ -52,12 +52,28 @@ fn pool() -> &'static ThreadPool {
 
 /// Runs `f` on the crate pool - unless a rayon pool already owns this thread.
 ///
-/// Under the in-memory engine a `#[polars_expr]` body executes on a thread of
-/// Polars' pool, and the right move there is to split into the pool we are
-/// already on: `install`ing a *different* pool would park this worker while the
-/// work migrates, which is how nested pools starve a saturated machine. Under
-/// the streaming engine, and on every eager `#[pyfunction]` path, the caller is
-/// not a rayon thread and the pool is entered normally.
+/// The `Some(_)` arm exists for *our own* nesting: a broadcast reached from
+/// inside a region already installed on the pool - `rvs`, `fsum` - where
+/// re-installing would park the worker while the work migrates, which is how
+/// nested pools starve a saturated machine. Splitting into the pool we are
+/// already on is the right move there.
+///
+/// Polars never reaches that arm, on any engine. This crate is a cdylib with a
+/// statically linked rayon of its own, and neither it nor the polars wheel
+/// exports a TLS symbol (`readelf --dyn-syms <so> | awk '$4=="TLS"'` is empty
+/// for both), so rayon's `WorkerThread` thread-local here is a different slot
+/// from the wheel's: a Polars worker is invisible to `current_thread_index`.
+/// Every `#[polars_expr]` call - eager, in-memory and streaming alike - lands on
+/// `None` and enters the crate pool (measured on polars 1.43).
+///
+/// Entering the pool is the right outcome today, not a lucky one. Under the
+/// in-memory engine the body runs on a non-rayon caller thread, where the crate
+/// pool is the only pool on offer. Under streaming it runs on an
+/// `async-executor-N` thread, where polars sets `ALLOW_RAYON_THREADS = false`
+/// to ask callers not to fan out - a signal living in that same unreadable TLS -
+/// but as of polars 1.43 it hands the plugin one morsel at a time, so fanning
+/// out is the only thing keeping a column off the serial path: 0.261s against
+/// 2.399s at 8M rows using function betainc. Revisit if a later version overlaps morsels.
 pub fn in_pool<R, F>(f: F) -> R
 where
     F: FnOnce() -> R + Send,
