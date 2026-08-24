@@ -323,7 +323,7 @@ All benchmark notebooks have been exported to Markdown, so users can explore the
 - [misc](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_misc.md)
 - [optimize](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_optimize.md)
 - [special](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_special.md)
-- [stats](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats.md)
+- [stats](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_prob_dists.md)
 
 ## Contributing
 RustyLab welcomes contributions of all kinds — whether you want to report a bug, propose a new feature, improve documentation, or submit code.
