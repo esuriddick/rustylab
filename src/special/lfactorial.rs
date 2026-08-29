@@ -109,7 +109,7 @@ pub fn lfactorial(n: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # lfactorial
+/// # Natural Logarithm of the Factorial [lfactorial]
 /// Computes the natural logarithm of the factorial of value `n` (i.e., `ln(n!)`).
 ///
 /// ## Mathematical Definition

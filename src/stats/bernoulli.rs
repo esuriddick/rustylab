@@ -285,7 +285,7 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # rvs
+/// # Random Variates [rvs]
 /// Generates random variates from the Bernoulli distribution, optionally shifted
 /// by a location parameter `loc`.
 /// 
@@ -405,6 +405,19 @@ pub fn interval(confidence: f64, p: f64, loc: i64) -> PMFResult<(i64, i64)> {
 /// Because the index rides along with the row, grouping order stops mattering entirely.
 /// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
 /// the ungrouped one.
+/// 
+/// ## Expression
+/// Each draw is keyed by `index` - by default the row's position in the frame - so the
+/// result is identical under the in-memory and streaming engines and stable under
+/// slicing. It is *not* equal to `stats.bernoulli.rvs` with the same `random_state`: the
+/// eager form walks a sequential stream instead.
+///
+/// Inside `group_by(...).agg(...)` the default index restarts at 0 for each group; pass
+/// a global id (`with_row_index()` before grouping) as `index` there.
+///
+/// With `random_state=None`, two identical `rvs` expressions in one query are the same
+/// node and may be collapsed by common-subexpression elimination; give them different
+/// `random_state` values to get independent columns.
 ///
 /// ## References
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)
@@ -415,7 +428,7 @@ pub fn rvs_py(py: Python<'_>, p: f64, loc: i64, size: usize, random_state: Optio
     return Ok(vec_to_pyseries("bernoulli", result));
 }
 
-/// # pmf
+/// # Probability Mass Function [pmf]
 /// Computes the Probability Mass Function (PMF) of the Bernoulli distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -463,7 +476,7 @@ pub fn pmf_py(py: Python<'_>, k: Arg<i64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
     broadcast3(py, k, p, loc, pmf)
 }
 
-/// # cdf
+/// # Cumulative Distribution Function [cdf]
 /// Computes the Cumulative Distribution Function (CDF) of the Bernoulli distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -514,7 +527,7 @@ pub fn cdf_py(py: Python<'_>, k: Arg<i64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
     broadcast3(py, k, p, loc, cdf)
 }
 
-/// # sf
+/// # Survival Function [sf]
 /// Computes the Survival Function (SF) of the Bernoulli distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -563,7 +576,7 @@ pub fn sf_py(py: Python<'_>, k: Arg<i64>, p: Arg<f64>, loc: Arg<i64>) -> PyResul
     broadcast3(py, k, p, loc, sf)
 }
 
-/// # ppf
+/// # Percent-Point Function [ppf]
 /// Computes the Percent‑Point Function (PPF), also known as the quantile
 /// function or inverse Cumulative Distribution Function (CDF), of the Bernoulli distribution,
 /// optionally shifted by a location parameter `loc`.
@@ -612,7 +625,7 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
     broadcast3(py, q, p, loc, ppf)
 }
 
-/// # isf
+/// # Inverse Survival Function [isf]
 /// Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival
 /// Function (SF), of the Bernoulli distribution, optionally shifted by a location
 /// parameter `loc`.
@@ -660,7 +673,7 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
     broadcast3(py, q, p, loc, isf)
 }
 
-/// # median
+/// # Median [median]
 /// Computes the median of the Bernoulli distribution, optionally shifted by a
 /// location parameter `loc`.
 ///
@@ -711,7 +724,7 @@ pub fn median_py(py: Python<'_>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAn
     broadcast2(py, p, loc, median)
 }
 
-/// # mean
+/// # Mean [mean]
 /// Computes the mean of the Bernoulli distribution, optionally shifted by a
 /// location parameter `loc`.
 ///
@@ -757,7 +770,7 @@ pub fn mean_py(py: Python<'_>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>
     broadcast2(py, p, loc, mean)
 }
 
-/// # var
+/// # Variance [var]
 /// Computes the variance of the Bernoulli distribution.
 ///
 /// For a Bernoulli(`p`) distribution, the variance is given by the classical
@@ -803,7 +816,7 @@ pub fn var_py(py: Python<'_>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>>
     broadcast2(py, p, loc, var)
 }
 
-/// # std
+/// # Standard Deviation [std]
 /// Computes the standard deviation of the Bernoulli distribution.
 ///
 /// For a Bernoulli(`p`) distribution, the standard deviation is given by the classical
@@ -849,7 +862,7 @@ pub fn std_py(py: Python<'_>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>>
     broadcast2(py, p, loc, std)
 }
 
-/// # interval
+/// # Confidence Interval [interval]
 /// Computes the central confidence interval for a Bernoulli distribution.
 ///
 /// Given a confidence level `confidence`, success probability `p`,
@@ -889,6 +902,9 @@ pub fn std_py(py: Python<'_>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>>
 /// >>> bernoulli.interval(0.80, 0.5, 5)
 /// (5, 6)
 /// ```
+/// 
+/// ## Expression
+/// A struct column with fields `lower` and `upper`.
 ///
 /// ## References
 /// * [Bernoulli Distribution](https://en.wikipedia.org/wiki/Bernoulli_distribution)

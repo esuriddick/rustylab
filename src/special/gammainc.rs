@@ -44,7 +44,7 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # gammainc
+/// # Lower Incomplete Gamma [gammainc]
 /// Calculates the value of the (non-)regularized lower incomplete gamma function, which is a generalization of
 /// the Gamma function.
 ///

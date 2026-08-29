@@ -591,7 +591,7 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # ttest_1samp
+/// # One-Sample T-Test [ttest_1samp]
 /// Tests the null hypothesis that the mean of a sample equals a given population mean.
 /// 
 /// The one-sample t-test asks how far the sample mean sits from a hypothesized value,
@@ -661,6 +661,13 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// nan
 /// >>> rl.ttest_1samp(b, 5.0, nan_policy = "omit")["statistic"][0]
 /// 1.6590301240125065
+/// 
+/// >>> lf = pl.LazyFrame({"height": a, "weight": [x * 2.0 for x in a]})
+/// >>> res = rl.ttest_1samp(lf, [5.0, 11.0])
+/// >>> res["column"].to_list()
+/// ['height', 'weight']
+/// >>> res["statistic"].to_list()
+/// [3.0503797597427855, 0.2128171925401942]
 /// ```
 /// 
 /// ## Polars
@@ -691,6 +698,19 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// In the expression form, `popmean` and `confidence_level` are read once per group, from the first row, so within a group they
 /// must be a literal or a constant column. The expression walks the column once per reported field; for a single large column prefer
 /// `stats.ttest_1samp`, which folds the column in a single streamed pass.
+/// 
+/// ## Expression
+/// Returns a struct column with the fields `statistic`, `pvalue`, `df`, `ci_lower` and
+/// `ci_upper`. The two interval fields are `NaN` unless `confidence_level` is given.
+///
+/// `popmean` and `confidence_level` are read once per group, from the first row, so
+/// within a group they must be a literal or a constant column. A Polars `null` and a
+/// float `NaN` are both missing observations, and `nan_policy` governs both;
+/// `nan_policy="raise"` fails the query rather than nulling the result.
+/// 
+/// This walks the column once per reported field. For a single large column prefer the
+/// eager `rustylab.stats.ttest_1samp`, which walks it once; this form exists for
+/// `group_by(...).agg(...)`, where each group is small.
 ///
 /// ## References
 /// * [Student's t-test](https://en.wikipedia.org/wiki/Student%27s_t-test)

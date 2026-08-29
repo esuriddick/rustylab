@@ -154,74 +154,8 @@ The list below presents all the currently implemented modules in `rustylab` libr
 - [stats](./stats.md)
 
 ## List of Functions/Classes
-The list below includes all the currently implemented functions, classes and submodules per module.
 
-<details>
-  <summary><strong>misc</strong></summary>
-  
-- [Floating-point Sum](./misc.md#floating-point-sum-fsum-x_1-x_2-x_n) (function `fsum`)
-- [Exact Streaming Sum](./misc.md#exact-streaming-sum-fsum) (class `Fsum`)
-
-</details>
-
-<details>
-  <summary><strong>Optimize</strong></summary>
-  
-- [Newton-Raphson Method](./optimize.md#newton-raphson-method) (function `newton`)
-
-</details>
-
-<details>
-  <summary><strong>special</strong></summary>
-  
-- [Gamma](./special.md#gamma-gamma-x) (function `gamma`)
-- [Natural Logarithm of Gamma](./special.md#natural-logarithm-of-gamma-lgamma-x) (function `lgamma`)
-- [Lower Incomplete Gamma](./special.md#lower-incomplete-gamma-gammainc-s-x-regularized) (function `gammainc`)
-- [Upper Incomplete Gamma](./special.md#upper-incomplete-gamma-gammaincc-s-x-regularized) (function `gammaincc`)
-- [Inverse of the Regularized Lower Incomplete Gamma](./special.md#inverse-of-the-regularized-lower-incomplete-gamma-gammaincinv-a-y) (function `gammaincinv`)
-- [Inverse of the Regularized Upper Incomplete Gamma](./special.md#inverse-of-the-regularized-upper-incomplete-gamma-gammainccinv-a-y) (function `gammainccinv`)
-- [Beta](./special.md#beta-beta-a-b) (function `beta`)
-- [Natural Logarithm of Beta](./special.md#natural-logarithm-of-beta-lbeta-a-b) (function `lbeta`)
-- [Incomplete Beta](./special.md#incomplete-beta-betainc-a-b-x-regularized) (function `betainc`)
-- [Complemented Incomplete Beta](./special.md#complemented-incomplete-beta-betaincc-a-b-x-regularized) (function `betaincc`)
-- [Inverse of the Regularized Incomplete Beta](./special.md#inverse-of-the-regularized-incomplete-beta-betaincinv-a-b-y) (function `betaincinv`)
-- [Inverse of the Complemented Regularized Incomplete Beta](./special.md#inverse-of-the-complemented-regularized-incomplete-beta-betainccinv-a-b-y) (function `betainccinv`)
-- [Factorial](./special.md#factorial-factorial-n) (function `factorial`)
-- [Natural Logarithm of the Factorial](./special.md#natural-logarithm-of-the-factorial-lfactorial-n) (function `lfactorial`)
-- [Error Function](./special.md#error-function-erf-x) (function `erf`)
-- [Complementary Error Function](./special.md#complementary-error-function-erfc-x) (function `erfc`)
-
-</details>
-
-<details>
-  <summary><strong>stats</strong></summary>
-  
-**Discrete Distributions**
-
-- [Bernoulli Distribution](./bernoulli.md) (submodule `bernoulli`)
-- [Binomial Distribution](./binom.md) (submodule `binom`)
-- [Poisson Distribution](./poisson.md) (submodule `poisson`)
-- [Uniform Distribution](./randint.md) (submodule `randint`)
-
-**Continuous Distributions**
-
-- [Beta Distribution](./beta.md) (submodule `beta`)
-- [Cauchy Distribution](./cauchy.md) (submodule `cauchy`)
-- [Chi-Squared Distribution](./chi2.md) (submodule `chi2`)
-- [Exponential Distribution](./expon.md) (submodule `expon`)
-- [F Distribution](./f.md) (submodule `f`)
-- [Gamma Distribution](./gamma.md) (submodule `gamma`)
-- [Normal Distribution](./norm.md) (submodule `norm`)
-- [Student's t-Distribution](./t.md) (submodule `t`)
-- [Uniform Distribution](./uniform.md) (submodule `uniform`)
-
-**Hypothesis Testing**
-
-| Category | Dimension | Name | Function | Description |
-|---|---|---|---|---|
-| One-Sample | Centre | T-Test | [`ttest_1samp`](./ttest_1samp.md) | Compare a mean to a fixed value |
-
-</details>
+{{< include ./_generated/index.qmd >}}
 
 ## Roadmap
 The list below reflects features that are planned to be developed, but it is worth noting that it is not an exhaustive list.

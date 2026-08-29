@@ -240,7 +240,7 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # gammaincinv
+/// # Inverse of the Regularized Lower Incomplete Gamma [gammaincinv]
 /// Calculates the inverse of the regularized lower incomplete gamma function (i.e., the value
 /// `x` for which `gammainc(a, x) == y`). The root is obtained with a safeguarded Halley
 /// iteration (Halley/Newton steps bracketed by bisection over `[0, ∞)`), seeded from the

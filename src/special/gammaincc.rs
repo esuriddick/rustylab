@@ -44,7 +44,7 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # gammaincc
+/// # Upper Incomplete Gamma [gammaincc]
 /// Calculates the value of the (non-)regularized upper incomplete gamma function, which is a generalization of
 /// the Gamma function.
 ///

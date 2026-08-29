@@ -17,65 +17,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestExponExamples:
-    def test_rvs(self):
-        assert rl.expon.rvs(0, 1, 5, 123).to_list() == [2.7938613732359556, 0.813505434786042, 0.5854391226485987, 0.09099264060173368, 1.6999775197620859]
-        assert rl.expon.rvs(1, random_state = 123).to_list() == [3.7938613732359556]
-        assert rl.expon.rvs(0, 2, random_state = 123).to_list() == [5.587722746471911]
-
-    def test_pdf(self):
-        assert rl.expon.pdf(1.0) == 0.36787944117144233
-        assert rl.expon.pdf(2.0, 0.0, 3.0) == 0.17113903967753066
-        assert rl.expon.pdf(7.5, 2.5, 4.0) == 0.07162619921504752
-
-    def test_cdf(self):
-        assert rl.expon.cdf(1.0) == 0.6321205588285577
-        assert rl.expon.cdf(2.0, 0.0, 3.0) == 0.486582880967408
-        assert rl.expon.cdf(7.5, 2.5, 4.0) == 0.7134952031398099
-
-    def test_sf(self):
-        assert rl.expon.sf(1.0) == 0.36787944117144233
-        assert rl.expon.sf(2.0, 0.0, 3.0) == 0.513417119032592
-        assert rl.expon.sf(7.5, 2.5, 4.0) == 0.2865047968601901
-
-    def test_ppf(self):
-        assert rl.expon.ppf(0.5) == 0.6931471805599453
-        assert rl.expon.ppf(0.486582880967408, 0.0, 3.0) == 2.0
-        assert rl.expon.ppf(0.95, 2.5, 4.0) == 14.48292909421596
-
-    def test_isf(self):
-        assert rl.expon.isf(0.5) == 0.6931471805599453
-        assert rl.expon.isf(0.513417119032592, 0.0, 3.0) == 2.0
-        assert rl.expon.isf(0.05, 2.5, 4.0) == 14.482929094215963
-
-    def test_median(self):
-        assert rl.expon.median(0.0, 1.0) == 0.6931471805599453
-        assert rl.expon.median(0.0, 3.0) == 2.0794415416798357
-        assert rl.expon.median(2.5, 4.0) == 5.272588722239782
-
-    def test_mean(self):
-        assert rl.expon.mean(0.0, 1.0) == 1.0
-        assert rl.expon.mean(0.0, 3.0) == 3.0
-        assert rl.expon.mean(2.5, 4.0) == 6.5
-
-    def test_var(self):
-        assert rl.expon.var(0.0, 1.0) == 1.0
-        assert rl.expon.var(0.0, 3.0) == 9.0
-        assert rl.expon.var(2.5, 4.0) == 16.0
-
-    def test_std(self):
-        assert rl.expon.std(0.0, 1.0) == 1.0
-        assert rl.expon.std(0.0, 3.0) == 3.0
-        assert rl.expon.std(2.5, 4.0) == 4.0
-
-    def test_interval(self):
-        assert rl.expon.interval(0.95, 0.0, 1.0) == (0.025317807984289897, 3.6888794541139354)
-        assert rl.expon.interval(0.99, 0.0, 3.0) == (0.01503762547063286, 15.894952099644108)
-        assert rl.expon.interval(0.9, 2.5, 4.0) == (2.705173177550202, 14.482929094215965)
-
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT
 #-----------------------------------------------------------------------------#

@@ -16,65 +16,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestBetaExamples:
-    def test_rvs(self):
-        assert rl.beta.rvs(2, 3, 0, 1, 5, 123).to_list() == [0.5840325367620999, 0.1757645166056008, 0.4696766701180283, 0.08247156062791616, 0.7338493965590681]
-        assert rl.beta.rvs(0.5, 0.5, random_state = 123).to_list() == [0.9378493373220834]
-        assert rl.beta.rvs(2, 5, 1, 2, random_state = 123).to_list() == [1.9329099294702767]
-
-    def test_pdf(self):
-        assert rl.beta.pdf(0.5, 2, 3) == 1.5
-        assert rl.beta.pdf(0.25, 0.5, 0.5) == 0.7351051938957227
-        assert rl.beta.pdf(1.5, 2.0, 3.0, 1.0, 2.0) == 0.84375
-
-    def test_cdf(self):
-        assert rl.beta.cdf(0.5, 2, 3) == 0.6875
-        assert rl.beta.cdf(0.25, 0.5, 0.5) == 0.33333333333333326
-        assert rl.beta.cdf(1.5, 2.0, 3.0, 1.0, 2.0) == 0.26171875000000006
-
-    def test_sf(self):
-        assert rl.beta.sf(0.5, 2, 3) == 0.3125
-        assert rl.beta.sf(0.25, 0.5, 0.5) == 0.6666666666666667
-        assert rl.beta.sf(1.5, 2.0, 3.0, 1.0, 2.0) == 0.73828125
-
-    def test_ppf(self):
-        assert rl.beta.ppf(0.5, 2, 3) == 0.38572756813238956
-        assert rl.beta.ppf(0.95, 0.5, 0.5) == 0.9938441702975689
-        assert rl.beta.ppf(0.5, 2.0, 3.0, 1.0, 2.0) == 1.771455136264779
-
-    def test_isf(self):
-        assert rl.beta.isf(0.05, 2, 3) == 0.7513953742698185
-        assert rl.beta.isf(1e-12, 2, 3) == 0.9999370029553327
-        assert rl.beta.isf(0.5, 2.0, 3.0, 1.0, 2.0) == 1.771455136264779
-
-    def test_median(self):
-        assert rl.beta.median(2.0, 3.0) == 0.38572756813238956
-        assert rl.beta.median(0.5, 0.5) == 0.5
-        assert rl.beta.median(2.0, 3.0, 1.0, 2.0) == 1.771455136264779
-
-    def test_mean(self):
-        assert rl.beta.mean(2.0, 3.0) == 0.4
-        assert rl.beta.mean(0.5, 0.5) == 0.5
-        assert rl.beta.mean(2.0, 3.0, 1.0, 2.0) == 1.8
-
-    def test_var(self):
-        assert rl.beta.var(2.0, 3.0) == 0.04
-        assert rl.beta.var(0.5, 0.5) == 0.125
-        assert rl.beta.var(2.0, 3.0, 1.0, 2.0) == 0.16
-
-    def test_std(self):
-        assert rl.beta.std(2.0, 3.0) == 0.2
-        assert rl.beta.std(0.5, 0.5) == 0.3535533905932738
-        assert rl.beta.std(2.0, 3.0, 1.0, 2.0) == 0.4
-
-    def test_interval(self):
-        assert rl.beta.interval(0.95, 2.0, 3.0) == (0.067585986488543, 0.8058795503167566)
-        assert rl.beta.interval(0.99, 0.5, 0.5, 2.0, 1.0) == (2.00006168375917, 2.99993831624083)
-        assert rl.beta.interval(0.90, 2.0, 3.0, 0.0, 2.0) == (0.19522292577282865, 1.502790748539637)
-
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT
 #-----------------------------------------------------------------------------#

@@ -142,7 +142,7 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # gamma
+/// # Gamma [gamma]
 /// Computes the Gamma function (`Γ(x)`) for real-valued input `x`, with an approximate precision of 16 decimal digits.
 /// The implementation is derived from "*An Analysis of the Lanczos Gamma Approximation*", Glendon Ralph Pugh, 2004 p. 116.
 ///

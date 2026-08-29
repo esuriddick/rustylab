@@ -602,7 +602,7 @@ pub fn interval(confidence: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFRes
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # rvs
+/// # Random Variates [rvs]
 /// Generates random variates from the beta distribution with shape parameters `a` and
 /// `b`, shifted by `loc` and scaled by `scale`.
 ///
@@ -731,6 +731,19 @@ pub fn interval(confidence: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFRes
 /// Because the index rides along with the row, grouping order stops mattering entirely.
 /// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
 /// the ungrouped one.
+/// 
+/// ## Expression
+/// Each draw is keyed by `index` - by default the row's position in the frame - so the
+/// result is identical under the in-memory and streaming engines and stable under
+/// slicing. It is *not* equal to `stats.beta.rvs` with the same `random_state`: the
+/// eager form walks a sequential stream instead.
+///
+/// Inside `group_by(...).agg(...)` the default index restarts at 0 for each group; pass
+/// a global id (`with_row_index()` before grouping) as `index` there.
+///
+/// With `random_state=None`, two identical `rvs` expressions in one query are the same
+/// node and may be collapsed by common-subexpression elimination; give them different
+/// `random_state` values to get independent columns.
 ///
 /// ## References
 /// * [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)
@@ -742,7 +755,7 @@ pub fn rvs_py(py: Python<'_>, a: f64, b: f64, loc: f64, scale: f64, size: usize,
     return Ok(vec_to_pyseries("beta", result));
 }
 
-/// # pdf
+/// # Probability Density Function [pdf]
 /// Computes the Probability Density Function (PDF) of the beta distribution,
 /// parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
 ///
@@ -794,7 +807,7 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f6
     broadcast5(py, x, a, b, loc, scale, pdf)
 }
 
-/// # cdf
+/// # Cumulative Distribution Function [cdf]
 /// Computes the Cumulative Distribution Function (CDF) of the beta distribution,
 /// parameterized by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
 ///
@@ -843,7 +856,7 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f6
     broadcast5(py, x, a, b, loc, scale, cdf)
 }
 
-/// # sf
+/// # Survival Function [sf]
 /// Computes the Survival Function (SF) of the beta distribution, parameterized by the
 /// shapes (`a`, `b`), location (`loc`), and scale (`scale`).
 ///
@@ -894,7 +907,7 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64
     broadcast5(py, x, a, b, loc, scale, sf)
 }
 
-/// # ppf
+/// # Percent-Point Function [ppf]
 /// Computes the Percent-Point Function (PPF), i.e. the inverse of the CDF (quantile
 /// function), of the beta distribution, parameterized by the shapes (`a`, `b`), location
 /// (`loc`), and scale (`scale`).
@@ -948,7 +961,7 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f6
     broadcast5(py, q, a, b, loc, scale, ppf)
 }
 
-/// # isf
+/// # Inverse Survival Function [isf]
 /// Computes the Inverse Survival Function (ISF) of the beta distribution, parameterized
 /// by the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
 ///
@@ -1001,7 +1014,7 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f6
     broadcast5(py, q, a, b, loc, scale, isf)
 }
 
-/// # median
+/// # Median [median]
 /// Computes the median of the beta distribution, parameterized by the shapes (`a`, `b`),
 /// location (`loc`), and scale (`scale`).
 ///
@@ -1052,7 +1065,7 @@ pub fn median_py(py: Python<'_>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64>, scale:
     broadcast4(py, a, b, loc, scale, median)
 }
 
-/// # mean
+/// # Mean [mean]
 /// Computes the mean of the beta distribution, parameterized by the shapes (`a`, `b`),
 /// location (`loc`), and scale (`scale`).
 ///
@@ -1099,7 +1112,7 @@ pub fn mean_py(py: Python<'_>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64>, scale: A
     broadcast4(py, a, b, loc, scale, mean)
 }
 
-/// # var
+/// # Variance [var]
 /// Computes the variance of the beta distribution, parameterized by the shapes (`a`,
 /// `b`), location (`loc`), and scale (`scale`).
 ///
@@ -1145,7 +1158,7 @@ pub fn var_py(py: Python<'_>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64>, scale: Ar
     broadcast4(py, a, b, loc, scale, var)
 }
 
-/// # std
+/// # Standard Deviation [std]
 /// Computes the standard deviation of the beta distribution, parameterized by the shapes
 /// (`a`, `b`), location (`loc`), and scale (`scale`).
 ///
@@ -1192,7 +1205,7 @@ pub fn std_py(py: Python<'_>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64>, scale: Ar
     broadcast4(py, a, b, loc, scale, std)
 }
 
-/// # interval
+/// # Confidence Interval [interval]
 /// Computes the central confidence interval of the beta distribution, parameterized by
 /// the shapes (`a`, `b`), location (`loc`), and scale (`scale`).
 ///
@@ -1232,6 +1245,9 @@ pub fn std_py(py: Python<'_>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// >>> beta.interval(0.90, 2.0, 3.0, 0.0, 2.0)
 /// (0.19522292577282865, 1.502790748539637)
 /// ```
+/// 
+/// ## Expression
+/// A struct column with fields `lower` and `upper`.
 ///
 /// ## References
 /// * [Beta Distribution](https://en.wikipedia.org/wiki/Beta_distribution)

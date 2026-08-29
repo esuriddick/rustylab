@@ -2557,7 +2557,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # betainc
+/// # Incomplete Beta [betainc]
 /// Calculates the value of the (non-)regularized incomplete beta function, which is a generalization of
 /// the Beta function, using the algorithm described in "*Algorithm 708: Significant Digit Computation of
 /// the Incomplete Beta Function Ratios*" by Armido R. Didonato and Alfred H. Morris, Jr.

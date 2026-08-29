@@ -17,65 +17,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestGammaExamples:
-    def test_rvs(self):
-        assert rl.gamma.rvs(2.0, 0.0, 1.0, 5, 123).to_list() == [5.413095188277962, 2.63790245775032, 0.6304136917981381, 1.8977294387504955, 3.156351488722945]
-        assert rl.gamma.rvs(1.0, random_state = 123).to_list() == [0.9431259821128833]
-        assert rl.gamma.rvs(3.0, 0.0, 2.0, random_state = 123).to_list() == [14.02255661278178]
-
-    def test_pdf(self):
-        assert rl.gamma.pdf(1.0, 2.0) == 0.36787944117144233
-        assert rl.gamma.pdf(3.0, 4.0) == 0.22404180765538775
-        assert rl.gamma.pdf(5.0, 3.0, 1.0, 2.0) == 0.1353352832366127
- 
-    def test_cdf(self):
-        assert rl.gamma.cdf(1.0, 2.0) == 0.26424111765711533
-        assert rl.gamma.cdf(3.0, 4.0) == 0.3527681112177687
-        assert rl.gamma.cdf(5.0, 3.0, 1.0, 2.0) == 0.3233235838169365
- 
-    def test_sf(self):
-        assert rl.gamma.sf(1.0, 2.0) == 0.7357588823428846
-        assert rl.gamma.sf(3.0, 4.0) == 0.6472318887822313
-        assert rl.gamma.sf(5.0, 3.0, 1.0, 2.0) == 0.6766764161830635
- 
-    def test_ppf(self):
-        assert rl.gamma.ppf(0.5, 2.0) == 1.6783469900166608
-        assert rl.gamma.ppf(0.95, 4.0) == 7.753656527932725
-        assert rl.gamma.ppf(0.5, 3.0, 1.0, 2.0) == 6.348120627447122
- 
-    def test_isf(self):
-        assert rl.gamma.isf(0.05, 4.0) == 7.753656527932727
-        assert rl.gamma.isf(1e-12, 3.0) == 34.05237419007569
-        assert rl.gamma.isf(0.5, 3.0, 1.0, 2.0) == 6.348120627447122
- 
-    def test_median(self):
-        assert rl.gamma.median(2.0) == 1.6783469900166608
-        assert rl.gamma.median(4.0) == 3.672060748850897
-        assert rl.gamma.median(3.0, 1.0, 2.0) == 6.348120627447122
- 
-    def test_mean(self):
-        assert rl.gamma.mean(2.0) == 2.0
-        assert rl.gamma.mean(4.0) == 4.0
-        assert rl.gamma.mean(3.0, 1.0, 2.0) == 7.0
- 
-    def test_var(self):
-        assert rl.gamma.var(2.0) == 2.0
-        assert rl.gamma.var(4.0) == 4.0
-        assert rl.gamma.var(3.0, 1.0, 2.0) == 12.0
- 
-    def test_std(self):
-        assert rl.gamma.std(2.0) == 1.4142135623730951
-        assert rl.gamma.std(4.0) == 2.0
-        assert rl.gamma.std(3.0, 1.0, 2.0) == 3.4641016151377544
- 
-    def test_interval(self):
-        assert rl.gamma.interval(0.95, 4.0) == (1.089865373626325, 8.767273069742325)
-        assert rl.gamma.interval(0.99, 10.0, 2.0, 1.0) == (5.716922131467118, 21.998423156469322)
-        assert rl.gamma.interval(0.90, 3.0, 0.0, 2.0) == (1.6353828943279065, 12.59158724374398)
-
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT
 #-----------------------------------------------------------------------------#

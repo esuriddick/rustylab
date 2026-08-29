@@ -343,7 +343,7 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # rvs
+/// # Random Variates [rvs]
 /// Generates random variates from the exponential distribution with rate parameter `1/scale`,
 /// shifted by `loc`.
 ///
@@ -466,6 +466,19 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// Because the index rides along with the row, grouping order stops mattering entirely.
 /// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
 /// the ungrouped one.
+/// 
+/// ## Expression
+/// Each draw is keyed by `index` - by default the row's position in the frame - so the
+/// result is identical under the in-memory and streaming engines and stable under
+/// slicing. It is *not* equal to `stats.expon.rvs` with the same `random_state`: the
+/// eager form walks a sequential stream instead.
+///
+/// Inside `group_by(...).agg(...)` the default index restarts at 0 for each group; pass
+/// a global id (`with_row_index()` before grouping) as `index` there.
+///
+/// With `random_state=None`, two identical `rvs` expressions in one query are the same
+/// node and may be collapsed by common-subexpression elimination; give them different
+/// `random_state` values to get independent columns.
 ///
 /// ## References
 /// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)
@@ -481,7 +494,7 @@ pub fn rvs_py(py: Python<'_>, loc: f64, scale: f64, size: usize, random_state: O
     return Ok(vec_to_pyseries("expon", result));
 }
 
-/// # pdf
+/// # Probability Density Function [pdf]
 /// Computes the Probability Density Function (PDF) of the exponential distribution,
 /// parameterized by location (`loc`) and scale (`scale`).
 ///
@@ -530,7 +543,7 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
     broadcast3(py, x, loc, scale, pdf)
 }
 
-/// # cdf
+/// # Cumulative Distribution Function [cdf]
 /// Computes the Cumulative Distribution Function (CDF) of the exponential distribution,
 /// parameterized by location (`loc`) and scale (`scale`).
 ///
@@ -576,7 +589,7 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
     broadcast3(py, x, loc, scale, cdf)
 }
 
-/// # sf
+/// # Survival Function [sf]
 /// Computes the Survival Function (SF) of the exponential distribution,
 /// parameterized by location (`loc`) and scale (`scale`).
 ///
@@ -623,7 +636,7 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyR
     broadcast3(py, x, loc, scale, sf)
 }
 
-/// # ppf
+/// # Percent-Point Function [ppf]
 /// Computes the Percent-Point Function (PPF), i.e. the inverse of the CDF (quantile function),
 /// of the exponential distribution, parameterized by location (`loc`) and scale (`scale`).
 ///
@@ -670,7 +683,7 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
     broadcast3(py, q, loc, scale, ppf)
 }
 
-/// # isf
+/// # Inverse Survival Function [isf]
 /// Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival Function (SF),
 /// of the exponential distribution, parameterized by location (`loc`) and scale (`scale`).
 ///
@@ -717,7 +730,7 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
     broadcast3(py, q, loc, scale, isf)
 }
 
-/// # median
+/// # Median [median]
 /// Computes the median of the exponential distribution,
 /// parameterized by location (`loc`) and scale (`scale`).
 ///
@@ -762,7 +775,7 @@ pub fn median_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<
     broadcast2(py, loc, scale, median)
 }
 
-/// # mean
+/// # Mean [mean]
 /// Computes the mean of the exponential distribution,
 /// parameterized by location (`loc`) and scale (`scale`).
 ///
@@ -806,7 +819,7 @@ pub fn mean_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<Py
     broadcast2(py, loc, scale, mean)
 }
 
-/// # var
+/// # Variance [var]
 /// Computes the variance of the exponential distribution,
 /// parameterized by location (`loc`) and scale (`scale`).
 ///
@@ -849,7 +862,7 @@ pub fn var_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
     broadcast2(py, loc, scale, var)
 }
 
-/// # std
+/// # Standard Deviation [std]
 /// Computes the standard deviation of the exponential distribution,
 /// parameterized by location (`loc`) and scale (`scale`).
 ///
@@ -893,7 +906,7 @@ pub fn std_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
     broadcast2(py, loc, scale, std)
 }
 
-/// # interval
+/// # Confidence Interval [interval]
 /// Computes the confidence interval of the exponential distribution,
 /// parameterized by location (`loc`) and scale (`scale`).
 ///
@@ -931,6 +944,9 @@ pub fn std_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
 /// >>> expon.interval(0.9, 2.5, 4.0)
 /// (2.705173177550202, 14.482929094215965)
 /// ```
+/// 
+/// ## Expression
+/// A struct column with fields `lower` and `upper`.
 ///
 /// ## References
 /// * [Exponential Distribution](https://en.wikipedia.org/wiki/Exponential_distribution)

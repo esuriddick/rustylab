@@ -561,7 +561,7 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # rvs
+/// # Random Variates [rvs]
 /// Generates random variates from the Poisson distribution, optionally shifted
 /// by a location parameter `loc`.
 /// 
@@ -682,6 +682,19 @@ pub fn interval(confidence: f64, mu: f64, loc: i64) -> PMFResult<(f64, f64)> {
 /// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
 /// the ungrouped one.
 /// 
+/// ## Expression
+/// Each draw is keyed by `index` - by default the row's position in the frame - so the
+/// result is identical under the in-memory and streaming engines and stable under
+/// slicing. It is *not* equal to `stats.poisson.rvs` with the same `random_state`: the
+/// eager form walks a sequential stream instead.
+///
+/// Inside `group_by(...).agg(...)` the default index restarts at 0 for each group; pass
+/// a global id (`with_row_index()` before grouping) as `index` there.
+///
+/// With `random_state=None`, two identical `rvs` expressions in one query are the same
+/// node and may be collapsed by common-subexpression elimination; give them different
+/// `random_state` values to get independent columns.
+/// 
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)
 /// * [Computer Generation of Poisson Deviates from Modified Normal Distributions](https://doi.org/10.1145/355993.355997)
@@ -696,7 +709,7 @@ pub fn rvs_py(py: Python<'_>, mu: f64, loc: i64, size: usize, random_state: Opti
     return Ok(vec_to_pyseries("poisson", result));
 }
 
-/// # pmf
+/// # Probability Mass Function [pmf]
 /// Computes the Probability Mass Function (PMF) of the Poisson distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -744,7 +757,7 @@ pub fn pmf_py(py: Python<'_>, k: Arg<i64>, mu: Arg<f64>, loc: Arg<i64>) -> PyRes
     broadcast3(py, k, mu, loc, pmf)
 }
 
-/// # cdf
+/// # Cumulative Distribution Function [cdf]
 /// Computes the Cumulative Distribution Function (CDF) of the Poisson distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -793,7 +806,7 @@ pub fn cdf_py(py: Python<'_>, k: Arg<i64>, mu: Arg<f64>, loc: Arg<i64>) -> PyRes
     broadcast3(py, k, mu, loc, cdf)
 }
 
-/// # sf
+/// # Survival Function [sf]
 /// Computes the Survival Function (SF) of the Poisson distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -842,7 +855,7 @@ pub fn sf_py(py: Python<'_>, k: Arg<i64>, mu: Arg<f64>, loc: Arg<i64>) -> PyResu
     broadcast3(py, k, mu, loc, sf)
 }
 
-/// # ppf
+/// # Percent-Point Function [ppf]
 /// Computes the Percentile-Point Function (PPF) of the Poisson distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -896,7 +909,7 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, mu: Arg<f64>, loc: Arg<i64>) -> PyRes
     broadcast3(py, q, mu, loc, ppf)
 }
 
-/// # isf
+/// # Inverse Survival Function [isf]
 /// Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival
 /// Function (SF), of the Poisson distribution, optionally shifted by a location
 /// parameter `loc`.
@@ -946,7 +959,7 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, mu: Arg<f64>, loc: Arg<i64>) -> PyRes
     broadcast3(py, q, mu, loc, isf)
 }
 
-/// # median
+/// # Median [median]
 /// Computes the median of a Poisson distribution with rate parameter `mu`,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -994,7 +1007,7 @@ pub fn median_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyA
     broadcast2(py, mu, loc, median)
 }
 
-/// # mean
+/// # Mean [mean]
 /// Computes the mean of a Poisson distribution with rate parameter `mu`,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -1038,7 +1051,7 @@ pub fn mean_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny
     broadcast2(py, mu, loc, mean)
 }
 
-/// # var
+/// # Variance [var]
 /// Computes the variance of a Poisson distribution with rate parameter `mu`.
 ///
 /// For a Poisson distribution with rate parameter `mu`, the variance is equal to the rate parameter.
@@ -1081,7 +1094,7 @@ pub fn var_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>
     broadcast2(py, mu, loc, var)
 }
 
-/// # std
+/// # Standard Deviation [std]
 /// Computes the standard deviation of a Poisson distribution with rate parameter `mu`.
 ///
 /// For a Poisson distribution with rate parameter `mu`, the standard deviation is equal to the square
@@ -1125,7 +1138,7 @@ pub fn std_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>
     broadcast2(py, mu, loc, std)
 }
 
-/// # interval
+/// # Confidence Interval [interval]
 /// Computes the confidence interval for a Poisson distribution with rate parameter `mu`,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -1162,6 +1175,9 @@ pub fn std_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>
 /// poisson.interval(0.27, 6.0)
 /// (5.0, 7.0)
 /// ```
+/// 
+/// ## Expression
+/// A struct column with fields `lower` and `upper`.
 ///
 /// ## References
 /// * [Poisson Distribution](https://en.wikipedia.org/wiki/Poisson_distribution)

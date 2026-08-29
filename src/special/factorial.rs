@@ -104,7 +104,7 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # factorial
+/// # Factorial [factorial]
 /// Computes the factorial of value `n`.
 ///
 /// ## Mathematical Definition

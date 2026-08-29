@@ -70,65 +70,6 @@ def oracle_isf(q, loc = 0.0, scale = 1.0):
         return mp.mpf(loc) + mp.mpf(scale)
     return _endpoint(q, loc, scale, "upper")
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestUniformExamples:
-    def test_rvs(self):
-        assert rl.uniform.rvs(0, 1, 5, 123).to_list() == [0.3894086463067822, 0.44891834729437935, 0.26909056452984315, 0.032355214530845534, 0.762437832486771]
-        assert rl.uniform.rvs(2.5, random_state = 123).to_list() == [2.8894086463067823]
-        assert rl.uniform.rvs(0, 2, random_state = 123).to_list() == [0.7788172926135644]
-
-    def test_pdf(self):
-        assert rl.uniform.pdf(0.5) == 1.0
-        assert rl.uniform.pdf(2.0, 0.0, 3.0) == 0.3333333333333333
-        assert rl.uniform.pdf(5.5, 2.5, 4.0) == 0.25
-
-    def test_cdf(self):
-        assert rl.uniform.cdf(0.5) == 0.5
-        assert rl.uniform.cdf(2.0, 0.0, 3.0) == 0.6666666666666666
-        assert rl.uniform.cdf(5.5, 2.5, 4.0) == 0.75
-
-    def test_sf(self):
-        assert rl.uniform.sf(0.5) == 0.5
-        assert rl.uniform.sf(2.0, 0.0, 3.0) == 0.3333333333333333
-        assert rl.uniform.sf(5.5, 2.5, 4.0) == 0.25
-
-    def test_ppf(self):
-        assert rl.uniform.ppf(0.5) == 0.5
-        assert rl.uniform.ppf(0.6666666666666666, 0.0, 3.0) == 2.0
-        assert rl.uniform.ppf(0.75, 2.5, 4.0) == 5.5
-
-    def test_isf(self):
-        assert rl.uniform.isf(0.5) == 0.5
-        assert rl.uniform.isf(0.33333333333333337, 0.0, 3.0) == 2.0
-        assert rl.uniform.isf(0.25, 2.5, 4.0) == 5.5
-
-    def test_median(self):
-        assert rl.uniform.median(0.0, 1.0) == 0.5
-        assert rl.uniform.median(0.0, 3.0) == 1.5
-        assert rl.uniform.median(2.5, 4.0) == 4.5
-
-    def test_mean(self):
-        assert rl.uniform.mean(0.0, 1.0) == 0.5
-        assert rl.uniform.mean(0.0, 3.0) == 1.5
-        assert rl.uniform.mean(2.5, 4.0) == 4.5
-
-    def test_var(self):
-        assert rl.uniform.var(0.0, 1.0) == 0.08333333333333333
-        assert rl.uniform.var(0.0, 3.0) == 0.75
-        assert rl.uniform.var(2.5, 4.0) == 1.3333333333333333
-
-    def test_std(self):
-        assert rl.uniform.std(0.0, 1.0) == 0.28867513459481287
-        assert rl.uniform.std(0.0, 3.0) == 0.8660254037844386
-        assert rl.uniform.std(2.5, 4.0) == 1.1547005383792515
-
-    def test_interval(self):
-        assert rl.uniform.interval(0.95, 0.0, 1.0) == (0.025000000000000022, 0.975)
-        assert rl.uniform.interval(0.99, 0.0, 3.0) == (0.015000000000000013, 2.985)
-        assert rl.uniform.interval(0.9, 2.5, 4.0) == (2.7, 6.3)
-
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT
 #-----------------------------------------------------------------------------#

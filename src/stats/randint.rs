@@ -311,7 +311,7 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # rvs
+/// # Random Variates [rvs]
 /// Generates random variates from the discrete uniform distribution, optionally
 /// shifted by a location parameter `loc`.
 /// 
@@ -433,6 +433,19 @@ pub fn interval(confidence: f64, low: i64, high: i64, loc: i64) -> PMFResult<(i6
 /// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
 /// the ungrouped one.
 /// 
+/// ## Expression
+/// Each draw is keyed by `index` - by default the row's position in the frame - so the
+/// result is identical under the in-memory and streaming engines and stable under
+/// slicing. It is *not* equal to `stats.randint.rvs` with the same `random_state`: the
+/// eager form walks a sequential stream instead.
+///
+/// Inside `group_by(...).agg(...)` the default index restarts at 0 for each group; pass
+/// a global id (`with_row_index()` before grouping) as `index` there.
+///
+/// With `random_state=None`, two identical `rvs` expressions in one query are the same
+/// node and may be collapsed by common-subexpression elimination; give them different
+/// `random_state` values to get independent columns.
+/// 
 /// ## References
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)
 #[pyfunction(name = "rvs")]
@@ -442,7 +455,7 @@ pub fn rvs_py(py: Python<'_>, low: i64, high: i64, loc: i64, size: usize, random
     return Ok(vec_to_pyseries("randint", result));
 }
 
-/// # pmf
+/// # Probability Mass Function [pmf]
 /// Computes the Probability Mass Function (PMF) of the discrete uniform
 /// distribution over the integer interval `[low, high]`, optionally shifted
 /// by a location parameter `loc`.
@@ -492,7 +505,7 @@ pub fn pmf_py(py: Python<'_>, k: Arg<i64>, low: Arg<i64>, high: Arg<i64>, loc: A
     broadcast4(py, k, low, high, loc, pmf)
 }
 
-/// # cdf
+/// # Cumulative Distribution Function [cdf]
 /// Computes the Cumulative Distribution Function (CDF) of a discrete uniform
 /// distribution over the integer interval `[low, high]`, optionally shifted by
 /// a location parameter `loc`.
@@ -546,7 +559,7 @@ pub fn cdf_py(py: Python<'_>, k: Arg<i64>, low: Arg<i64>, high: Arg<i64>, loc: A
     broadcast4(py, k, low, high, loc, cdf)
 }
 
-/// # sf
+/// # Survival Function [sf]
 /// Computes the Survival Function (SF) of the discrete uniform distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -598,7 +611,7 @@ pub fn sf_py(py: Python<'_>, k: Arg<i64>, low: Arg<i64>, high: Arg<i64>, loc: Ar
 }
 
 
-/// # ppf
+/// # Percent-Point Function [ppf]
 /// Computes the Percent‑Point Function (PPF), also known as the quantile
 /// function or inverse Cumulative Distribution Function (CDF), of the
 /// discrete uniform distribution, optionally shifted by a location
@@ -650,7 +663,7 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, low: Arg<i64>, high: Arg<i64>, loc: A
     broadcast4(py, q, low, high, loc, ppf)
 }
 
-/// # isf
+/// # Inverse Survival Function [isf]
 /// Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival
 /// Function (SF), of the discrete uniform (randint) distribution, optionally shifted
 /// by a location parameter `loc`.
@@ -701,7 +714,7 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, low: Arg<i64>, high: Arg<i64>, loc: A
 }
 
 
-/// # median
+/// # Median [median]
 /// Computes the median of a discrete uniform distribution defined on the closed
 /// integer interval `[low, high]`, optionally shifted by a location parameter `loc`.
 ///
@@ -752,7 +765,7 @@ pub fn median_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -
 }
 
 
-/// # mean
+/// # Mean [mean]
 /// Computes the mean of a discrete uniform distribution on the integer interval
 /// `[low, high]`, optionally shifted by a location parameter `loc`.
 ///
@@ -800,7 +813,7 @@ pub fn mean_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> 
     broadcast3(py, low, high, loc, mean)
 }
 
-/// # var
+/// # Variance [var]
 /// Computes the variance of a discrete uniform distribution on the integer
 /// interval `[low, high]`, optionally shifted by a location parameter `loc`.
 ///
@@ -849,7 +862,7 @@ pub fn var_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> P
     broadcast3(py, low, high, loc, var)
 }
 
-/// # std
+/// # Standard Deviation [std]
 /// Computes the standard deviation of a discrete uniform distribution on the
 /// integer interval `[low, high]`, optionally shifted by a location parameter `loc`.
 ///
@@ -898,7 +911,7 @@ pub fn std_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> P
     broadcast3(py, low, high, loc, std)
 }
 
-/// # interval
+/// # Confidence Interval [interval]
 /// Computes the central confidence interval for a discrete uniform distribution.
 ///
 /// For a discrete uniform distribution supported on the integers `[low, high]`,
@@ -939,6 +952,9 @@ pub fn std_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> P
 /// >>> randint.interval(0.80, 0, 3, 5)
 /// (5, 8)
 /// ```
+/// 
+/// ## Expression
+/// A struct column with fields `lower` and `upper`.
 ///
 /// ## References
 /// * [Discrete Uniform Distribution](https://en.wikipedia.org/wiki/Discrete_uniform_distribution)

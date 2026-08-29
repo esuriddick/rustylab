@@ -1,0 +1,1 @@
+{{< include ./_generated/stats/chi2.qmd >}}

@@ -45,12 +45,40 @@ impl RootFlag {
     }
 }
 
+/// # Root-Finding Result [RootResults]
 /// The outcome of a root-finding run.
 ///
+/// ## Description
 /// Shared by every solver in `crate::optimize`, mirroring SciPy where a single
 /// `RootResults` is returned by `newton`, `brentq`, `bisect`, `ridder` and
 /// `toms748`. `frozen` because the result is a snapshot: nothing on the Python
 /// side has any business mutating it.
+///
+/// ## Methods
+/// * `root` — The root that was found.
+/// * `iterations` — Number of iterations taken.
+/// * `function_calls` — Number of evaluations of `func`.
+/// * `converged` — Whether the run met its tolerance.
+/// * `flag` — Termination reason, using SciPy's strings.
+/// * `method` — Which algorithm produced the result.
+///
+/// ## Returns
+/// A frozen result object; every field is read-only.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.optimize import newton
+///
+/// >>> root, info = newton(lambda x: x**3 - 1, 1.5, maxiter=2,
+/// ...                     full_output=True, disp=False)
+/// >>> info.converged
+/// False
+/// >>> info.method
+/// 'secant'
+/// ```
+///
+/// ## References
+/// * [scipy.optimize.RootResults](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.RootResults.html)
 #[pyclass(
     name = "RootResults",
     module = "rustylab.optimize",

@@ -47,7 +47,7 @@ pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # betaincc
+/// # Complemented Incomplete Beta [betaincc]
 /// Calculates the value of the (non-)regularized complemented incomplete beta function
 /// using the symmetry identity:
 /// 

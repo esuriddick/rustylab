@@ -1,5 +1,6 @@
 project:
   output-dir: ../../rustylab.wiki
+  pre-render: python _tools/gen.py
 
 format:
   gfm:

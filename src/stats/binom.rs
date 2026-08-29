@@ -693,7 +693,7 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # rvs
+/// # Random Variates [rvs]
 /// Generates random variates from the Binomial distribution, optionally shifted
 /// by a location parameter `loc`.
 /// 
@@ -821,6 +821,19 @@ pub fn interval(confidence: f64, n: u64, p: f64, loc: i64) -> PMFResult<(i64, i6
 /// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
 /// the ungrouped one.
 /// 
+/// ## Expression
+/// Each draw is keyed by `index` - by default the row's position in the frame - so the
+/// result is identical under the in-memory and streaming engines and stable under
+/// slicing. It is *not* equal to `stats.binom.rvs` with the same `random_state`: the
+/// eager form walks a sequential stream instead.
+///
+/// Inside `group_by(...).agg(...)` the default index restarts at 0 for each group; pass
+/// a global id (`with_row_index()` before grouping) as `index` there.
+///
+/// With `random_state=None`, two identical `rvs` expressions in one query are the same
+/// node and may be collapsed by common-subexpression elimination; give them different
+/// `random_state` values to get independent columns.
+/// 
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)
 /// * [Binomial random variate generation](https://doi.org/10.1145/42372.42381)
@@ -832,7 +845,7 @@ pub fn rvs_py(py: Python<'_>, n: u64, p: f64, loc: i64, size: usize, random_stat
     return Ok(vec_to_pyseries("binom", result));
 }
 
-/// # pmf
+/// # Probability Mass Function [pmf]
 /// Computes the Probability Mass Function (PMF) of the Binomial distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -883,7 +896,7 @@ pub fn pmf_py(py: Python<'_>, k: Arg<i64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i6
     broadcast4(py, k, n, p, loc, pmf)
 }
 
-/// # cdf
+/// # Cumulative Distribution Function [cdf]
 /// Computes the Cumulative Distribution Function (CDF) of the Binomial distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -937,7 +950,7 @@ pub fn cdf_py(py: Python<'_>, k: Arg<i64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i6
     broadcast4(py, k, n, p, loc, cdf)
 }
 
-/// # sf
+/// # Survival Function [sf]
 /// Computes the Survival Function (SF) of the Binomial distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
@@ -992,7 +1005,7 @@ pub fn sf_py(py: Python<'_>, k: Arg<i64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64
     broadcast4(py, k, n, p, loc, sf)
 }
 
-/// # ppf
+/// # Percent-Point Function [ppf]
 /// Computes the Percent‑Point Function (PPF), also known as the quantile
 /// function or inverse Cumulative Distribution Function (CDF), of the Binomial distribution,
 /// optionally shifted by a location parameter `loc`.
@@ -1042,7 +1055,7 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i6
     broadcast4(py, q, n, p, loc, ppf)
 }
 
-/// # isf
+/// # Inverse Survival Function [isf]
 /// Computes the Inverse Survival Function (ISF), i.e. the inverse of the Survival
 /// Function (SF), of the Binomial distribution, optionally shifted by a location
 /// parameter `loc`.
@@ -1092,7 +1105,7 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i6
     broadcast4(py, q, n, p, loc, isf)
 }
 
-/// # median
+/// # Median [median]
 /// Computes the median of the Binomial distribution, optionally shifted by a location
 /// parameter `loc`.
 ///
@@ -1146,7 +1159,7 @@ pub fn median_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyR
     broadcast3(py, n, p, loc, median)
 }
 
-/// # mean
+/// # Mean [mean]
 /// Computes the mean of the Binomial distribution, optionally shifted by a location
 /// parameter `loc`.
 ///
@@ -1192,7 +1205,7 @@ pub fn mean_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyRes
     broadcast3(py, n, p, loc, mean)
 }
 
-/// # var
+/// # Variance [var]
 /// Computes the variance of the Binomial distribution.
 ///
 /// For a Binomial(`n`, `p`) distribution, the variance is given by the classical
@@ -1239,7 +1252,7 @@ pub fn var_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
     broadcast3(py, n, p, loc, var)
 }
 
-/// # std
+/// # Standard Deviation [std]
 /// Computes the standard deviation of the Binomial distribution.
 ///
 /// For a Binomial(`n`, `p`) distribution, the standard deviation is given by the classical
@@ -1286,7 +1299,7 @@ pub fn std_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
     broadcast3(py, n, p, loc, std)
 }
 
-/// # interval
+/// # Confidence Interval [interval]
 /// Computes the central confidence interval for the Binomial distribution.
 ///
 /// Given a confidence level `confidence`, total number of trials `n`,
@@ -1328,6 +1341,9 @@ pub fn std_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
 /// >>> binom.interval(0.80, 5, 0.5)
 /// (1, 4)
 /// ```
+/// 
+/// ## Expression
+/// A struct column with fields `lower` and `upper`.
 ///
 /// ## References
 /// * [Binomial Distribution](https://en.wikipedia.org/wiki/Binomial_distribution)

@@ -34,28 +34,6 @@ def row(res, i = 0, ci = False):
     return [res[name][i] for name in names]
 
 #-----------------------------------------------------------------------------#
-# ---- EXAMPLES
-#-----------------------------------------------------------------------------#
-class TestTtest1sampExamples:
-    def test_ttest_1samp(self):
-        a = [5.1, 4.9, 6.2, 5.7, 5.5, 5.0, 6.1, 5.8]
-        res = rl.ttest_1samp(a, 5.0)
-        assert res["statistic"][0] == 3.0503797597427855
-        assert res["pvalue"][0] == 0.01857328017094351
-        assert res["df"][0] == 7.0
-        res = rl.ttest_1samp(a, 5.0, confidence_level = 0.95)
-        assert (res["ci_lower"][0], res["ci_upper"][0]) == (5.120835310571857, 5.954164689428143)
-        assert rl.ttest_1samp(a, 5.0, alternative = "greater")["pvalue"][0] == 0.009286640085471755
-        assert rl.ttest_1samp(a, 5.0, alternative = "less", confidence_level = 0.95)["ci_upper"][0] == 5.8713390890456685
-        b = [5.1, 4.9, float("nan"), 5.7, 6.0]
-        assert math.isnan(rl.ttest_1samp(b, 5.0)["statistic"][0])
-        assert rl.ttest_1samp(b, 5.0, nan_policy = "omit")["statistic"][0] == 1.6590301240125065
-        lf = pl.LazyFrame({"height": a, "weight": [x * 2.0 for x in a]})
-        res = rl.ttest_1samp(lf, [5.0, 11.0])
-        assert res["column"].to_list() == ["height", "weight"]
-        assert res["statistic"].to_list() == [3.0503797597427855, 0.2128171925401942]
-
-#-----------------------------------------------------------------------------#
 # ---- POLARS CONTRACT
 #-----------------------------------------------------------------------------#
 class TestTtest1sampPolarsContract:

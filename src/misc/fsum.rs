@@ -467,7 +467,7 @@ fn extend_state_iter(
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # fsum
+/// # Floating-point Sum [fsum]
 /// Computes the exact floating-point sum of an iterable of values.
 ///
 /// ## Mathematical Definition
@@ -477,18 +477,18 @@ fn extend_state_iter(
 /// ![fsum](https://latex.codecogs.com/svg.image?%5Ctext%7Bfsum%7D(x_1,%5Cldots,x_n)=%5Ctext%7Bround%7D%5C!%5Cleft(%5Csum_%7Bi=1%7D%5E%7Bn%7Dx_i%5Cright))
 ///
 /// ## Arguments
-/// * `iter` — An iterable of `f64` values. A `pl.Series` reduces to a float; a
+/// * `iterable` — An iterable of `f64` values. A `pl.Series` reduces to a float; a
 ///   `pl.DataFrame` reduces to a one-row frame; a `pl.LazyFrame` is consumed in
 ///   batches under the streaming engine, so it is never materialised whole.
 /// 
+/// ## Returns
+/// The correctly-rounded sum of all input values.
+///
 /// ## Notes
 /// The Polars expression form, `expr.misc.fsum`, is a whole-column reduction: Polars
 /// buffers the column before calling it, under the in-memory and the streaming engine
 /// alike. Use `Fsum` with `LazyFrame.collect_batches` when the column does not fit.
 /// 
-/// ## Returns
-/// The correctly-rounded sum of all input values.
-///
 /// ## Examples
 /// ```
 /// >>> import polars as pl
@@ -546,7 +546,7 @@ pub fn fsum_py(py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<Py<PyAny
     Ok(value.into_pyobject(py)?.into_any().unbind())
 }
 
-/// # Fsum
+/// # Exact Streaming Sum [Fsum]
 /// A resumable exact sum: feed it a stream in pieces, read the total at any point.
 ///
 /// ## Description

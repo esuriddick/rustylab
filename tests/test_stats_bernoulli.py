@@ -16,65 +16,6 @@ default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
 # --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestBernoulliExamples:
-    def test_rvs(self):
-        assert rl.bernoulli.rvs(0.3, 0, 5, 123).to_list() == [0, 0, 1, 1, 0]
-        assert rl.bernoulli.rvs(1.0, 5, 3).to_list() == [6, 6, 6]
-        assert rl.bernoulli.rvs(0.0, -2, 4).to_list() == [-2, -2, -2, -2]
-
-    def test_pmf(self):
-        assert rl.bernoulli.pmf(0, 0.3, 0) == 0.7
-        assert rl.bernoulli.pmf(1, 0.3, 0) == 0.3
-        assert rl.bernoulli.pmf(5, 0.8, 5) == 0.19999999999999996
-
-    def test_cdf(self):
-        assert rl.bernoulli.cdf(0, 0.3) == 0.7
-        assert rl.bernoulli.cdf(-1, 0.3) == 0.0
-        assert rl.bernoulli.cdf(5, 0.3, 5) == 0.7
-
-    def test_sf(self):
-        assert rl.bernoulli.sf(-1, 0.3) == 1.0
-        assert rl.bernoulli.sf(0, 0.3) == 0.3
-        assert rl.bernoulli.sf(1, 0.3) == 0.0
-
-    def test_ppf(self):
-        assert rl.bernoulli.ppf(0.2, 0.3) == 0
-        assert rl.bernoulli.ppf(0.8, 0.3) == 1
-        assert rl.bernoulli.ppf(0.5, 0.7, loc = 5) == 6
-        
-    def test_isf(self):
-        assert rl.bernoulli.isf(0.2, 0.3) == 1
-        assert rl.bernoulli.isf(0.8, 0.3) == 0
-        assert rl.bernoulli.isf(0.5, 0.7, loc = 5) == 6
-
-    def test_median(self):
-        assert rl.bernoulli.median(0.25) == 0
-        assert rl.bernoulli.median(0.75) == 1
-        assert rl.bernoulli.median(0.75, 10) == 11
-
-    def test_mean(self):
-        assert rl.bernoulli.mean(0.0) == 0.0
-        assert rl.bernoulli.mean(0.7) == 0.7
-        assert rl.bernoulli.mean(0.7, loc = 2) == 2.7
-
-    def test_var(self):
-        assert rl.bernoulli.var(0.5) == 0.25
-        assert rl.bernoulli.var(0.8) == 0.15999999999999998
-        assert rl.bernoulli.var(0.8, loc = 3) == 0.15999999999999998
-
-    def test_std(self):
-        assert rl.bernoulli.std(0.5) == 0.5
-        assert rl.bernoulli.std(0.75) == 0.4330127018922193
-        assert rl.bernoulli.std(0.75, loc = 3) == 0.4330127018922193
-
-    def test_interval(self):
-        assert rl.bernoulli.interval(0.95, 0.1) == (0, 1)
-        assert rl.bernoulli.interval(0.90, 0.75) == (0, 1)
-        assert rl.bernoulli.interval(0.80, 0.5, 5) == (5, 6)
-
-# --------------------------------------------------------------------------- #
 # ---- POLARS CONFIGURATION
 # --------------------------------------------------------------------------- #
 class TestBernoulliPolarsContract:

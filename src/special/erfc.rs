@@ -230,7 +230,7 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # erfc
+/// # Complementary Error Function [erfc]
 /// Computes the complementary Error function.
 ///
 /// ## Mathematical Definition

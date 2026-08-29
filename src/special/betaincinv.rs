@@ -306,7 +306,7 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # betaincinv
+/// # Inverse of the Regularized Incomplete Beta [betaincinv]
 /// Calculates the inverse of the regularized incomplete beta function (i.e., the value `x`
 /// for which `betainc(a, b, x) == y`). The root is obtained with a safeguarded Halley
 /// iteration (Halley/Newton steps bracketed by geometric/arithmetic bisection over

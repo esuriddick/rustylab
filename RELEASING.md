@@ -147,21 +147,24 @@ jupyter nbconvert --to markdown *.ipynb
 git clone https://codeberg.org/esuriddick/rustylab.wiki.git
 ```
 
-2. Navigate to the `docs` folder inside the `rustylab` repository:
+2. Navigate to the root of the `rustylab` repository and activate the **Development** environment. The wiki is generated from the doc comments compiled into the installed extension, so it must be the current build - not the benchmarking environment left active by Step 4:
 
 ```bash
-cd  (...)/rustylab/docs # Example
+cd (...)/rustylab # Example
+source .venv/bin/activate # Linux / macOS
+.\.venv\Scripts\activate  # Windows
+maturin develop --release --strip
 ```
 
-3. Render the `*.qmd` files to Markdown. The output files will be placed automatically in the `rustylab.wiki` repository:
+> If a new module or distribution was added since the last release, its stub page must exist first. `python docs/_tools/make_stubs.py` lists every page; it prints `same` for pages already present and `write` for any that are missing. Run it with `--apply` only in that case, and commit the new stub - stubs are source, not build output.
+
+3. Render. `quarto render` runs `docs/_tools/gen.py` first through the `pre-render` hook in `_quarto.yml`, so the fragments under `docs/_generated/` are rebuilt automatically. The output is written straight into the `rustylab.wiki` repository:
 
 ```bash
+cd docs
 quarto render
+cd ..
 ```
-
-4. Move the `*.md` files outside the subfolders, and make sure that no hyperlink considers the existence of a subfolder. Subfolders are not supported in the Wiki page of Codeberg.
-
-> **Linux shortcut:** Run `flatten_output.sh` to automatically move the `*.md` files outside the subfolders.
 
 ### Step 6. Create a tag for the release
 

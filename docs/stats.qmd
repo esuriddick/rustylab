@@ -2,34 +2,34 @@
 
 ## Discrete Distributions
 
-{{< include ./stats/bernoulli.qmd >}}
+{{< include ./_generated/stats/bernoulli.qmd >}}
 
-{{< include ./stats/binom.qmd >}}
+{{< include ./_generated/stats/binom.qmd >}}
 
-{{< include ./stats/poisson.qmd >}}
+{{< include ./_generated/stats/poisson.qmd >}}
 
-{{< include ./stats/randint.qmd >}}
+{{< include ./_generated/stats/randint.qmd >}}
 
 ## Continuous Distributions
 
-{{< include ./stats/beta.qmd >}}
+{{< include ./_generated/stats/beta.qmd >}}
 
-{{< include ./stats/cauchy.qmd >}}
+{{< include ./_generated/stats/cauchy.qmd >}}
 
-{{< include ./stats/chi2.qmd >}}
+{{< include ./_generated/stats/chi2.qmd >}}
 
-{{< include ./stats/expon.qmd >}}
+{{< include ./_generated/stats/expon.qmd >}}
 
-{{< include ./stats/f.qmd >}}
+{{< include ./_generated/stats/f.qmd >}}
 
-{{< include ./stats/gamma.qmd >}}
+{{< include ./_generated/stats/gamma.qmd >}}
 
-{{< include ./stats/norm.qmd >}}
+{{< include ./_generated/stats/norm.qmd >}}
 
-{{< include ./stats/t.qmd >}}
+{{< include ./_generated/stats/t.qmd >}}
 
-{{< include ./stats/uniform.qmd >}}
+{{< include ./_generated/stats/uniform.qmd >}}
 
 ## Hypothesis Testing
 
-{{< include ./stats/ttest_1samp.qmd >}}
+{{< include ./_generated/stats/ttest_1samp.qmd >}}

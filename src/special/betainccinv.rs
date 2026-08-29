@@ -52,7 +52,7 @@ pub fn betainccinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # betainccinv
+/// # Inverse of the Complemented Regularized Incomplete Beta [betainccinv]
 /// Calculates the inverse of the regularized complemented incomplete beta function (i.e., the
 /// value `x` for which `betaincc(a, b, x) == y`). The root is obtained by exploiting the
 /// symmetry identity `I_x^c(a, b) = I_{1 - x}(b, a)`, which reduces the problem to a single

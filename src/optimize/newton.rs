@@ -139,7 +139,7 @@ where
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # newton
+/// # Newton-Raphson Method [newton]
 /// Finds a root of a scalar function using Newton-Raphson, Halley's, or the
 /// Secant method, depending on which derivatives are supplied.
 ///

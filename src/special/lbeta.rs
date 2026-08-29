@@ -106,7 +106,7 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # lbeta
+/// # Natural Logarithm of Beta [lbeta]
 /// Computes the natural logarithm of the Beta function.
 ///
 /// ## Mathematical Definition

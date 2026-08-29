@@ -16,65 +16,6 @@ default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
 # --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestBinomExamples:
-    def test_rvs(self):
-        assert rl.binom.rvs(20, 0.1, 0, 3, 123).to_list() == [1, 2, 1]
-        assert rl.binom.rvs(20, 0, 0, 1).to_list() == [0]
-        assert rl.binom.rvs(500, 0.5, 0, 3, 123).to_list() == [253, 259, 245]
-
-    def test_pmf(self):
-        assert rl.binom.pmf(3, 20, 0.1) == 0.1901198713761989
-        assert rl.binom.pmf(0, 20, 0) == 1.0
-        assert rl.binom.pmf(300, 500, 0.5) == 1.544255011223464e-06
- 
-    def test_cdf(self):
-        assert rl.binom.cdf(3, 20, 0.1) == 0.8670466765656649
-        assert rl.binom.cdf(0, 20, 0) == 1.0
-        assert rl.binom.cdf(300, 500, 0.5) == 0.9999970742217401
- 
-    def test_sf(self):
-        assert rl.binom.sf(3, 20, 0.1) == 0.1329533234343351
-        assert rl.binom.sf(0, 20, 0) == 0.0
-        assert rl.binom.sf(300, 500, 0.5) == 2.9257782599031383e-06
- 
-    def test_ppf(self):
-        assert rl.binom.ppf(0.86704667656566, 20, 0.1) == 3
-        assert rl.binom.ppf(0.75, 20, 0.75) == 16
-        assert rl.binom.ppf(0.8125, 5, 0.5) == 3
-
-    def test_isf(self):
-        assert rl.binom.isf(0.25, 20, 0.75) == 16
-        assert rl.binom.isf(0.1875, 5, 0.5) == 3
-        assert rl.binom.isf(0.132953323434335, 20, 0.1) == 4
- 
-    def test_median(self):
-        assert rl.binom.median(20, 0.5) == 10
-        assert rl.binom.median(20, 0.75) == 15
-        assert rl.binom.median(20, 0.725) == 15
- 
-    def test_mean(self):
-        assert rl.binom.mean(20, 0.5) == 10.0
-        assert rl.binom.mean(20, 0.75) == 15.0
-        assert rl.binom.mean(20, 0.75, 3) == 18.0
- 
-    def test_var(self):
-        assert rl.binom.var(20, 0.5) == 5.0
-        assert rl.binom.var(20, 0.75) == 3.75
-        assert rl.binom.var(20, 0.75, 3) == 3.75
- 
-    def test_std(self):
-        assert rl.binom.std(100, 0.5) == 5.0
-        assert rl.binom.std(100, 0.75) == 4.330127018922194
-        assert rl.binom.std(100, 0.75, 3) == 4.330127018922194
- 
-    def test_interval(self):
-        assert rl.binom.interval(0.95, 20, 0.1) == (0, 5)
-        assert rl.binom.interval(0.90, 20, 0.75) == (12, 18)
-        assert rl.binom.interval(0.80, 5, 0.5) == (1, 4)
-
-# --------------------------------------------------------------------------- #
 # ---- POLARS CONFIGURATION
 # --------------------------------------------------------------------------- #
 class TestBinomPolarsContract:

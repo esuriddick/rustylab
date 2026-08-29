@@ -49,7 +49,7 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # beta
+/// # Beta [beta]
 /// Computes the Beta function.
 ///
 /// ## Mathematical Definition

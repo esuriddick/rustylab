@@ -675,7 +675,7 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # rvs
+/// # Random Variates [rvs]
 /// Generates random variates from the Student's t-distribution with degrees of freedom `df`,
 /// shifted by `loc` and scaled by `scale`.
 ///
@@ -803,6 +803,19 @@ pub fn interval(confidence: f64, df: f64, loc: f64, scale: f64) -> PMFResult<(f6
 /// Shuffling the frame before the `over` and sorting back gives a result bit-identical to
 /// the ungrouped one.
 /// 
+/// ## Expression
+/// Each draw is keyed by `index` - by default the row's position in the frame - so the
+/// result is identical under the in-memory and streaming engines and stable under
+/// slicing. It is *not* equal to `stats.t.rvs` with the same `random_state`: the
+/// eager form walks a sequential stream instead.
+///
+/// Inside `group_by(...).agg(...)` the default index restarts at 0 for each group; pass
+/// a global id (`with_row_index()` before grouping) as `index` there.
+///
+/// With `random_state=None`, two identical `rvs` expressions in one query are the same
+/// node and may be collapsed by common-subexpression elimination; give them different
+/// `random_state` values to get independent columns.
+/// 
 /// ## References
 /// * [Student's t Distribution](https://en.wikipedia.org/wiki/Student%27s_t-distribution)
 #[pyfunction(name = "rvs")]
@@ -812,7 +825,7 @@ pub fn rvs_py(py: Python<'_>, df: f64, loc: f64, scale: f64, size: usize, random
     return Ok(vec_to_pyseries("t", result));
 }
 
-/// # pdf
+/// # Probability Density Function [pdf]
 /// Computes the Probability Density Function (PDF) of the Student's t-distribution
 /// parameterized by degrees of freedom (`df`), location (`loc`), and scale (`scale`).
 ///
@@ -863,7 +876,7 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
     broadcast4(py, x, df, loc, scale, pdf)
 }
 
-/// # cdf
+/// # Cumulative Distribution Function [cdf]
 /// Computes the Cumulative Distribution Function (CDF) of the Student's t-distribution,
 /// parameterized by degrees of freedom (`df`).
 ///
@@ -913,7 +926,7 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
     broadcast4(py, x, df, loc, scale, cdf)
 }
 
-/// # sf
+/// # Survival Function [sf]
 /// Computes the Survival Function (SF) of the Student's t-distribution,
 /// parameterized by degrees of freedom (`df`).
 ///
@@ -962,7 +975,7 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: Ar
     broadcast4(py, x, df, loc, scale, sf)
 }
 
-/// # ppf
+/// # Percent-Point Function [ppf]
 /// Computes the Percent Point Function (PPF), also known as the quantile function, of the
 /// Student's t-distribution, parameterized by degrees of freedom (`df`), location (`loc`), and scale (`scale`).
 ///
@@ -1015,7 +1028,7 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
     broadcast4(py, q, df, loc, scale, ppf)
 }
 
-/// # isf
+/// # Inverse Survival Function [isf]
 /// Computes the Inverse Survival Function (ISF) of the Student's t-distribution,
 /// parameterized by degrees of freedom (`df`), location (`loc`), and scale (`scale`).
 ///
@@ -1070,7 +1083,7 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
     broadcast4(py, q, df, loc, scale, isf)
 }
 
-/// # median
+/// # Median [median]
 /// Computes the median of the Student's t-distribution, parameterized by
 /// degrees of freedom (`df`), location (`loc`), and scale (`scale`).
 ///
@@ -1115,7 +1128,7 @@ pub fn median_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -
     broadcast3(py, df, loc, scale, median)
 }
 
-/// # mean
+/// # Mean [mean]
 /// Computes the mean of the Student's t-distribution, parameterized by
 /// degrees of freedom (`df`), location (`loc`), and scale (`scale`).
 ///
@@ -1161,7 +1174,7 @@ pub fn mean_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> 
     broadcast3(py, df, loc, scale, mean)
 }
 
-/// # var
+/// # Variance [var]
 /// Computes the variance of the Student's t-distribution, parameterized by
 /// degrees of freedom (`df`), location (`loc`), and scale (`scale`).
 ///
@@ -1207,7 +1220,7 @@ pub fn var_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> P
     broadcast3(py, df, loc, scale, var)
 }
 
-/// # std
+/// # Standard Deviation [std]
 /// Computes the standard deviation of the Student's t-distribution, parameterized by
 /// degrees of freedom (`df`), location (`loc`), and scale (`scale`).
 ///
@@ -1254,7 +1267,7 @@ pub fn std_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> P
     broadcast3(py, df, loc, scale, std)
 }
 
-/// # interval
+/// # Confidence Interval [interval]
 /// Computes the central confidence interval of the Student's t-distribution, parameterized by
 /// degrees of freedom (`df`), location (`loc`), and scale (`scale`).
 ///
@@ -1289,6 +1302,9 @@ pub fn std_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> P
 /// >>> t.interval(0.90, 3.0, 0.0, 2.0)
 /// (-4.706726869603648, 4.706726869603648)
 /// ```
+/// 
+/// ## Expression
+/// A struct column with fields `lower` and `upper`.
 ///
 /// ## References
 /// * [Student's t-distribution](https://en.wikipedia.org/wiki/Student's_t-distribution)

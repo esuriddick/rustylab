@@ -14,28 +14,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestExamples:
-    def test_fsum(self):
-        assert rl.fsum([0.1, 0.2, 0.3]) == 0.6
-        assert rl.fsum([1e100, -1e100, 1.0]) == 1.0
-        lf = pl.LazyFrame({"a": [1e100, 1.0, -1e100, 1.0]})
-        assert rl.fsum(lf).item() == 2.0
-
-    def test_Fsum(self):
-        acc = rl.Fsum()
-        acc.extend([1e100, 1.0])
-        acc.extend([-1e100, 1.0])
-        assert acc.value() == 2.0
-        
-        lf = pl.LazyFrame({"a": [1e100, 1.0, -1e100, 1.0]})
-        acc.reset()
-        for batch in lf.collect_batches(engine="streaming"):
-            acc.extend(batch["a"])
-        assert acc.value() == 2.0
-
 #-----------------------------------------------------------------------------#
 # ---- FSUM([x_1, x_2, ..., x_n])
 #-----------------------------------------------------------------------------#

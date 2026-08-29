@@ -1,8 +1,9 @@
 import polars as pl
 from polars.plugins import register_plugin_function
 
-from ._common import _LIB, IntoExpr, _seed_to_i64
+from ._common import _LIB, IntoExpr, _seed_to_i64, doc_from
 
+@doc_from("rustylab.stats.beta.rvs")
 def rvs(
     a: IntoExpr,
     b: IntoExpr,
@@ -11,20 +12,6 @@ def rvs(
     random_state: int | None = None,
     index: pl.Expr | str | None = None,
 ) -> pl.Expr:
-    """One beta draw per row, with per-row `a`, `b`, `loc` and `scale`.
-
-    The draw is keyed by row index, not by position in a stream, so it survives
-    however Polars splits, reorders or slices the column - and it therefore does
-    *not* agree with the eager `beta.rvs` for the same `random_state`.
-
-    Inside `group_by(...).agg(...)` or `.over(...)` the default index restarts at
-    0 in every group, so every group receives the same draws; pass a global
-    column (e.g. one added by `with_row_index()`) as `index` to avoid that.
-
-    With `random_state=None` the base seed is drawn once per call, so two
-    identical unseeded expressions in one query may be collapsed by CSE into a
-    single column.
-    """
     return register_plugin_function(
         plugin_path=_LIB,
         function_name="stats_beta_rvs_expr",
@@ -39,6 +26,7 @@ def rvs(
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.beta.pdf")
 def pdf(x: IntoExpr, a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -47,6 +35,7 @@ def pdf(x: IntoExpr, a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoE
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.beta.cdf")
 def cdf(x: IntoExpr, a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -55,6 +44,7 @@ def cdf(x: IntoExpr, a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoE
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.beta.sf")
 def sf(x: IntoExpr, a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -63,6 +53,7 @@ def sf(x: IntoExpr, a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoEx
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.beta.ppf")
 def ppf(q: IntoExpr, a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -71,6 +62,7 @@ def ppf(q: IntoExpr, a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoE
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.beta.isf")
 def isf(q: IntoExpr, a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -79,6 +71,7 @@ def isf(q: IntoExpr, a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoE
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.beta.median")
 def median(a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -87,6 +80,7 @@ def median(a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0)
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.beta.mean")
 def mean(a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -95,6 +89,7 @@ def mean(a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) -
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.beta.var")
 def var(a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -103,6 +98,7 @@ def var(a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) ->
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.beta.std")
 def std(a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -111,8 +107,8 @@ def std(a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) ->
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.beta.interval")
 def interval(confidence: IntoExpr, a: IntoExpr, b: IntoExpr, loc: IntoExpr = 0.0, scale: IntoExpr = 1.0) -> pl.Expr:
-    """A struct column with fields `lower` and `upper`."""
     return pl.struct(
         lower=register_plugin_function(
             plugin_path=_LIB, function_name="stats_beta_interval_low_expr",

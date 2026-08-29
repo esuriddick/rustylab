@@ -230,7 +230,7 @@ pub fn erf(x: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # erf
+/// # Error Function [erf]
 /// Computes the Error function (also called the Gauss error function).
 ///
 /// ## Mathematical Definition

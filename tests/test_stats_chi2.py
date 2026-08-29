@@ -17,65 +17,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestChi2Examples:
-    def test_rvs(self):
-        assert rl.chi2.rvs(2, 0, 1, 5, 123).to_list() == [1.8862519642257667, 1.6018285247113024, 2.6254145698532843, 6.86196015992685, 0.5424686099786139]
-        assert rl.chi2.rvs(1, random_state = 123).to_list() == [0.6598725385759345]
-        assert rl.chi2.rvs(3, 0, 2, random_state = 123).to_list() == [18.22607323872389]
-
-    def test_pdf(self):
-        assert rl.chi2.pdf(1.0, 2) == 0.3032653298563167
-        assert rl.chi2.pdf(3.0, 4) == 0.1673476201113224
-        assert rl.chi2.pdf(5.0, 3, 1.0, 2.0) == 0.10377687435514857
- 
-    def test_cdf(self):
-        assert rl.chi2.cdf(2.0, 2) == 0.6321205588285577
-        assert rl.chi2.cdf(3.0, 4) == 0.4421745996289254
-        assert rl.chi2.cdf(5.0, 3, 1.0, 2.0) == 0.4275932955291201
- 
-    def test_sf(self):
-        assert rl.chi2.sf(2.0, 2) == 0.36787944117144245
-        assert rl.chi2.sf(3.0, 4) == 0.5578254003710745
-        assert rl.chi2.sf(5.0, 3, 1.0, 2.0) == 0.5724067044708798
- 
-    def test_ppf(self):
-        assert rl.chi2.ppf(0.5, 2) == 1.3862943611198906
-        assert rl.chi2.ppf(0.95, 4) == 9.487729036781154
-        assert rl.chi2.ppf(0.5, 3, 1.0, 2.0) == 5.731947768750678
- 
-    def test_isf(self):
-        assert rl.chi2.isf(0.05, 4) == 9.487729036781156
-        assert rl.chi2.isf(1e-12, 3) == 58.919755683202155
-        assert rl.chi2.isf(0.5, 3, 1.0, 2.0) == 5.731947768750678
- 
-    def test_median(self):
-        assert rl.chi2.median(2.0) == 1.3862943611198906
-        assert rl.chi2.median(4.0) == 3.3566939800333215
-        assert rl.chi2.median(3.0, 1.0, 2.0) == 5.731947768750678
- 
-    def test_mean(self):
-        assert rl.chi2.mean(2.0) == 2.0
-        assert rl.chi2.mean(4.0) == 4.0
-        assert rl.chi2.mean(3.0, 1.0, 2.0) == 7.0
- 
-    def test_var(self):
-        assert rl.chi2.var(2.0) == 4.0
-        assert rl.chi2.var(4.0) == 8.0
-        assert rl.chi2.var(3.0, 1.0, 2.0) == 24.0
- 
-    def test_std(self):
-        assert rl.chi2.std(2.0) == 2.0
-        assert rl.chi2.std(4.0) == 2.8284271247461903
-        assert rl.chi2.std(3.0, 1.0, 2.0) == 4.898979485566356
- 
-    def test_interval(self):
-        assert rl.chi2.interval(0.95, 4.0) == (0.48441855708793, 11.143286781877796)
-        assert rl.chi2.interval(0.99, 10.0, 2.0, 1.0) == (4.15585648130464, 27.18817957197117)
-        assert rl.chi2.interval(0.90, 3.0, 0.0, 2.0) == (0.7036926354985427, 15.62945580650236)
-
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT
 #-----------------------------------------------------------------------------#

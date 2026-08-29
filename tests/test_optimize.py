@@ -13,22 +13,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestExamples:
-    def test_newton(self):
-        assert rl.newton(func = lambda x: x**3 - 1, x0 = 1.5) == 1.0
-        assert rl.newton(func = lambda x: x**3 - 1,
-            x0 = 1.5,
-            fprime=lambda x: 3 * x**2
-        ) == 1.0
-        assert rl.newton(func = lambda x: x**3 - 1,
-            x0 = 1.5,
-            fprime=lambda x: 3 * x**2,
-            fprime2=lambda x: 6 * x
-        ) == 1.0
-
 #-----------------------------------------------------------------------------#
 # ---- NEWTON(func, x0, fprime = None, args = None, tol = 1e-12, maxiter = 100, fprime2 = None, x1 = None, rtol = 0.0, full_output = false, disp = True)
 #-----------------------------------------------------------------------------#
