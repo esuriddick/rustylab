@@ -1,4 +1,5 @@
 from . import bernoulli, beta, binom, cauchy, chi2, expon, f, gamma, norm, poisson, randint, t, uniform
+from ._ttest_1samp import ttest_1samp
 
 __all__ = [
     "bernoulli",
@@ -13,5 +14,6 @@ __all__ = [
     "poisson",
     "randint",
     "t",
+    "ttest_1samp",
     "uniform"
 ]

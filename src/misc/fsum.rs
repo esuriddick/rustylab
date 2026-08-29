@@ -3,7 +3,6 @@
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
 use pyo3::types::{PyList, PyIterator, PyDict};
-use pyo3::exceptions::{PyValueError, PyTypeError};
 use pyo3_polars::{PySeries, PyDataFrame};
 use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
@@ -15,7 +14,7 @@ use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use polars::prelude::*;
 use rayon::prelude::*;
 use crate::constants::FSUM_BATCH_ROWS;
-use crate::utils::{BroadcastIn, in_pool, two_sum};
+use crate::utils::{BroadcastIn, in_pool, polars_value_err, two_sum};
 
 //-----------------------------------------------------------------------------#
 // ---- FSUM FUNCTION
@@ -23,7 +22,8 @@ use crate::utils::{BroadcastIn, in_pool, two_sum};
 
 // RUST
 //-----------------------------------------------------------------------------#
-/// Grain for the parallel split in `FsumState::extend_slice`.
+/// Grain for the parallel split in `FsumState::extend_slice`, namely to chunk a
+/// contiguous slice into per-chunk accumulators.
 ///
 /// A function of `len` alone - never of `rayon::current_num_threads()`. The value of a
 /// sum does not depend on how the input is split, but whether an intermediate overflows
@@ -36,7 +36,7 @@ use crate::utils::{BroadcastIn, in_pool, two_sum};
 /// `MAX_CHUNKS` caps the task count so a ten-billion-row column does not queue millions
 /// of accumulators.
 #[inline]
-fn fsum_grain(len: usize) -> usize {
+pub fn fsum_grain(len: usize) -> usize {
     const MIN_GRAIN:  usize = 1 << 14;   // 16 384
     const MAX_CHUNKS: usize = 1024;
 
@@ -309,7 +309,7 @@ fn fsum_dataframe(py: Python<'_>, df: DataFrame) -> PyResult<Py<PyAny>> {
                 DataFrame::new(1, cols)
             })
         })
-        .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
 
     Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind())
 }
@@ -336,9 +336,9 @@ fn fsum_lazyframe(py: Python<'_>, lf: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> 
     for c in head.columns() {
         let s: &Series = c.as_materialized_series();
         if !s.dtype().is_primitive_numeric() {
-            return Err(PyValueError::new_err(format!(
+            return Err(PMFError::value(format!(
                 "fsum expected a numeric column, got '{}' of dtype {}", s.name(), s.dtype()
-            )));
+            )).into());
         }
     }
 
@@ -363,21 +363,15 @@ fn fsum_lazyframe(py: Python<'_>, lf: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> 
                         })
                 })
             })
-            .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+            .map_err(polars_value_err)?;
         }
     } else {
-        let df: DataFrame = lf.call_method0("collect")?.extract::<PyDataFrame>()?.0;
-        py.detach(|| -> PolarsResult<()> {
-                in_pool(|| {
-                    states
-                        .par_iter_mut()
-                        .zip(df.columns().par_iter())
-                        .try_for_each(|(state, c)| {
-                            fsum_series_into(state, c.as_materialized_series())
-                        })
-                })
-            })
-            .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+        // If collect_batches is unavailable in the installed version of polars, then
+        // return an error instead of attempting to fully materialize the LazyFrame
+        return Err(PMFError::runtime(
+            "fsum needs LazyFrame.collect_batches to reduce a query without \
+             materializing it; this polars build does not provide it."
+        ).into());
     }
 
     // Same shape and same error rule as `fsum_dataframe`: overflow nulls one cell.
@@ -394,7 +388,7 @@ fn fsum_lazyframe(py: Python<'_>, lf: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> 
         .collect();
 
     let out: DataFrame = DataFrame::new(1, cols)
-        .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
 
     Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind())
 }
@@ -437,7 +431,7 @@ fn extend_state_direct(
     // null instead of skipping it.
     if let Ok(s) = iterable.extract::<PySeries>() {
         py.detach(|| in_pool(|| fsum_series_into(state, &s.0)))
-            .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+            .map_err(polars_value_err)?;
         return Ok(true);
     }
 
@@ -629,10 +623,10 @@ impl Fsum {
         // A frame is not a stream of values: which column would it be? Rejecting it
         // here is clearer than letting the iterator fallback fail on a column name.
         if iterable.extract::<PyDataFrame>().is_ok() || iterable.hasattr("_ldf")? {
-            return Err(PyTypeError::new_err(
+            return Err(PMFError::type_error(
                 "Fsum.extend expected a stream of values (list, Series or iterable of \
                  floats), not a frame; feed one column at a time."
-            ));
+            ).into());
         }
 
         extend_state_iter(&mut self.state, iterable)

@@ -215,6 +215,12 @@ The list below includes all the currently implemented functions, classes and sub
 - [Student's t-Distribution](./t.md) (submodule `t`)
 - [Uniform Distribution](./uniform.md) (submodule `uniform`)
 
+**Hypothesis Testing**
+
+| Category | Dimension | Name | Function | Description |
+|---|---|---|---|---|
+| One-Sample | Centre | T-Test | [`ttest_1samp`](./ttest_1samp.md) | Compare a mean to a fixed value |
+
 </details>
 
 ## Roadmap
@@ -247,7 +253,6 @@ A hypothesis test asks whether the pattern you see in your data could plausibly 
 
 | Category | Dimension | Name | Function | Description |
 |---|---|---|---|---|
-| One-Sample | Centre | T-Test | `ttest_1samp` | Compare a mean to a fixed value |
 | One-Sample | Centre | Binomial Test | `binomtest` | Compare a success rate to a fixed value |
 | One-Sample | Centre | Quantile Test | `quantile_test` | Compare a quantile, such as the median, to a fixed value |
 | One-Sample | Shape | Skew Test | `skewtest` | Is the data lopsided to one side? |

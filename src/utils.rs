@@ -2,7 +2,7 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::{Borrowed, exceptions::PyValueError};
+use pyo3::Borrowed;
 use pyo3_polars::PySeries;
 
 //-----------------------------------------------------------------------------#
@@ -94,8 +94,22 @@ where
 }
 
 //-----------------------------------------------------------------------------#
+// ---- POLARS HELPER FUNCTIONS
+//-----------------------------------------------------------------------------#
+
+/// Every `PolarsError` that can escape a broadcast is a bad argument from the caller's
+/// point of view - a non-numeric column, a dtype that will not cast, a frame that will
+/// not assemble - so they all land on `PMFError::Value`, which `crate::pyerr` maps to
+/// `ValueError`. Defined once here so that `misc::fsum` and `stats::ttest_1samp` share it
+/// rather than each keeping a copy.
+pub fn polars_value_err(e: PolarsError) -> PyErr {
+    PMFError::value(e.to_string()).into()
+}
+
+//-----------------------------------------------------------------------------#
 // ---- BROADCASTING OVER POLARS SERIES
 //-----------------------------------------------------------------------------#
+
 /// A `#[pyfunction]` parameter that accepts either a Python scalar or a `pl.Series`.
 pub enum Arg<T> {
     Scalar(T),
@@ -372,7 +386,7 @@ where
             let name: PlSmallStr = s.name().clone();
             let out: Series = py
                 .detach(|| broadcast1_series::<A, R, _>(name.as_str(), &s, f))
-                .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+                .map_err(polars_value_err)?;
             Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
         }
     }
@@ -431,7 +445,7 @@ where
 
     let out: Series = py
         .detach(|| broadcast2_series::<A, B, R, _>(name.as_str(), &sa, &sb, f))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -501,7 +515,7 @@ where
 
     let out: Series = py
         .detach(|| broadcast3_series::<A, B, C, R, _>(name.as_str(), &sa, &sb, &sc, f))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -577,7 +591,7 @@ where
         .detach(|| {
             broadcast4_series::<A, B, C, D, R, _>(name.as_str(), &sa, &sb, &sc, &sd, f)
         })
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -663,7 +677,7 @@ where
         .detach(|| {
             broadcast5_series::<A, B, C, D, E, R, _>(name.as_str(), &sa, &sb, &sc, &sd, &se, f)
         })
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -859,7 +873,7 @@ where
 
     let (lo, hi): (Series, Series) = py
         .detach(|| broadcast3_pair_series::<A, B, C, R, _>(name.as_str(), &sa, &sb, &sc, f))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok((PySeries(lo), PySeries(hi)).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -940,7 +954,7 @@ where
         .detach(|| {
             broadcast4_pair_series::<A, B, C, D, R, _>(name.as_str(), &sa, &sb, &sc, &sd, f)
         })
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok((PySeries(lo), PySeries(hi)).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -1034,7 +1048,7 @@ where
                 name.as_str(), &sa, &sb, &sc, &sd, &se, f,
             )
         })
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok((PySeries(lo), PySeries(hi)).into_pyobject(py)?.into_any().unbind())
 }
 

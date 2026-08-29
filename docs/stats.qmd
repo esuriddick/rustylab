@@ -29,3 +29,7 @@
 {{< include ./stats/t.qmd >}}
 
 {{< include ./stats/uniform.qmd >}}
+
+## Hypothesis Testing
+
+{{< include ./stats/ttest_1samp.qmd >}}

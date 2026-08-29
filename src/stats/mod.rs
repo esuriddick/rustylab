@@ -7,6 +7,11 @@ use pyo3::types::PyDict;
 //-----------------------------------------------------------------------------#
 // ---- MODULE STATS - FUNCTIONS
 //-----------------------------------------------------------------------------#
+
+// HYPOTHESIS TESTING
+pub mod ttest_1samp;
+
+// PROBABILITY DISTRIBUTIONS
 pub mod bernoulli;
 pub mod beta;
 pub mod binom;
@@ -28,6 +33,10 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();
     let sys = py.import("sys")?;
 
+    // HYPOTHESIS TESTING
+    m.add_function(wrap_pyfunction!(ttest_1samp::ttest_1samp_py, m)?)?;
+
+    // PROBABILITY DISTRIBUTIONS
     // Submodule: bernoulli
     let bernoulli_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "bernoulli")?; // Create submodule
     bernoulli::register_py(&bernoulli_mod)?; // Register functions in the submodule

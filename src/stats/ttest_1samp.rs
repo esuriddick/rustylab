@@ -1,0 +1,898 @@
+//-----------------------------------------------------------------------------#
+// ---- CRATES (PYTHON)
+//-----------------------------------------------------------------------------#
+use pyo3::prelude::*;
+use pyo3::types::{PyDict, PyIterator, PyList};
+use pyo3_polars::{PyDataFrame, PySeries};
+use pyo3_polars::derive::polars_expr;
+use crate::pyerr::{PMFError, PMFResult};
+
+//-----------------------------------------------------------------------------#
+// ---- CRATES (RUST)
+//-----------------------------------------------------------------------------#
+use core::f64::{INFINITY, NAN, NEG_INFINITY};
+use polars::prelude::*;
+use serde::Deserialize;
+use rayon::prelude::*;
+use crate::constants::FSUM_BATCH_ROWS;
+use crate::misc::fsum::{fsum_grain, FsumState};
+use crate::stats::t::{cdf, isf, ppf, sf};
+use crate::utils::{polars_value_err, BroadcastIn, in_pool};
+
+//-----------------------------------------------------------------------------#
+// ---- ONE-SAMPLE T-TEST
+//-----------------------------------------------------------------------------#
+
+// RUST
+//-----------------------------------------------------------------------------#
+/// Parameter 'alternative' -> Which tail the alternative hypothesis occupies.
+///
+/// Is the sample mean merely different from `popmean` (`TwoSided`), or specifically
+/// below it (`Less`) or above it (`Greater`)? The choice decides both which tail
+/// the p-value is read from and whether the interval is two- or one-sided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alternative {
+    TwoSided,
+    Less,
+    Greater,
+}
+
+impl Alternative {
+    /// Turns the Python string into the enum, and rejects anything else with a message
+    /// naming the three spellings that are accepted.
+    /// 
+    /// Named `from_name` rather than `from_str` so that it cannot be confused with, or
+    /// shadowed by, `std::str::FromStr::from_str`.
+    pub fn from_name(s: &str) -> PMFResult<Self> {
+        match s {
+            "two-sided" => Ok(Alternative::TwoSided)
+            ,"less" => Ok(Alternative::Less)
+            ,"greater" => Ok(Alternative::Greater)
+            ,other => Err(PMFError::value(format!(
+                "Parameter 'alternative' must be one of 'two-sided', 'less' or 'greater', got '{other}'."
+            ))),
+        }
+    }
+}
+
+/// Parameter 'nan_policy' -> What to do with a missing observation.
+/// 
+/// `Propagate` refuses to guess and returns an all-NaN result; `Omit` drops the missing
+/// values and tests whatever is left; `Raise` treats them as a caller error and fails.
+/// 
+/// Polars has two spellings of "missing" where SciPy has one: a `null` and a float `NaN`.
+/// Both are treated identically here, and both are governed by this policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NanPolicy {
+    Propagate,
+    Omit,
+    Raise,
+}
+
+impl NanPolicy {
+    /// Turns the Python string into the enum, and rejects anything else with a message
+    /// naming the three spellings that are accepted.
+    /// 
+    /// Named 'from_name' rather than 'from_str' so that it cannot be confused with, or
+    /// shadowed by, 'std::str::FromStr::from_str'.
+    pub fn from_name(s: &str) -> PMFResult<Self> {
+        match s {
+            "propagate" => Ok(NanPolicy::Propagate)
+            ,"omit" => Ok(NanPolicy::Omit)
+            ,"raise" => Ok(NanPolicy::Raise)
+            ,other => Err(PMFError::value(format!(
+                "Parameter 'nan_policy' must be one of 'propagate', 'omit' or 'raise', got '{other}'."
+            ))),
+        }
+    }
+}
+
+/// Everything one column contributes to a test: exact shifted power sums, plus how many
+/// observations were missing.
+/// 
+/// Four numbers are all the test itself needs, which is why the counting pass and the
+/// arithmetic pass can be separated: this is the boundary between them.
+///
+/// The sums are taken about `popmean`, and both are accumulated with `FsumState`, whose
+/// value is the correctly-rounded exact total whatever order the input arrived in. That is
+/// what makes the result reproducible: it cannot depend on how many threads ran, how
+/// Polars split the scan, or which morsel landed first.
+#[derive(Debug, Clone, Copy)]
+pub struct ColumnStats {
+    pub n: u64,
+    /// Σ(x − popmean), exact.
+    pub s1: f64,
+    /// Σ(x − popmean)², exact.
+    pub s2: f64,
+    pub missing: u64,
+}
+
+/// The same four numbers while they are still being collected: the resumable form of
+/// `ColumnStats`, so a LazyFrame can be folded one morsel at a time.
+#[derive(Debug, Clone, Default)]
+struct ColumnAcc {
+    n: u64,
+    missing: u64,
+    s1: FsumState,
+    s2: FsumState,
+}
+
+impl ColumnAcc {
+    /// Adds one column - or one streamed batch of one column - into the running totals,
+    /// subtracting `shift` from every value first. Rejects a non-numeric column, counts
+    /// nulls and NaNs as missing, and splits across threads once the column is long
+    /// enough to pay for it.
+    ///
+    /// A NaN must never reach `FsumState`: it latches the accumulator, and `extend` stops
+    /// pulling from the iterator on it, which would silently truncate the sum. NaNs are
+    /// counted as missing here and never folded.
+    fn fold(&mut self, s: &Series, shift: f64) -> PolarsResult<()> {
+        if !s.dtype().is_primitive_numeric() {
+            polars_bail!(
+                InvalidOperation:
+                "ttest_1samp expected a numeric column, got '{}' of dtype {}", s.name(), s.dtype()
+            );
+        }
+
+        let ca: Float64Chunked = <f64 as BroadcastIn>::to_ca(s)?;
+        self.missing += ca.null_count() as u64;
+
+        // Dense and long: split. rayon is free to schedule this however it likes, because
+        // an exact merge cannot be changed by the partition. The grain is `fsum`'s, so a
+        // huge column queues a bounded number of accumulators rather than one per 16k rows.
+        if let Ok(vals) = ca.cont_slice() {
+            let grain: usize = fsum_grain(vals.len());
+            if vals.len() > grain {
+                let parts: Vec<(u64, u64, FsumState, FsumState)> = vals
+                    .par_chunks(grain)
+                    .map(|chunk: &[f64]| {
+                        let (mut n, mut missing): (u64, u64) = (0, 0);
+                        let (mut s1, mut s2) = (FsumState::new(), FsumState::new());
+                        for &v in chunk {
+                            if v.is_nan() {
+                                missing += 1;
+                                continue;
+                            }
+                            let d: f64 = v - shift;
+                            n += 1;
+                            s1.update(d);
+                            s2.update(d * d);
+                        }
+                        (n, missing, s1, s2)
+                    })
+                    .collect();
+                for (n, missing, s1, s2) in &parts {
+                    self.n += n;
+                    self.missing += missing;
+                    self.s1.merge(s1);
+                    self.s2.merge(s2);
+                }
+                return Ok(());
+            }
+        }
+
+        for v in ca.iter().flatten() {
+            if v.is_nan() {
+                self.missing += 1;
+                continue;
+            }
+            let d: f64 = v - shift;
+            self.n += 1;
+            self.s1.update(d);
+            self.s2.update(d * d);
+        }
+        Ok(())
+    }
+
+    /// Closes the accumulator and rounds the two exact sums to `f64` - the single place
+    /// rounding happens. A sum that overflowed is an error here, not a silently infinite
+    /// statistic later.
+    fn finish(&self) -> PolarsResult<ColumnStats> {
+        let to_polars = |e: PMFError| polars_err!(ComputeError: "{}", e);
+        Ok(ColumnStats {
+            n: self.n,
+            s1: self.s1.finish().map_err(to_polars)?,
+            s2: self.s2.finish().map_err(to_polars)?,
+            missing: self.missing,
+        })
+    }
+}
+
+/// Fold-and-finish in one call, for a column that arrives whole. The eager path and the
+/// expression plugins both enter the accumulator through here, so neither can drift from
+/// the streamed path.
+fn series_sums(s: &Series, shift: f64) -> PolarsResult<ColumnStats> {
+    let mut acc: ColumnAcc = ColumnAcc::default();
+    acc.fold(s, shift)?;
+    acc.finish()
+}
+
+/// The outcome of one test. `ci_lower`/`ci_upper` are NaN when no confidence level was
+/// asked for; the caller decides whether to surface the columns at all.
+#[derive(Debug, Clone, Copy)]
+pub struct TTestOutcome {
+    pub statistic: f64,
+    pub pvalue: f64,
+    pub df: f64,
+    pub ci_lower: f64,
+    pub ci_upper: f64,
+}
+
+impl TTestOutcome {
+    /// The "no answer" result. Returned whenever the test cannot be computed at all:
+    /// missing data under `propagate`, fewer than two observations, or a sum poisoned by
+    /// an infinity.
+    fn nan() -> Self {
+        Self { statistic: NAN, pvalue: NAN, df: NAN, ci_lower: NAN, ci_upper: NAN }
+    }
+}
+
+/// Turns one column's aggregate into a test result: the t statistic, its p-value, the
+/// degrees of freedom and - when asked for - the confidence interval.
+///
+/// This is the whole test. Everything above it only counts and adds up; nothing here
+/// touches Python, Polars or threads, which is what makes it directly testable and what
+/// lets the eager form and the expression form share one definition of the answer.
+///
+/// `df` is NaN when the policy is `propagate` and something was missing, but it is still
+/// `n - 1` when the data merely contained an infinity.
+pub fn ttest_from_stats(
+    stats: &ColumnStats,
+    popmean: f64,
+    confidence_level: Option<f64>,
+    alternative: Alternative,
+    nan_policy: NanPolicy,
+) -> PMFResult<TTestOutcome> {
+    // Input(s)
+    if !(popmean.is_finite()) {
+        return Err(PMFError::value("Parameter 'popmean' must be a finite value."));
+    }
+
+    if let Some(level) = confidence_level {
+        if level < 0.0 || level > 1.0 || !(level.is_finite()) {
+            return Err(PMFError::value(
+                "Parameter 'confidence_level' must be within the interval [0; 1]."
+            ));
+        }
+    }
+
+    match nan_policy {
+        NanPolicy::Raise if stats.missing > 0 => {
+            return Err(PMFError::value(format!(
+                "The input contains {} null or nan value(s) and 'nan_policy' is 'raise'.",
+                stats.missing
+            )));
+        }
+        // Reports `df` as NaN here too, not `n - 1`.
+        NanPolicy::Propagate if stats.missing > 0 => return Ok(TTestOutcome::nan()),
+        _ => {}
+    }
+
+    // Engine
+    // Fewer than two kept observations leaves no sample variance to divide by.
+    if stats.n < 2 {
+        let mut out: TTestOutcome = TTestOutcome::nan();
+        if stats.n == 1 {
+            out.df = 0.0;
+        }
+        return Ok(out);
+    }
+
+    let n:  f64 = stats.n as f64;
+    let df: f64 = n - 1.0;
+
+    // The whole point of shifting by `popmean`: the numerator is a division, never a
+    // subtraction of two large nearly-equal numbers.
+    let diff: f64 = stats.s1 / n;
+
+    // M2 = Σ(x − x̄)² recovered from the shifted sums. The correction `s1²/n` is
+    // `n(x̄ − popmean)²`, so it only rivals `s2` once |t| is large: the relative error here
+    // is about eps·(1 + t²) - around 1e-8 at |t| = 1e4 - and the subtraction cannot go
+    // negative until |t| passes ~1e7, by which point the p-value is 0 to every precision.
+    // `raw < 0.0` is false for NaN, so clamping the negative case does not turn an
+    // infinity-poisoned sum into a spurious zero variance.
+    let raw: f64 = stats.s2 - stats.s1 * stats.s1 / n;
+    let m2:  f64 = if raw < 0.0 { 0.0 } else { raw };
+
+    let mean: f64 = popmean + diff;
+    let sem:  f64 = (m2 / df / n).sqrt();
+
+    // `sem` is non-finite when the data held an infinity, which makes the variance NaN.
+    // `sem` is exactly zero when every observation was identical: the test degenerates
+    // to "is the mean the popmean", which is +/-inf if it is not and NaN if it is.
+    let statistic: f64 = if !(sem.is_finite()) || !(diff.is_finite()) {
+        NAN
+    } else if sem > 0.0 {
+        diff / sem
+    } else if diff == 0.0 {
+        NAN
+    } else if diff > 0.0 {
+        INFINITY
+    } else {
+        NEG_INFINITY
+    };
+
+    // `sf` and `cdf` reject a non-finite `x`, so an infinite statistic is answered from
+    // the limit instead of being handed over.
+    let pvalue: f64 = if statistic.is_nan() {
+        NAN
+    } else if statistic.is_infinite() {
+        match alternative {
+            Alternative::TwoSided => 0.0
+            ,Alternative::Greater => if statistic > 0.0 { 0.0 } else { 1.0 }
+            ,Alternative::Less    => if statistic > 0.0 { 1.0 } else { 0.0 },
+        }
+    } else {
+        match alternative {
+            // 2*S(|t|) is exactly 2*upper_tail(t), the accurate two-tailed form, for
+            // every t including 0 - where `sf` returns 1/2 and the product is 1.
+            Alternative::TwoSided => 2.0 * sf(statistic.abs(), df, 0.0, 1.0)?
+            ,Alternative::Greater => sf(statistic, df, 0.0, 1.0)?
+            ,Alternative::Less    => cdf(statistic, df, 0.0, 1.0)?,
+        }
+    };
+
+    // Bounds are read off `ppf`/`isf` at loc = mean, scale = sem, the same recipe
+    // `crate::stats::t::interval` uses. Both reject scale <= 0 or NaN, so the
+    // degenerate spreads are answered directly: a zero spread collapses the interval
+    // onto the mean.
+    let (ci_lower, ci_upper): (f64, f64) = match confidence_level {
+        None => (NAN, NAN),
+        Some(_) if !(sem.is_finite()) => (NAN, NAN),
+        Some(_) if sem == 0.0 => match alternative {
+            Alternative::TwoSided => (mean, mean)
+            ,Alternative::Greater => (mean, INFINITY)
+            ,Alternative::Less    => (NEG_INFINITY, mean),
+        },
+        Some(level) => match alternative {
+            Alternative::TwoSided => {
+                let q: f64 = (1.0 - level) / 2.0;
+                (ppf(q, df, mean, sem)?, isf(q, df, mean, sem)?)
+            }
+            Alternative::Greater => (ppf(1.0 - level, df, mean, sem)?, INFINITY),
+            Alternative::Less    => (NEG_INFINITY, isf(1.0 - level, df, mean, sem)?),
+        },
+    };
+
+    let result: TTestOutcome = TTestOutcome { statistic, pvalue, df, ci_lower, ci_upper };
+
+    // Output(s)
+    return Ok(result);
+}
+
+/// The sample, resolved to something that can be reduced once `popmean` is known.
+///
+/// Two phases are needed now that the shift is `popmean`: the column count has to be read
+/// first so the parameter can broadcast, and only then can the data be folded.
+enum Sample {
+    /// A list, an iterable or a `pl.Series` - already one materialized column.
+    Column(Series),
+
+    /// A `pl.DataFrame` - k columns already in memory, folded one per thread.
+    Frame(DataFrame),
+
+    /// Still unevaluated. Held unbound so `Sample` needs no lifetime parameter.
+    Lazy(Py<PyAny>),
+}
+
+/// Works out which of the accepted inputs `a` actually is, and returns the column names
+/// together with a handle the second phase can fold.
+///
+/// Phase one: the column names, and a handle to fold later. Takes no `Python` token -
+/// every operation here goes through `a`, which already carries one.
+fn sample_from(a: &Bound<'_, PyAny>) -> PyResult<(Vec<PlSmallStr>, Sample)> {
+    let frame_names = |df: &DataFrame| -> Vec<PlSmallStr> {
+        df.columns().iter().map(|c: &Column| c.as_materialized_series().name().clone()).collect()
+    };
+
+    // The probe order is `misc::fsum`'s: a bare list must not pay for two failed frame
+    // probes, each of which raises and discards an `AttributeError`.
+    if let Ok(list) = a.cast::<PyList>() {
+        let s: Series = iter_to_series(list.iter().map(Ok))?;
+        return Ok((vec![PlSmallStr::from_static("a")], Sample::Column(s)));
+    }
+
+    if let Ok(s) = a.extract::<PySeries>() {
+        let name: PlSmallStr = if s.0.name().is_empty() {
+            PlSmallStr::from_static("a")
+        } else {
+            s.0.name().clone()
+        };
+        return Ok((vec![name], Sample::Column(s.0)));
+    }
+
+    if let Ok(df) = a.extract::<PyDataFrame>() {
+        return Ok((frame_names(&df.0), Sample::Frame(df.0)));
+    }
+
+    if a.hasattr("_ldf")? {
+        // Names and dtypes from a zero-row collect: a predicate can filter every row away
+        // and the result must still be one row per column, and a wrong dtype has to raise
+        // before any data is read.
+        let head: DataFrame = a
+            .call_method1("limit", (0,))?
+            .call_method0("collect")?
+            .extract::<PyDataFrame>()?
+            .0;
+        for c in head.columns() {
+            let s: &Series = c.as_materialized_series();
+            if !s.dtype().is_primitive_numeric() {
+                return Err(PMFError::value(format!(
+                    "ttest_1samp expected a numeric column, got '{}' of dtype {}",
+                    s.name(), s.dtype()
+                )).into());
+            }
+        }
+        return Ok((frame_names(&head), Sample::Lazy(a.clone().unbind())));
+    }
+
+    let s: Series = iter_to_series(PyIterator::from_object(a)?)?;
+    Ok((vec![PlSmallStr::from_static("a")], Sample::Column(s)))
+}
+
+/// Phase two: fold, one shift per column. Sends each `Sample` variant down its own route -
+/// a single column straight through, a frame column-per-thread, a LazyFrame batch by
+/// batch - and releases the GIL for all three.
+fn reduce(py: Python<'_>, sample: &Sample, shifts: &[f64]) -> PyResult<Vec<ColumnStats>> {
+    match sample {
+        Sample::Column(s) => Ok(vec![
+            py.detach(|| in_pool(|| series_sums(s, shifts[0]))).map_err(polars_value_err)?
+        ]),
+        Sample::Frame(df) => py
+            .detach(|| -> PolarsResult<Vec<ColumnStats>> {
+                in_pool(|| {
+                    df.columns()
+                        .par_iter()
+                        .zip(shifts.par_iter())
+                        .map(|(c, &shift)| series_sums(c.as_materialized_series(), shift))
+                        .collect()
+                })
+            })
+            .map_err(polars_value_err),
+        Sample::Lazy(obj) => lazy_reduce(py, obj.bind(py), shifts),
+    }
+}
+
+/// Folds a LazyFrame one morsel at a time, so the data is never materialized.
+///
+/// Pulls streaming batches out of the query and folds each into the per-column
+/// accumulators, so peak memory is one batch rather than the whole result.
+///
+/// `maintain_order` stays on. The *value* no longer depends on it - exact sums are
+/// order-independent - but whether an intermediate overflows still does, so row order
+/// keeps even that reproducible.
+fn lazy_reduce(
+    py: Python<'_>,
+    lf: &Bound<'_, PyAny>,
+    shifts: &[f64],
+) -> PyResult<Vec<ColumnStats>> {
+    let mut accs: Vec<ColumnAcc> = vec![ColumnAcc::default(); shifts.len()];
+
+    let fold_frame = |accs: &mut Vec<ColumnAcc>, df: DataFrame| -> PyResult<()> {
+        py.detach(|| -> PolarsResult<()> {
+            in_pool(|| {
+                accs.par_iter_mut()
+                    .zip(df.columns().par_iter())
+                    .zip(shifts.par_iter())
+                    .try_for_each(|((acc, c), &shift)| {
+                        acc.fold(c.as_materialized_series(), shift)
+                    })
+            })
+        })
+        .map_err(polars_value_err)
+    };
+
+    if lf.hasattr("collect_batches")? {
+        let kwargs: Bound<'_, PyDict> = PyDict::new(py);
+        kwargs.set_item("engine", "streaming")?;
+        kwargs.set_item("maintain_order", true)?;
+        kwargs.set_item("chunk_size", FSUM_BATCH_ROWS)?;
+        let batches: Bound<'_, PyAny> = lf.call_method("collect_batches", (), Some(&kwargs))?;
+        for batch in PyIterator::from_object(&batches)? {
+            fold_frame(&mut accs, batch?.extract::<PyDataFrame>()?.0)?;
+        }
+    } else {
+        // If collect_batches is unavailable in the installed version of polars, then
+        // return an error instead of attempting to fully materialize the LazyFrame
+        return Err(PMFError::runtime(
+            "ttest_1samp needs LazyFrame.collect_batches to reduce a query without \
+             materializing it; this polars build does not provide it."
+        ).into());
+    }
+
+    accs.iter().map(|a| a.finish().map_err(polars_value_err)).collect()
+}
+
+/// Builds a one-column Series out of a Python iterable, so that a list reduces through
+/// exactly the same kernel a `pl.Series` does and the two cannot disagree.
+fn iter_to_series<'py>(
+    items: impl Iterator<Item = PyResult<Bound<'py, PyAny>>>,
+) -> PyResult<Series> {
+    let mut vals: Vec<Option<f64>> = Vec::new();
+    for item in items {
+        let obj: Bound<'_, PyAny> = item?;
+        // `None` is a missing observation, exactly like a Polars null.
+        vals.push(if obj.is_none() { None } else { Some(obj.extract::<f64>()?) });
+    }
+    Ok(Float64Chunked::from_iter_options(PlSmallStr::from_static("a"), vals.into_iter())
+        .into_series())
+}
+
+/// Flattens a `pl.Series` parameter into values, a null becoming NaN so that the finite
+/// check in `ttest_from_stats` is the single place a bad parameter is reported.
+fn series_param(s: &Series) -> PolarsResult<Vec<f64>> {
+    if !s.dtype().is_primitive_numeric() {
+        polars_bail!(
+            InvalidOperation:
+            "ttest_1samp expected a numeric parameter, got dtype {}", s.dtype()
+        );
+    }
+    let ca: Float64Chunked = <f64 as BroadcastIn>::to_ca(s)?;
+    Ok(ca.iter().map(|v: Option<f64>| v.unwrap_or(NAN)).collect())
+}
+
+/// Flattens a frame parameter column by column, so that a 1xk frame and a kx1 frame both
+/// read as the k values they look like.
+fn frame_param(df: &DataFrame) -> PolarsResult<Vec<f64>> {
+    let mut out: Vec<f64> = Vec::with_capacity(df.height() * df.width());
+    for c in df.columns() {
+        out.extend(series_param(c.as_materialized_series())?);
+    }
+    Ok(out)
+}
+
+/// Reads `popmean` or `confidence_level` in any of the shapes they are allowed to take.
+///
+/// A LazyFrame parameter *is* collected: it carries one value per tested column, so its
+/// size is bounded by the width of `a` and the streaming engine buys nothing. Only `a`
+/// itself is held to the never-materialise rule.
+fn param_values(
+    name: &str,
+    obj: &Bound<'_, PyAny>,
+) -> PyResult<Vec<f64>> {
+    // Scalar first, so the common case never pays for a failed frame probe.
+    if let Ok(v) = obj.extract::<f64>() {
+        return Ok(vec![v]);
+    }
+
+    if let Ok(list) = obj.cast::<PyList>() {
+        return list.iter().map(|item| item.extract::<f64>()).collect();
+    }
+
+    if let Ok(s) = obj.extract::<PySeries>() {
+        return series_param(&s.0).map_err(polars_value_err);
+    }
+
+    if let Ok(df) = obj.extract::<PyDataFrame>() {
+        return frame_param(&df.0).map_err(polars_value_err);
+    }
+
+    if obj.hasattr("_ldf")? {
+        let df: DataFrame = obj.call_method0("collect")?.extract::<PyDataFrame>()?.0;
+        return frame_param(&df).map_err(polars_value_err);
+    }
+
+    Err(PMFError::value(format!(
+        "Parameter '{name}' must be a float, list, pl.Series, pl.DataFrame or pl.LazyFrame."
+    )).into())
+}
+
+/// NumPy's and polars' broadcasting rule, over columns rather than rows: one value covers
+/// every column, otherwise there must be exactly one per column.
+fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
+    match vals.len() {
+        1 => Ok(vec![vals[0]; k]),
+        n if n == k => Ok(vals),
+        n => Err(PMFError::value(format!(
+            "cannot broadcast '{name}' of length {n} against {k} column(s)"
+        )).into()),
+    }
+}
+
+// PYTHON
+//-----------------------------------------------------------------------------#
+/// # ttest_1samp
+/// Tests the null hypothesis that the mean of a sample equals a given population mean.
+/// 
+/// The one-sample t-test asks how far the sample mean sits from a hypothesized value,
+/// measured in standard errors. Under the null hypothesis — that the sample was drawn
+/// from a population whose mean really is `popmean` — that distance follows Student's
+/// t-distribution with `n - 1` degrees of freedom, so a large statistic means the data
+/// would have been surprising had the null been true.
+///
+/// ## Mathematical Definition
+/// For a sample `x₁, ..., xₙ` with mean `x̄` and sample standard deviation `s`:
+///
+/// ![ttest_1samp](https://latex.codecogs.com/svg.image?t=%5Cfrac%7B%5Cbar%7Bx%7D-%5Cmu_0%7D%7Bs/%5Csqrt%7Bn%7D%7D,%5Cquad%20df=n-1)
+///
+/// ## Arguments
+/// * `a` — The sample. A Python list, a `pl.Series`, a `pl.DataFrame` or a
+///   `pl.LazyFrame`; a frame is tested one column at a time. A LazyFrame is consumed in
+///   streaming batches and folded as each one arrives, so the data is never materialized
+///   in full.
+/// * `popmean` — The hypothesized population mean `μ₀`. A float, list, `pl.Series`,
+///   `pl.DataFrame` or `pl.LazyFrame`. One value covers every column of `a`; otherwise
+///   there must be exactly one per column.
+/// * `confidence_level` — Confidence level for the interval, within `[0; 1]`. Broadcasts
+///   like `popmean`. `None` omits the interval columns entirely (default: None).
+/// * `alternative` — Which tail the alternative hypothesis occupies: `'two-sided'`,
+///   `'less'` or `'greater'` (default: 'two-sided').
+/// * `nan_policy` — What to do with a missing observation: `'propagate'`, `'omit'`
+///    or `'raise'` (default: 'propagate').
+///
+/// ## Returns
+/// A `pl.DataFrame` with one row per tested column and the columns `column`, `statistic`,
+/// `pvalue` and `df`, plus `ci_lower` and `ci_upper` when `confidence_level` is given.
+/// Every numeric column is `Float64`, and a degenerate test reports `NaN` rather than a null.
+///
+/// ## Notes
+/// A Polars `null` and a float `NaN` are both missing observations here, and
+/// `nan_policy` governs both.
+///
+/// A one-sided alternative gives a one-sided interval: `'greater'` returns
+/// `(lower, inf)` and `'less'` returns `(-inf, upper)`.
+/// 
+/// ## Examples
+/// ```
+/// >>> import polars as pl
+/// >>> from rustylab import stats as rl
+///
+/// >>> a = [5.1, 4.9, 6.2, 5.7, 5.5, 5.0, 6.1, 5.8]
+/// >>> res = rl.ttest_1samp(a, 5.0)
+/// >>> res["statistic"][0]
+/// 3.0503797597427855
+/// >>> res["pvalue"][0]
+/// 0.01857328017094351
+/// >>> res["df"][0]
+/// 7.0
+///
+/// >>> res = rl.ttest_1samp(a, 5.0, confidence_level = 0.95)
+/// >>> (res["ci_lower"][0], res["ci_upper"][0])
+/// (5.120835310571857, 5.954164689428143)
+///
+/// >>> rl.ttest_1samp(a, 5.0, alternative = "greater")["pvalue"][0]
+/// 0.009286640085471755
+///
+/// >>> rl.ttest_1samp(a, 5.0, alternative = "less", confidence_level = 0.95)["ci_upper"][0]
+/// 5.8713390890456685
+/// 
+/// >>> b = [5.1, 4.9, float("nan"), 5.7, 6.0]
+/// >>> rl.ttest_1samp(b, 5.0)["statistic"][0]
+/// nan
+/// >>> rl.ttest_1samp(b, 5.0, nan_policy = "omit")["statistic"][0]
+/// 1.6590301240125065
+/// ```
+/// 
+/// ## Polars
+///
+/// A frame is tested one column at a time, and `popmean` broadcasts across those columns:
+///
+/// ```python
+/// >>> lf = pl.LazyFrame({"height": a, "weight": [x * 2.0 for x in a]})
+/// >>> res = rl.ttest_1samp(lf, [5.0, 11.0])
+/// >>> res["column"].to_list()
+/// ['height', 'weight']
+/// >>> res["statistic"].to_list()
+/// [3.0503797597427855, 0.2128171925401942]
+/// ```
+///
+/// The expression form returns a struct column, so it can be unnested or read field by field, and it is called once per group:
+///
+/// ```python
+/// >>> from rustylab import expr
+/// >>> df = pl.DataFrame({"g": ["x"] * 5 + ["y"] * 5,
+/// ...                    "v": [1.0, 2.0, 3.0, 4.0, 5.0, 10.0, 12.0, 11.0, 13.0, 14.0]})
+/// >>> (df.group_by("g")
+/// ...    .agg(expr.stats.ttest_1samp("v", 3.0).alias("r"))
+/// ...    .sort("g")
+/// ...    .unnest("r"))
+/// ```
+///
+/// In the expression form, `popmean` and `confidence_level` are read once per group, from the first row, so within a group they
+/// must be a literal or a constant column. The expression walks the column once per reported field; for a single large column prefer
+/// `stats.ttest_1samp`, which folds the column in a single streamed pass.
+///
+/// ## References
+/// * [Student's t-test](https://en.wikipedia.org/wiki/Student%27s_t-test)
+/// * [Student (1908) — The Probable Error of a Mean](https://doi.org/10.2307/2331554)
+/// * [Confidence Interval](https://en.wikipedia.org/wiki/Confidence_interval)
+#[pyfunction(name = "ttest_1samp")]
+#[pyo3(signature = (
+    a,
+    popmean,
+    confidence_level = None,
+    alternative = "two-sided",
+    nan_policy = "propagate"
+))]
+#[pyo3(text_signature = "(a, popmean, confidence_level=None, alternative='two-sided', nan_policy='propagate')")]
+pub fn ttest_1samp_py(
+    py: Python<'_>,
+    a: &Bound<'_, PyAny>,
+    popmean: &Bound<'_, PyAny>,
+    confidence_level: Option<&Bound<'_, PyAny>>,
+    alternative: &str,
+    nan_policy: &str,
+) -> PyResult<PyDataFrame> {
+    let alt: Alternative = Alternative::from_name(alternative)?;
+    let pol: NanPolicy = NanPolicy::from_name(nan_policy)?;
+
+    let (names, sample): (Vec<PlSmallStr>, Sample) = sample_from(a)?;
+    let k: usize = names.len();
+
+    let popmeans: Vec<f64> =
+        broadcast_param("popmean", param_values("popmean", popmean)?, k)?;
+
+    // Checked here as well as in `ttest_from_stats`: `popmean` is the shift now, so a
+    // non-finite one would poison every sum before that check was ever reached.
+    for pm in &popmeans {
+        if !pm.is_finite() {
+            return Err(PMFError::value("Parameter 'popmean' must be a finite value.").into());
+        }
+    }
+
+    let levels: Option<Vec<f64>> = match confidence_level {
+        None => None,
+        Some(obj) => Some(broadcast_param(
+            "confidence_level",
+            param_values("confidence_level", obj)?,
+            k,
+        )?),
+    };
+
+    let stats: Vec<ColumnStats> = reduce(py, &sample, &popmeans)?;
+
+    // A parameter error - a non-finite popmean, a confidence level outside [0; 1], or a
+    // `raise` policy meeting missing data - is the caller's mistake, not one column's bad
+    // luck, so it fails the whole frame rather than reporting NaN for one column.
+    let mut statistic: Vec<f64> = Vec::with_capacity(k);
+    let mut pvalue: Vec<f64> = Vec::with_capacity(k);
+    let mut dfs: Vec<f64> = Vec::with_capacity(k);
+    let mut ci_lower: Vec<f64> = Vec::with_capacity(k);
+    let mut ci_upper: Vec<f64> = Vec::with_capacity(k);
+
+    for (i, cs) in stats.iter().enumerate() {
+        let level: Option<f64> = levels.as_ref().map(|v: &Vec<f64>| v[i]);
+        let out: TTestOutcome = ttest_from_stats(cs, popmeans[i], level, alt, pol)?;
+        statistic.push(out.statistic);
+        pvalue.push(out.pvalue);
+        dfs.push(out.df);
+        ci_lower.push(out.ci_lower);
+        ci_upper.push(out.ci_upper);
+    }
+
+    let mut cols: Vec<Column> = Vec::with_capacity(6);
+    cols.push(
+        StringChunked::from_iter_values(
+            PlSmallStr::from_static("column"),
+            names.iter().map(|n: &PlSmallStr| n.as_str()),
+        )
+        .into_column(),
+    );
+    cols.push(Float64Chunked::from_vec(PlSmallStr::from_static("statistic"), statistic).into_column());
+    cols.push(Float64Chunked::from_vec(PlSmallStr::from_static("pvalue"), pvalue).into_column());
+    cols.push(Float64Chunked::from_vec(PlSmallStr::from_static("df"), dfs).into_column());
+    if levels.is_some() {
+        cols.push(Float64Chunked::from_vec(PlSmallStr::from_static("ci_lower"), ci_lower).into_column());
+        cols.push(Float64Chunked::from_vec(PlSmallStr::from_static("ci_upper"), ci_upper).into_column());
+    }
+
+    let out: DataFrame = DataFrame::new(k, cols).map_err(polars_value_err)?;
+
+    Ok(PyDataFrame(out))
+}
+
+//-----------------------------------------------------------------------------#
+// ---- POLARS EXPRESSION PLUGINS
+//-----------------------------------------------------------------------------#
+/// The two string parameters the Python wrapper serialises into every plugin call.
+/// `popmean` and `confidence_level` travel as input columns instead, so they can be
+/// expressions rather than constants baked into the plan.
+#[derive(Deserialize)]
+struct TTestKwargs {
+    alternative: String,
+    nan_policy: String,
+}
+
+/// The single scalar an expression parameter carries.
+/// A literal arrives as a length-1 column and a real column is read at row 0: a test has
+/// one `popmean` per group, never one per row. A null reads as "absent", which is what
+/// distinguishes "no confidence level" from "a confidence level of NaN".
+fn expr_param(s: &Series, name: &str) -> PolarsResult<Option<f64>> {
+    if s.is_empty() {
+        polars_bail!(ComputeError: "'{}' must supply one value, got an empty column", name);
+    }
+    if s.dtype().is_null() {
+        return Ok(None);
+    }
+    if !s.dtype().is_primitive_numeric() {
+        polars_bail!(ComputeError: "'{}' must be numeric, got dtype {}", name, s.dtype());
+    }
+    let ca: Float64Chunked = <f64 as BroadcastIn>::to_ca(s)?;
+    Ok(ca.get(0))
+}
+
+/// A one-row Float64 column. NaN, not null: the eager frame reports a degenerate test as
+/// NaN and the two forms have to agree.
+fn expr_cell(name: &str, v: f64) -> Series {
+    Float64Chunked::from_vec(PlSmallStr::from(name), vec![v]).into_series()
+}
+
+/// Runs the test once for one plugin call: reads the two parameters off row 0, folds the
+/// data column, and hands the aggregate to `ttest_from_stats`.
+///
+/// Every plugin below goes through here, which is also why the expression form walks the
+/// column once per reported field.
+fn ttest_1samp_expr_outcome(
+    inputs: &[Series],
+    kwargs: &TTestKwargs,
+) -> PolarsResult<TTestOutcome> {
+    let alt: Alternative = Alternative::from_name(&kwargs.alternative)
+        .map_err(|e: PMFError| polars_err!(ComputeError: "{}", e))?;
+    let pol: NanPolicy = NanPolicy::from_name(&kwargs.nan_policy)
+        .map_err(|e: PMFError| polars_err!(ComputeError: "{}", e))?;
+
+    let popmean: f64 = expr_param(&inputs[1], "popmean")?.unwrap_or(NAN);
+    let level: Option<f64> = expr_param(&inputs[2], "confidence_level")?;
+
+    // A bad parameter reports NaN for the cell, and a non-finite shift cannot be folded
+    // with in any case.
+    if !popmean.is_finite() {
+        return Ok(TTestOutcome::nan());
+    }
+
+    let stats: ColumnStats = in_pool(|| series_sums(&inputs[0], popmean))?;
+
+    // The one place this module departs from "a bad parameter reports NaN": `raise` is
+    // an explicit request to fail, so it fails the query.
+    if pol == NanPolicy::Raise && stats.missing > 0 {
+        polars_bail!(
+            ComputeError:
+            "the input contains {} null or nan value(s) and 'nan_policy' is 'raise'",
+            stats.missing
+        );
+    }
+
+    Ok(ttest_from_stats(&stats, popmean, level, alt, pol).unwrap_or_else(|_| TTestOutcome::nan()))
+}
+
+// Each plugin below runs the whole test and returns one field of the result as a
+// one-row column; Polars calls them once per group, and `expr.stats.ttest_1samp`
+// stitches the five into a single struct column on the Python side. Splitting the
+// result this way is what costs the expression form one pass per field.
+
+/// The t statistic, as a one-row Float64 column.
+#[polars_expr(output_type = Float64)]
+fn stats_ttest_1samp_statistic_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
+    let out: TTestOutcome = ttest_1samp_expr_outcome(inputs, &kwargs)?;
+    Ok(expr_cell(inputs[0].name().as_str(), out.statistic))
+}
+
+/// The p-value for the chosen alternative, as a one-row Float64 column.
+#[polars_expr(output_type = Float64)]
+fn stats_ttest_1samp_pvalue_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
+    let out: TTestOutcome = ttest_1samp_expr_outcome(inputs, &kwargs)?;
+    Ok(expr_cell(inputs[0].name().as_str(), out.pvalue))
+}
+
+/// The degrees of freedom, `n - 1`, as a one-row Float64 column.
+#[polars_expr(output_type = Float64)]
+fn stats_ttest_1samp_df_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
+    let out: TTestOutcome = ttest_1samp_expr_outcome(inputs, &kwargs)?;
+    Ok(expr_cell(inputs[0].name().as_str(), out.df))
+}
+
+/// The lower confidence bound, as a one-row Float64 column. NaN when no
+/// `confidence_level` was given.
+#[polars_expr(output_type = Float64)]
+fn stats_ttest_1samp_ci_low_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
+    let out: TTestOutcome = ttest_1samp_expr_outcome(inputs, &kwargs)?;
+    Ok(expr_cell(inputs[0].name().as_str(), out.ci_lower))
+}
+
+/// The upper confidence bound, as a one-row Float64 column. NaN when no
+/// `confidence_level` was given.
+#[polars_expr(output_type = Float64)]
+fn stats_ttest_1samp_ci_high_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
+    let out: TTestOutcome = ttest_1samp_expr_outcome(inputs, &kwargs)?;
+    Ok(expr_cell(inputs[0].name().as_str(), out.ci_upper))
+}
