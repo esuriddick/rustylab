@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Write the committed stub pages that include the generated fragments.
 
-One page per module and per distribution, flat in `docs/`, so the rendered wiki has no
-subfolders - which is what removes step 5.4 from RELEASING.md. Run once, commit the
-result; re-run only after adding a page to the manifest.
+One page per module and per distribution, flat in `docs/`, so the rendered wiki has no subfolders.
+Run once, commit the result; re-run only after adding a page to the manifest.
 
     python docs/_tools/make_stubs.py            # dry run
     python docs/_tools/make_stubs.py --apply

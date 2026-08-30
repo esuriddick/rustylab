@@ -6,14 +6,16 @@ This guide outlines the steps required to publish a new version of **RustyLab** 
 
 **Tools Requirements:**
 
-| Tool       | Minimum Version | Notes                                                     |
-|------------|-----------------|-----------------------------------------------------------|
-| `git`      | 2.43.0+         | Configured with your credentials.                         |
-| Rust       | 1.92.0+         | `rustup default stable`; builds the compiled core.        |
-| `maturin`  | 1.14.1          | Pinned in `requirements.txt`; builds the hybrid wheel.    |
-| `uv`       | 0.11.12+        | Python package manager.                                   |
-| `quarto`   | 1.9.37+         | For documentation rendering.                              |
-| Python     | 3.12+           | For development. Wheels target 3.10+ (`abi3-py310`).      |
+This is the full tool table for the project; [CONTRIBUTING.md](CONTRIBUTING.md#what-you-need-installed) points here rather than repeating it.
+
+| Tool      | Minimum Version | Needed by   | Notes                                                                                  |
+|-----------|-----------------|-------------|----------------------------------------------------------------------------------------|
+| `git`     | 2.43.0+         | everyone    | Configured with your credentials.                                                        |
+| Rust      | 1.92.0+         | everyone    | `rustup default stable`; builds the compiled core.                                       |
+| Python    | 3.12+           | everyone    | For development. Wheels target 3.10+ (`abi3-py310`).                                     |
+| `maturin` | 1.14.1          | everyone    | Not installed by hand — pinned in `requirements.txt` and lands in the Development env.    |
+| `uv`      | 0.11.12+        | everyone    | `python -m venv` and `pip` work everywhere except `uv publish` in <ins>Step 9</ins>.      |
+| `quarto`  | 1.9.37+         | maintainers | Renders the wiki (<ins>Step 5</ins>). Contributors never render.                          |
 
 **Access Requirements:**
 
@@ -54,23 +56,18 @@ Order of operations when bumping:
 
 ### Step 2. Prepare the Testing Environment
 
-RustyLab is a hybrid package: a compiled core plus the Python expression layer under `python/rustylab/`. `maturin develop --release --strip` installs **both** into the environment it runs in, and it *copies* the Python modules into site-packages - so every edit under `python/rustylab/**` needs a rebuild, exactly like an edit under `src/`. Only the Development environment has `maturin`, so the Testing and Benchmarking environments are updated by copying the built package across.
+RustyLab is a hybrid package: a compiled core plus the Python expression layer under `python/rustylab/`. `maturin develop --release --strip` compiles the core into the working tree at `python/rustylab/rustylab.abi3.so` and installs the package as editable, so `python/rustylab/` always holds both halves of the build being released.
 
-1. Clone the repository:
+Only the Development environment has `maturin`. The Testing and Benchmarking environments get a plain copy of that directory, so they must be refreshed by hand after every rebuild — which is what the `diff -r` check below verifies.
 
-```bash
-git clone https://codeberg.org/esuriddick/rustylab.git
-cd rustylab
-```
-
-2. Set up the Testing virtual environment:
+1. If the Testing environment does not exist yet, create it as described in [CONTRIBUTING.md § Getting set up](CONTRIBUTING.md#getting-set-up):
 
 ```bash
 uv venv tests/.venv
 uv pip install --python tests/.venv -r tests/requirements-testing.txt
 ```
 
-3. Build in the Development environment — it is the only one with `maturin` — then replace the copy of the package inside the Testing environment. Remove the old copy first, so a stale `rustylab.abi3.so` cannot survive:
+2. Build in the Development environment — it is the only one with `maturin` — then replace the copy of the package inside the Testing environment. Remove the old copy first, so a stale `rustylab.abi3.so` cannot survive:
 
 ```bash
 # Linux / macOS
@@ -102,13 +99,13 @@ Copy-Item -Recurse python\rustylab tests\.venv\Lib\site-packages\
 .\tests\.venv\Scripts\activate
 ```
 
-4. Confirm the copy matches the working tree. With the Testing environment active, this must print nothing:
+3. Confirm the copy matches the working tree. With the Testing environment active, this must print nothing:
 
 ```bash
 diff -r --exclude=__pycache__ python/rustylab "$(python -c 'import pathlib, rustylab; print(pathlib.Path(rustylab.__file__).parent)')"
 ```
 
-> **Any difference means the copy is stale.** Re-run step 3 — rebuilding alone does not update the Testing environment.
+> **Any difference means the copy is stale.** Re-run step 2 — rebuilding alone does not update the Testing environment.
 
 ### Step 3. Run Tests
 
@@ -126,7 +123,7 @@ pytest
 
 All benchmarks must be re-run and verified before releasing.
 
-1. Set up the Benchmarking virtual environment, from the repository root:
+1. If the Benchmarking environment does not exist yet, create it as described in [CONTRIBUTING.md § Getting set up](CONTRIBUTING.md#getting-set-up):
 
 ```bash
 uv venv benchmarks/.venv
@@ -165,9 +162,17 @@ Copy-Item -Recurse python\rustylab benchmarks\.venv\Lib\site-packages\
 .\benchmarks\.venv\Scripts\activate
 ```
 
-3. Open each `bench_*.ipynb` notebook, clear all outputs, restart the kernel, and re-run it **3 times**.
+3. Confirm the copy matches the working tree. With the Benchmarking environment active, this must print nothing:
 
-4. Convert all benchmark notebooks to Markdown:
+```bash
+diff -r --exclude=__pycache__ python/rustylab "$(python -c 'import pathlib, rustylab; print(pathlib.Path(rustylab.__file__).parent)')"
+```
+
+> **Any difference means the copy is stale.** Re-run step 2 — rebuilding alone does not update the Benchmarking environment.
+
+4. Open each `bench_*.ipynb` notebook, clear all outputs, restart the kernel, and re-run it **3 times**.
+
+5. Convert all benchmark notebooks to Markdown:
 
 ```bash
 cd benchmarks
@@ -200,7 +205,7 @@ cd (...)/rustylab # Example
 maturin develop --release --strip
 ```
 
-> If a new module or distribution was added since the last release, its stub page must exist first. `python docs/_tools/make_stubs.py` lists every page; it prints `same` for pages already present and `write` for any that are missing. Run it with `--apply` only in that case, and commit the new stub - stubs are source, not build output.
+> Confirm every stub page is committed: `python docs/_tools/make_stubs.py` must print `same` for every page. A `write` means a module or distribution reached `main` without its stub — see [CONTRIBUTING.md § Writing the documentation](CONTRIBUTING.md#writing-the-documentation), and commit the stub before continuing.
 
 3. Render. `quarto render` runs `docs/_tools/gen.py` first through the `pre-render` hook in `_quarto.yml`, so the fragments under `docs/_generated/` are rebuilt automatically. The output is written straight into the `rustylab.wiki` repository:
 
@@ -282,7 +287,7 @@ Once mirrored, the GitHub Actions workflow will start automatically.
 
 1. Download the compiled artifacts from the Actions tab on GitHub (listed under "Artifacts").
 
-2. Create a `dist/` temporary folder in the `rustylab` repository and place the downloaded files there:
+2. Create a `dist/` folder at the root of the `rustylab` repository — **emptying it first if it still holds the previous release's artifacts**, since the `uv publish` command below publishes everything in it — and place the downloaded files there. `dist/` is gitignored:
 ```
 rustylab/
 └── dist/
@@ -298,7 +303,7 @@ rustylab/
 cd (...)/rustylab # Example
 ```
 
-4. Verify every wheel actually ships the Python layer. RustyLab's wheels contain several Python modules alongside the compiled library; a wheel missing one breaks `import rustylab`. From the repository root, run:
+4. Re-verify the **downloaded** artifacts. CI already ran this exact check on every wheel it built, alongside a smoke test that imports `rustylab` and collects a plugin expression under both engines, and a check that the sdist carries both halves of the package. Running it again here catches what CI cannot see: a truncated download, or the wrong run's artifacts landing in `dist/`. From the repository root, run:
 
 ```bash
 python3 - <<'PY'
@@ -316,7 +321,7 @@ sys.exit(1 if bad else 0)
 PY
 ```
 
-> Every wheel must report `OK`. For reference, the 0.2.0 wheels predate the expression layer and report all `rustylab/expr/**` modules missing. **On Windows**, run this from Git Bash - or save the script between the PY markers as *check_wheels.py* and run *python check_wheels.py*.
+> Every wheel must report `OK`. A `MISSING` here, when CI reported the same wheels green, means the file in `dist/` is not the file CI built — re-download it. **On Windows**, run this from Git Bash - or save the script between the PY markers as *check_wheels.py* and run *python check_wheels.py*.
 
 5. Publish to PyPI using `uv`:
 

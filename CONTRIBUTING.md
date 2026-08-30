@@ -26,14 +26,18 @@ For example:
 * **Rust** 1.92.0 or newer — install it with [rustup](https://rustup.rs).
 * **Python** 3.12 or newer for development. (The wheels published to PyPI support Python 3.10 and up; development itself targets 3.12+.)
 
+You do not install `maturin` separately — it is pinned in `requirements.txt` and arrives with the Development environment below.
+
 Optional, but what the maintainer uses:
 
-* **Python package manager:** [uv](https://docs.astral.sh/uv/) — a faster drop-in for `pip` and `venv`. Every command below also works with plain `python -m venv` and `pip`.
+* **Python package manager:** [uv](https://docs.astral.sh/uv/) — a faster drop-in for `pip` and `venv`. Every command in this guide also works with plain `python -m venv` and `pip`.
 * **IDE:** [Positron](https://positron.posit.co/)
+
+[RELEASING.md § Prerequisites](RELEASING.md#prerequisites) carries the full table with exact versions, including the tools only maintainers need.
 
 ### How the project is laid out
 
-RustyLab is a hybrid package: a Rust core plus a Python layer, both shipped together in the wheel. Knowing which half you are editing is useful for finding your way around, but neither half takes effect until you rebuild.
+RustyLab is a hybrid package: a Rust core plus a Python layer, both shipped together in the wheel. Knowing which half you are editing tells you whether a rebuild is needed: `src/**` is compiled, so it needs one; `python/rustylab/**` is live as soon as you save.
 
 * **`src/**`** — the Rust core, where the real work happens. Functions come in two flavours:
 
@@ -42,7 +46,7 @@ RustyLab is a hybrid package: a Rust core plus a Python layer, both shipped toge
 
 * **`python/rustylab/**`** — the Python layer. The modules under `expr/**` are thin wrappers: each one calls `register_plugin_function(..., function_name="…")`, and that `function_name` **must** be spelled exactly like the symbol the Rust side exported. If the two drift apart, the function simply is not found at runtime.
 * **`tests/**`** and **`benchmarks/**`** — the numerical accuracy suite and the benchmark notebooks.
-* **`docs/**`** — the Quarto sources for the wiki. `docs/_tools/` holds the generator and its manifest, `docs/_generated/` is the generator's output and is git-ignored, and the `*.qmd` files at the top level are committed stubs that do nothing but `{{< include >}}` the generated fragments. **No function documentation is written here** — all of it is extracted from the doc comments in `src/**`.
+* **`docs/**`** — the Quarto sources for the wiki. `docs/_tools/` holds the generator and its manifest, `docs/_generated/` is the generator's output and is git-ignored, and the `*.qmd` files at the top level are committed stubs that do nothing but `{{< include >}}` the generated fragments. **No function documentation is written here** — all of it is extracted from the doc comments in `src/**`. Rendering the wiki with `quarto` is a maintainer step performed at release time ([RELEASING.md](RELEASING.md) <ins>Step 5</ins>); you do not need `quarto` installed to contribute documentation.
 
 ### Getting set up
 
@@ -102,7 +106,17 @@ maturin develop --release --strip
 
 You can now `import rustylab` in that environment and try it out directly.
 
-One thing to watch: `maturin develop` installs **both** halves of the package, and it *copies* the files under `python/rustylab/**` into `site-packages` instead of linking them. So a Python-only edit is not live either — rebuild after touching `python/rustylab/**`, exactly as you would after touching `src/**`.
+One thing to watch: `maturin develop` treats this as a mixed Rust/Python project — it reports `🍹 Building a mixed python/rust project` and `✏️ Setting installed package as editable`. It compiles the core into your working tree at `python/rustylab/rustylab.abi3.so`, and *links* the Python half rather than copying it: `site-packages` gets a `rustylab.pth` pointing back at `python/`.
+
+So a Python-only edit is live the moment you save it. Only a change under `src/**` needs another `maturin develop`.
+
+To confirm what your environment imports:
+
+```bash
+python -c "import pathlib, rustylab; print(pathlib.Path(rustylab.__file__).parent)"
+```
+
+It should print a path inside this repository. If it prints one inside `site-packages`, you have a copied install instead — rebuild after Python edits too, or restore the link with `uv pip install -e .`.
 
 ### Writing the code
 
@@ -148,7 +162,7 @@ The sections must appear in the order below. Anything that is not on this list i
 
 | Section | Required? |
 |---|---|
-| *(lead paragraph)* or `## Description` | yes |
+| *(lead paragraph)* or `## Description` | yes, by convention — see the note below |
 | `## Mathematical Definition` | optional |
 | `## Arguments` | yes, when the item takes parameters |
 | `## Methods` | classes only |
@@ -158,6 +172,8 @@ The sections must appear in the order below. Anything that is not on this list i
 | `## Polars` | optional — how the eager form relates to the expression form |
 | `## Expression` | optional — what differs in the expression form |
 | `## References` | yes |
+
+`tests/test_docs_contract.py` is what enforces this: it rejects unknown sections, checks the order, requires `## Arguments` exactly when the signature takes parameters, and requires the three sections listed in `manifest.py`'s `REQUIRED_SECTIONS` — `## Returns`, `## Examples`, `## References`. The lead paragraph and `## Methods` are house style: a reviewer will ask for them, CI will not.
 
 Every parameter in the signature needs its own bullet under `## Arguments`:
 
@@ -172,6 +188,15 @@ Item("rustylab.stats.cauchy.pdf", "src/stats/cauchy.rs")
 ```
 
 The first argument is the dotted path on the built module; the second is the Rust file the "source code" badge links to. Pass `signature="(...)"` only when the automatically detected `__text_signature__` is not the spelling you want documented.
+
+If your function belongs on a **new** page — a new module, or a new distribution — that page's stub does not exist yet. `docs/_tools/make_stubs.py` writes it:
+
+```bash
+python docs/_tools/make_stubs.py            # dry run: prints `same` or `write` per page
+python docs/_tools/make_stubs.py --apply    # only when the dry run printed `write`
+```
+
+Commit the resulting `docs/*.qmd`. Stubs are source, not build output — `docs/_generated` is the generated half and is gitignored, while the stubs are committed even though they contain nothing but `{{< include >}}` lines. Adding an `Item` to a page that already exists needs no stub change.
 
 **3. Point the expression wrapper at it**, if the function has an expression form. In `python/rustylab/expr/**`:
 
@@ -250,6 +275,14 @@ Copy-Item -Recurse python\rustylab tests\.venv\Lib\site-packages\
 .\tests\.venv\Scripts\activate
 ```
 
+Then confirm the copy matches the working tree. With the Testing environment active, this must print nothing:
+
+```bash
+diff -r --exclude=__pycache__ python/rustylab "$(python -c 'import pathlib, rustylab; print(pathlib.Path(rustylab.__file__).parent)')"
+```
+
+> **Any difference means the copy is stale.** Re-run the block above — rebuilding alone does not update the Testing environment.
+
 To run the documentation tests, from the repository root:
 
 ```bash
@@ -298,7 +331,15 @@ Copy-Item -Recurse python\rustylab benchmarks\.venv\Lib\site-packages\
 .\benchmarks\.venv\Scripts\activate
 ```
 
-Then open each `bench_*.ipynb` from an editor pointed at that environment, clear all outputs, restart the kernel, and re-run the notebook three times. `ipykernel` is not pinned in `requirements-benchmarking.txt`, so your editor will offer to install it the first time.
+Then confirm the copy matches the working tree. With the Benchmarking environment active, this must print nothing:
+
+```bash
+diff -r --exclude=__pycache__ python/rustylab "$(python -c 'import pathlib, rustylab; print(pathlib.Path(rustylab.__file__).parent)')"
+```
+
+> **Any difference means the copy is stale.** Re-run the block above — rebuilding alone does not update the Benchmarking environment.
+
+Subsequently, open each `bench_*.ipynb` from an editor pointed at that environment, clear all outputs, restart the kernel, and re-run the notebook three times. `ipykernel` is not pinned in `requirements-benchmarking.txt`, so your editor will offer to install it the first time.
 
 Finally, export the notebooks to Markdown:
 
@@ -330,7 +371,7 @@ test: add missing tests or correcting existing tests
 3. Push the branch to your fork and open a pull request against `main`.
 4. If your change relates to an existing issue, mention it in the description.
 
-The numerical accuracy suite runs on `main` after a pull request is merged, so please make sure it passes locally before opening one.
+The numerical accuracy suite (`.forgejo/workflows/num_acc_testing.yml`) runs on every push to `main` and whenever a pull request against `main` is closed — it does **not** run while your pull request is open. That is why it matters that the suite passes locally before you open one.
 
 ### Licence of contributions
 
