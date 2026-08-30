@@ -593,17 +593,68 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 //-----------------------------------------------------------------------------#
 /// # One-Sample T-Test [ttest_1samp]
 /// Tests the null hypothesis that the mean of a sample equals a given population mean.
-/// 
+///
 /// The one-sample t-test asks how far the sample mean sits from a hypothesized value,
 /// measured in standard errors. Under the null hypothesis — that the sample was drawn
 /// from a population whose mean really is `popmean` — that distance follows Student's
 /// t-distribution with `n - 1` degrees of freedom, so a large statistic means the data
 /// would have been surprising had the null been true.
 ///
-/// ## Mathematical Definition
-/// For a sample `x₁, ..., xₙ` with mean `x̄` and sample standard deviation `s`:
+/// The hypotheses are H₀: μ = μ₀ against H₁: μ ≠ μ₀ (`'two-sided'`), H₁: μ < μ₀
+/// (`'less'`) or H₁: μ > μ₀ (`'greater'`), where μ is the mean of the population the
+/// sample came from and μ₀ is `popmean`. Only the mean is under test: nothing reported
+/// here is a statement about the median, the variance or the shape of the distribution.
 ///
-/// ![ttest_1samp](https://latex.codecogs.com/svg.image?t=%5Cfrac%7B%5Cbar%7Bx%7D-%5Cmu_0%7D%7Bs/%5Csqrt%7Bn%7D%7D,%5Cquad%20df=n-1)
+/// The statistic is *exactly* t-distributed — and the p-value and the interval therefore
+/// exact rather than approximate — only when the following hold:
+///
+/// * **Independence** — Observations do not inform one another, which in practice means a
+///   random sample from the population. Repeated measures on one subject, an
+///   autocorrelated time series and clustered sampling all break this, and more data
+///   does not repair it: it only sharpens a wrong answer.
+/// * **Normality** — The population is normally distributed. This is the assumption the
+///   Central Limit Theorem relaxes: for a large `n` (as a rule of thumb, n ≥ 30), the sample mean is
+///   approximately normal whatever the population looks like, so the test stays
+///   approximately valid. Small samples are where the assumption has to hold literally.
+/// * **Identical distribution** — Every observation comes from the same population, so a
+///   single μ and a single σ describe all of them.
+/// * **Continuous, interval-scale measurement** — The outcome variable must be measured
+///   on a scale where the distance between values is meaningful (interval or ratio scale).
+///   The test is not valid for ordinal ratings or categorical variables.
+/// * **No extreme outliers** — The mean and the sample standard deviation are both
+///   non-robust. One extreme value shifts the numerator and inflates the denominator at
+///   the same time, which usually costs power, but it does so invisibly.
+/// * **`popmean` fixed in advance** — μ₀ is a hypothesis about the population, not a
+///   number read off the sample. Choosing it after seeing the data invalidates the
+///   p-value.
+///
+/// ## Mathematical Definition
+/// For a sample `x₁, ..., xₙ` and a hypothesized mean `μ₀`, write the sample mean, the
+/// sample variance and the standard error of the mean as:
+///
+/// ![ttest_1samp — sample mean, variance and standard error](https://latex.codecogs.com/svg.image?%5Cbar%7Bx%7D=%5Cfrac%7B1%7D%7Bn%7D%5Csum_%7Bi=1%7D%5E%7Bn%7Dx_i,%5Cquad%20s%5E2=%5Cfrac%7B1%7D%7Bn-1%7D%5Csum_%7Bi=1%7D%5E%7Bn%7D%5Cleft%28x_i-%5Cbar%7Bx%7D%5Cright%29%5E2,%5Cquad%20%5Cmathrm%7BSE%7D=%5Cfrac%7Bs%7D%7B%5Csqrt%7Bn%7D%7D)
+///
+/// The statistic and the degrees of freedom reported as `df` are then:
+///
+/// ![ttest_1samp — statistic and degrees of freedom](https://latex.codecogs.com/svg.image?t=%5Cfrac%7B%5Cbar%7Bx%7D-%5Cmu_0%7D%7Bs/%5Csqrt%7Bn%7D%7D,%5Cquad%20%5Cnu=df=n-1)
+///
+/// Writing `Fν` for the CDF of Student's t-distribution with ν degrees of freedom, the
+/// p-value is read from whichever tail `alternative` names:
+///
+/// ![ttest_1samp — p-value by alternative](https://latex.codecogs.com/svg.image?p=%5Cbegin%7Bcases%7D2%5Cleft%5B1-F_%7B%5Cnu%7D%5Cleft%28%5Cleft%7Ct%5Cright%7C%5Cright%29%5Cright%5D%26%5Ctext%7Btwo-sided%7D%5C%5C1-F_%7B%5Cnu%7D%5Cleft%28t%5Cright%29%26%5Ctext%7Bgreater%7D%5C%5CF_%7B%5Cnu%7D%5Cleft%28t%5Cright%29%26%5Ctext%7Bless%7D%5Cend%7Bcases%7D)
+///
+/// The two-sided form is twice one upper tail, not the difference of two tails: at large
+/// `|t|` the difference cancels to nothing while the product stays accurate.
+///
+/// Writing `t_{q,ν}` for the quantile `Fν⁻¹(q)` and `C` for `confidence_level`, the
+/// bounds reported as `ci_lower` and `ci_upper` are:
+///
+/// ![ttest_1samp — confidence bounds by alternative](https://latex.codecogs.com/svg.image?%5Ctext%7BCI%7D=%5Cbegin%7Bcases%7D%5Cleft%28%5Cbar%7Bx%7D-t_%7B%5Cfrac%7B1&plus;C%7D%7B2%7D,%5Cnu%7D%5Ccdot%5Cmathrm%7BSE%7D,%5C%3B%5Cbar%7Bx%7D&plus;t_%7B%5Cfrac%7B1&plus;C%7D%7B2%7D,%5Cnu%7D%5Ccdot%5Cmathrm%7BSE%7D%5Cright%29%26%5Ctext%7Btwo-sided%7D%5C%5C%5Cleft%28%5Cbar%7Bx%7D-t_%7BC,%5Cnu%7D%5Ccdot%5Cmathrm%7BSE%7D,%5C%3B&plus;%5Cinfty%5Cright%29%26%5Ctext%7Bgreater%7D%5C%5C%5Cleft%28-%5Cinfty,%5C%3B%5Cbar%7Bx%7D&plus;t_%7BC,%5Cnu%7D%5Ccdot%5Cmathrm%7BSE%7D%5Cright%29%26%5Ctext%7Bless%7D%5Cend%7Bcases%7D)
+///
+/// The interval is centred on the sample mean `x̄`, never on `μ₀`: it estimates the
+/// population mean rather than describing the null. The two agree, so an interval at
+/// level `C` contains `μ₀` exactly when the p-value for the same `alternative` exceeds
+/// `1 − C`.
 ///
 /// ## Arguments
 /// * `a` — The sample. A Python list, a `pl.Series`, a `pl.DataFrame` or a
@@ -613,8 +664,9 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// * `popmean` — The hypothesized population mean `μ₀`. A float, list, `pl.Series`,
 ///   `pl.DataFrame` or `pl.LazyFrame`. One value covers every column of `a`; otherwise
 ///   there must be exactly one per column.
-/// * `confidence_level` — Confidence level for the interval, within `[0; 1]`. Broadcasts
-///   like `popmean`. `None` omits the interval columns entirely (default: None).
+/// * `confidence_level` — Confidence level `C` for the interval, within `[0; 1]`.
+///   Broadcasts like `popmean`. `None` omits the interval columns entirely
+///   (default: None).
 /// * `alternative` — Which tail the alternative hypothesis occupies: `'two-sided'`,
 ///   `'less'` or `'greater'` (default: 'two-sided').
 /// * `nan_policy` — What to do with a missing observation: `'propagate'`, `'omit'`
@@ -626,11 +678,35 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// Every numeric column is `Float64`, and a degenerate test reports `NaN` rather than a null.
 ///
 /// ## Notes
-/// A Polars `null` and a float `NaN` are both missing observations here, and
-/// `nan_policy` governs both.
+/// * A Polars `null` and a float `NaN` are both missing observations here, and
+///   `nan_policy` governs both.
+/// * A one-sided alternative gives a one-sided interval: `'greater'` returns
+///   `(lower, inf)` and `'less'` returns `(-inf, upper)`.
+///   * The two sums are taken about `popmean` and accumulated exactly, so the reported
+///   statistic does not depend on how many threads ran or how the scan was split.
+/// 
+/// A test can degenerate, and each way degenerates differently:
 ///
-/// A one-sided alternative gives a one-sided interval: `'greater'` returns
-/// `(lower, inf)` and `'less'` returns `(-inf, upper)`.
+/// * **Nothing to test** — With no kept observation, every output is `NaN`, `df` included.
+///   With exactly one, `df` is `0` while `statistic`, `pvalue` and both bounds are
+///   `NaN` (i.e., one observation leaves no sample variance to divide by).
+/// * **No spread** — When every kept observation is identical, the standard error is zero
+///   and the test degenerates to "is `x̄` equal to `μ₀`". `statistic` is `+inf` when
+///   `x̄ > μ₀` and `-inf` when `x̄ < μ₀`, with the p-value at its limit of `0` or `1`;
+///   when `x̄ = μ₀` exactly, it is `NaN`, because `0/0` names no answer. The interval
+///   collapses onto `x̄`, or onto the half-line bounded by it.
+/// * **An infinity in the data** — The variance is undefined, so `statistic`, `pvalue`
+///   and both bounds are `NaN` — but `df` is still `n - 1`, since the count survives
+///   what the arithmetic does not.
+/// * **`propagate` meeting a missing value** — Every output is `NaN`, `df` included: no
+///   count is reported for a sample that was not tested.
+///
+/// A caller's mistake is not a degenerate test and is not reported as `NaN`. A
+/// non-finite `popmean`, a `confidence_level` outside `[0; 1]`, `nan_policy = 'raise'`
+/// meeting a missing value, or a sum of finite values that overflows `f64` all raise
+/// rather than returning a frame. The expression form differs on one point: a bad
+/// `popmean` or `confidence_level` reports `NaN` for that group, and only
+/// `nan_policy = 'raise'` fails the query.
 /// 
 /// ## Examples
 /// ```
@@ -695,9 +771,9 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// ...    .unnest("r"))
 /// ```
 ///
-/// In the expression form, `popmean` and `confidence_level` are read once per group, from the first row, so within a group they
-/// must be a literal or a constant column. The expression walks the column once per reported field; for a single large column prefer
-/// `stats.ttest_1samp`, which folds the column in a single streamed pass.
+/// A `pl.LazyFrame` is never materialised: the query is pulled back one streaming batch
+/// at a time and each batch folded into per-column accumulators, so a frame far larger
+/// than memory can still be tested. Peak memory is one batch, not one column.
 /// 
 /// ## Expression
 /// Returns a struct column with the fields `statistic`, `pvalue`, `df`, `ci_lower` and
@@ -707,10 +783,16 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// within a group they must be a literal or a constant column. A Polars `null` and a
 /// float `NaN` are both missing observations, and `nan_policy` governs both;
 /// `nan_policy="raise"` fails the query rather than nulling the result.
-/// 
-/// This walks the column once per reported field. For a single large column prefer the
-/// eager `rustylab.stats.ttest_1samp`, which walks it once; this form exists for
-/// `group_by(...).agg(...)`, where each group is small.
+///
+/// Like every plugin reduction, this one is handed the column already materialised:
+/// Polars buffers the group before calling it, under the in-memory and the streaming
+/// engine alike. It is called once per reported field, so the full struct buffers and
+/// walks the group five times. Both costs are bounded by one group, which is what this
+/// form is for.
+///
+/// For a single large column prefer the eager `rustylab.stats.ttest_1samp` and pass it
+/// the LazyFrame: it folds the column one streamed batch at a time, in a single pass,
+/// and never holds it whole.
 ///
 /// ## References
 /// * [Student's t-test](https://en.wikipedia.org/wiki/Student%27s_t-test)

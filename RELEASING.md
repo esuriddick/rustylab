@@ -49,12 +49,12 @@ Order of operations when bumping:
 
 1. Bump `pyo3-polars` in `Cargo.toml` and let `cargo update` resolve the `polars` and `pyo3` crate versions it requires.
 2. Set the `pyproject.toml` `polars` bound to the matching Python `polars` release, keeping the `<1.(N+1).0` upper bound - the plugin ABI is not stable across minor releases.
-3. Pin the same `polars` **and** `polars-runtime-32` version in all three requirements files, so the development, testing and benchmarking environments cannot disagree.
+3. Pin the same `polars` **and** `polars-runtime-32` version in all three requirements files, so the Development, Testing and Benchmarking environments cannot disagree.
 4. If the supported Python floor changes, update all of `requires-python`, the `abi3-pyXY` feature in `Cargo.toml`, and the `Programming Language :: Python :: 3.XY` classifiers.
 
-### Step 2. Build the Package into the Testing Environment
+### Step 2. Prepare the Testing Environment
 
-RustyLab is a hybrid package: a compiled core plus the Python expression layer under `python/rustylab/`. `maturin develop` installs **both**, and it *copies* the Python modules into site-packages - so every edit under `python/rustylab/**` needs a rebuild, exactly like an edit under `src/`.
+RustyLab is a hybrid package: a compiled core plus the Python expression layer under `python/rustylab/`. `maturin develop --release --strip` installs **both** into the environment it runs in, and it *copies* the Python modules into site-packages - so every edit under `python/rustylab/**` needs a rebuild, exactly like an edit under `src/`. Only the Development environment has `maturin`, so the Testing and Benchmarking environments are updated by copying the built package across.
 
 1. Clone the repository:
 
@@ -63,44 +63,58 @@ git clone https://codeberg.org/esuriddick/rustylab.git
 cd rustylab
 ```
 
-2. Set up the testing virtual environment, including the pinned `maturin`:
+2. Set up the Testing virtual environment:
 
 ```bash
-cd tests
-uv venv
-uv pip install -r requirements-testing.txt
-uv pip install -r ../requirements.txt   # maturin, pinned in one place
+uv venv tests/.venv
+uv pip install --python tests/.venv -r tests/requirements-testing.txt
 ```
 
-3. Activate the virtual environment:
+3. Build in the Development environment — it is the only one with `maturin` — then replace the copy of the package inside the Testing environment. Remove the old copy first, so a stale `rustylab.abi3.so` cannot survive:
 
 ```bash
-source .venv/bin/activate    # Linux / macOS
-.\.venv\Scripts\activate     # Windows
-```
-
-4. Build and install from the repository root:
-
-```bash
-cd ..
+# Linux / macOS
+## Build new version
+source .venv/bin/activate
 maturin develop --release --strip
+
+## Copy-paste the new version into the Testing environment
+rm -rf tests/.venv/lib/python3.12/site-packages/rustylab
+cp -r python/rustylab tests/.venv/lib/python3.12/site-packages
+
+## Activate the Testing environment
+source tests/.venv/bin/activate
 ```
 
-5. Confirm the installed Python layer matches the working tree. This must print nothing:
+> When using a Linux or macOS operating system, adjust `python3.12` if your Testing environment was created with a different Python version.
+
+```powershell
+# Windows
+## Build new version
+.\.venv\Scripts\activate
+maturin develop --release --strip
+
+## Copy-paste the new version into the Testing environment
+Remove-Item -Recurse -Force tests\.venv\Lib\site-packages\rustylab
+Copy-Item -Recurse python\rustylab tests\.venv\Lib\site-packages\
+
+## Activate the Testing environment
+.\tests\.venv\Scripts\activate
+```
+
+4. Confirm the copy matches the working tree. With the Testing environment active, this must print nothing:
 
 ```bash
-diff -r --exclude=__pycache__ --exclude='*.so' \
-       python/rustylab \
-       "$(python -c 'import pathlib, rustylab; print(pathlib.Path(rustylab.__file__).parent)')"
+diff -r --exclude=__pycache__ python/rustylab "$(python -c 'import pathlib, rustylab; print(pathlib.Path(rustylab.__file__).parent)')"
 ```
 
-> **Any difference means the venv is stale.** Re-run `maturin develop --release --strip` before testing - otherwise the suite validates wrappers that will not be released.
+> **Any difference means the copy is stale.** Re-run step 3 — rebuilding alone does not update the Testing environment.
 
 ### Step 3. Run Tests
 
 All tests **must** pass before proceeding. The suite covers both surfaces of the package: the eager functions and the `rustylab.expr` Polars expressions, the latter compared across the `in-memory` and `streaming` engines.
 
-1. With the testing environment from <ins>Step 2</ins> active, run:
+1. With the Testing environment from <ins>Step 2</ins> active, run:
 
 ```bash
 pytest
@@ -112,21 +126,43 @@ pytest
 
 All benchmarks must be re-run and verified before releasing.
 
-1. Set up the benchmarking virtual environment in the folder `benchmarks`:
+1. Set up the Benchmarking virtual environment, from the repository root:
 
 ```bash
-cd benchmarks
-uv venv
-uv pip install -r requirements-benchmarking.txt
-uv pip install -r ../requirements.txt   # maturin
+uv venv benchmarks/.venv
+uv pip install --python benchmarks/.venv -r benchmarks/requirements-benchmarking.txt
 ```
 
-2. Activate it, then build the package into it - benchmark numbers are only comparable if they come from the version being released:
+2. Build in the Development environment and copy the result across — benchmark numbers are only comparable if they come from the version being released:
 
 ```bash
-source .venv/bin/activate        # Linux / macOS
-.\.venv\Scripts\activate         # Windows
-cd .. && maturin develop --release --strip && cd benchmarks
+# Linux / macOS
+## Build new version
+source .venv/bin/activate
+maturin develop --release --strip
+
+## Copy-paste the new version into the Benchmarking environment
+rm -rf benchmarks/.venv/lib/python3.12/site-packages/rustylab
+cp -r python/rustylab benchmarks/.venv/lib/python3.12/site-packages
+
+## Activate the Benchmarking environment
+source benchmarks/.venv/bin/activate
+```
+
+> When using a Linux or macOS operating system, adjust `python3.12` if your Benchmarking environment was created with a different Python version.
+
+```powershell
+# Windows
+## Build new version
+.\.venv\Scripts\activate
+maturin develop --release --strip
+
+## Copy-paste the new version into the Benchmarking environment
+Remove-Item -Recurse -Force benchmarks\.venv\Lib\site-packages\rustylab
+Copy-Item -Recurse python\rustylab benchmarks\.venv\Lib\site-packages\
+
+## Activate the Benchmarking environment
+.\benchmarks\.venv\Scripts\activate
 ```
 
 3. Open each `bench_*.ipynb` notebook, clear all outputs, restart the kernel, and re-run it **3 times**.
@@ -134,6 +170,7 @@ cd .. && maturin develop --release --strip && cd benchmarks
 4. Convert all benchmark notebooks to Markdown:
 
 ```bash
+cd benchmarks
 jupyter nbconvert --to markdown *.ipynb
 ```
 
@@ -147,12 +184,19 @@ jupyter nbconvert --to markdown *.ipynb
 git clone https://codeberg.org/esuriddick/rustylab.wiki.git
 ```
 
-2. Navigate to the root of the `rustylab` repository and activate the **Development** environment. The wiki is generated from the doc comments compiled into the installed extension, so it must be the current build - not the benchmarking environment left active by Step 4:
+2. Navigate to the root of the `rustylab` repository and activate the **Development** environment. The wiki is generated from the doc comments compiled into the installed extension, so it must be the current build - not the Benchmarking environment left active by Step 4:
 
 ```bash
+# Linux / macOS
 cd (...)/rustylab # Example
-source .venv/bin/activate # Linux / macOS
-.\.venv\Scripts\activate  # Windows
+source .venv/bin/activate
+maturin develop --release --strip
+```
+
+```powershell
+# Windows
+cd (...)/rustylab # Example
+.\.venv\Scripts\activate
 maturin develop --release --strip
 ```
 

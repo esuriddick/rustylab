@@ -409,18 +409,18 @@ fn extend_state_direct(
     // error is captured out-of-band; `map_while` stops the iterator on that error, and
     // it takes precedence over whatever was accumulated from the prefix.
     if let Ok(list) = iterable.cast::<PyList>() {
-        let mut err: Option<PMFError> = None;
+        let mut err: Option<PyErr> = None;
         state.extend(list.iter().map_while(|item| {
             match item.extract::<f64>() {
                 Ok(v) => Some(v),
                 Err(e) => {
-                    err = Some(PMFError::from(e));
+                    err = Some(e);
                     None
                 }
             }
         }));
         if let Some(e) = err {
-            return Err(e.into());
+            return Err(e);
         }
         return Ok(true);
     }
@@ -447,20 +447,20 @@ fn extend_state_iter(
     state: &mut FsumState,
     iterable: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
-    let mut err: Option<PMFError> = None;
+    let mut err: Option<PyErr> = None;
     state.extend(
         PyIterator::from_object(iterable)?.map_while(|item| {
             match item.and_then(|obj| obj.extract::<f64>()) {
                 Ok(v) => Some(v),
                 Err(e) => {
-                    err = Some(PMFError::from(e));
+                    err = Some(e);
                     None
                 }
             }
         })
     );
     if let Some(e) = err {
-        return Err(e.into());
+        return Err(e);
     }
     Ok(())
 }
@@ -483,11 +483,6 @@ fn extend_state_iter(
 /// 
 /// ## Returns
 /// The correctly-rounded sum of all input values.
-///
-/// ## Notes
-/// The Polars expression form, `expr.misc.fsum`, is a whole-column reduction: Polars
-/// buffers the column before calling it, under the in-memory and the streaming engine
-/// alike. Use `Fsum` with `LazyFrame.collect_batches` when the column does not fit.
 /// 
 /// ## Examples
 /// ```
@@ -511,6 +506,16 @@ fn extend_state_iter(
 /// │ 2.0 │
 /// └─────┘
 /// ```
+/// 
+/// ## Expression
+/// `expr.misc.fsum` is a whole-column reduction: Polars hands the plugin the
+/// materialised column, under the in-memory and the streaming engine alike. In
+/// `group_by(...).agg(...)` that bound is one group, which is what this form is for.
+///
+/// For a single column too large to hold, prefer the eager `rustylab.misc.fsum` and
+/// pass it the LazyFrame: it returns the same one-row frame and folds the column one
+/// streamed batch at a time. `Fsum` is the third form, for a stream Polars does not
+/// produce - a generator, or a file read line by line.
 /// 
 /// ## References
 /// * [Shewchuk (1997) — Adaptive Precision Floating-Point Arithmetic](https://doi.org/10.1007/PL00009321)
@@ -546,27 +551,48 @@ pub fn fsum_py(py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<Py<PyAny
     Ok(value.into_pyobject(py)?.into_any().unbind())
 }
 
-/// # Exact Streaming Sum [Fsum]
-/// A resumable exact sum: feed it a stream in pieces, read the total at any point.
+/// # Exact Online Sum [Fsum]
+/// An exact sum you feed over time: update it as values arrive, read the total whenever
+/// you like, combine accumulators built apart without rounding.
 ///
 /// ## Description
-/// `fsum` needs the whole input to hand. `Fsum` does not - it carries the summation
-/// state between calls, so a source that never fits in memory (a chunked scan, a file
-/// read line by line, a generator) can be summed with the same guarantee: the result is
-/// the nearest double to the exact total, whatever the input was split into.
+/// `Fsum` is the online form of `fsum`: an accumulator you update as values arrive,
+/// shaped like `river`'s running statistics or scikit-learn's `partial_fit` rather than
+/// a one-shot reduction. The state it carries is exact - `update` and `merge` never
+/// round, only `value` does - so the answer is the nearest double to the exact total
+/// however the input was split.
+///
+/// It exists for the two things a one-shot sum cannot do:
+///
+/// * **Read the total mid-stream.** `fsum` answers once, at the end. `Fsum` answers
+///   whenever asked, which is what an unbounded stream or a running readout needs.
+/// * **Combine sums computed apart.** `merge` absorbs another accumulator without
+///   rounding, so partial totals from separate threads, processes or machines agree with
+///   the double a single pass would give. Summing the *results* instead - `fsum([fsum(a),
+///   fsum(b)])` - rounds twice and is a different number.
+///
+/// Size alone is the one reason *not* to reach for it: `fsum` takes a `pl.LazyFrame`
+/// directly and pulls the batches itself, in parallel, without ever materialising the
+/// column. Feed `Fsum` by hand only when the loop is yours.
 ///
 /// ## Methods
-/// * `update(x)` — Folds in one value.
-/// * `extend(iterable)` — Folds in a list, a `pl.Series` or any iterable of floats.
-/// * `merge(other)` — Absorbs another `Fsum`, exactly.
-/// * `value()` — The correctly-rounded total so far. `float(acc)` is the same thing.
-/// * `reset()` — Empties the accumulator.
+/// * `update(x)` — Add one number to the running total.
+/// * `extend(values)` — Add many at once: a list, a `pl.Series`, or anything you can
+///   iterate over. A `null` in a `pl.Series` is skipped; a `None` in a plain list raises
+///   `TypeError`.
+/// * `merge(other)` — Add another `Fsum`'s total into this one, losing nothing. `other`
+///   is left as it was.
+/// * `value()` — The total so far, correctly rounded. Reading it empties nothing, so you
+///   can carry on adding afterwards. `float(acc)` is the same call.
+/// * `reset()` — Throw the total away and start again from zero.
 ///
 /// ## Returns
 /// `value()` returns the correctly-rounded sum, and raises `OverflowError` on the same
 /// inputs as `fsum`.
 /// 
 /// ## Notes
+/// A NaN anywhere in the input makes the total NaN from that point on, until `reset`.
+/// 
 /// Splitting the input never changes the value, but it can change whether the sum
 /// overflows: a total that is representable may only be reachable through a partial
 /// sum that is not. `math.fsum` behaves the same way. Long columns are summed in
@@ -576,19 +602,23 @@ pub fn fsum_py(py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<Py<PyAny
 /// ## Examples
 /// ```
 /// >>> from rustylab import misc as rl
-/// >>> import polars as pl
 ///
 /// >>> acc = rl.Fsum()
 /// >>> acc.extend([1e100, 1.0])
+/// >>> acc.value()
+/// 1e+100
 /// >>> acc.extend([-1e100, 1.0])
 /// >>> acc.value()
 /// 2.0
-/// 
-/// >>> lf = pl.LazyFrame({"a": [1e100, 1.0, -1e100, 1.0]})
-/// >>> acc = rl.Fsum()
-/// >>> for batch in lf.collect_batches(engine="streaming"):
-/// ...     acc.extend(batch["a"])
-/// >>> acc.value()
+///
+/// >>> a, b = [1e100, 1.0], [-1e100, 1.0]
+/// >>> rl.fsum([rl.fsum(a), rl.fsum(b)])
+/// 0.0
+/// >>> x, y = rl.Fsum(), rl.Fsum()
+/// >>> x.extend(a)
+/// >>> y.extend(b)
+/// >>> x.merge(y)
+/// >>> x.value()
 /// 2.0
 /// ```
 ///
@@ -609,12 +639,16 @@ impl Fsum {
         Fsum { state: FsumState::new() }
     }
 
-    /// Folds one value in.
+    /// Adds one number to the running total.
     fn update(&mut self, x: f64) {
         self.state.update(x);
     }
 
-    /// Folds in a list, a `pl.Series`, or any iterable of floats.
+    /// Adds many numbers at once - a list, a `pl.Series`, or any iterable of numbers.
+    ///
+    /// A `null` in a `pl.Series` is skipped, but a `None` in a plain Python list raises
+    /// `TypeError`: pass a Series when the missing values are meant to be ignored.
+    /// Integers are fine. A whole frame is refused - feed it one column at a time.
     fn extend(&mut self, py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<()> {
         if extend_state_direct(py, &mut self.state, iterable)? {
             return Ok(());
@@ -632,17 +666,30 @@ impl Fsum {
         extend_state_iter(&mut self.state, iterable)
     }
 
-    /// Absorbs another accumulator, exactly.
+    /// Adds another accumulator's total into this one, losing nothing.
+    ///
+    /// The two are combined before either is rounded, so the answer matches a single
+    /// pass over both inputs. This is the reason to use `merge` rather than adding the
+    /// two totals: `value()` rounds, and rounding twice gives a different number.
+    ///
+    /// `other` is left unchanged. An `Fsum` cannot be merged into itself.
     fn merge(&mut self, other: PyRef<'_, Fsum>) {
         self.state.merge(&other.state);
     }
 
-    /// The correctly-rounded total of everything folded in so far.
+    /// The total so far, rounded to the nearest float.
+    ///
+    /// Reading does not empty the accumulator: carry on adding afterwards and read
+    /// again. Raises `OverflowError` if the running total has left the range a float can
+    /// hold.
     fn value(&self) -> PyResult<f64> {
         Ok(self.state.finish()?)
     }
 
-    /// Empties the accumulator, leaving it as if freshly constructed.
+    /// Throws the total away and starts again from zero.
+    ///
+    /// A NaN or an overflow is cleared too, so a reused accumulator behaves exactly like
+    /// a new one.
     fn reset(&mut self) {
         self.state.reset();
     }
