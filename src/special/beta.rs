@@ -11,7 +11,7 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
 use core::f64::NAN;
-use crate::special::{lbeta::lbeta, factorial::factorial};
+use crate::special::{lbeta::lbeta_dd, factorial::factorial};
 
 //-----------------------------------------------------------------------------#
 // ---- BETA FUNCTION
@@ -40,7 +40,16 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
     }
 
     else {
-        result = lbeta(a, b)?.exp();
+        // ln B(a, b) as an unevaluated (hi, lo) pair: exp of a single-f64 exponent
+        // caps the result at |ln B|·eps — 2.9e-14 at (175, 200) — while applying the
+        // residual after exp restores ~1e-16 relative.
+        let (hi, lo): (f64, f64) = lbeta_dd(a, b);
+        let e: f64 = hi.exp();
+        result = if e > 0.0 && e.is_finite() {
+            e.mul_add(lo, e) // e·(1 + lo) = exp(hi + lo)
+        } else {
+            e // Under/overflowed: the residual is worth nothing there
+        };
     }
 
     // Output(s)
@@ -72,7 +81,7 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 /// 0.05
 /// 
 /// >>> sp.beta(175, 200)
-/// 7.767746671880183e-114
+/// 7.767746671880116e-114
 /// 
 /// >>> sp.beta(5, 3)
 /// 0.009523809523809525

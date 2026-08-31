@@ -18,8 +18,8 @@ use serde::Deserialize;
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
-use crate::special::{lgamma::lgamma, gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
-use crate::utils::{vec_to_pyseries, splitmix64, marsaglia_tsang_gamma, rvs_gamma_at, log_prefactor_dd, dd_add, dd_neg, dd_ln};
+use crate::special::{gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
+use crate::utils::{vec_to_pyseries, splitmix64, marsaglia_tsang_gamma, rvs_gamma_at, log_prefactor_dd, lgamma_dd, dd_add, dd_neg, dd_ln};
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA DISTRIBUTION
@@ -146,7 +146,7 @@ pub fn pdf(x: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         // never squeezed through a single f64 - which is what used to cap the density
         // at |ln f|·ε, 909 ulp at (a = 500, z = 50).
         else {
-            let pref: (f64, f64) = log_prefactor_dd(a, z, (lgamma(a)?, 0.0));
+            let pref: (f64, f64) = log_prefactor_dd(a, z, lgamma_dd(a));
             let (hi, lo): (f64, f64) = dd_add(pref, dd_neg(dd_ln((z, 0.0))));
 
             let e: f64 = hi.exp();
@@ -584,7 +584,7 @@ pub fn rvs_py(py: Python<'_>, a: f64, loc: f64, scale: f64, size: usize, random_
 /// 0.36787944117144233
 ///
 /// >>> gamma.pdf(3.0, 4.0)
-/// 0.22404180765538775
+/// 0.22404180765538773
 ///
 /// >>> gamma.pdf(5.0, 3.0, 1.0, 2.0)
 /// 0.1353352832366127

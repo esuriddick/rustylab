@@ -1,6 +1,7 @@
 RustyLab
 Lanczos
 lgamma
+digamma
 gammainc
 gammaincc
 lbeta

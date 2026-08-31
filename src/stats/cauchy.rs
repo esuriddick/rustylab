@@ -26,20 +26,30 @@ use crate::utils::{vec_to_pyseries, splitmix64};
 
 // RUST
 //-----------------------------------------------------------------------------#
-
-/// The standard Cauchy quantile `tan(π(p - ½))`, read off the cotangent.
+/// The standard Cauchy quantile `tan(π(p - ½))`, split by which side of the angle is small.
 ///
-/// `tan(π(p - ½)) = -cot(πp) = -1/tan(πp)`, and `p` is first folded into `(-½; ½]` so
-/// that the argument handed to `tan` never leaves a single branch. The identity is what
-/// keeps the tails exact: `tan` has derivative `1 + tan²`, so evaluating it a hair from
-/// ±π/2 loses a digit for every decade of the result, while `1/tan` next to 0 is as
-/// accurate as its argument. At `p = 1e-300` this returns the correctly rounded
-/// `-3.183098861837907e299`; the naive `tan(π(p - ½))` does not.
+/// `tan` has derivative `1 + tan²`, so it is accurate exactly where its argument is
+/// small and loses a digit per decade a hair from ±π/2. Each band therefore evaluates
+/// the form whose argument stays inside [-π/4; π/4]:
+///
+/// * Central band `|p - ½| ≤ ¼`: `tan(π(p - ½))` directly. `p - 0.5` is exact
+///   (Sterbenz, p ∈ [¼; 1]), so the quantile is correctly rounded next to the median —
+///   the folded cotangent below hands `tan` an argument a hair from ±π/2 there, and
+///   the ulp of that argument alone costs ~2.2e-16/(π|p - ½|) of the result: eight
+///   digits at p = ½ ± 1e-8.
+/// * Tails: `tan(π(p - ½)) = -cot(πp) = -1/tan(π·folded)` with `p` folded into
+///   (-¼; ¼), so the small side of the angle is again the one evaluated. At
+///   `p = 1e-300` this returns the correctly rounded `-3.183098861837907e299`; the
+///   naive `tan(π(p - ½))` does not.
 ///
 /// The reciprocal overflows to ±∞ for `p` below ~1e-308, which is the honest answer:
 /// the true quantile there is larger than `f64::MAX`.
 fn standard_quantile(p: f64) -> f64 {
     // Engine
+    if (p - 0.5).abs() <= 0.25 {
+        return (PI * (p - 0.5)).tan();
+    }
+
     let folded: f64 = if p < 0.5 {
         p
     } else {
@@ -443,9 +453,9 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// >>> from rustylab.stats import cauchy
 ///
 /// >>> cauchy.rvs(0, 1, 5, 123).to_list()
-/// [-0.3621221520373409,
-/// -0.16186968550871747,
-/// -0.8867091704093626,
+/// [-0.36212215203734077,
+/// -0.16186968550871733,
+/// -0.8867091704093625,
 /// -9.804072258249866,
 /// 1.081370128676041]
 ///
@@ -453,7 +463,7 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// [-10.36212215203734]
 ///
 /// >>> cauchy.rvs(0, 2, random_state = 123).to_list()
-/// [-0.7242443040746818]
+/// [-0.7242443040746815]
 /// ```
 ///
 /// ## Polars
@@ -738,7 +748,7 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyR
 /// 0.0
 ///
 /// >>> cauchy.ppf(0.75)
-/// 1.0000000000000002
+/// 0.9999999999999999
 ///
 /// >>> cauchy.ppf(0.5, 0, 0.5)
 /// 0.0
@@ -782,10 +792,10 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// >>> from rustylab.stats import cauchy
 ///
 /// >>> cauchy.isf(0.75)
-/// -1.0000000000000002
+/// -0.9999999999999999
 ///
 /// >>> cauchy.isf(0.25)
-/// 1.0000000000000002
+/// 0.9999999999999999
 ///
 /// >>> cauchy.isf(0.1, 5.0, 2.0)
 /// 11.155367074350508

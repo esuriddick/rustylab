@@ -15,8 +15,8 @@ use crate::utils::{
 use core::f64::{INFINITY, MIN_POSITIVE};
 use polars::prelude::*;
 use serde::Deserialize;
-use crate::special::{lgamma::lgamma, gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
-use crate::utils::{vec_to_pyseries, rvs_gamma as gamma_rvs_func, rvs_gamma_at, log_prefactor_dd, dd_add, dd_neg, dd_ln};
+use crate::special::{gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
+use crate::utils::{vec_to_pyseries, rvs_gamma as gamma_rvs_func, rvs_gamma_at, log_prefactor_dd, lgamma_dd, dd_add, dd_neg, dd_ln};
 
 //-----------------------------------------------------------------------------#
 // ---- CHI-SQUARED DISTRIBUTION
@@ -142,7 +142,7 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         else {
             let u: f64 = 0.5 * z; // Exact - halving
 
-            let pref: (f64, f64) = log_prefactor_dd(a, u, (lgamma(a)?, 0.0));
+            let pref: (f64, f64) = log_prefactor_dd(a, u, lgamma_dd(a));
             let (hi, lo): (f64, f64) = dd_add(pref, dd_neg(dd_ln((z, 0.0))));
 
             let e: f64 = hi.exp();
@@ -592,7 +592,7 @@ pub fn rvs_py(py: Python<'_>, df: f64, loc: f64, scale: f64, size: usize, random
 /// 0.1673476201113224
 ///
 /// >>> chi2.pdf(5.0, 3, 1.0, 2.0)
-/// 0.10377687435514857
+/// 0.10377687435514868
 /// ```
 ///
 /// ## References

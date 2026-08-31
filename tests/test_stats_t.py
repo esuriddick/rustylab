@@ -371,10 +371,10 @@ class TestTPDF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        xs     = np.array([1e10, -1e10, 1e6, -1e6, 0.0, 0.0, 1e-300, -1e-300])
-        dfs    = np.array([ 5.0,   5.0, 5.0,  5.0, 1e6, 0.5,   10.0,    10.0])
-        locs   = np.array([ 0.0,   0.0, 0.0,  0.0, 0.0, 0.0,    0.0,     0.0])
-        scales = np.array([ 1.0,   1.0, 1.0,  1.0, 1.0, 1.0,    1.0,     1.0])
+        xs     = np.array([1e10, -1e10, 1e6, -1e6, 0.0, 0.0, 1e-300, -1e-300,  1.0,  1.0])
+        dfs    = np.array([ 5.0,   5.0, 5.0,  5.0, 1e6, 0.5,   10.0,    10.0, 1e16, 1e17])
+        locs   = np.array([ 0.0,   0.0, 0.0,  0.0, 0.0, 0.0,    0.0,     0.0, 0.0, 0.0])
+        scales = np.array([ 1.0,   1.0, 1.0,  1.0, 1.0, 1.0,    1.0,     1.0, 1.0, 1.0])
         outs = np.array([rl.t.pdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
         refs = sc.t.pdf(xs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))

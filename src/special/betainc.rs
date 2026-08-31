@@ -12,9 +12,9 @@ use crate::utils::{Arg, broadcast3, broadcast3_series};
 use polars::prelude::*;
 use serde::Deserialize;
 use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY, consts::LN_2, consts::LOG10_2};
-use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, PIOV4, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
+use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
 use crate::utils::{two_sum, two_prod, betainc_engine, dd_add, dd_div, dd_ln, dd_mul, dd_neg, dd_sub};
-use crate::special::{lbeta::lbeta, lbeta::lbeta_dd, erf::erf, erfc::erfc};
+use crate::special::{lbeta::lbeta, lbeta::lbeta_dd, erf::erf, erfc::erfc, digamma::digamma_pos};
 
 //-----------------------------------------------------------------------------#
 // ---- INCOMPLETE BETA FUNCTION
@@ -27,11 +27,13 @@ const M_LN_SQRT_2PI: f64 = LN_SQRT_2PI;
 const M_LOG10_2: f64 = LOG10_2;
 const M_SQRT_PI: f64 = SQRT_PI;
 
+// ln(1 - e^x). Only ever reached through `log_p`, which `bratio`'s sole caller
+// (`utils::betainc_engine`) passes as false - so this is currently unexercised.
 fn r_log1_exp(x: f64) -> f64 {
     if x > -LN_2 {
         (-(x).exp_m1()).ln()
     } else {
-        (1.0 - x.exp()).ln_1p()
+        (-(x.exp())).ln_1p()
     }
 }
 
@@ -812,7 +814,7 @@ fn apser(a: f64, b: f64, x: f64, eps: f64) -> f64 {
     let bx: f64 = b * x;
     let mut t: f64 = x - bx;
     let c: f64 = if b * eps <= 0.02 {
-        x.ln() + psi(b) + G + t
+        x.ln() + digamma_pos(b) + G + t
     } else { // b > 2e13 : psi(b) ~= log(b)
         (bx).ln() + G + t
     };
@@ -2117,234 +2119,6 @@ fn gamln1(a: f64) -> f64 {
         let w: f64 = w_top / w_bot;
         x * w
     }
-}
-
-fn psi(x: f64) -> f64 {
-    /* ---------------------------------------------------------------------
-
-    *                 Evaluation of the Digamma function psi(x)
-
-    *                           -----------
-
-    *     Psi(xx) is assigned the value 0 when the digamma function cannot
-    *     be computed.
-
-    *     The main computation involves evaluation of rational Chebyshev
-    *     approximations published in Math. Comp. 27, 123-127(1973) by
-    *     Cody, Strecok and Thacher. */
-
-    /* --------------------------------------------------------------------- */
-    /*     Psi was written at Argonne National Laboratory for the FUNPACK */
-    /*     package of special function subroutines. Psi was modified by */
-    /*     A.H. Morris (NSWC). */
-    /* --------------------------------------------------------------------- */
-
-    /* Error return. */
-    const L_ERR: f64 = 0.0;
-
-    /* dx0 = zero of psi() to extended precision */
-    const DX0: f64 = 1.461632144968362341262659542325721325;
-
-    /* --------------------------------------------------------------------- */
-    /*     COEFFICIENTS FOR RATIONAL APPROXIMATION OF */
-    /*     PSI(X) / (X - X0),  0.5 <= X <= 3. */
-    const P1: [f64; 7] = [
-        0.0089538502298197,
-        4.77762828042627,
-        142.441585084029,
-        1186.45200713425,
-        3633.51846806499,
-        4138.10161269013,
-        1305.60269827897
-    ];
-    const Q1: [f64; 6] = [
-        44.8452573429826,
-        520.752771467162,
-        2210.0079924783,
-        3641.27349079381,
-        1908.310765963,
-        6.91091682714533e-6
-    ];
-    /* --------------------------------------------------------------------- */
-
-    /* --------------------------------------------------------------------- */
-    /*     COEFFICIENTS FOR RATIONAL APPROXIMATION OF */
-    /*     PSI(X) - LN(X) + 1 / (2*X),  X > 3. */
-    const P2: [f64; 4] = [
-        -2.12940445131011,
-        -7.01677227766759,
-        -4.48616543918019,
-        -0.648157123766197
-    ];
-    const Q2: [f64; 4] = [
-        32.2703493791143,
-        89.2920700481861,
-        54.6117738103215,
-        7.77788548522962
-    ];
-    /* --------------------------------------------------------------------- */
-
-    let mut x: f64 = x;
-    let mut m: i32;
-    let mut n: i32;
-    let mut nq: i32;
-    let d2: f64;
-    let mut w: f64;
-    let z: f64;
-    let mut den: f64;
-    let mut aug: f64;
-    let mut sgn: f64;
-    let xmx0: f64;
-    let mut xmax1: f64;
-    let mut upper: f64;
-    let xsmall: f64;
-
-    /* --------------------------------------------------------------------- */
-    /*     MACHINE DEPENDENT CONSTANTS ... */
-    /* --------------------------------------------------------------------- */
-    /*	  XMAX1	 = THE SMALLEST POSITIVE FLOATING POINT CONSTANT
-                        WITH ENTIRELY INT REPRESENTATION.  ALSO USED
-                        AS NEGATIVE OF LOWER BOUND ON ACCEPTABLE NEGATIVE
-                        ARGUMENTS AND AS THE POSITIVE ARGUMENT BEYOND WHICH
-                        PSI MAY BE REPRESENTED AS LOG(X).
-    * Originally:  xmax1 = amin1(ipmpar(3), 1./spmpar(1))  */
-    xmax1 = i32::MAX as f64;
-    d2 = 0.5 / d1mach(3); /*= 0.5 / (0.5 * DBL_EPS) = 1/DBL_EPSILON = 2^52 */
-    if xmax1 > d2 {
-        xmax1 = d2;
-    }
-
-    /* --------------------------------------------------------------------- */
-    /*        XSMALL = ABSOLUTE ARGUMENT BELOW WHICH PI*COTAN(PI*X) */
-    /*                 MAY BE REPRESENTED BY 1/X. */
-    xsmall = 1e-9;
-    /* --------------------------------------------------------------------- */
-    aug = 0.0;
-
-    if x < 0.5 {
-        /* --------------------------------------------------------------------- */
-        /*     X < 0.5,  USE REFLECTION FORMULA */
-        /*     PSI(1-X) = PSI(X) + PI * COTAN(PI*X) */
-        /* --------------------------------------------------------------------- */
-        if x.abs() <= xsmall {
-            if x == 0.0 {
-                return L_ERR;
-            }
-            /* ---------------------------------------------------------------------
-            */
-            /*     0 < |X| <= XSMALL.  USE 1/X AS A SUBSTITUTE */
-            /*     FOR  PI*COTAN(PI*X) */
-            /* ---------------------------------------------------------------------
-            */
-            aug = -1.0 / x;
-        } else { /* |x| > xsmall */
-            /* ---------------------------------------------------------------------
-            */
-            /*     REDUCTION OF ARGUMENT FOR COTAN */
-            /* ---------------------------------------------------------------------
-            */
-            /* L100: */
-            w = -x;
-            sgn = PIOV4;
-            if w <= 0.0 {
-                w = -w;
-                sgn = -sgn;
-            }
-            /* ---------------------------------------------------------------------
-            */
-            /*     MAKE AN ERROR EXIT IF |X| >= XMAX1 */
-            /* ---------------------------------------------------------------------
-            */
-            if w >= xmax1 {
-                return L_ERR;
-            }
-            nq = w as i32;
-            w -= nq as f64;
-            nq = (w * 4.0) as i32;
-            w = (w - nq as f64 * 0.25) * 4.0;
-            /* ---------------------------------------------------------------------
-            */
-            /*     W IS NOW RELATED TO THE FRACTIONAL PART OF  4. * X. */
-            /*     ADJUST ARGUMENT TO CORRESPOND TO VALUES IN FIRST */
-            /*     QUADRANT AND DETERMINE SIGN */
-            /* ---------------------------------------------------------------------
-            */
-            n = nq / 2;
-            if n + n != nq {
-                w = 1. - w;
-            }
-            z = PIOV4 * w;
-            m = n / 2;
-            if m + m != n {
-                sgn = -sgn;
-            }
-            /* ---------------------------------------------------------------------
-            */
-            /*     DETERMINE FINAL VALUE FOR  -PI*COTAN(PI*X) */
-            /* ---------------------------------------------------------------------
-            */
-            n = (nq + 1) / 2;
-            m = n / 2;
-            m += m;
-            if m == n {
-                /* ---------------------------------------------------------------------
-                */
-                /*     CHECK FOR SINGULARITY */
-                /* ---------------------------------------------------------------------
-                */
-                if z == 0.0 {
-                    return L_ERR;
-                }
-                /* ---------------------------------------------------------------------
-                */
-                /*     USE COS/SIN AS A SUBSTITUTE FOR COTAN, AND */
-                /*     SIN/COS AS A SUBSTITUTE FOR TAN */
-                /* ---------------------------------------------------------------------
-                */
-                aug = sgn * (z.cos() / z.sin() * 4.0);
-            } else { /* L140: */
-                aug = sgn * (z.sin() / z.cos() * 4.0);
-            }
-        }
-        x = 1.0 - x;
-    }
-
-    /* L200: */
-    if x <= 3.0 {
-        /* --------------------------------------------------------------------- */
-        /*     0.5 <= X <= 3. */
-        /* --------------------------------------------------------------------- */
-        den = x;
-        upper = P1[0] * x;
-
-        for i in 1..=5 {
-            den = (den + Q1[i - 1]) * x;
-            upper = (upper + P1[i]) * x;
-        }
-
-        den = (upper + P1[6]) / (den + Q1[5]);
-        xmx0 = x - DX0;
-        return den * xmx0 + aug;
-    }
-
-    /* --------------------------------------------------------------------- */
-    /*     IF X >= XMAX1, PSI = LN(X) */
-    /* --------------------------------------------------------------------- */
-    if x < xmax1 {
-        /* --------------------------------------------------------------------- */
-        /*     3. < X < XMAX1 */
-        /* --------------------------------------------------------------------- */
-        w = 1.0 / (x * x);
-        den = w;
-        upper = P2[0] * w;
-
-        for i in 1..=3 {
-            den = (den + Q2[i - 1]) * w;
-            upper = (upper + P2[i]) * w;
-        }
-        aug = upper / (den + Q2[3]) - 0.5 / x + aug;
-    }
-    return aug + x.ln();
 }
 
 fn bcorr(a0: f64, b0: f64) -> f64 {

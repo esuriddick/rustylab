@@ -24,6 +24,15 @@ def lgamma(x: pl.Expr | str) -> pl.Expr:
         is_elementwise=True,
     )
 
+@doc_from("rustylab.special.digamma")
+def digamma(x: pl.Expr | str) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_digamma_expr",
+        args=[x],
+        is_elementwise=True,
+    )
+
 @doc_from("rustylab.special.gammainc")
 def gammainc(s: pl.Expr | str, x: pl.Expr | str, regularized: bool = True) -> pl.Expr:
     return register_plugin_function(

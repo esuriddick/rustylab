@@ -12,15 +12,15 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NEG_INFINITY, EPSILON, NAN, consts::{FRAC_PI_2, LN_2}};
+use core::f64::{INFINITY, NEG_INFINITY, EPSILON, NAN, MIN_POSITIVE, consts::{FRAC_PI_2, LN_2}};
 use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
 use crate::optimize::newton::newton_full;
-use crate::special::{betainc::betainc, betaincc::betaincc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::lbeta};
-use crate::utils::{vec_to_pyseries, splitmix64, ziggurat_normal, marsaglia_tsang_gamma};
+use crate::special::{betainc::betainc, betaincc::betaincc, betaincinv::betaincinv, betainccinv::betainccinv, lbeta::{lbeta, lbeta_dd}};
+use crate::utils::{vec_to_pyseries, splitmix64, ziggurat_normal, marsaglia_tsang_gamma, two_sum, two_prod, dd_add, dd_sub, dd_mul, dd_neg, dd_div, dd_ln};
 
 //-----------------------------------------------------------------------------#
 // ---- STUDENT'S T DISTRIBUTION
@@ -73,7 +73,7 @@ pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
                         // G ~ Gamma(df/2, scale = 1)
                         let g: f64 = if half_df < 1.0 {
                             let boosted: f64 = marsaglia_tsang_gamma(half_df + 1.0, &mut rng);
-                            let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
+                            let u: f64 = rng.f64().max(MIN_POSITIVE);
                             boosted * u.powf(1.0 / half_df)
                         } else {
                             marsaglia_tsang_gamma(half_df, &mut rng)
@@ -138,7 +138,7 @@ fn rvs_at(df: f64, loc: f64, scale: f64, base_seed: u64, index: u64) -> PMFResul
     // G ~ Gamma(df/2, scale = 1)
     let g: f64 = if half_df < 1.0 {
         let boosted: f64 = marsaglia_tsang_gamma(half_df + 1.0, &mut rng);
-        let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
+        let u: f64 = rng.f64().max(MIN_POSITIVE);
         boosted * u.powf(1.0 / half_df)
     } else {
         marsaglia_tsang_gamma(half_df, &mut rng)
@@ -178,14 +178,54 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         0.0
     } else {
         let t: f64 = (x - loc) / scale;
-        let log_norm: f64 = df.ln().mul_add(-0.5, -lbeta(df / 2.0, 0.5)?);
-        let log_term: f64 = if t.abs() > 1e154 {
-            2.0 * t.abs().ln() - df.ln()
-        } else {
-            (t * t / df).ln_1p()
+
+        //   ln f(t) = -((v + 1)/2)·ln(1 + t²/v) - ½·ln v - ln B(v/2, ½)
+        //
+        // Assembled as an unevaluated (hi, lo) pair and exponentiated as exp(hi)·(1 + lo),
+        // for the reason `f::pdf` and `beta::pdf` do the same: exp turns an *absolute*
+        // error in the exponent into a *relative* error in the density, so an exponent
+        // squeezed into one f64 caps the density at |ln f|·eps - ~3.6e-14 at
+        // (df = 1000, x = 30). `two_prod(t, t)` keeps t² exact, and the pair resolves
+        // ln(1 + t²/v) without a separate small-t branch.
+        let ln_term: (f64, f64) = {
+            let tt: (f64, f64) = if t.abs() > 1e154 { (INFINITY, 0.0) } else { two_prod(t, t) };
+
+            // The test is on the *ratio*, not on `t` alone: `dd_div` forms q1 = inf and
+            // then inf - inf, so an overflowing t²/v would poison both limbs with NaN
+            // where the true density is a clean 0. `df` is only validated as > 0 and
+            // finite, so df = 1e-300 with t = 1e154 reaches exactly that.
+            if (tt.0 / df).is_finite() {
+                let w: (f64, f64) = dd_div(tt, (df, 0.0));
+                dd_ln(dd_add((1.0, 0.0), w))
+            } else {
+                // t², or t²/v, would overflow: ln(1 + t²/v) = 2·ln|t| - ln v to well
+                // under an ulp there.
+                dd_sub(dd_mul((2.0, 0.0), dd_ln((t.abs(), 0.0))), dd_ln((df, 0.0)))
+            }
         };
-        let mult: f64 = -((df + 1.0) / 2.0) * log_term;
-        (log_norm + mult).exp() / scale
+
+        // (v + 1)/2: `two_sum` keeps v + 1 exact past 2^53, and halving is always exact.
+        let half_np1: (f64, f64) = {
+            let (s, e): (f64, f64) = two_sum(df, 1.0);
+            (0.5 * s, 0.5 * e)
+        };
+
+        let ln_df: (f64, f64) = dd_ln((df, 0.0));
+        let mut lf: (f64, f64) = dd_neg(dd_mul(half_np1, ln_term));
+        lf = dd_sub(lf, (0.5 * ln_df.0, 0.5 * ln_df.1)); // Exact - halving
+        lf = dd_sub(lf, lbeta_dd(df / 2.0, 0.5));
+
+        let (hi, lo): (f64, f64) = lf;
+        let e: f64 = hi.exp();
+
+        // Safeguard: the true density underflows the smallest representable positive
+        // f64, or overflows it. Folding `scale` into the exponent costs a rounding of
+        // ln scale, so it is only paid where the alternative is a flat 0 or infinity.
+        if e > MIN_POSITIVE && e.is_finite() {
+            e.mul_add(lo, e) / scale // e·(1 + lo) = exp(hi + lo)
+        } else {
+            (hi + (lo - scale.ln())).exp()
+        }
     };
 
     // Output(s)
@@ -421,7 +461,7 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
                 // unrepresentable, so recover x_std from the asymptotic directly — exp() then
                 // yields +∞ exactly when the true quantile overflows f64 (the correct result).
                 let ln_t: f64 = (p.ln() + a.ln() + lbeta(a, 0.5)?) / a;
-                if ln_t < f64::MIN_POSITIVE.ln() {
+                if ln_t < MIN_POSITIVE.ln() {
                     (0.5 * (df.ln() - ln_t)).exp()
                 } else {
                     let t: f64 = betaincinv(a, 0.5, p)?;
@@ -524,7 +564,7 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
                 // underflow cliff the true root is unrepresentable, so recover x_std from the
                 // asymptotic directly — exp() then yields +∞ exactly when the quantile overflows.
                 let ln_t: f64 = (p.ln() + a.ln() + lbeta(a, 0.5)?) / a;
-                if ln_t < f64::MIN_POSITIVE.ln() {
+                if ln_t < MIN_POSITIVE.ln() {
                     (0.5 * (df.ln() - ln_t)).exp()
                 } else {
                     let t: f64 = betaincinv(a, 0.5, p)?;
@@ -857,13 +897,13 @@ pub fn rvs_py(py: Python<'_>, df: f64, loc: f64, scale: f64, size: usize, random
 /// >>> from rustylab.stats import t
 ///
 /// >>> t.pdf(0.0, 2.0)
-/// 0.3535533905932742
+/// 0.35355339059327373
 ///
 /// >>> t.pdf(0.5, 7.0, 5.0, 10.0)
-/// 0.03434868995251074
+/// 0.03434868995251069
 ///
 /// >>> t.pdf(-1.0, 20.3, -2.5, 7.5)
-/// 0.051451460415562485
+/// 0.05145146041556034
 /// ```
 /// 
 /// ## References

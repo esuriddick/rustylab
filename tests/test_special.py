@@ -561,8 +561,8 @@ class Testgammainccinv:
 #-----------------------------------------------------------------------------#
 class Testbeta:
     def test_01(self):
-        As = np.array([2, 0.5, 1, 0.0001, 1000, 0.1, 1000, 0.000001, 1e6])
-        Bs = np.array([3, 0.5, 1, 0.0001, 1000, 1000, 0.1, 0.000001, 1e6])
+        As = np.array([2, 0.5, 1, 0.0001, 1000, 0.1, 1000, 0.000001, 1e6, 1e-3,  0.5])
+        Bs = np.array([3, 0.5, 1, 0.0001, 1000, 1000, 0.1, 0.000001, 1e6, 1e12, 1e17])
         outs = np.array([rl.beta(a, b) for (a, b) in zip(As, Bs)])
         refs = sc.beta(As, Bs)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -622,8 +622,8 @@ class Testbeta:
 #-----------------------------------------------------------------------------#
 class Testlbeta:
     def test_01(self):
-        As = np.array([2, 0.5, 1, 0.0001, 1000, 0.1, 1000, 0.000001, 1e6])
-        Bs = np.array([3, 0.5, 1, 0.0001, 1000, 1000, 0.1, 0.000001, 1e6])
+        As = np.array([2, 0.5, 1, 0.0001, 1000, 0.1, 1000, 0.000001, 1e6, 1e-3,  0.5])
+        Bs = np.array([3, 0.5, 1, 0.0001, 1000, 1000, 0.1, 0.000001, 1e6, 1e12, 1e17])
         outs = np.array([rl.lbeta(a, b) for (a, b) in zip(As, Bs)])
         refs = sc.betaln(As, Bs)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -1345,3 +1345,48 @@ class Testerfc:
         assert (pl.LazyFrame({"x": [1, 2]})
             .select(result = expr.special.erfc(pl.col("x")))
             .collect())["result"].to_list() == [rl.erfc(1), rl.erfc(2)]
+
+#-----------------------------------------------------------------------------#
+# ---- DIGAMMA(x)
+#-----------------------------------------------------------------------------#
+class Testdigamma:
+    def test_01(self):
+        xs = np.array([1e-300, 1e-8, 0.001, 0.1, 0.3, 0.4999, 0.5, 1, 1.5, 2.5, 3, 3.1,
+                       7.5, 16, 32, 1e3, 1e6])
+        outs = np.array([rl.digamma(x) for x in xs])
+        refs = sc.digamma(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        xs = np.array([2.147e9, 2.2e9, 1e10, 1e11, 1e13, 1e15, 1e17, 1e30, 1e300])
+        outs = np.array([rl.digamma(x) for x in xs])
+        refs = sc.digamma(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_03(self):
+        xs = np.random.RandomState(42).uniform(0, 1000, 1000)
+        outs = np.array([rl.digamma(x) for x in xs])
+        refs = sc.digamma(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_04(self):
+        x0 = 1.4616321449683623
+        assert rl.digamma(x0) == pytest.approx(float(mp.digamma(mp.mpf(x0))), abs=abs_thresh)
+        assert rl.digamma(0.0) == -math.inf
+        assert math.isnan(rl.digamma(math.nan))
+        with pytest.raises(Exception):
+            rl.digamma(-0.000001)
+
+    def test_05(self):
+        # Multiple Polars Series
+        assert rl.digamma(pl.Series([2, 4])).to_list() == [rl.digamma(2), rl.digamma(4)]
+
+        # Input Violations
+        assert rl.digamma(pl.Series([1, -1])).to_list()[1] is None
+        assert rl.digamma(pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.digamma(pl.Series([-1, None])).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2]})
+            .select(result = expr.special.digamma(pl.col("a")))
+            .collect())["result"].to_list() == [rl.digamma(1), rl.digamma(2)]

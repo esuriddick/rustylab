@@ -8,6 +8,7 @@ use pyo3::prelude::*;
 //-----------------------------------------------------------------------------#
 pub mod gamma;
 pub mod lgamma;
+pub mod digamma;
 pub mod gammainc;
 pub mod gammaincc;
 pub mod gammaincinv;
@@ -29,6 +30,7 @@ pub mod erfc;
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(gamma::gamma_py, m)?)?;
     m.add_function(wrap_pyfunction!(lgamma::lgamma_py, m)?)?;
+    m.add_function(wrap_pyfunction!(digamma::digamma_py, m)?)?;
     m.add_function(wrap_pyfunction!(gammainc::gammainc_py, m)?)?;
     m.add_function(wrap_pyfunction!(gammaincc::gammaincc_py, m)?)?;
     m.add_function(wrap_pyfunction!(gammaincinv::gammaincinv_py, m)?)?;

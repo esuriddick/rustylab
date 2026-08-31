@@ -12,7 +12,8 @@ use crate::utils::{Arg, broadcast1, broadcast1_series};
 use polars::prelude::*;
 use core::f64::{NAN, INFINITY, consts::{E, PI}};
 use crate::constants::TWO_SQRT_E_OVER_PI;
-use crate::special::{factorial::factorial, lgamma::lgamma};
+use crate::special::{factorial::factorial};
+use crate::utils::{lgamma_dd};
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA FUNCTION
@@ -132,7 +133,16 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 
         // Very large values of x (> 170)
         _ => {
-            lgamma(x)?.exp()
+            // lnΓ(x) as an unevaluated (hi, lo) pair: exp of a single-f64 exponent
+            // caps the result at |lnΓ|·eps ≈ 8e-14 near the overflow edge; applying
+            // the residual after exp restores ~1e-16. Overflow still yields +∞.
+            let (hi, lo): (f64, f64) = lgamma_dd(x);
+            let e: f64 = hi.exp();
+            if e.is_finite() {
+                e.mul_add(lo, e)
+            } else {
+                e
+            }
         }
     };
 

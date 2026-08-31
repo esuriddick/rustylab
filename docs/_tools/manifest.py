@@ -112,7 +112,7 @@ CONTINUOUS_SLUGS = ("stats/beta", "stats/cauchy", "stats/chi2", "stats/expon", "
 
 _SPECIAL = "src/special"
 _SPECIAL_ORDER = (
-    ("gamma", "gamma"), ("lgamma", "lgamma"),
+    ("gamma", "gamma"), ("lgamma", "lgamma"), ("digamma", "digamma"),
     ("gammainc", "gammainc"), ("gammaincc", "gammaincc"),
     ("gammaincinv", "gammaincinv"), ("gammainccinv", "gammainccinv"),
     ("beta", "beta"), ("lbeta", "lbeta"),

@@ -19,7 +19,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use crate::constants::{
     TWO_PI, LN_2PI, LN_2PI_LO, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO, ONE_OVER_SQRT_2PI, LN_1P_J64, LN_1P_J64_OFFSET, ATANH_COEFF_8, TEMME_D
 };
-use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta, lgamma::lgamma, erfc::erfc};
+use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta_dd, lgamma::lgamma, erfc::erfc};
 
 //-----------------------------------------------------------------------------#
 // ---- THREAD POOL
@@ -1405,11 +1405,20 @@ pub fn betainc_engine(a: f64, b: f64, x: f64, y: f64, regularized: bool) -> PMFR
     // Output(s)
     if regularized {
         Ok(result)
+    } else if result <= 0.0 {
+        // I_x(a,b)·B(a,b) = 0. Guarding here is not cosmetic: `result` is 0.0 whenever
+        // x == 0.0, and both -inf (through `two_sum`) and `dd_ln(0)` (through `frexp`'s
+        // subnormal recursion) are unusable below.
+        Ok(0.0)
     } else {
-        let ln_beta: f64 = lbeta(a, b)?;
-        if ln_beta < MIN_EXP as f64 * LN_2 {
-            // B(a,b) would underflow; compute exp(ln(result) + ln_beta) instead.
-            Ok((result.ln() + ln_beta).exp())
+        let ln_beta: (f64, f64) = lbeta_dd(a, b);
+        if ln_beta.0 < MIN_EXP as f64 * LN_2 {
+            // B(a,b) would underflow; fold ln(result) into the pair and apply the
+            // residual after exp, so neither the exponent (magnitude >= 708) nor
+            // ln(result) is ever rounded to one f64 before exponentiating.
+            let (hi, lo): (f64, f64) = dd_add(dd_ln((result, 0.0)), ln_beta);
+            let e: f64 = hi.exp();
+            Ok(if e > 0.0 { e.mul_add(lo, e) } else { e })
         } else {
             Ok(result * beta(a, b)?)
         }
@@ -1796,7 +1805,20 @@ pub fn gammainc_with_lg(s: f64, x: f64, regularized: bool, lgamma_s: (f64, f64))
     } else if result <= 0.0 {
         return Ok(0.0);
     } else {
-        return Ok((result.ln() + lgamma_s.0).exp());
+        // lnΓ(s) is already held as a (hi, lo) pair, and `result.ln()` would round its
+        // own value into one f64 before the sum - |ln result|·eps/2, 5.5e-14 absolute
+        // where the exponent nears -690, against the ~2.3e-13 the dropped limb costs at
+        // s = 500. `dd_ln` keeps that limb too, so the only error left in the exponent
+        // is `result`'s own, and the residual is applied after exp rather than folded
+        // into it. `result > 0.0` is guaranteed by the arm above, which is what `dd_ln`
+        // needs.
+        let (hi, lo): (f64, f64) = dd_add(dd_ln((result, 0.0)), lgamma_s);
+        let e: f64 = hi.exp();
+        return Ok(if e > 0.0 && e.is_finite() {
+            e.mul_add(lo, e)
+        } else {
+            e
+        });
     }
 }
 
@@ -1937,7 +1959,20 @@ pub fn gammaincc_with_lg(s: f64, x: f64, regularized: bool, lgamma_s: (f64, f64)
     } else if result <= 0.0 {
         return Ok(0.0);
     } else {
-        return Ok((result.ln() + lgamma_s.0).exp());
+        // lnΓ(s) is already held as a (hi, lo) pair, and `result.ln()` would round its
+        // own value into one f64 before the sum - |ln result|·eps/2, 5.5e-14 absolute
+        // where the exponent nears -690, against the ~2.3e-13 the dropped limb costs at
+        // s = 500. `dd_ln` keeps that limb too, so the only error left in the exponent
+        // is `result`'s own, and the residual is applied after exp rather than folded
+        // into it. `result > 0.0` is guaranteed by the arm above, which is what `dd_ln`
+        // needs.
+        let (hi, lo): (f64, f64) = dd_add(dd_ln((result, 0.0)), lgamma_s);
+        let e: f64 = hi.exp();
+        return Ok(if e > 0.0 && e.is_finite() {
+            e.mul_add(lo, e)
+        } else {
+            e
+        });
     }
 }
 
