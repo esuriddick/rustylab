@@ -14,8 +14,8 @@ use core::f64::{INFINITY, NAN, NEG_INFINITY};
 use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
-use crate::constants::FSUM_BATCH_ROWS;
-use crate::misc::fsum::{fsum_grain, FsumState};
+use crate::constants::{FSUM_BATCH_ROWS, FSUM_BUCKET_MIN_ROWS};
+use crate::misc::fsum::{fsum_grain, ExpBuckets, FsumState};
 use crate::stats::t::{cdf, isf, ppf, sf};
 use crate::utils::{polars_value_err, BroadcastIn, in_pool, two_sum, two_prod, dd_div, dd_mul, dd_sub};
 
@@ -87,41 +87,67 @@ impl NanPolicy {
     }
 }
 
-/// Everything one column contributes to a test: exact shifted power sums, plus how many
-/// observations were missing.
+/// Everything one column contributes to a test: exact shifted power sums, how many
+/// observations were missing, and whether every kept observation was the same value.
 /// 
-/// Four numbers are all the test itself needs, which is why the counting pass and the
-/// arithmetic pass can be separated: this is the boundary between them.
+/// These few numbers are all the test itself needs, which is why the counting pass and
+/// the arithmetic pass can be separated: this is the boundary between them.
 ///
-/// The sums are taken about `popmean`, and both are accumulated with `FsumState`, whose
-/// value is the correctly-rounded exact total whatever order the input arrived in. That is
-/// what makes the result reproducible: it cannot depend on how many threads ran, how
-/// Polars split the scan, or which morsel landed first.
+/// The sums are taken about `popmean` and accumulated exactly: a long slice through
+/// `ExpBuckets`, whose totals are then handed to `FsumState`, and a short one straight into
+/// `FsumState`. The value is the correctly-rounded exact total whatever order the input
+/// arrived in. That is what makes the result reproducible: it cannot depend on how many
+/// threads ran, how Polars split the scan, or which morsel landed first.
 #[derive(Debug, Clone, Copy)]
 pub struct ColumnStats {
     pub n: u64,
+
     /// Σ(x − popmean), the exact total as a (hi, lo) pair.
     pub s1: (f64, f64),
+
     /// Σ(x − popmean)², the exact total as a (hi, lo) pair.
     pub s2: (f64, f64),
+
     pub missing: u64,
+
+    /// `Some(v)` when every kept observation was the same finite value `v`, so the sample
+    /// variance is exactly zero. Decided from the min and max, never from the cancelled sums.
+    pub uniform: Option<f64>,
 }
 
-/// The same four numbers while they are still being collected: the resumable form of
+/// The same numbers while they are still being collected: the resumable form of
 /// `ColumnStats`, so a LazyFrame can be folded one morsel at a time.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 struct ColumnAcc {
     n: u64,
     missing: u64,
     s1: FsumState,
     s2: FsumState,
+    /// Smallest and largest kept value. Min and max merge exactly, whatever the split.
+    lo: f64,
+    hi: f64,
 }
 
-/// Folds v − shift into the two accumulators with no per-element rounding: d as an exact
-/// (hi, lo) pair and d² expanded exactly, so s1 and s2 hold the true Σd and Σd². Zero limbs
-/// are skipped (exact). Non-finite pieces fall back to the plain form so the ±inf flags
-/// keep their meaning.
-#[inline]
+impl Default for ColumnAcc {
+    fn default() -> Self {
+        Self {
+            n: 0,
+            missing: 0,
+            s1: FsumState::default(),
+            s2: FsumState::default(),
+            lo: INFINITY,
+            hi: NEG_INFINITY,
+        }
+    }
+}
+
+/// Folds v − shift straight into the two accumulators. Used for short slices and the
+/// multi-chunk fallback; longer slices go through `push_shifted_exp`.
+///
+/// No per-element rounding: d is kept as an exact (hi, lo) pair and d² is expanded exactly,
+/// so s1 and s2 hold the true Σd and Σd². Zero limbs are skipped (exact). Non-finite pieces
+/// fall back to the plain form so the ±inf flags keep their meaning.
+#[inline(always)]
 fn push_shifted(s1: &mut FsumState, s2: &mut FsumState, v: f64, shift: f64) {
     let (dh, dl): (f64, f64) = two_sum(v, -shift);
     if !dh.is_finite() {
@@ -147,15 +173,160 @@ fn push_shifted(s1: &mut FsumState, s2: &mut FsumState, v: f64, shift: f64) {
     }
 }
 
+/// `push_shifted` with the finite pieces sent to exponent buckets instead of straight into
+/// the accumulators: the same exact Σd and Σd², without the per-piece distillation loop.
+/// Non-finite pieces still go to `FsumState::update`, so the ±inf flags keep their meaning.
+/// The caller must drain `b1` into `s1` and `b2` into `s2`.
+#[inline(always)]
+fn push_shifted_exp(
+    s1: &mut FsumState,
+    s2: &mut FsumState,
+    b1: &mut ExpBuckets,
+    b2: &mut ExpBuckets,
+    v: f64,
+    shift: f64,
+) {
+    let (dh, dl): (f64, f64) = two_sum(v, -shift);
+    if !dh.is_finite() {
+        s1.update(dh);
+        s2.update(dh * dh);
+        return;
+    }
+    // dh is finite, so dl is too. A zero adds nothing to a bucket, so no skip is needed.
+    b1.add(dh);
+    b1.add(dl);
+
+    let (ph, pl): (f64, f64) = two_prod(dh, dh);
+    if !ph.is_finite() {
+        s2.update(ph);
+        return;
+    }
+    b2.add(ph);
+    b2.add(pl);
+    // Cross term and dl², only when the shift was inexact. |dh| < 1.4e154 here, so 2·dh
+    // stays finite.
+    if dl != 0.0 {
+        let (ch, cl): (f64, f64) = two_prod(2.0 * dh, dl);
+        b2.add(ch);
+        b2.add(cl);
+        b2.add(dl * dl);
+    }
+}
+
+/// Arrow's validity bitmap for one slice: bit `off + i` of `bytes` is set when row `i` holds a
+/// value and clear when it is null (least-significant bit first). Plain bytes plus an offset,
+/// so it is `Copy + Send + Sync` and can be re-based per rayon chunk without touching the bitmap.
+#[derive(Clone, Copy)]
+struct Validity<'a> {
+    bytes: &'a [u8],
+    off: usize,
+}
+
+impl Validity<'_> {
+    #[inline(always)]
+    fn is_set(self, i: usize) -> bool {
+        let bit: usize = self.off + i;
+        (self.bytes[bit >> 3] >> (bit & 7)) & 1 == 1
+    }
+
+    /// The same bitmap, seen from row `start` onwards.
+    #[inline(always)]
+    fn at(self, start: usize) -> Self {
+        Validity { bytes: self.bytes, off: self.off + start }
+    }
+}
+
 impl ColumnAcc {
+    /// Row bookkeeping shared by both loops: skips a null (already counted from
+    /// `null_count()`), counts a NaN as missing, and otherwise counts the row and widens the
+    /// min/max. Returns true when the value should be folded.
+    #[inline(always)]
+    fn admit(&mut self, valid: Option<Validity<'_>>, i: usize, v: f64) -> bool {
+        if let Some(m) = valid {
+            if !m.is_set(i) {
+                return false;
+            }
+        }
+        if v.is_nan() {
+            self.missing += 1;
+            return false;
+        }
+        self.n += 1;
+        self.lo = self.lo.min(v);
+        self.hi = self.hi.max(v);
+        true
+    }
+
+    /// Folds one slice into this accumulator, skipping the rows `valid` marks as null. This is
+    /// the whole per-row loop, written once. `#[inline(always)]` so each caller below gets its
+    /// own copy, compiled with that caller's target features.
+    #[inline(always)]
+    fn fold_slice_generic(&mut self, vals: &[f64], valid: Option<Validity<'_>>, shift: f64) {
+        // Short slice: the bucket tables cost more to set up than they save.
+        if vals.len() < FSUM_BUCKET_MIN_ROWS {
+            for (i, &v) in vals.iter().enumerate() {
+                if self.admit(valid, i, v) {
+                    push_shifted(&mut self.s1, &mut self.s2, v, shift);
+                }
+            }
+            return;
+        }
+
+        let mut b1: ExpBuckets = ExpBuckets::new();
+        let mut b2: ExpBuckets = ExpBuckets::new();
+        for (i, &v) in vals.iter().enumerate() {
+            if self.admit(valid, i, v) {
+                push_shifted_exp(&mut self.s1, &mut self.s2, &mut b1, &mut b2, v, shift);
+            }
+        }
+        b1.drain_into(&mut self.s1);
+        b2.drain_into(&mut self.s2);
+    }
+
+    /// The same loop, compiled with FMA so `two_prod`'s `mul_add` becomes an inline `vfmadd`
+    /// instead of a call into libm's `fma`. Exact either way, so the results are bit-identical.
+    ///
+    /// # Safety
+    /// The CPU must support AVX2 and FMA.
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2,fma")]
+    unsafe fn fold_slice_fma(&mut self, vals: &[f64], valid: Option<Validity<'_>>, shift: f64) {
+        self.fold_slice_generic(vals, valid, shift)
+    }
+
+    /// Picks the fastest build of the loop this CPU can run. Detection is cached by std,
+    /// so each call costs about one atomic load.
+    #[inline]
+    fn fold_slice(&mut self, vals: &[f64], valid: Option<Validity<'_>>, shift: f64) {
+        #[cfg(target_arch = "x86_64")]
+        if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+            // SAFETY: both features were detected on this CPU just above.
+            unsafe { self.fold_slice_fma(vals, valid, shift) };
+            return;
+        }
+        self.fold_slice_generic(vals, valid, shift)
+    }
+
+    /// Absorbs another chunk's totals. Every piece merges exactly: counts add, min and max
+    /// combine, and `FsumState::merge` never rounds.
+    fn absorb(&mut self, other: &ColumnAcc) {
+        self.n += other.n;
+        self.missing += other.missing;
+        self.lo = self.lo.min(other.lo);
+        self.hi = self.hi.max(other.hi);
+        self.s1.merge(&other.s1);
+        self.s2.merge(&other.s2);
+    }
+
     /// Adds one column - or one streamed batch of one column - into the running totals,
     /// subtracting `shift` from every value first. Rejects a non-numeric column, counts
     /// nulls and NaNs as missing, and splits across threads once the column is long
     /// enough to pay for it.
     ///
-    /// A NaN must never reach `FsumState`: it latches the accumulator, and `extend` stops
-    /// pulling from the iterator on it, which would silently truncate the sum. NaNs are
-    /// counted as missing here and never folded.
+    /// A NaN must never reach `FsumState` or `ExpBuckets`. In `FsumState` it latches the
+    /// accumulator, and `extend` stops pulling from the iterator on it, which would silently
+    /// truncate the sum; in `ExpBuckets` its exponent bits would be read as a finite value.
+    /// NaNs are counted as missing here and never folded.
     fn fold(&mut self, s: &Series, shift: f64) -> PolarsResult<()> {
         if !s.dtype().is_primitive_numeric() {
             polars_bail!(
@@ -165,46 +336,56 @@ impl ColumnAcc {
         }
 
         let ca: Float64Chunked = <f64 as BroadcastIn>::to_ca(s)?;
-        self.missing += ca.null_count() as u64;
+        let nulls: usize = ca.null_count();
+        self.missing += nulls as u64;
 
-        // Dense and long: split. rayon is free to schedule this however it likes, because
-        // an exact merge cannot be changed by the partition. The grain is `fsum`'s, so a
-        // huge column queues a bounded number of accumulators rather than one per 16k rows.
-        if let Ok(vals) = ca.cont_slice() {
+        // `to_ca` rechunks, so there is one array. Its values form one contiguous slice
+        // whether or not it holds nulls, and the validity bitmap marks the real slots. A short
+        // column folds straight into `self`. A long one splits: rayon may schedule it any way
+        // it likes, because an exact merge cannot be changed by the partition. The grain is
+        // `fsum`'s, so a huge column queues a bounded number of accumulators.
+        if ca.chunks().len() == 1 {
+            let arr = ca.downcast_iter().next().expect("one chunk after rechunk");
+            let vals: &[f64] = arr.values();
+            let valid: Option<Validity<'_>> = if nulls == 0 {
+                None
+            } else {
+                arr.validity().map(|bm| {
+                    let (bytes, off, _len): (&[u8], usize, usize) = bm.as_slice();
+                    Validity { bytes, off }
+                })
+            };
+
             let grain: usize = fsum_grain(vals.len());
-            if vals.len() > grain {
-                let parts: Vec<(u64, u64, FsumState, FsumState)> = vals
-                    .par_chunks(grain)
-                    .map(|chunk: &[f64]| {
-                        let (mut n, mut missing): (u64, u64) = (0, 0);
-                        let (mut s1, mut s2) = (FsumState::new(), FsumState::new());
-                        for &v in chunk {
-                            if v.is_nan() {
-                                missing += 1;
-                                continue;
-                            }
-                            n += 1;
-                            push_shifted(&mut s1, &mut s2, v, shift);
-                        }
-                        (n, missing, s1, s2)
-                    })
-                    .collect();
-                for (n, missing, s1, s2) in &parts {
-                    self.n += n;
-                    self.missing += missing;
-                    self.s1.merge(s1);
-                    self.s2.merge(s2);
-                }
+            if vals.len() <= grain {
+                self.fold_slice(vals, valid, shift);
                 return Ok(());
             }
+            let parts: Vec<ColumnAcc> = vals
+                .par_chunks(grain)
+                .enumerate()
+                .map(|(c, chunk): (usize, &[f64])| {
+                    let mut part: ColumnAcc = ColumnAcc::default();
+                    part.fold_slice(chunk, valid.map(|m: Validity<'_>| m.at(c * grain)), shift);
+                    part
+                })
+                .collect();
+            for part in &parts {
+                self.absorb(part);
+            }
+            return Ok(());
         }
 
+        // Unreachable after `to_ca`'s rechunk. Kept so that an input with several chunks is
+        // still folded in full rather than truncated.
         for v in ca.iter().flatten() {
             if v.is_nan() {
                 self.missing += 1;
                 continue;
             }
             self.n += 1;
+            self.lo = self.lo.min(v);
+            self.hi = self.hi.max(v);
             push_shifted(&mut self.s1, &mut self.s2, v, shift);
         }
         Ok(())
@@ -220,6 +401,8 @@ impl ColumnAcc {
             s1: self.s1.finish_pair().map_err(to_polars)?,
             s2: self.s2.finish_pair().map_err(to_polars)?,
             missing: self.missing,
+            // The finite guard keeps an all-infinity column on its documented NaN path.
+            uniform: (self.n > 0 && self.lo == self.hi && self.lo.is_finite()).then_some(self.lo),
         })
     }
 }
@@ -329,9 +512,13 @@ pub fn ttest_from_stats(
     } else {
         stats.s2.0 - stats.s1.0 * stats.s1.0 / n
     };
-    let m2: f64 = if raw < 0.0 { 0.0 } else { raw };
+    // Trust the min/max only while the shift itself stayed finite: if v − popmean
+    // overflowed, the statistic is NaN and the interval has to follow it.
+    let uniform: Option<f64> = stats.uniform.filter(|_| diff.is_finite());
+    let m2: f64 = if uniform.is_some() || raw < 0.0 { 0.0 } else { raw };
 
-    let mean: f64 = popmean + diff;
+    // A constant sample's mean is that value exactly; popmean + Σd/n can be an ulp off it.
+    let mean: f64 = uniform.unwrap_or(popmean + diff);
     let sem:  f64 = (m2 / df / n).sqrt();
 
     // `sem` is non-finite when the data held an infinity, which makes the variance NaN.
@@ -369,8 +556,8 @@ pub fn ttest_from_stats(
         }
     };
 
-    // Bounds are read off `ppf`/`isf` at loc = mean, scale = sem, the same recipe
-    // `crate::stats::t::interval` uses. Both reject scale <= 0 or NaN, so the
+    // Bounds are the standard t quantile scaled by `sem` about `mean`, the same recipe
+    // `crate::stats::t::interval` uses. `ppf`/`isf` reject scale <= 0 or NaN, so the
     // degenerate spreads are answered directly: a zero spread collapses the interval
     // onto the mean.
     let (ci_lower, ci_upper): (f64, f64) = match confidence_level {
@@ -383,8 +570,16 @@ pub fn ttest_from_stats(
         },
         Some(level) => match alternative {
             Alternative::TwoSided => {
-                let q: f64 = (1.0 - level) / 2.0;
-                (ppf(q, df, mean, sem)?, isf(q, df, mean, sem)?)
+                // For q < 1/2, ppf(q) and isf(q) invert the same standard quantile and
+                // differ only in the sign of the scale, so it is inverted once. At q = 1/2
+                // (level 0) both return `mean` itself; the zero branch reproduces that
+                // exactly, signed zero included.
+                let x: f64 = isf((1.0 - level) / 2.0, df, 0.0, 1.0)?;
+                if x == 0.0 {
+                    (mean, mean)
+                } else {
+                    (x.mul_add(-sem, mean), x.mul_add(sem, mean))
+                }
             }
             // isf(level) == ppf(1 − level): identical for level >= 0.5, where the
             // complement is exact; for tiny levels 1 − level rounds to 1 and ppf would
@@ -498,9 +693,10 @@ fn reduce(py: Python<'_>, sample: &Sample, shifts: &[f64]) -> PyResult<Vec<Colum
 /// Pulls streaming batches out of the query and folds each into the per-column
 /// accumulators, so peak memory is one batch rather than the whole result.
 ///
-/// `maintain_order` stays on. The *value* no longer depends on it - exact sums are
-/// order-independent - but whether an intermediate overflows still does, so row order
-/// keeps even that reproducible.
+/// `maintain_order` stays on. The *value* does not depend on it - exact sums are
+/// order-independent - but whether an overflow is reported can: bucket totals are formed
+/// per batch and per chunk, so it depends on which rows land together. Row order keeps
+/// even that reproducible.
 fn lazy_reduce(
     py: Python<'_>,
     lf: &Bound<'_, PyAny>,
@@ -722,7 +918,7 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 ///   `nan_policy` governs both.
 /// * A one-sided alternative gives a one-sided interval: `'greater'` returns
 ///   `(lower, inf)` and `'less'` returns `(-inf, upper)`.
-///   * The two sums are taken about `popmean` and accumulated exactly, so the reported
+/// * The two sums are taken about `popmean` and accumulated exactly, so the reported
 ///   statistic does not depend on how many threads ran or how the scan was split.
 /// 
 /// A test can degenerate, and each way degenerates differently:
@@ -756,9 +952,9 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// >>> a = [5.1, 4.9, 6.2, 5.7, 5.5, 5.0, 6.1, 5.8]
 /// >>> res = rl.ttest_1samp(a, 5.0)
 /// >>> res["statistic"][0]
-/// 3.0503797597427855
+/// 3.050379759742786
 /// >>> res["pvalue"][0]
-/// 0.01857328017094351
+/// 0.01857328017094349
 /// >>> res["df"][0]
 /// 7.0
 ///
@@ -767,7 +963,7 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// (5.120835310571857, 5.954164689428143)
 ///
 /// >>> rl.ttest_1samp(a, 5.0, alternative = "greater")["pvalue"][0]
-/// 0.009286640085471755
+/// 0.009286640085471745
 ///
 /// >>> rl.ttest_1samp(a, 5.0, alternative = "less", confidence_level = 0.95)["ci_upper"][0]
 /// 5.8713390890456685
@@ -783,11 +979,10 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// >>> res["column"].to_list()
 /// ['height', 'weight']
 /// >>> res["statistic"].to_list()
-/// [3.0503797597427855, 0.2128171925401942]
+/// [3.050379759742786, 0.21281719254019424]
 /// ```
 /// 
 /// ## Polars
-///
 /// A frame is tested one column at a time, and `popmean` broadcasts across those columns:
 ///
 /// ```python
@@ -796,7 +991,7 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// >>> res["column"].to_list()
 /// ['height', 'weight']
 /// >>> res["statistic"].to_list()
-/// [3.0503797597427855, 0.2128171925401942]
+/// [3.050379759742786, 0.21281719254019424]
 /// ```
 ///
 /// The expression form returns a struct column, so it can be unnested or read field by field, and it is called once per group:
@@ -826,9 +1021,8 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 ///
 /// Like every plugin reduction, this one is handed the column already materialised:
 /// Polars buffers the group before calling it, under the in-memory and the streaming
-/// engine alike. It is called once per reported field, so the full struct buffers and
-/// walks the group five times. Both costs are bounded by one group, which is what this
-/// form is for.
+/// engine alike. It runs the test once per group and returns the five fields together.
+/// Both costs are bounded by one group, which is what this form is for.
 ///
 /// For a single large column prefer the eager `rustylab.stats.ttest_1samp` and pass it
 /// the LazyFrame: it folds the column one streamed batch at a time, in a single pass,
@@ -962,8 +1156,7 @@ fn expr_cell(name: &str, v: f64) -> Series {
 /// Runs the test once for one plugin call: reads the two parameters off row 0, folds the
 /// data column, and hands the aggregate to `ttest_from_stats`.
 ///
-/// Every plugin below goes through here, which is also why the expression form walks the
-/// column once per reported field.
+/// The struct plugin below goes through here, once per group.
 fn ttest_1samp_expr_outcome(
     inputs: &[Series],
     kwargs: &TTestKwargs,
@@ -997,44 +1190,23 @@ fn ttest_1samp_expr_outcome(
     Ok(ttest_from_stats(&stats, popmean, level, alt, pol).unwrap_or_else(|_| TTestOutcome::nan()))
 }
 
-// Each plugin below runs the whole test and returns one field of the result as a
-// one-row column; Polars calls them once per group, and `expr.stats.ttest_1samp`
-// stitches the five into a single struct column on the Python side. Splitting the
-// result this way is what costs the expression form one pass per field.
+/// The fields of the expression's struct, in output order.
+const TTEST_FIELDS: [&str; 5] = ["statistic", "pvalue", "df", "ci_lower", "ci_upper"];
 
-/// The t statistic, as a one-row Float64 column.
-#[polars_expr(output_type = Float64)]
-fn stats_ttest_1samp_statistic_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
-    let out: TTestOutcome = ttest_1samp_expr_outcome(inputs, &kwargs)?;
-    Ok(expr_cell(inputs[0].name().as_str(), out.statistic))
+/// The output schema: a struct of five Float64 fields. Polars names the column after the
+/// first input whatever is set here; the Python wrapper renames it.
+fn ttest_1samp_output(input_fields: &[Field]) -> PolarsResult<Field> {
+    let fields: Vec<Field> = TTEST_FIELDS.iter()
+        .map(|n| Field::new(PlSmallStr::from_static(n), DataType::Float64))
+        .collect();
+    Ok(Field::new(input_fields[0].name().clone(), DataType::Struct(fields)))
 }
 
-/// The p-value for the chosen alternative, as a one-row Float64 column.
-#[polars_expr(output_type = Float64)]
-fn stats_ttest_1samp_pvalue_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
+/// The whole test as a one-row struct: one fold of the column per group.
+#[polars_expr(output_type_func = ttest_1samp_output)]
+fn stats_ttest_1samp_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
     let out: TTestOutcome = ttest_1samp_expr_outcome(inputs, &kwargs)?;
-    Ok(expr_cell(inputs[0].name().as_str(), out.pvalue))
-}
-
-/// The degrees of freedom, `n - 1`, as a one-row Float64 column.
-#[polars_expr(output_type = Float64)]
-fn stats_ttest_1samp_df_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
-    let out: TTestOutcome = ttest_1samp_expr_outcome(inputs, &kwargs)?;
-    Ok(expr_cell(inputs[0].name().as_str(), out.df))
-}
-
-/// The lower confidence bound, as a one-row Float64 column. NaN when no
-/// `confidence_level` was given.
-#[polars_expr(output_type = Float64)]
-fn stats_ttest_1samp_ci_low_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
-    let out: TTestOutcome = ttest_1samp_expr_outcome(inputs, &kwargs)?;
-    Ok(expr_cell(inputs[0].name().as_str(), out.ci_lower))
-}
-
-/// The upper confidence bound, as a one-row Float64 column. NaN when no
-/// `confidence_level` was given.
-#[polars_expr(output_type = Float64)]
-fn stats_ttest_1samp_ci_high_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
-    let out: TTestOutcome = ttest_1samp_expr_outcome(inputs, &kwargs)?;
-    Ok(expr_cell(inputs[0].name().as_str(), out.ci_upper))
+    let vals = [out.statistic, out.pvalue, out.df, out.ci_lower, out.ci_upper];
+    let cols: Vec<Series> = TTEST_FIELDS.iter().zip(vals).map(|(n, v)| expr_cell(n, v)).collect();
+    Ok(StructChunked::from_series(inputs[0].name().clone(), 1, cols.iter())?.into_series())
 }

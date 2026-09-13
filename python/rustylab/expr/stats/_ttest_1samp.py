@@ -12,48 +12,11 @@ def ttest_1samp(
     nan_policy: str = "propagate",
 ) -> pl.Expr:
     level = pl.lit(None, dtype=pl.Float64) if confidence_level is None else confidence_level
-    args = [a, popmean, level]
-    kwargs = {"alternative": alternative, "nan_policy": nan_policy}
-
-    return pl.struct(
-        statistic=register_plugin_function(
-            plugin_path=_LIB,
-            function_name="stats_ttest_1samp_statistic_expr",
-            args=args,
-            kwargs=kwargs,
-            is_elementwise=False,
-            returns_scalar=True,
-        ),
-        pvalue=register_plugin_function(
-            plugin_path=_LIB,
-            function_name="stats_ttest_1samp_pvalue_expr",
-            args=args,
-            kwargs=kwargs,
-            is_elementwise=False,
-            returns_scalar=True,
-        ),
-        df=register_plugin_function(
-            plugin_path=_LIB,
-            function_name="stats_ttest_1samp_df_expr",
-            args=args,
-            kwargs=kwargs,
-            is_elementwise=False,
-            returns_scalar=True,
-        ),
-        ci_lower=register_plugin_function(
-            plugin_path=_LIB,
-            function_name="stats_ttest_1samp_ci_low_expr",
-            args=args,
-            kwargs=kwargs,
-            is_elementwise=False,
-            returns_scalar=True,
-        ),
-        ci_upper=register_plugin_function(
-            plugin_path=_LIB,
-            function_name="stats_ttest_1samp_ci_high_expr",
-            args=args,
-            kwargs=kwargs,
-            is_elementwise=False,
-            returns_scalar=True,
-        ),
-    )
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="stats_ttest_1samp_expr",
+        args=[a, popmean, level],
+        kwargs={"alternative": alternative, "nan_policy": nan_policy},
+        is_elementwise=False,
+        returns_scalar=True,
+    ).alias("statistic")

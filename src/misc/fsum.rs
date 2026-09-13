@@ -14,7 +14,7 @@ use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use polars::prelude::*;
 use rayon::prelude::*;
 use crate::constants::FSUM_BATCH_ROWS;
-use crate::utils::{BroadcastIn, in_pool, polars_value_err, two_sum};
+use crate::utils::{BroadcastIn, in_pool, ldexp, polars_value_err, two_sum};
 
 //-----------------------------------------------------------------------------#
 // ---- FSUM FUNCTION
@@ -22,8 +22,8 @@ use crate::utils::{BroadcastIn, in_pool, polars_value_err, two_sum};
 
 // RUST
 //-----------------------------------------------------------------------------#
-/// Grain for the parallel split in `FsumState::extend_slice`, namely to chunk a
-/// contiguous slice into per-chunk accumulators.
+/// Grain for a parallel split over a contiguous slice, namely to chunk it into per-chunk
+/// accumulators.
 ///
 /// A function of `len` alone - never of `rayon::current_num_threads()`. The value of a
 /// sum does not depend on how the input is split, but whether an intermediate overflows
@@ -31,8 +31,9 @@ use crate::utils::{BroadcastIn, in_pool, polars_value_err, two_sum};
 /// a column near `f64::MAX` would raise on a 16-core box and return a finite value on an
 /// 8-core one. Rayon still adapts the *scheduling*; it does not need to adapt the split.
 ///
-/// `MIN_GRAIN` only has to cover rayon's split cost - ~0.5 us against ~200 us of work at
-/// 13 ns/element - which is why the exact figure stops mattering once it is clear of it.
+/// `MIN_GRAIN` only has to cover rayon's split cost - ~0.5 us against the ~100-350 us a
+/// 16 384-row chunk takes (roughly 6-22 ns/element, depending on the kernel) - which is why
+/// the exact figure stops mattering once it is clear of it.
 /// `MAX_CHUNKS` caps the task count so a ten-billion-row column does not queue millions
 /// of accumulators.
 #[inline]
@@ -58,6 +59,9 @@ pub struct FsumState {
     // Replaces the early `return Ok(NAN)` of the old loop: with no return to take, a
     // NaN has to be remembered.
     nan: bool,
+    /// Set when an `ExpBuckets` total could not be written as finite pieces. `finish` reports
+    /// it exactly like partials that overflowed.
+    overflow: bool,
 }
 
 impl Default for FsumState {
@@ -73,6 +77,7 @@ impl FsumState {
             pos_inf: false,
             neg_inf: false,
             nan: false,
+            overflow: false,
         }
     }
 
@@ -111,10 +116,11 @@ impl FsumState {
             for j in 0..len {
                 let y: f64 = *ptr.add(j);
                 let (hi, lo) = two_sum(x, y);
-                if lo != 0.0 {
-                    *ptr.add(i) = lo;
-                    i += 1;
-                }
+                // Branchless: `lo != 0` depends on the data and mispredicts. Writing
+                // unconditionally is safe because i <= j, so the slot has already been
+                // read, and the reserve above guarantees len < capacity.
+                *ptr.add(i) = lo;
+                i += (lo != 0.0) as usize;
                 x = hi;
             }
             *ptr.add(i) = x;
@@ -184,6 +190,7 @@ impl FsumState {
         }
         self.pos_inf |= other.pos_inf;
         self.neg_inf |= other.neg_inf;
+        self.overflow |= other.overflow;
         for &p in &other.partials {
             self.update(p);
         }
@@ -201,6 +208,10 @@ impl FsumState {
             (true, false) => return Ok(INFINITY),
             (false, true) => return Ok(NEG_INFINITY),
             (false, false) => {}
+        }
+
+        if self.overflow {
+            return Err(PMFError::overflow("An overflow error was encountered."));
         }
 
         // Final summation
@@ -256,6 +267,93 @@ impl FsumState {
         self.pos_inf = false;
         self.neg_inf = false;
         self.nan = false;
+        self.overflow = false;
+    }
+}
+
+/// Low 53 bits of a bucket total: the largest piece a double holds exactly.
+const LIMB_MASK: u128 = (1u128 << 53) - 1;
+
+/// An exact sum kept as one integer per binary exponent.
+///
+/// Every finite double is `m·2^(e−1075)` with |m| < 2^53 (a subnormal uses e = 1), so adding
+/// one is a single integer add into bucket `e`. There is no loop over partials and no branch
+/// that depends on the data. Integer addition is exact and order-free, so once
+/// `drain_into` hands the totals to an `FsumState`, that state holds exactly the same
+/// total as if every value had been passed to `update` one at a time.
+///
+/// Headroom: an `i128` bucket absorbs 2^74 adds of |m| < 2^53. A slice on a 64-bit machine
+/// holds at most 2^61 doubles, so a caller can add up to 2^13 pieces per element before a
+/// bucket could overflow.
+///
+/// Takes finite values only: ±inf and NaN stay on `FsumState::update`, which owns their flags.
+pub struct ExpBuckets {
+    buckets: Box<[i128; 2048]>,
+}
+
+impl Default for ExpBuckets {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ExpBuckets {
+    pub fn new() -> Self {
+        // Built on the heap: a 32 KB array literal would be created on the stack first and
+        // then copied.
+        let buckets: Box<[i128; 2048]> = vec![0i128; 2048]
+            .into_boxed_slice()
+            .try_into()
+            .expect("exactly 2048 buckets");
+        Self { buckets }
+    }
+
+    /// Adds one finite value exactly. A zero (of either sign) adds 0, so callers do not
+    /// need to skip zero pieces.
+    #[inline(always)]
+    pub fn add(&mut self, x: f64) {
+        debug_assert!(x.is_finite());
+        let bits: u64 = x.to_bits();
+        let biased: u64 = (bits >> 52) & 0x7ff;
+        let subnormal: u64 = (biased == 0) as u64;
+        // A normal value carries the implicit leading 1; a subnormal shares the scale of e = 1.
+        let mant: u64 = (bits & ((1u64 << 52) - 1)) | ((1 - subnormal) << 52);
+        let e: usize = (biased + subnormal) as usize;
+        let sign: i64 = (bits as i64) >> 63; // 0, or -1 when negative
+        let m: i64 = ((mant as i64) ^ sign) - sign;
+        self.buckets[e & 0x7ff] += m as i128;
+    }
+
+    /// Moves every bucket total into `st` and clears the buckets.
+    ///
+    /// Each total is split into pieces of 53 bits or fewer. Each piece is exactly a double,
+    /// and scaling it by a power of two is exact: the exponent is at least −1074, so even the
+    /// smallest piece lands on the subnormal grid. A piece that scales past `f64::MAX` sets the
+    /// overflow flag instead of reaching `update` as an infinity.
+    pub fn drain_into(&mut self, st: &mut FsumState) {
+        for (e, slot) in self.buckets.iter_mut().enumerate() {
+            if *slot == 0 {
+                continue;
+            }
+            let total: i128 = core::mem::take(slot);
+            let negative: bool = total < 0;
+            let mut rest: u128 = total.unsigned_abs();
+            let mut scale: i32 = e as i32 - 1075;
+            while rest != 0 {
+                let limb: u128 = rest & LIMB_MASK;
+                if limb != 0 {
+                    let m: f64 = limb as f64; // < 2^53, so exact
+                    let piece: f64 = ldexp(if negative { -m } else { m }, scale);
+                    if piece.is_finite() {
+                        st.update(piece);
+                    } else {
+                        st.overflow = true;
+                    }
+                }
+                rest >>= 53;
+                scale += 53;
+            }
+        }
     }
 }
 

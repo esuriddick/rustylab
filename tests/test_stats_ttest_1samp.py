@@ -179,6 +179,28 @@ class TestTtest1samp:
         res = rl.ttest_1samp([1.0, 2.0, float("inf")], 0.0)
         assert math.isnan(res["statistic"][0]) and res["df"][0] == 2.0
 
+        # Identical values whose shift is inexact still degenerate cleanly, on every path
+        vals = [0.001] * 50
+        for res in [
+            rl.ttest_1samp(vals, 1.0, confidence_level = 0.95),
+            rl.ttest_1samp(pl.Series(vals), 1.0, confidence_level = 0.95),
+            rl.ttest_1samp(pl.LazyFrame({"a": vals}), 1.0, confidence_level = 0.95),
+        ]:
+            assert (res["statistic"][0], res["pvalue"][0]) == (float("-inf"), 0.0)
+            assert (res["ci_lower"][0], res["ci_upper"][0]) == (0.001, 0.001)
+        out = (pl.DataFrame({"g": ["x"] * 50, "v": vals})
+               .group_by("g").agg(expr.stats.ttest_1samp("v", 1.0, 0.95).alias("r")).unnest("r"))
+        assert (out["statistic"][0], out["ci_lower"][0], out["ci_upper"][0]) == (float("-inf"), 0.001, 0.001)
+
+        # Long enough to take the parallel branch, and the interval lands on the value exactly
+        res = rl.ttest_1samp(pl.Series([0.7] * 1_000_000), -5.0, confidence_level = 0.95)
+        assert res["statistic"][0] == float("inf")
+        assert (res["ci_lower"][0], res["ci_upper"][0]) == (0.7, 0.7)
+
+        # A shift that overflows keeps every output NaN, the interval included
+        res = rl.ttest_1samp([1.7e308] * 3, -1.7e308, confidence_level = 0.95)
+        assert all(math.isnan(v) for v in row(res, ci = True)[:2] + row(res, ci = True)[3:])
+
     def test_08(self):
         # Unknown option strings
         for alternative in ["twosided", "two_sided", "TWO-SIDED", "", "both"]:
@@ -349,6 +371,9 @@ class TestTtest1samp:
         with pytest.raises(Exception):
             (pl.DataFrame({"x": [1.0, None, 3.0]})
                 .select(result = expr.stats.ttest_1samp("x", 1.0, nan_policy = "raise")))
+
+        # Name of the column is statistic
+        assert pl.DataFrame({"x": [1.0, 2.0, 3.0]}).select(expr.stats.ttest_1samp("x", 2.0)).columns == ["statistic"]
 
     def test_16(self):
         # Called once per group

@@ -6,8 +6,13 @@
 /// being reproducible across machines.
 pub const CHUNK_SIZE: usize = 2048;
 
-/// Rows per morsel requested from `LazyFrame.collect_batches` in `misc::fsum`.
+/// Rows per morsel requested from `LazyFrame.collect_batches`.
 pub const FSUM_BATCH_ROWS: usize = 1 << 20;
+
+/// Below this many rows an exact fold goes straight into `FsumState`: allocating, clearing
+/// and scanning the two 2048-bucket tables of `ExpBuckets` costs more than the buckets save.
+/// Tune it with the benchmark, since the break-even point depends on the machine.
+pub const FSUM_BUCKET_MIN_ROWS: usize = 1 << 10;
 
 /// ln(2) as a double-double pair: LN_2_HI is the nearest f64, LN_2_LO the remainder,
 /// so LN_2_HI + LN_2_LO carries ln(2) to ~106 bits.
