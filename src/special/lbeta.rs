@@ -12,7 +12,7 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 use polars::prelude::*;
 use core::f64::NAN;
 use crate::constants::LN_SQRT_2PI;
-use crate::special::{lgamma::lgamma, digamma::digamma_pos};
+use crate::special::{lgamma::lgamma, digamma::digamma_engine};
 use crate::utils::{cloader_stirlerr, lgamma_dd, dd_add, dd_sub, two_prod, two_sum};
 //-----------------------------------------------------------------------------#
 // ---- NATURAL LOGARITHM BETA FUNCTION
@@ -33,7 +33,7 @@ use crate::utils::{cloader_stirlerr, lgamma_dd, dd_add, dd_sub, two_prod, two_su
 /// ~3e-17, so the pair lands at ~1e-16 absolute however large the shapes get.
 ///
 /// `a + b` is rounded before `lgamma_dd` ever sees it. `two_sum` returns that rounding
-/// exactly and one Taylor step through `digamma_pos` puts it back, so the pair is not
+/// exactly and one Taylor step through `digamma_engine` puts it back, so the pair is not
 /// restricted to shapes whose sum happens to be representable.
 pub fn lbeta_dd(a: f64, b: f64) -> (f64, f64) {
     // `two_sum` is exact, so a + b = s + e with nothing lost. The identity wants
@@ -54,7 +54,7 @@ pub fn lbeta_dd(a: f64, b: f64) -> (f64, f64) {
     let mut ls: (f64, f64) = lgamma_dd(s);
     let mut corr: f64 = 0.0;
     if e != 0.0 {
-        let c: (f64, f64) = two_prod(digamma_pos(s), e);
+        let c: (f64, f64) = two_prod(digamma_engine(s), e);
         corr = c.0;
         ls = dd_add(ls, c);
     }
@@ -74,7 +74,7 @@ pub fn lbeta_dd(a: f64, b: f64) -> (f64, f64) {
     const FLOOR: f64 = 1e-16;
     let budget: f64 = FLOOR * result.0.abs().max(1.0);
 
-    // `digamma_pos`'s own relative error, scaled by the correction. This is the binding
+    // `digamma_engine`'s own relative error, scaled by the correction. This is the binding
     // term whenever the correction is large: 19.57 * 2.6e-17 is the 5.1e-16 residual
     // measured at (0.5, 1e17).
     let corr_err: f64 = f64::EPSILON * corr.abs();

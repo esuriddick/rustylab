@@ -42,7 +42,13 @@ fn rvs_inverse_transformation(n: u64, p: f64, rng: &mut Rng) -> u64 {
     let q: f64 = 1.0 - p;
     let s: f64 = p / q;
     let a: f64 = (n as f64 + 1.0) * s;
-    let mut r: f64 = q.powi(n as i32);
+    // (1 − p)^n. `n as i32` wraps above i32::MAX (3e9 → −1294967296: r > 1, every draw 0), so
+    // take the log there. Below it `powi` stays, which keeps every existing seeded stream.
+    let mut r: f64 = if n <= i32::MAX as u64 {
+        q.powi(n as i32)
+    } else {
+        ((n as f64) * (-p).ln_1p()).exp()
+    };
 
     // Step 2: Draw uniform
     let mut u: f64 = rng.f64();
@@ -58,6 +64,13 @@ fn rvs_inverse_transformation(n: u64, p: f64, rng: &mut Rng) -> u64 {
         x += 1;
         r *= a / (x as f64) - s;
 
+        // The mass ran out before u did - rounding in the running `u -= r`, or the zero factor
+        // at x = n + 1. Return the last point that still had mass, never one past n: without
+        // this the loop spins forever, and `n - x` would underflow.
+        if !(r > 0.0) {
+            let k: u64 = (x - 1).min(n);
+            return if flip { n - k } else { k };
+        }
         if u <= r {
             return if flip { n - x } else { x };
         }

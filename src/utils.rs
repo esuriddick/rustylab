@@ -1590,8 +1590,14 @@ pub fn igamc_series(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<f64> {
         n += 1;
     }
  
-    // prefactor x^s/Γ(s) = exp(s·ln x − lnΓ(s))
-    let pref: f64 = s.mul_add(logx, -lgamma_s.0).exp();
+    // prefactor x^s/Γ(s) = exp(s·ln x − lnΓ(s)), lnΓ's second limb applied after
+    // exp
+    let e: f64 = s.mul_add(logx, -lgamma_s.0).exp();
+    let pref: f64 = if e > 0.0 && e.is_finite() {
+        e.mul_add(-lgamma_s.1, e) // e·(1 − lo) = exp(hi − lo)
+    } else {
+        e
+    };
     Ok(term1 - pref * sum)
 }
 

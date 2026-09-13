@@ -235,6 +235,22 @@ impl FsumState {
         };
     }
 
+    /// The exact total rounded to an unevaluated (hi, lo) pair: `hi` is exactly what
+    /// `finish` returns; `lo` is the remainder `total − hi`, rounded once. `update(-hi)`
+    /// is exact on the partials, so the pair carries the total to ~eps² relative - which
+    /// is what lets a caller subtract two totals without each one's single f64 rounding
+    /// dominating the difference.
+    pub fn finish_pair(&self) -> PMFResult<(f64, f64)> {
+        let hi: f64 = self.finish()?;
+        if !hi.is_finite() {
+            return Ok((hi, 0.0));
+        }
+        let mut rem: FsumState = self.clone();
+        rem.update(-hi);
+        let lo: f64 = rem.finish()?;
+        Ok((hi, lo))
+    }
+
     pub fn reset(&mut self) {
         self.partials.clear();
         self.pos_inf = false;

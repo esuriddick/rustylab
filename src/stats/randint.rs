@@ -269,7 +269,8 @@ pub fn var(low: i64, high: i64, _loc: i64) -> PMFResult<f64> {
     }
  
     // Engine
-    let result: f64 = ((high as f64 - low as f64 + 1.0).powf(2.0) - 1.0) / 12.0;
+    let n: f64 = high as f64 - low as f64 + 1.0;
+    let result: f64 = (n * n - 1.0) / 12.0;
 
     // Output(s)
     return Ok(result);
@@ -282,7 +283,8 @@ pub fn std(low: i64, high: i64, _loc: i64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = (((high as f64 - low as f64 + 1.0).powf(2.0) - 1.0) / 12.0).sqrt();
+    let n: f64 = high as f64 - low as f64 + 1.0;
+    let result: f64 = ((n * n - 1.0) / 12.0).sqrt();
 
     // Output(s)
     return Ok(result);

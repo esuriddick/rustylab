@@ -8,7 +8,7 @@
     <img src="https://img.shields.io/pypi/v/rustylab" alt="PyPI version">
   </a>
   <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="Licence: MIT">
+    <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT">
   </a>
 </p>
 
@@ -281,5 +281,5 @@ The guide covers:
 
 If you are unsure where to begin, the **[Issues Page](https://codeberg.org/esuriddick/rustylab/issues)** is a great place to find open tasks or ask questions.
 
-## Licence
+## License
 {{< include ../LICENSE >}}

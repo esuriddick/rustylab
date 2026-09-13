@@ -486,7 +486,7 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// * [The Ziggurat Method for Generating Random Variables](https://doi.org/10.18637/jss.v005.i08)
 /// * [A modified ziggurat algorithm for generating exponentially- and normally-distributed pseudorandom numbers](https://doi.org/10.48550/arXiv.1403.6870)
 /// * [Python implementation of the modified Ziggurat algorithm](https://pypi.org/project/fast_prng/)
-/// * [Python implementation - Licence](https://opensource.org/license/MIT)
+/// * [Python implementation - License](https://opensource.org/license/MIT)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (loc = 0.0, scale = 1.0, size = 1, random_state = None))]
 pub fn rvs_py(py: Python<'_>, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {

@@ -157,7 +157,7 @@ where
 /// * `maxiter` — Maximum number of iterations (default: `100`).
 /// * `fprime2` — Second derivative of `func`, enables Halley's method (optional).
 /// * `x1` — Second initial guess for the Secant method (optional).
-/// * `rtol` — Relative tolerance for convergence (default: `0.0`).
+/// * `rtol` — Relative tolerance for convergence (default: `8.881784197001252e-16`).
 /// * `full_output` — If `True`, returns `(root, RootResults)` instead of just
 ///                   the root (default: `False`). Pair it with `disp = False`:
 ///                   with `disp = True` a non-converged run still raises, so
@@ -208,7 +208,7 @@ where
     maxiter = 100,
     fprime2 = None,
     x1 = None,
-    rtol = 0.0,
+    rtol = 8.881784197001252e-16,
     full_output = false,
     disp = true
 ))]

@@ -119,10 +119,14 @@ pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    // The support is closed at both ends, so the density is flat on [loc; loc + scale]
-    // and drops to zero outside it. An infinite `scale` spreads the mass so thin that
-    // `1 / scale` underflows to 0, which is the correct limit rather than a violation.
-    let result: f64 = if x < loc || x > loc + scale {
+    // The support is closed at both ends, so the density is flat on [loc; loc + scale] and
+    // zero outside it. The upper endpoint is taken as an exact pair, so pdf and sf agree about
+    // where the support ends; near the boundary x − upper is Sterbenz-exact, which makes the
+    // comparison against the residual exact too. An infinite `scale` (or a `loc + scale` that
+    // overflows) makes `upper_err` NaN, so the comparison is false and the result is
+    // `1 / scale` - 0 for an infinite scale, which is the correct limit.
+    let (upper, upper_err): (f64, f64) = two_sum(loc, scale);
+    let result: f64 = if x < loc || x - upper > upper_err {
         0.0
     } else {
         1.0 / scale
@@ -309,7 +313,9 @@ pub fn var(_loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = scale * scale / 12.0;
+    // Divide before multiplying: same two roundings as scale²/12, but no spurious overflow
+    // at ~1.3e154 - this overflows only where the variance itself does (~4.6e154).
+    let result: f64 = scale * (scale / 12.0);
 
     // Output(s)
     return Ok(result);

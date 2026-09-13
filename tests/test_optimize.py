@@ -14,7 +14,7 @@ default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
 #-----------------------------------------------------------------------------#
-# ---- NEWTON(func, x0, fprime = None, args = None, tol = 1e-12, maxiter = 100, fprime2 = None, x1 = None, rtol = 0.0, full_output = false, disp = True)
+# ---- NEWTON(func, x0, fprime = None, args = None, tol = 1e-12, maxiter = 100, fprime2 = None, x1 = None, rtol = 4.0 * EPS, full_output = false, disp = True)
 #-----------------------------------------------------------------------------#
 def f_quadratic(x, a):
     """x^2 - a, root at sqrt(a)"""

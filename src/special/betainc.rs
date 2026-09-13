@@ -14,7 +14,7 @@ use serde::Deserialize;
 use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY, consts::LN_2, consts::LOG10_2};
 use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
 use crate::utils::{two_sum, two_prod, betainc_engine, dd_add, dd_div, dd_ln, dd_mul, dd_neg, dd_sub};
-use crate::special::{lbeta::lbeta, lbeta::lbeta_dd, erf::erf, erfc::erfc, digamma::digamma_pos};
+use crate::special::{lbeta::lbeta, lbeta::lbeta_dd, erf::erf, erfc::erfc, digamma::digamma_engine};
 
 //-----------------------------------------------------------------------------#
 // ---- INCOMPLETE BETA FUNCTION
@@ -168,23 +168,24 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
 
     // a0 >= 1
     if a0 >= 1.0 {
-        let z: f64 = a.mul_add(x.ln(), -lbeta(a, b).unwrap());
+        let lnx: f64 = x.ln();
+        let lb: f64 = lbeta(a, b).unwrap();
+        let z: f64 = a.mul_add(lnx, -lb);
 
         if log_p {
             ans = z - a.ln();
         }
 
         // The exponent is the whole answer here: `exp` turns an absolute error in `z` into
-        // a relative error in the result, and a `z` held in one f64 carries |z|·eps/2 of
-        // representation error before `exp` is ever called. The deep beta tails - every F,
-        // t or chi-squared p-value worth quoting - reach |z| ~ 500 and pay for it:
-        // 7.8e-14 at a = b = 20, x = 1e-8, where the pair below costs 1.5e-16.
+        // a relative error in the result. What limits that error is the rounding of `z`'s
+        // *terms*, not of `z`: `a·ln x` and `-ln B` can cancel, so a small `z` does not imply
+        // a small error. The deep beta tails reach |z| ~ 500 and pay for it: 7.8e-14 at
+        // a = b = 20, x = 1e-8, where the pair below costs 1.5e-16.
         //
         // Re-forming `z` as a pair costs three `lgamma_dd` and one `dd_ln`, so it is only
-        // paid where it buys more than an ulp. Below |z| = 8 the single f64 is already
-        // within ~4 ulp and the cheap spelling stands - which is most of the domain, and
-        // all of the mid-range where `bpser` is called in bulk.
-        else if z.abs() <= 8.0 {
+        // paid where it buys more than an ulp: when either term exceeds 8 in magnitude.
+        // Same rule as `brcomp` and `brcmp1`.
+        else if (a * lnx).abs().max(lb.abs()) <= 8.0 {
             ans = z.exp() / a;
         } else {
             let (hi, lo): (f64, f64) = dd_sub(dd_mul((a, 0.0), dd_ln((x, 0.0))), lbeta_dd(a, b));
@@ -814,7 +815,7 @@ fn apser(a: f64, b: f64, x: f64, eps: f64) -> f64 {
     let bx: f64 = b * x;
     let mut t: f64 = x - bx;
     let c: f64 = if b * eps <= 0.02 {
-        x.ln() + digamma_pos(b) + G + t
+        x.ln() + digamma_engine(b) + G + t
     } else { // b > 2e13 : psi(b) ~= log(b)
         (bx).ln() + G + t
     };
@@ -1046,12 +1047,14 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
         if a0 >= 1.0 {
             z -= lbeta(a, b).unwrap();
 
-            // Same trade as `bpser`'s prefactor: below |z| = 8 the single f64 is already
-            // within ~4 ulp, and the pair is not worth its three `lgamma_dd`. Above it, the
-            // logs are re-taken from `x_dd` / `y_dd`, which also retires the `x <= 0.375`
-            // selection above - that branch exists to choose between `ln` and `ln_1p` on a
-            // rounded complement, and there is no longer a rounded complement to choose on.
-            if log_p || z.abs() <= 8.0 {
+            // Gate on the largest term, not on `z` - the terms can cancel (a = 7.9, b = 1e4 at
+            // the mode: -57.5, -6.9 and +64.4 leave z = 0.035), so a small `z` does not imply a
+            // small error. Same rule as `bpser` and `brcmp1`. Above the gate the logs are
+            // re-taken from `x_dd` / `y_dd`, which also retires the `x <= 0.375` selection
+            // above - there is no longer a rounded complement to choose on.
+            let mag: f64 = (a * lnx).abs().max((b * lny).abs());
+
+            if log_p || mag <= 8.0 {
                 return r_d_exp(log_p, z);
             }
 
@@ -1244,10 +1247,8 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
 
             // Gate on the largest *term*, not on `z`. The three terms can cancel - `-ln B`
             // is positive and O(a·ln b) - so a small `z` does not imply a small error, and
-            // it is the terms' roundings that `exp` will turn into relative error. This is
-            // the same trade `bpser` and `brcomp` make, tightened: both of those gate on
-            // `|z|`, which is safe for the shapes they see but is the looser test. Worth
-            // back-applying to them as a follow-up.
+            // it is the terms' roundings that `exp` will turn into relative error. `bpser`
+            // and `brcomp` use the same rule.
             let mag: f64 = (a * lnx).abs().max((b * lny).abs());
 
             if give_log || mag <= 8.0 {
@@ -2379,9 +2380,9 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
 /// * [Algorithm 708: Significant Digit Computation of the Incomplete Beta Function Ratios](https://doi.org/10.1145/131766.131776)
 /// * [Fortran90 - TOMS708](https://people.sc.fsu.edu/~jburkardt/f_src/toms708/toms708.html)
-/// * [Fortran90 - Licence](https://opensource.org/license/MIT)
+/// * [Fortran90 - License](https://opensource.org/license/MIT)
 /// * [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
-/// * [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
+/// * [Stand-alone implementation of TOMS708 in C - License](https://opensource.org/license/MIT)
 /// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 /// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "betainc")]

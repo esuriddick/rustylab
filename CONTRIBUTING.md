@@ -373,6 +373,6 @@ test: add missing tests or correcting existing tests
 
 The numerical accuracy suite (`.forgejo/workflows/num_acc_testing.yml`) runs on every push to `main` and whenever a pull request against `main` is closed — it does **not** run while your pull request is open. That is why it matters that the suite passes locally before you open one.
 
-### Licence of contributions
+### License of contributions
 
-By contributing, you agree that your contributions will be licensed under the [MIT licence](https://opensource.org/license/MIT).
+By contributing, you agree that your contributions will be licensed under the [MIT license](https://opensource.org/license/MIT).

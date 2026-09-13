@@ -512,7 +512,7 @@ pub fn interval(confidence: f64, loc: f64, scale: f64) -> PMFResult<(f64, f64)> 
 /// * [The Ziggurat Method for Generating Random Variables](https://doi.org/10.18637/jss.v005.i08)
 /// * [A modified ziggurat algorithm for generating exponentially- and normally-distributed pseudorandom numbers](https://doi.org/10.48550/arXiv.1403.6870)
 /// * [Python implementation of the modified Ziggurat algorithm](https://pypi.org/project/fast_prng/)
-/// * [Python implementation - Licence](https://opensource.org/license/MIT)
+/// * [Python implementation - License](https://opensource.org/license/MIT)
 #[pyfunction(name = "rvs")]
 #[pyo3(signature = (loc = 0.0, scale = 1.0, size = 1, random_state = None))]
 pub fn rvs_py(py: Python<'_>, loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFResult<PySeries> {
@@ -707,7 +707,7 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyR
 /// * [Quantile Function](https://en.wikipedia.org/wiki/Quantile_function)
 /// * [Algorithm AS 241: The Percentage Points of the Normal Distribution](https://doi.org/10.2307/2347330)
 /// * [Fortran90 - ASA241](https://people.sc.fsu.edu/~jburkardt/f_src/asa241/asa241.f90)
-/// * [Fortran90 - Licence](https://opensource.org/license/MIT)
+/// * [Fortran90 - License](https://opensource.org/license/MIT)
 /// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 /// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 /// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)

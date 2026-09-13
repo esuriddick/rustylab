@@ -17,7 +17,7 @@ use rayon::prelude::*;
 use crate::constants::FSUM_BATCH_ROWS;
 use crate::misc::fsum::{fsum_grain, FsumState};
 use crate::stats::t::{cdf, isf, ppf, sf};
-use crate::utils::{polars_value_err, BroadcastIn, in_pool};
+use crate::utils::{polars_value_err, BroadcastIn, in_pool, two_sum, two_prod, dd_div, dd_mul, dd_sub};
 
 //-----------------------------------------------------------------------------#
 // ---- ONE-SAMPLE T-TEST
@@ -100,10 +100,10 @@ impl NanPolicy {
 #[derive(Debug, Clone, Copy)]
 pub struct ColumnStats {
     pub n: u64,
-    /// Σ(x − popmean), exact.
-    pub s1: f64,
-    /// Σ(x − popmean)², exact.
-    pub s2: f64,
+    /// Σ(x − popmean), the exact total as a (hi, lo) pair.
+    pub s1: (f64, f64),
+    /// Σ(x − popmean)², the exact total as a (hi, lo) pair.
+    pub s2: (f64, f64),
     pub missing: u64,
 }
 
@@ -115,6 +115,36 @@ struct ColumnAcc {
     missing: u64,
     s1: FsumState,
     s2: FsumState,
+}
+
+/// Folds v − shift into the two accumulators with no per-element rounding: d as an exact
+/// (hi, lo) pair and d² expanded exactly, so s1 and s2 hold the true Σd and Σd². Zero limbs
+/// are skipped (exact). Non-finite pieces fall back to the plain form so the ±inf flags
+/// keep their meaning.
+#[inline]
+fn push_shifted(s1: &mut FsumState, s2: &mut FsumState, v: f64, shift: f64) {
+    let (dh, dl): (f64, f64) = two_sum(v, -shift);
+    if !dh.is_finite() {
+        s1.update(dh);
+        s2.update(dh * dh);
+        return;
+    }
+    s1.update(dh);
+    if dl != 0.0 { s1.update(dl); }
+
+    let (ph, pl): (f64, f64) = two_prod(dh, dh);
+    if !ph.is_finite() {
+        s2.update(ph);
+        return;
+    }
+    s2.update(ph);
+    if pl != 0.0 { s2.update(pl); }
+    if dl != 0.0 {
+        let (ch, cl): (f64, f64) = two_prod(2.0 * dh, dl);
+        s2.update(ch);
+        if cl != 0.0 { s2.update(cl); }
+        s2.update(dl * dl);
+    }
 }
 
 impl ColumnAcc {
@@ -153,10 +183,8 @@ impl ColumnAcc {
                                 missing += 1;
                                 continue;
                             }
-                            let d: f64 = v - shift;
                             n += 1;
-                            s1.update(d);
-                            s2.update(d * d);
+                            push_shifted(&mut s1, &mut s2, v, shift);
                         }
                         (n, missing, s1, s2)
                     })
@@ -176,23 +204,21 @@ impl ColumnAcc {
                 self.missing += 1;
                 continue;
             }
-            let d: f64 = v - shift;
             self.n += 1;
-            self.s1.update(d);
-            self.s2.update(d * d);
+            push_shifted(&mut self.s1, &mut self.s2, v, shift);
         }
         Ok(())
     }
 
-    /// Closes the accumulator and rounds the two exact sums to `f64` - the single place
-    /// rounding happens. A sum that overflowed is an error here, not a silently infinite
+    /// Closes the accumulator and rounds the two exact sums to a (hi, lo) pair.
+    /// A sum that overflowed is an error here, not a silently infinite
     /// statistic later.
     fn finish(&self) -> PolarsResult<ColumnStats> {
         let to_polars = |e: PMFError| polars_err!(ComputeError: "{}", e);
         Ok(ColumnStats {
             n: self.n,
-            s1: self.s1.finish().map_err(to_polars)?,
-            s2: self.s2.finish().map_err(to_polars)?,
+            s1: self.s1.finish_pair().map_err(to_polars)?,
+            s2: self.s2.finish_pair().map_err(to_polars)?,
             missing: self.missing,
         })
     }
@@ -283,16 +309,27 @@ pub fn ttest_from_stats(
 
     // The whole point of shifting by `popmean`: the numerator is a division, never a
     // subtraction of two large nearly-equal numbers.
-    let diff: f64 = stats.s1 / n;
+    let diff: f64 = stats.s1.0 / n + stats.s1.1 / n;
 
-    // M2 = Σ(x − x̄)² recovered from the shifted sums. The correction `s1²/n` is
-    // `n(x̄ − popmean)²`, so it only rivals `s2` once |t| is large: the relative error here
-    // is about eps·(1 + t²) - around 1e-8 at |t| = 1e4 - and the subtraction cannot go
-    // negative until |t| passes ~1e7, by which point the p-value is 0 to every precision.
-    // `raw < 0.0` is false for NaN, so clamping the negative case does not turn an
+    // M2 = Σd² − (Σd)²/n. Both totals are exact pairs of error-free-transformed inputs, so
+    // taking the difference in double-double resolves the cancellation to ~eps·(1 + eps·t²/df):
+    // full precision until |t| nears 1e8 (in f64 the error was eps·(1 + t²/df)).
+    // The quotient is taken before the product so the correction only overflows where the
+    // true value does. Non-finite totals keep the plain f64 spelling and its NaN/inf
+    // semantics. `raw < 0.0` is false for NaN, so clamping does not turn an
     // infinity-poisoned sum into a spurious zero variance.
-    let raw: f64 = stats.s2 - stats.s1 * stats.s1 / n;
-    let m2:  f64 = if raw < 0.0 { 0.0 } else { raw };
+    let raw: f64 = if stats.s1.0.is_finite() && stats.s2.0.is_finite() {
+        let corr: (f64, f64) = dd_mul(dd_div(stats.s1, (n, 0.0)), stats.s1);
+        if corr.0.is_finite() {
+            let r: (f64, f64) = dd_sub(stats.s2, corr);
+            r.0 + r.1
+        } else {
+            stats.s2.0 - corr.0
+        }
+    } else {
+        stats.s2.0 - stats.s1.0 * stats.s1.0 / n
+    };
+    let m2: f64 = if raw < 0.0 { 0.0 } else { raw };
 
     let mean: f64 = popmean + diff;
     let sem:  f64 = (m2 / df / n).sqrt();
@@ -349,8 +386,11 @@ pub fn ttest_from_stats(
                 let q: f64 = (1.0 - level) / 2.0;
                 (ppf(q, df, mean, sem)?, isf(q, df, mean, sem)?)
             }
-            Alternative::Greater => (ppf(1.0 - level, df, mean, sem)?, INFINITY),
-            Alternative::Less    => (NEG_INFINITY, isf(1.0 - level, df, mean, sem)?),
+            // isf(level) == ppf(1 − level): identical for level >= 0.5, where the
+            // complement is exact; for tiny levels 1 − level rounds to 1 and ppf would
+            // return +inf.
+            Alternative::Greater => (isf(level, df, mean, sem)?, INFINITY),
+            Alternative::Less    => (NEG_INFINITY, ppf(level, df, mean, sem)?),
         },
     };
 
