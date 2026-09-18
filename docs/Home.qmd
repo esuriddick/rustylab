@@ -17,6 +17,7 @@
 ## Python
 
 ### Installation
+
 The latest release of the Python client can be installed using `pip`.
 
 ```bash
@@ -24,6 +25,7 @@ pip install rustylab
 ```
 
 ### Usage
+
 You may import the `rustylab` library, one of its modules, or a module's function directly:
 
 ```python
@@ -41,6 +43,7 @@ You may import the `rustylab` library, one of its modules, or a module's functio
 ```
 
 #### Polars Series
+
 Most numeric arguments also accept a Polars `Series`, so a DataFrame column can be passed straight into a function. The result is a `Series` of the same length, named after the first `Series` argument:
 
 ```python
@@ -72,6 +75,7 @@ Series: 'a' [f64]
 ```
 
 #### Expression plugins
+
 To use `rustylab` *inside* a Polars query — `select`, `with_columns`, `group_by(...).agg` or a lazy pipeline — the same functions are also exposed as native Polars expression plugins under `rustylab.expr`, mirroring the module layout of the library (`expr.<module>.<function>`). They execute in Rust within the Polars engine, so there is no per-row Python callback, and they work unchanged in lazy mode:
 
 ```python
@@ -127,6 +131,7 @@ shape: (3, 1)
 ```
 
 #### Nulls, domains and lengths
+
 In the `Series` and expression paths, a `null` input produces a `null` output, and an input outside the function's domain (above, `a = 0.0`, whereas `beta` requires `a > 0`) also produces a `null` rather than an error — a single invalid row therefore does not abort the query. The scalar path is stricter and raises instead:
 
 ```python
@@ -146,6 +151,7 @@ ValueError: lengths don't match: cannot broadcast arguments of length 3 and 2
 ```
 
 ## List of Modules
+
 The list below presents all the currently implemented modules in `rustylab` library.
 
 - [misc](./misc.md)
@@ -158,7 +164,19 @@ The list below presents all the currently implemented modules in `rustylab` libr
 {{< include ./_generated/index.qmd >}}
 
 ## Roadmap
+
 The list below reflects features that are planned to be developed, but it is worth noting that it is not an exhaustive list.
+
+<details>
+  <summary><strong>special</strong></summary>
+
+**Sigmoidal Functions**
+
+- Logit (`logit`)
+- Logistic Sigmoid (`expit`)
+- Logarithm of the logistic sigmoid (`logit_expit`)
+
+</details>
 
 <details>
   <summary><strong>stats</strong></summary>
@@ -255,15 +273,19 @@ A hypothesis test asks whether the pattern you see in your data could plausibly 
 </details>
 
 ## Benchmarks
+
 RustyLab includes a growing suite of performance benchmarks designed to compare its implementations against established scientific‑computing libraries.
 
 All benchmark notebooks have been exported to Markdown, so users can explore them in their browser — no local setup required.
 
 - [misc](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_misc.md)
+- [optimize](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_optimize.md)
 - [special](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_special.md)
-- [stats](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats.md)
+- [stats - Probability Distributions](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_prob_dists.md)
+- [stats - Hypothesis Testing](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_hypothesis_testing.md)
 
 ## Contributing
+
 RustyLab welcomes contributions of all kinds — whether you want to report a bug, propose a new feature, improve documentation, or submit code.
 
 To keep the development process smooth and consistent, please refer to the project’s full contribution guidelines:
@@ -282,4 +304,5 @@ The guide covers:
 If you are unsure where to begin, the **[Issues Page](https://codeberg.org/esuriddick/rustylab/issues)** is a great place to find open tasks or ask questions.
 
 ## License
+
 {{< include ../LICENSE >}}
