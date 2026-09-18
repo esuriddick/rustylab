@@ -12,7 +12,8 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 use polars::prelude::*;
 use core::f64::{EPSILON, INFINITY, NAN};
 use crate::constants::LN_MIN_SUBNORMAL;
-use crate::utils::{gammainc_engine, gammaincc_engine, lgamma_dd, norm_ppf_raw};
+use crate::utils::{gammainc_engine, gammaincc_engine, lgamma_dd, norm_ppf_raw,
+                   lgam1p, dd_add, dd_sub, dd_mul, dd_ln};
 
 //-----------------------------------------------------------------------------#
 // ---- INVERSE OF THE REGULARIZED LOWER INCOMPLETE GAMMA FUNCTION
@@ -20,6 +21,51 @@ use crate::utils::{gammainc_engine, gammaincc_engine, lgamma_dd, norm_ppf_raw};
 
 // RUST
 //-----------------------------------------------------------------------------#
+// One Newton step on  g(u) = ln P(a, e^u) − ln y  in u = ln x, for x ≤ 1.1:
+//   P(a, x) = x^a/Γ(1+a) · (1 + a·S(x)),   S(x) = Σ_{n≥1} (-x)^n / (n!·(a+n))   (DLMF 8.7.1)
+//   g(u)    = a·u − ln y − lnΓ(1+a) + ln1p(a·S(x))
+// a·u and ln y are each of size ~|ln y| and cancel, together with the small lnΓ(1+a), to
+// g ≈ 0. That sum is formed in double-double, so what error is left comes from the small
+// f64 parts (lgam1p, ln1p(a·S)), ~ε·a absolute. Divided by g'(u) = O(a), that is ~ε in
+// ln x instead of ~ε/a.
+fn polish_small_x(a: f64, y: f64, x: f64, ln_gamma_a: (f64, f64)) -> PMFResult<f64> {
+    // lnΓ(1 + a): the dedicated series keeps relative accuracy for a ≤ 1/4, where
+    // lnΓ(a) + ln a would cancel; above that the double-double pair is the better one.
+    let ln_g1p: (f64, f64) = if a <= 0.25 {
+        (lgam1p(a)?, 0.0)
+    } else {
+        dd_add(ln_gamma_a, dd_ln((a, 0.0)))
+    };
+    let u:   (f64, f64) = dd_ln((x, 0.0));
+    let big: (f64, f64) = dd_sub(dd_sub(dd_mul((a, 0.0), u), dd_ln((y, 0.0))), ln_g1p);
+
+    // S(x), alternating; x ≤ 1.1 keeps every term below 1.1 so the cancellation is mild.
+    let mut fac: f64 = 1.0;
+    let mut s:   f64 = 0.0;
+    let mut n:   f64 = 1.0;
+    loop {
+        fac *= -x / n;
+        let t: f64 = fac / (a + n);
+        s += t;
+        if t.abs() <= EPSILON * s.abs() || n > 60.0 {
+            break;
+        }
+        n += 1.0;
+    }
+    let g: f64 = big.0 + (big.1 + (a * s).ln_1p());
+
+    // g'(u) = x·p(x)/P(x), with P = y at the root. First-order only, so plain f64 suffices;
+    // formed as x^a·e^(-x)/Γ(a) directly so tiny x cannot overflow the x^(a-1) factor.
+    let gp: f64 = (a * x.ln() - x - ln_gamma_a.0).exp() / y;
+    if !(gp > 0.0 && gp.is_finite()) {
+        return Ok(x);
+    }
+
+    let un: (f64, f64) = dd_sub(u, (g / gp, 0.0));
+    let e:  f64 = un.0.exp();
+    Ok(if e > 0.0 && e.is_finite() { e.mul_add(un.1, e) } else { x })
+}
+
 pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
     // Input(s)
     if a <= 0.0 {
@@ -104,47 +150,24 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                 x = a.max(1.0);
             }
  
-            // Establish a finite bracket [xlo, xhi] with resid(xlo) <= 0 <= resid(xhi).
-            // Unlike beta, the domain is [0, ∞): grow the upper bound geometrically.
-            // Bracket expansion only needs the residual, so the density is discarded.
-            // Bracket around the seed rather than at it: the seed IS the first iterate,
-            // and its residual and derivative feed the loop directly, so the separate
-            // pre-loop `eval(x)` the previous revision needed is gone.
+            // Bracket [xlo, xhi] with resid(xlo) <= 0 <= resid(xhi). The upper side is found
+            // lazily: from an accurate seed the first Halley step already lands near the root,
+            // so evaluating a probe at 2x just to learn its sign would be wasted.
             let mut xlo: f64 = 0.0;
-            let mut xhi: f64;
+            let mut xhi: f64 = INFINITY;
             let (mut f, mut df) = eval(x)?;
 
+            // Seed overshoots the root, so [0, x] already brackets it.
             if f >= 0.0 {
-                // Seed overshoots the root, so [0, x] already brackets it.
                 xhi = x;
-            } else {
-                // Seed undershoots: walk up geometrically. The seed stays the iterate
-                // through the first doubling - it is usually accurate to a fraction of a
-                // percent, and replacing it with 2x itself would throw that away. Only
-                // once `xlo` moves past `x` does the iterate have to follow, and it takes
-                // the probe's derivative with it so no evaluation is spent on a sign bit.
-                xlo = x;
-                let mut hi: f64 = x;
-                let mut guard: usize = 0;
-                loop {
-                    hi *= 2.0;
-                    if !hi.is_finite() || guard > 100 {
-                        // The root lies beyond the representable f64 range.
-                        return Ok(INFINITY);
-                    }
-                    let (fh, dfh) = eval(hi)?;
-                    if fh >= 0.0 {
-                        xhi = hi;
-                        break;
-                    }
-                    xlo = hi;
-                    x   = hi;
-                    f   = fh;
-                    df  = dfh;
-                    guard += 1;
-                }
-            }
 
+            // Seed undershoots: it becomes the lower bound. The upper bound stays at +∞ until
+            // an iterate (a Halley/Newton step, or a geometric expansion after a rejected step)
+            // lands past the root.
+            } else {
+                xlo = x;
+            }
+            
             // Safeguarded Halley iteration (Halley/Newton steps bracketed by bisection).
             let mut dx_old: f64 = xhi - xlo;
             let mut dx:     f64 = dx_old;
@@ -163,17 +186,27 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                 let too_slow:     bool = (2.0 * f).abs() > (dx_old * df).abs();
  
                 if !(df > 0.0 && df.is_finite()) || out_of_range || too_slow {
-                    // Bisection
+                    // Bisection - or, while no upper bound is known yet, geometric expansion.
                     dx_old = dx;
-                    dx = 0.5 * (xhi - xlo);
-                    let xnew: f64 = xlo + dx;
-                    if xnew == xlo {
-                        // Bracket is down to adjacent f64s — resolved to the limit of
-                        // the type. This is convergence, not failure.
-                        converged = true;
-                        break;
+                    if xhi.is_infinite() {
+                        let xnew: f64 = 2.0 * xlo;
+                        if !xnew.is_finite() {
+                            // The root lies beyond the representable f64 range.
+                            return Ok(INFINITY);
+                        }
+                        dx = xlo - xnew;
+                        x = xnew;
+                    } else {
+                        dx = 0.5 * (xhi - xlo);
+                        let xnew: f64 = xlo + dx;
+                        if xnew == xlo {
+                            // Bracket is down to adjacent f64s — resolved to the limit of
+                            // the type. This is convergence, not failure.
+                            converged = true;
+                            break;
+                        }
+                        x = xnew;
                     }
-                    x = xnew;
                 } else {
                     // Halley step. f'' = f' * ((a-1)/x - 1), so the curvature term needs
                     // no extra gamma evaluation. Fall back to the plain Newton step if
@@ -188,6 +221,16 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                     if !(xnew > xlo && xnew < xhi) {
                         dx = t;
                         xnew = x - dx;
+                    }
+
+                    if !xnew.is_finite() {
+                        // Only reachable while no upper bound is known: expand instead.
+                        xnew = 2.0 * xlo;
+                        if !xnew.is_finite() {
+                            // The root lies beyond the representable f64 range.
+                            return Ok(INFINITY);
+                        }
+                        dx = x - xnew;
                     }
  
                     if xnew == x {
@@ -230,6 +273,15 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                 ));
             }
  
+            // The x-space residual carries ~ε relative noise, which the inverse amplifies
+            // by ≈ 1/a where P ≈ x^a/Γ(1+a). One Newton step in ln x, with the large
+            // cancelling terms in double-double, removes that amplification. For a ≥ 1 the
+            // factor is O(1) and the step buys nothing; x ≤ 1.1 keeps the series S(x) short
+            // and its alternating cancellation mild.
+            if a < 1.0 && x <= 1.1 && x.is_normal() {
+                x = polish_small_x(a, y, x, ln_gamma_a)?;
+            }
+
             result = x;
         }
     }
@@ -275,7 +327,8 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
-/// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.11)
+/// * [Digital Library of Mathematical Functions (§8.7 series)](https://dlmf.nist.gov/8.7)
+/// * [Digital Library of Mathematical Functions (§8.11 asymptotics)](https://dlmf.nist.gov/8.11)
 /// * [Wilson-Hilferty transformation](https://en.wikipedia.org/wiki/Chi-squared_distribution#Approximation)
 /// * [Algorithm AS 241: The Percentage Points of the Normal Distribution](https://doi.org/10.2307/2347330)
 /// * [Computation of the Incomplete Gamma Function Ratios and their Inverse](https://doi.org/10.1145/22721.23109)
