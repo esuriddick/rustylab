@@ -13,7 +13,7 @@ use polars::prelude::*;
 use core::f64::{EPSILON, INFINITY, NAN};
 use crate::constants::LN_MIN_SUBNORMAL;
 use crate::utils::{gammainc_engine, gammaincc_engine, lgamma_dd, norm_ppf_raw,
-                   lgam1p, dd_add, dd_sub, dd_mul, dd_ln};
+                   dd_ln, gammainc_inv_polish};
 
 //-----------------------------------------------------------------------------#
 // ---- INVERSE OF THE REGULARIZED LOWER INCOMPLETE GAMMA FUNCTION
@@ -21,51 +21,6 @@ use crate::utils::{gammainc_engine, gammaincc_engine, lgamma_dd, norm_ppf_raw,
 
 // RUST
 //-----------------------------------------------------------------------------#
-// One Newton step on  g(u) = ln P(a, e^u) − ln y  in u = ln x, for x ≤ 1.1:
-//   P(a, x) = x^a/Γ(1+a) · (1 + a·S(x)),   S(x) = Σ_{n≥1} (-x)^n / (n!·(a+n))   (DLMF 8.7.1)
-//   g(u)    = a·u − ln y − lnΓ(1+a) + ln1p(a·S(x))
-// a·u and ln y are each of size ~|ln y| and cancel, together with the small lnΓ(1+a), to
-// g ≈ 0. That sum is formed in double-double, so what error is left comes from the small
-// f64 parts (lgam1p, ln1p(a·S)), ~ε·a absolute. Divided by g'(u) = O(a), that is ~ε in
-// ln x instead of ~ε/a.
-fn polish_small_x(a: f64, y: f64, x: f64, ln_gamma_a: (f64, f64)) -> PMFResult<f64> {
-    // lnΓ(1 + a): the dedicated series keeps relative accuracy for a ≤ 1/4, where
-    // lnΓ(a) + ln a would cancel; above that the double-double pair is the better one.
-    let ln_g1p: (f64, f64) = if a <= 0.25 {
-        (lgam1p(a)?, 0.0)
-    } else {
-        dd_add(ln_gamma_a, dd_ln((a, 0.0)))
-    };
-    let u:   (f64, f64) = dd_ln((x, 0.0));
-    let big: (f64, f64) = dd_sub(dd_sub(dd_mul((a, 0.0), u), dd_ln((y, 0.0))), ln_g1p);
-
-    // S(x), alternating; x ≤ 1.1 keeps every term below 1.1 so the cancellation is mild.
-    let mut fac: f64 = 1.0;
-    let mut s:   f64 = 0.0;
-    let mut n:   f64 = 1.0;
-    loop {
-        fac *= -x / n;
-        let t: f64 = fac / (a + n);
-        s += t;
-        if t.abs() <= EPSILON * s.abs() || n > 60.0 {
-            break;
-        }
-        n += 1.0;
-    }
-    let g: f64 = big.0 + (big.1 + (a * s).ln_1p());
-
-    // g'(u) = x·p(x)/P(x), with P = y at the root. First-order only, so plain f64 suffices;
-    // formed as x^a·e^(-x)/Γ(a) directly so tiny x cannot overflow the x^(a-1) factor.
-    let gp: f64 = (a * x.ln() - x - ln_gamma_a.0).exp() / y;
-    if !(gp > 0.0 && gp.is_finite()) {
-        return Ok(x);
-    }
-
-    let un: (f64, f64) = dd_sub(u, (g / gp, 0.0));
-    let e:  f64 = un.0.exp();
-    Ok(if e > 0.0 && e.is_finite() { e.mul_add(un.1, e) } else { x })
-}
-
 pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
     // Input(s)
     if a <= 0.0 {
@@ -279,7 +234,7 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
             // factor is O(1) and the step buys nothing; x ≤ 1.1 keeps the series S(x) short
             // and its alternating cancellation mild.
             if a < 1.0 && x <= 1.1 && x.is_normal() {
-                x = polish_small_x(a, y, x, ln_gamma_a)?;
+                x = gammainc_inv_polish(a, x, dd_ln((y, 0.0)), y, ln_gamma_a)?;
             }
 
             result = x;
@@ -297,7 +252,11 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
 /// `x` for which `gammainc(a, x) == y`). The root is obtained with a safeguarded Halley
 /// iteration (Halley/Newton steps bracketed by bisection over `[0, ∞)`), seeded from the
 /// Wilson-Hilferty normal approximation to the gamma quantile so that convergence is both
-/// guaranteed and fast.
+/// guaranteed and fast. For `a < 1` and roots `x ≤ 1.1`, where `P(a, x) ≈ x^a / Γ(1 + a)`
+/// makes the inverse amplify rounding in `P` by roughly `1/a`, one final Newton step is taken
+/// on `ln P(a, x) = ln y` in the variable `ln x`, with the cancelling terms carried in
+/// double-double arithmetic, so the result keeps close to full double precision even for very
+/// small `a`.
 ///
 /// ## Mathematical Definition
 /// The function `gammaincinv(a, y)` returns the unique `x` in `[0, ∞)` satisfying:

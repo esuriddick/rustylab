@@ -1678,6 +1678,55 @@ pub fn igam_asymptotic_series(s: f64, x: f64, upper: bool) -> PMFResult<f64> {
     Ok(res + sgn * (s * l1pmx).exp() * sum / (TWO_PI * s).sqrt())
 }
 
+// One Newton step on  g(u) = ln P(a, e^u) − ln p  in u = ln x, for x ≤ 1.1, shared by
+// gammaincinv (p = y) and gammainccinv (p = 1 − y, formed exactly by the caller):
+//   P(a, x) = x^a/Γ(1+a) · (1 + a·S(x)),   S(x) = Σ_{n≥1} (-x)^n / (n!·(a+n))   (DLMF 8.7.1)
+//   g(u)    = a·u − ln p − lnΓ(1+a) + ln1p(a·S(x))
+// a·u and ln p are each of size ~|ln p| and cancel, together with the small lnΓ(1+a), to
+// g ≈ 0. That sum is formed in double-double, so what error is left comes from the small
+// f64 parts (lgam1p, ln1p(a·S)), ~ε·a absolute. Divided by g'(u) = O(a), that is ~ε in
+// ln x instead of ~ε/a.
+//
+// `ln_p` is ln p as a double-double pair; `p` is its f64 value, needed only for g'(u).
+pub fn gammainc_inv_polish(a: f64, x: f64, ln_p: (f64, f64), p: f64, ln_gamma_a: (f64, f64)) -> PMFResult<f64> {
+    // lnΓ(1 + a): the dedicated series keeps relative accuracy for a ≤ 1/4, where
+    // lnΓ(a) + ln a would cancel; above that the double-double pair is the better one.
+    let ln_g1p: (f64, f64) = if a <= 0.25 {
+        (lgam1p(a)?, 0.0)
+    } else {
+        dd_add(ln_gamma_a, dd_ln((a, 0.0)))
+    };
+    let u:   (f64, f64) = dd_ln((x, 0.0));
+    let big: (f64, f64) = dd_sub(dd_sub(dd_mul((a, 0.0), u), ln_p), ln_g1p);
+
+    // S(x), alternating; x ≤ 1.1 keeps every term below 1.1 so the cancellation is mild.
+    let mut fac: f64 = 1.0;
+    let mut s:   f64 = 0.0;
+    let mut n:   f64 = 1.0;
+    loop {
+        fac *= -x / n;
+        let t: f64 = fac / (a + n);
+        s += t;
+        if t.abs() <= EPSILON * s.abs() || n > 60.0 {
+            break;
+        }
+        n += 1.0;
+    }
+    let g: f64 = big.0 + (big.1 + (a * s).ln_1p());
+
+    // g'(u) = x·dens(x)/P(x), with dens the Gamma(a, 1) density and P = p at the root.
+    // First-order only, so plain f64 suffices; formed as x^a·e^(-x)/Γ(a) directly so tiny x
+    // cannot overflow the x^(a-1) factor.
+    let gp: f64 = (a * x.ln() - x - ln_gamma_a.0).exp() / p;
+    if !(gp > 0.0 && gp.is_finite()) {
+        return Ok(x);
+    }
+
+    let un: (f64, f64) = dd_sub(u, (g / gp, 0.0));
+    let e:  f64 = un.0.exp();
+    Ok(if e > 0.0 && e.is_finite() { e.mul_add(un.1, e) } else { x })
+}
+
 pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, f64)> {
     // x == 0  =>  P(s, 0) = 0. The prefactor is unused by callers at x = 0
     // (the density there is 0), so a sentinel is returned.
