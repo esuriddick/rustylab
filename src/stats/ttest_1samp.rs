@@ -14,7 +14,7 @@ use core::f64::{INFINITY, NAN, NEG_INFINITY};
 use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
-use crate::constants::{FSUM_BATCH_ROWS, FSUM_BUCKET_MIN_ROWS};
+use crate::constants::{FSUM_BATCH_VALUES, FSUM_BATCH_MIN_ROWS, FSUM_BUCKET_MIN_ROWS};
 use crate::misc::fsum::{fsum_grain, ExpBuckets, FsumState};
 use crate::stats::t::{cdf, isf, ppf, sf};
 use crate::utils::{polars_value_err, BroadcastIn, in_pool, two_sum, two_prod, dd_div, dd_mul, dd_sub};
@@ -600,7 +600,7 @@ pub fn ttest_from_stats(
 /// Two phases are needed now that the shift is `popmean`: the column count has to be read
 /// first so the parameter can broadcast, and only then can the data be folded.
 enum Sample {
-    /// A list, an iterable or a `pl.Series` - already one materialized column.
+    /// A list, an iterable or a `pl.Series` - already one materialised column.
     Column(Series),
 
     /// A `pl.DataFrame` - k columns already in memory, folded one per thread.
@@ -688,10 +688,12 @@ fn reduce(py: Python<'_>, sample: &Sample, shifts: &[f64]) -> PyResult<Vec<Colum
     }
 }
 
-/// Folds a LazyFrame one morsel at a time, so the data is never materialized.
+/// Folds a LazyFrame one morsel at a time, so the data is never materialised.
 ///
 /// Pulls streaming batches out of the query and folds each into the per-column
-/// accumulators, so peak memory is one batch rather than the whole result.
+/// accumulators, so peak memory is one batch rather than the whole result. A batch holds
+/// about `FSUM_BATCH_VALUES` values across all columns, and never fewer than
+/// `FSUM_BATCH_MIN_ROWS` rows, so a frame wider than that many columns gets more.
 ///
 /// `maintain_order` stays on. The *value* does not depend on it - exact sums are
 /// order-independent - but whether an overflow is reported can: bucket totals are formed
@@ -719,20 +721,25 @@ fn lazy_reduce(
     };
 
     if lf.hasattr("collect_batches")? {
+        // Sized in values, not rows: `collect_batches` buffers `chunk_size` rows of every
+        // column before handing a batch over, so a fixed row count would hold
+        // width x 8 MiB at once. The floor keeps each slice on the bucketed path and
+        // bounds the batch count.
+        let rows: usize = (FSUM_BATCH_VALUES / shifts.len().max(1)).max(FSUM_BATCH_MIN_ROWS);
         let kwargs: Bound<'_, PyDict> = PyDict::new(py);
         kwargs.set_item("engine", "streaming")?;
         kwargs.set_item("maintain_order", true)?;
-        kwargs.set_item("chunk_size", FSUM_BATCH_ROWS)?;
+        kwargs.set_item("chunk_size", rows)?;
         let batches: Bound<'_, PyAny> = lf.call_method("collect_batches", (), Some(&kwargs))?;
         for batch in PyIterator::from_object(&batches)? {
             fold_frame(&mut accs, batch?.extract::<PyDataFrame>()?.0)?;
         }
     } else {
         // If collect_batches is unavailable in the installed version of polars, then
-        // return an error instead of attempting to fully materialize the LazyFrame
+        // return an error instead of attempting to fully materialise the LazyFrame
         return Err(PMFError::runtime(
             "ttest_1samp needs LazyFrame.collect_batches to reduce a query without \
-             materializing it; this polars build does not provide it."
+             materialising it; this polars build does not provide it."
         ).into());
     }
 
@@ -779,12 +786,16 @@ fn frame_param(df: &DataFrame) -> PolarsResult<Vec<f64>> {
 
 /// Reads `popmean` or `confidence_level` in any of the shapes they are allowed to take.
 ///
-/// A LazyFrame parameter *is* collected: it carries one value per tested column, so its
-/// size is bounded by the width of `a` and the streaming engine buys nothing. Only `a`
-/// itself is held to the never-materialise rule.
+/// A LazyFrame parameter *is* collected, but only as much of it as could be valid: only
+/// 1 or `k` values can broadcast, so its width is checked against the schema first and its
+/// rows are capped at what that width allows, plus one. A wrong argument (the sample
+/// itself passed as `popmean`, say) is rejected after at most about `2k` values, not read
+/// whole. It runs on the streaming engine, so a parameter computed from a large scan is
+/// not built in memory either.
 fn param_values(
     name: &str,
     obj: &Bound<'_, PyAny>,
+    k: usize,
 ) -> PyResult<Vec<f64>> {
     // Scalar first, so the common case never pays for a failed frame probe.
     if let Ok(v) = obj.extract::<f64>() {
@@ -804,7 +815,31 @@ fn param_values(
     }
 
     if obj.hasattr("_ldf")? {
-        let df: DataFrame = obj.call_method0("collect")?.extract::<PyDataFrame>()?.0;
+        // A frame parameter is read as rows x columns values, and only 1 or `k` of them
+        // broadcast - at least one even when `a` has no columns. The width comes from the
+        // schema, which reads no data, and bounds the rows in turn; the extra row tells a
+        // too-long argument apart without reading the rest of it.
+        let cap: usize = k.max(1);
+        let width: usize = obj.call_method0("collect_schema")?.len()?;
+        if width > cap {
+            return Err(PMFError::value(format!(
+                "cannot broadcast '{name}' of {width} column(s) against {k} column(s)"
+            )).into());
+        }
+        let max_rows: usize = cap / width.max(1);
+        let kwargs: Bound<'_, PyDict> = PyDict::new(obj.py());
+        kwargs.set_item("engine", "streaming")?;
+        let df: DataFrame = obj
+            .call_method1("limit", (max_rows + 1,))?
+            .call_method("collect", (), Some(&kwargs))?
+            .extract::<PyDataFrame>()?
+            .0;
+        if df.height() > max_rows {
+            return Err(PMFError::value(format!(
+                "cannot broadcast '{name}' of more than {max_rows} row(s) of {width} \
+                 column(s) against {k} column(s)"
+            )).into());
+        }
         return frame_param(&df).map_err(polars_value_err);
     }
 
@@ -895,8 +930,8 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// ## Arguments
 /// * `a` — The sample. A Python list, a `pl.Series`, a `pl.DataFrame` or a
 ///   `pl.LazyFrame`; a frame is tested one column at a time. A LazyFrame is consumed in
-///   streaming batches and folded as each one arrives, so the data is never materialized
-///   in full.
+///   streaming batches and folded as each one arrives, so this function never
+///   materialises it in full (see the Polars section for what the query itself may hold).
 /// * `popmean` — The hypothesized population mean `μ₀`. A float, list, `pl.Series`,
 ///   `pl.DataFrame` or `pl.LazyFrame`. One value covers every column of `a`; otherwise
 ///   there must be exactly one per column.
@@ -1006,9 +1041,14 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// ...    .unnest("r"))
 /// ```
 ///
-/// A `pl.LazyFrame` is never materialised: the query is pulled back one streaming batch
-/// at a time and each batch folded into per-column accumulators, so a frame far larger
-/// than memory can still be tested. Peak memory is one batch, not one column.
+/// A `pl.LazyFrame` is never materialised by this function: the query is pulled back one
+/// streaming batch at a time and each batch folded into per-column accumulators, so peak
+/// memory is one batch of about a million values (at least 1,024 rows, so more for a
+/// frame over 1,024 columns wide), not one column. That holds as long as
+/// the query itself streams: a `sort`, a `group_by`, or a `map_batches` not marked
+/// `is_elementwise=True` in `a` must see all of its input before emitting a row, and
+/// Polars holds that in memory whatever happens downstream. Row order does not change
+/// the result, so a `sort` in `a` only costs memory and can be dropped.
 /// 
 /// ## Expression
 /// Returns a struct column with the fields `statistic`, `pvalue`, `df`, `ci_lower` and
@@ -1056,7 +1096,7 @@ pub fn ttest_1samp_py(
     let k: usize = names.len();
 
     let popmeans: Vec<f64> =
-        broadcast_param("popmean", param_values("popmean", popmean)?, k)?;
+        broadcast_param("popmean", param_values("popmean", popmean, k)?, k)?;
 
     // Checked here as well as in `ttest_from_stats`: `popmean` is the shift now, so a
     // non-finite one would poison every sum before that check was ever reached.
@@ -1070,7 +1110,7 @@ pub fn ttest_1samp_py(
         None => None,
         Some(obj) => Some(broadcast_param(
             "confidence_level",
-            param_values("confidence_level", obj)?,
+            param_values("confidence_level", obj, k)?,
             k,
         )?),
     };

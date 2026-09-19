@@ -6,13 +6,24 @@
 /// being reproducible across machines.
 pub const CHUNK_SIZE: usize = 2048;
 
-/// Rows per morsel requested from `LazyFrame.collect_batches`.
-pub const FSUM_BATCH_ROWS: usize = 1 << 20;
+/// Values per morsel requested from `LazyFrame.collect_batches`, across all columns: the
+/// row count asked for is this divided by the frame's width, so one batch holds about
+/// 8 MiB of `f64` - more only for a frame wider than `FSUM_BATCH_VALUES / FSUM_BATCH_MIN_ROWS`
+/// columns (1,024 today), where the row floor takes over.
+pub const FSUM_BATCH_VALUES: usize = 1 << 20;
+
+/// Fewest rows per morsel, whatever the width: below this, the per-batch cost of crossing
+/// from Python into Rust outweighs the fold itself.
+pub const FSUM_BATCH_MIN_ROWS: usize = 1 << 10;
 
 /// Below this many rows an exact fold goes straight into `FsumState`: allocating, clearing
 /// and scanning the two 2048-bucket tables of `ExpBuckets` costs more than the buckets save.
 /// Tune it with the benchmark, since the break-even point depends on the machine.
 pub const FSUM_BUCKET_MIN_ROWS: usize = 1 << 10;
+
+// `lazy_reduce` in `ttest_1samp` relies on its batch floor keeping every slice on the
+// bucketed path.
+const _: () = assert!(FSUM_BATCH_MIN_ROWS >= FSUM_BUCKET_MIN_ROWS);
 
 /// ln(2) as a double-double pair: LN_2_HI is the nearest f64, LN_2_LO the remainder,
 /// so LN_2_HI + LN_2_LO carries ln(2) to ~106 bits.

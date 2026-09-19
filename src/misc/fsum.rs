@@ -13,7 +13,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use polars::prelude::*;
 use rayon::prelude::*;
-use crate::constants::FSUM_BATCH_ROWS;
+use crate::constants::{FSUM_BATCH_MIN_ROWS, FSUM_BATCH_VALUES};
 use crate::utils::{BroadcastIn, in_pool, ldexp, polars_value_err, two_sum};
 
 //-----------------------------------------------------------------------------#
@@ -430,7 +430,9 @@ fn fsum_dataframe(py: Python<'_>, df: DataFrame) -> PyResult<Py<PyAny>> {
 
 /// Reduces a LazyFrame to a one-row frame without ever holding the whole thing.
 /// `collect_batches` hands the query back one morsel at a time, and each morsel is
-/// folded into per-column accumulators and dropped.
+/// folded into per-column accumulators and dropped. A batch holds about
+/// `FSUM_BATCH_VALUES` values across all columns, and never fewer than
+/// `FSUM_BATCH_MIN_ROWS` rows.
 /// 
 /// `maintain_order` stays on. The exact total does not depend on the order the values
 /// arrive in, but *overflow* does: whether an intermediate `two_sum` leaves the finite
@@ -459,10 +461,14 @@ fn fsum_lazyframe(py: Python<'_>, lf: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> 
     let mut states: Vec<FsumState> = (0..head.width()).map(|_| FsumState::new()).collect();
 
     if lf.hasattr("collect_batches")? {
+        // Sized in values, not rows: `collect_batches` buffers `chunk_size` rows of every
+        // column before handing a batch over, so a fixed row count would hold
+        // width x 8 MiB at once.
+        let rows: usize = (FSUM_BATCH_VALUES / states.len().max(1)).max(FSUM_BATCH_MIN_ROWS);
         let kwargs: Bound<'_, PyDict> = PyDict::new(py);
         kwargs.set_item("engine", "streaming")?;
         kwargs.set_item("maintain_order", true)?;
-        kwargs.set_item("chunk_size", FSUM_BATCH_ROWS)?;
+        kwargs.set_item("chunk_size", rows)?;
         let batches: Bound<'_, PyAny> = lf.call_method("collect_batches", (), Some(&kwargs))?;
 
         for batch in PyIterator::from_object(&batches)? {
@@ -481,10 +487,10 @@ fn fsum_lazyframe(py: Python<'_>, lf: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> 
         }
     } else {
         // If collect_batches is unavailable in the installed version of polars, then
-        // return an error instead of attempting to fully materialize the LazyFrame
+        // return an error instead of attempting to fully materialise the LazyFrame
         return Err(PMFError::runtime(
             "fsum needs LazyFrame.collect_batches to reduce a query without \
-             materializing it; this polars build does not provide it."
+             materialising it; this polars build does not provide it."
         ).into());
     }
 
@@ -593,7 +599,13 @@ fn extend_state_iter(
 /// ## Arguments
 /// * `iterable` — An iterable of `f64` values. A `pl.Series` reduces to a float; a
 ///   `pl.DataFrame` reduces to a one-row frame; a `pl.LazyFrame` is consumed in
-///   batches under the streaming engine, so it is never materialised whole.
+///   batches under the streaming engine, so this function never materialises it whole.
+///   Peak memory is one batch of about a million values (at least 1,024 rows, so more
+///   for a frame over 1,024 columns wide), as long as the query itself streams: a
+///   `sort`, a `group_by`, or a `map_batches` not marked `is_elementwise=True` must see
+///   all of its input before emitting a row, and Polars holds that in memory whatever
+///   happens downstream. Row order does not change the sum, so a `sort` only costs
+///   memory and can be dropped.
 /// 
 /// ## Returns
 /// The correctly-rounded sum of all input values.
@@ -686,8 +698,9 @@ pub fn fsum_py(py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<Py<PyAny
 ///   fsum(b)])` - rounds twice and is a different number.
 ///
 /// Size alone is the one reason *not* to reach for it: `fsum` takes a `pl.LazyFrame`
-/// directly and pulls the batches itself, in parallel, without ever materialising the
-/// column. Feed `Fsum` by hand only when the loop is yours.
+/// directly and pulls the batches itself, in parallel, without materialising the column
+/// (see `fsum` for when the query itself does). Feed `Fsum` by hand only when the loop
+/// is yours.
 ///
 /// ## Methods
 /// * `update(x)` — Add one number to the running total.
