@@ -23,6 +23,7 @@ pub mod factorial;
 pub mod lfactorial;
 pub mod erf;
 pub mod erfc;
+pub mod logit; 
 
 //-----------------------------------------------------------------------------#
 // ---- PYTHON INTEGRATION
@@ -45,5 +46,6 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(lfactorial::lfactorial_py, m)?)?;
     m.add_function(wrap_pyfunction!(erf::erf_py, m)?)?;
     m.add_function(wrap_pyfunction!(erfc::erfc_py, m)?)?;
+    m.add_function(wrap_pyfunction!(logit::logit_py, m)?)?;
     Ok(())
 }

@@ -172,7 +172,6 @@ The list below reflects features that are planned to be developed, but it is wor
 
 **Sigmoidal Functions**
 
-- Logit (`logit`)
 - Logistic Sigmoid (`expit`)
 - Logarithm of the logistic sigmoid (`logit_expit`)
 

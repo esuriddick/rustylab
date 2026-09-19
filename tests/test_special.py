@@ -106,6 +106,51 @@ class Testlgamma:
             .collect())["result"].to_list() == [rl.lgamma(1), rl.lgamma(2)]
 
 #-----------------------------------------------------------------------------#
+# ---- DIGAMMA(x)
+#-----------------------------------------------------------------------------#
+class Testdigamma:
+    def test_01(self):
+        xs = np.array([1e-300, 1e-8, 0.001, 0.1, 0.3, 0.4999, 0.5, 1, 1.5, 2.5, 3, 3.1,
+                       7.5, 16, 32, 1e3, 1e6])
+        outs = np.array([rl.digamma(x) for x in xs])
+        refs = sc.digamma(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        xs = np.array([2.147e9, 2.2e9, 1e10, 1e11, 1e13, 1e15, 1e17, 1e30, 1e300])
+        outs = np.array([rl.digamma(x) for x in xs])
+        refs = sc.digamma(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_03(self):
+        xs = np.random.RandomState(42).uniform(0, 1000, 1000)
+        outs = np.array([rl.digamma(x) for x in xs])
+        refs = sc.digamma(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_04(self):
+        x0 = 1.4616321449683623
+        assert rl.digamma(x0) == pytest.approx(float(mp.digamma(mp.mpf(x0))), abs=abs_thresh)
+        assert rl.digamma(0.0) == -math.inf
+        assert math.isnan(rl.digamma(math.nan))
+        with pytest.raises(Exception):
+            rl.digamma(-0.000001)
+
+    def test_05(self):
+        # Multiple Polars Series
+        assert rl.digamma(pl.Series([2, 4])).to_list() == [rl.digamma(2), rl.digamma(4)]
+
+        # Input Violations
+        assert rl.digamma(pl.Series([1, -1])).to_list()[1] is None
+        assert rl.digamma(pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.digamma(pl.Series([-1, None])).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2]})
+            .select(result = expr.special.digamma(pl.col("a")))
+            .collect())["result"].to_list() == [rl.digamma(1), rl.digamma(2)]
+
+#-----------------------------------------------------------------------------#
 # ---- GAMMAINC(s, x, regularized)
 #-----------------------------------------------------------------------------#
 class Testgammainc_reg:
@@ -1347,46 +1392,59 @@ class Testerfc:
             .collect())["result"].to_list() == [rl.erfc(1), rl.erfc(2)]
 
 #-----------------------------------------------------------------------------#
-# ---- DIGAMMA(x)
+# ---- LOGIT(x)
 #-----------------------------------------------------------------------------#
-class Testdigamma:
+class Testlogit:
     def test_01(self):
-        xs = np.array([1e-300, 1e-8, 0.001, 0.1, 0.3, 0.4999, 0.5, 1, 1.5, 2.5, 3, 3.1,
-                       7.5, 16, 32, 1e3, 1e6])
-        outs = np.array([rl.digamma(x) for x in xs])
-        refs = sc.digamma(xs)
+        xs = np.array([1e-300, 1e-100, 1e-15, 1e-10, 1e-5, 0.001, 0.01, 0.1, 0.25, 0.2999, 0.3, 0.3001,
+                       0.4, 0.49, 0.5, 0.51, 0.6, 0.6499, 0.65, 0.6501, 0.75, 0.9, 0.99, 0.999,
+                       1 - 1e-5, 1 - 1e-10, 1 - 1e-15])
+        outs = np.array([rl.logit(x) for x in xs])
+        refs = sc.logit(xs)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_02(self):
-        xs = np.array([2.147e9, 2.2e9, 1e10, 1e11, 1e13, 1e15, 1e17, 1e30, 1e300])
-        outs = np.array([rl.digamma(x) for x in xs])
-        refs = sc.digamma(xs)
+        xs = np.random.RandomState(42).uniform(0, 1, 1000)
+        outs = np.array([rl.logit(x) for x in xs])
+        refs = sc.logit(xs)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        xs = np.random.RandomState(42).uniform(0, 1000, 1000)
-        outs = np.array([rl.digamma(x) for x in xs])
-        refs = sc.digamma(xs)
-        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+        # Near 0.5 ln(x/(1-x)) cancels, so a relative check against mpmath (no absolute
+        # floor) is what exposes a naive formula; also the points either side of the switches.
+        xs = [0.5 + 1e-15, 0.5 - 1e-15, 0.5 + 1e-10, 0.5 - 1e-10, 0.5 + 1e-5, 0.5 - 1e-5,
+              np.nextafter(0.3, 0), 0.3, 0.65, np.nextafter(0.65, 1), 1e-300, 1 - 2**-53]
+        with mp.workdps(50):
+            refs = [float(mp.log(mp.mpf(x) / (1 - mp.mpf(x)))) for x in xs]
+        outs = [rl.logit(x) for x in xs]
+        assert outs == pytest.approx(refs, abs=0, rel=rel_thresh)
 
     def test_04(self):
-        x0 = 1.4616321449683623
-        assert rl.digamma(x0) == pytest.approx(float(mp.digamma(mp.mpf(x0))), abs=abs_thresh)
-        assert rl.digamma(0.0) == -math.inf
-        assert math.isnan(rl.digamma(math.nan))
-        with pytest.raises(Exception):
-            rl.digamma(-0.000001)
+        assert rl.logit(0.0) == -math.inf
+        assert rl.logit(-0.0) == -math.inf
+        assert rl.logit(1.0) == math.inf
+        assert rl.logit(0.5) == 0.0
+        assert math.isnan(rl.logit(math.nan))
+
+        # Antisymmetry: logit(1 - x) = -logit(x)
+        xs = np.random.RandomState(7).uniform(0.5, 1, 100)
+        assert np.all(np.array([rl.logit(1 - x) for x in xs])
+                      == pytest.approx(-np.array([rl.logit(x) for x in xs]), abs=abs_thresh, rel=rel_thresh))
+
+        for x in [-0.000001, 1.000001, -math.inf, math.inf]:
+            with pytest.raises(ValueError):
+                rl.logit(x)
 
     def test_05(self):
         # Multiple Polars Series
-        assert rl.digamma(pl.Series([2, 4])).to_list() == [rl.digamma(2), rl.digamma(4)]
+        assert rl.logit(pl.Series([0.25, 0.75])).to_list() == [rl.logit(0.25), rl.logit(0.75)]
 
         # Input Violations
-        assert rl.digamma(pl.Series([1, -1])).to_list()[1] is None
-        assert rl.digamma(pl.Series([1, None])).to_list()[1] is None
-        assert all(x is None for x in rl.digamma(pl.Series([-1, None])).to_list())
+        assert rl.logit(pl.Series([0.5, 2])).to_list()[1] is None
+        assert rl.logit(pl.Series([0.5, None])).to_list()[1] is None
+        assert all(x is None for x in rl.logit(pl.Series([-1, None])).to_list())
 
         # Expressions
-        assert (pl.LazyFrame({"a": [1, 2]})
-            .select(result = expr.special.digamma(pl.col("a")))
-            .collect())["result"].to_list() == [rl.digamma(1), rl.digamma(2)]
+        assert (pl.LazyFrame({"x": [0.25, 0.75]})
+            .select(result = expr.special.logit(pl.col("x")))
+            .collect())["result"].to_list() == [rl.logit(0.25), rl.logit(0.75)]
