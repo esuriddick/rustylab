@@ -171,3 +171,12 @@ def logit(x: pl.Expr | str) -> pl.Expr:
         args=[x],
         is_elementwise=True,
     )
+
+@doc_from("rustylab.special.expit")
+def expit(x: pl.Expr | str) -> pl.Expr:
+    return register_plugin_function(
+        plugin_path=_LIB,
+        function_name="special_expit_expr",
+        args=[x],
+        is_elementwise=True,
+    )

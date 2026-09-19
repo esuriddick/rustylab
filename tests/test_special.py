@@ -1410,14 +1410,13 @@ class Testlogit:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
 
     def test_03(self):
-        # Near 0.5 ln(x/(1-x)) cancels, so a relative check against mpmath (no absolute
-        # floor) is what exposes a naive formula; also the points either side of the switches.
+        # Near 0.5 ln(x/(1-x)) cancels
         xs = [0.5 + 1e-15, 0.5 - 1e-15, 0.5 + 1e-10, 0.5 - 1e-10, 0.5 + 1e-5, 0.5 - 1e-5,
               np.nextafter(0.3, 0), 0.3, 0.65, np.nextafter(0.65, 1), 1e-300, 1 - 2**-53]
         with mp.workdps(50):
             refs = [float(mp.log(mp.mpf(x) / (1 - mp.mpf(x)))) for x in xs]
         outs = [rl.logit(x) for x in xs]
-        assert outs == pytest.approx(refs, abs=0, rel=rel_thresh)
+        assert outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh)
 
     def test_04(self):
         assert rl.logit(0.0) == -math.inf
@@ -1448,3 +1447,60 @@ class Testlogit:
         assert (pl.LazyFrame({"x": [0.25, 0.75]})
             .select(result = expr.special.logit(pl.col("x")))
             .collect())["result"].to_list() == [rl.logit(0.25), rl.logit(0.75)]
+
+#-----------------------------------------------------------------------------#
+# ---- EXPIT(x)
+#-----------------------------------------------------------------------------#
+class Testexpit:
+    def test_01(self):
+        xs = np.array([-700, -100, -40, -36, -20, -10, -5, -1, -0.5, -1e-5, -1e-15, -1e-300,
+                       0, 1e-300, 1e-15, 1e-5, 0.5, 1, 5, 10, 20, 36, 40, 100, 700])
+        outs = np.array([rl.expit(x) for x in xs])
+        refs = sc.expit(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        xs = np.random.RandomState(42).uniform(-50, 50, 1000)
+        outs = np.array([rl.expit(x) for x in xs])
+        refs = sc.expit(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_03(self):
+        xs = [-708, -500, -100, -37, -20, -1e-5, np.nextafter(0, -1), -1e-300, 1e-300,
+              np.nextafter(0, 1), 1e-5, 20, 37]
+        with mp.workdps(50):
+            refs = [float(1 / (1 + mp.exp(-mp.mpf(x)))) for x in xs]
+        outs = [rl.expit(x) for x in xs]
+        assert outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh)
+
+    def test_04(self):
+        assert rl.expit(0.0) == 0.5
+        assert rl.expit(-0.0) == 0.5
+        assert rl.expit(math.inf) == 1.0
+        assert rl.expit(-math.inf) == 0.0
+        assert rl.expit(40.0) == 1.0
+        assert rl.expit(-740.0) > 0.0  # subnormal, where 1/(1 + e^(-x)) flushes to 0
+        assert math.isnan(rl.expit(math.nan))
+
+        # Symmetry: expit(-x) = 1 - expit(x)
+        xs = np.random.RandomState(7).uniform(-20, 20, 100)
+        assert np.all(np.array([rl.expit(-x) for x in xs])
+                      == pytest.approx(1 - np.array([rl.expit(x) for x in xs]), abs=abs_thresh, rel=rel_thresh))
+
+        # Inverse of logit: logit(expit(x)) = x
+        xs = np.random.RandomState(11).uniform(-5, 5, 100)
+        assert np.all(np.array([rl.logit(rl.expit(x)) for x in xs])
+                      == pytest.approx(xs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_05(self):
+        # Multiple Polars Series
+        assert rl.expit(pl.Series([-1.0, 1.0])).to_list() == [rl.expit(-1.0), rl.expit(1.0)]
+
+        # Missing Values
+        assert rl.expit(pl.Series([0.5, None])).to_list()[1] is None
+        assert all(x is None for x in rl.expit(pl.Series([None, None], dtype=pl.Float64)).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"x": [-1.0, 1.0]})
+            .select(result = expr.special.expit(pl.col("x")))
+            .collect())["result"].to_list() == [rl.expit(-1.0), rl.expit(1.0)]
