@@ -25,6 +25,7 @@ pub mod erf;
 pub mod erfc;
 pub mod logit;
 pub mod expit;
+pub mod log_expit;
 
 //-----------------------------------------------------------------------------#
 // ---- PYTHON INTEGRATION
@@ -49,5 +50,6 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(erfc::erfc_py, m)?)?;
     m.add_function(wrap_pyfunction!(logit::logit_py, m)?)?;
     m.add_function(wrap_pyfunction!(expit::expit_py, m)?)?;
+    m.add_function(wrap_pyfunction!(log_expit::log_expit_py, m)?)?;
     Ok(())
 }

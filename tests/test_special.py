@@ -1504,3 +1504,69 @@ class Testexpit:
         assert (pl.LazyFrame({"x": [-1.0, 1.0]})
             .select(result = expr.special.expit(pl.col("x")))
             .collect())["result"].to_list() == [rl.expit(-1.0), rl.expit(1.0)]
+
+
+#-----------------------------------------------------------------------------#
+# ---- LOG_EXPIT(x)
+#-----------------------------------------------------------------------------#
+class Testlog_expit:
+    def test_01(self):
+        xs = np.array([-800, -700, -100, -40, -36, -20, -10, -5, -1, -0.5, -1e-5, -1e-15, -1e-300,
+                       0, 1e-300, 1e-15, 1e-5, 0.5, 1, 5, 10, 20, 36, 40, 100, 700])
+        outs = np.array([rl.log_expit(x) for x in xs])
+        refs = sc.log_expit(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        xs = np.random.RandomState(42).uniform(-50, 50, 1000)
+        outs = np.array([rl.log_expit(x) for x in xs])
+        refs = sc.log_expit(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_03(self):
+        xs = [20, 37, 40, 100, 500, 700]
+        with mp.workdps(50):
+            refs = [float(-mp.log1p(mp.exp(-mp.mpf(x)))) for x in xs]
+        outs = [rl.log_expit(x) for x in xs]
+        assert outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh)
+
+        # Around 0 and in the negative tail
+        xs = [-1000, -745, -708, -100, -37, -20, -1e-5, np.nextafter(0, -1), -1e-300, 1e-300,
+              np.nextafter(0, 1), 1e-5]
+        with mp.workdps(50):
+            refs = [float(-mp.log1p(mp.exp(-mp.mpf(x)))) for x in xs]
+        outs = [rl.log_expit(x) for x in xs]
+        assert outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh)
+
+    def test_04(self):
+        assert rl.log_expit(0.0) == pytest.approx(-math.log(2), abs=0, rel=rel_thresh)
+        assert rl.log_expit(-0.0) == pytest.approx(-math.log(2), abs=0, rel=rel_thresh)
+        assert rl.log_expit(-math.inf) == -math.inf
+        assert rl.log_expit(math.inf) == 0.0 and math.copysign(1.0, rl.log_expit(math.inf)) == -1.0
+        assert rl.log_expit(-800.0) == -800.0          # ln(expit(x)) would give -inf
+        assert -1e-17 < rl.log_expit(40.0) < 0.0       # ln(expit(x)) would give 0
+        assert rl.log_expit(745.0) < 0.0               # subnormal -e^(-745)
+        assert math.isnan(rl.log_expit(math.nan))
+
+        # Consistency with expit where expit is representable: exp(log_expit(x)) = expit(x)
+        xs = np.random.RandomState(7).uniform(-30, 30, 100)
+        assert np.all(np.array([math.exp(rl.log_expit(x)) for x in xs])
+                      == pytest.approx(np.array([rl.expit(x) for x in xs]), abs=abs_thresh, rel=rel_thresh))
+
+        # Log-odds identity: log_expit(x) - log_expit(-x) = x
+        xs = np.random.RandomState(11).uniform(-20, 20, 100)
+        assert np.all(np.array([rl.log_expit(x) - rl.log_expit(-x) for x in xs])
+                      == pytest.approx(xs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_05(self):
+        # Multiple Polars Series
+        assert rl.log_expit(pl.Series([-1.0, 1.0])).to_list() == [rl.log_expit(-1.0), rl.log_expit(1.0)]
+
+        # Missing Values
+        assert rl.log_expit(pl.Series([0.5, None])).to_list()[1] is None
+        assert all(x is None for x in rl.log_expit(pl.Series([None, None], dtype=pl.Float64)).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"x": [-1.0, 1.0]})
+            .select(result = expr.special.log_expit(pl.col("x")))
+            .collect())["result"].to_list() == [rl.log_expit(-1.0), rl.log_expit(1.0)]

@@ -52,7 +52,7 @@ pub fn logit(x: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `logit(x)` is defined as:
 ///
-/// ![logit(x)](https://latex.codecogs.com/svg.image?\text{logit}(x)=\ln\left(\frac{x}{1-x}\right),\quad&space;0\leq&space;x\leq&space;1)
+/// ![logit(x)](https://latex.codecogs.com/svg.image?%20%5Ctext%7Blogit%7D(x)=%5Cln%5Cleft(%5Cfrac%7Bx%7D%7B1-x%7D%5Cright),%5Cquad%200%5Cleq%20x%5Cleq%201)
 ///
 /// ## Arguments
 /// * `x` — Input value of type `f64`.

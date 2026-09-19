@@ -120,7 +120,7 @@ _SPECIAL_ORDER = (
     ("betaincinv", "betaincinv"), ("betainccinv", "betainccinv"),
     ("factorial", "factorial"), ("lfactorial", "lfactorial"),
     ("erf", "erf"), ("erfc", "erfc"),
-    ("logit", "logit"), ("expit", "expit"),
+    ("logit", "logit"), ("expit", "expit"), ("log_expit", "log_expit"),
 )
 
 FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (

@@ -168,15 +168,6 @@ The list below presents all the currently implemented modules in `rustylab` libr
 The list below reflects features that are planned to be developed, but it is worth noting that it is not an exhaustive list.
 
 <details>
-  <summary><strong>special</strong></summary>
-
-**Sigmoidal Functions**
-
-- Logarithm of the logistic sigmoid (`logit_expit`)
-
-</details>
-
-<details>
   <summary><strong>stats</strong></summary>
 
 **Discrete Distributions**
