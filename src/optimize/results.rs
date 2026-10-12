@@ -3,7 +3,7 @@
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
 use crate::pyerr::{PMFError, PMFResult};
-use pyo3::types::PyDict;
+use pyo3::types::{PyBool, PyDict};
 use crate::optimize::pycall::{to_array, to_matrix};
 
 //-----------------------------------------------------------------------------#
@@ -21,6 +21,11 @@ pub enum RootMethod {
     Newton,
     Halley,
     Secant,
+    Bisect,
+    Ridder,
+    Brentq,
+    Brenth,
+    Toms748,
 }
 
 impl RootMethod {
@@ -28,7 +33,12 @@ impl RootMethod {
         match self {
             RootMethod::Newton => "newton"
             ,RootMethod::Halley => "halley"
-            ,RootMethod::Secant => "secant",
+            ,RootMethod::Secant => "secant"
+            ,RootMethod::Bisect => "bisect"
+            ,RootMethod::Ridder => "ridder"
+            ,RootMethod::Brentq => "brentq"
+            ,RootMethod::Brenth => "brenth"
+            ,RootMethod::Toms748 => "toms748"
         }
     }
 }
@@ -37,17 +47,21 @@ impl RootMethod {
 /// distinct failure modes (iteration budget exhausted, zero derivative,
 /// degenerate Halley denominator) all map to `ConvergenceError`: a caller
 /// only needs to know the run did not converge, and the message says why.
+/// `ValueError` is apart because nothing about the iteration went wrong:
+/// `func` returned NaN, so there was no sign to bracket on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RootFlag {
     Converged,
     ConvergenceError,
+    ValueError,
 }
 
 impl RootFlag {
     pub fn as_str(self) -> &'static str {
         match self {
             RootFlag::Converged => "converged"
-            ,RootFlag::ConvergenceError => "convergence error",
+            ,RootFlag::ConvergenceError => "convergence error"
+            ,RootFlag::ValueError => "value error",
         }
     }
 }
@@ -56,18 +70,21 @@ impl RootFlag {
 /// The outcome of a root-finding run.
 ///
 /// ## Description
-/// Shared by every root finder in `crate::optimize`, so `newton`, `brentq`,
-/// `bisect`, `ridder` and `toms748` all report in the same shape. `frozen`
-/// because the result is a snapshot: nothing on the Python side has any
-/// business mutating it.
+/// Shared by every root finder in `crate::optimize`, so `newton`, `bisect`,
+/// `ridder`, `brentq`, `brenth` and `toms748` all report in the same shape.
+/// Attribute access (`info.root`) and dict-style access (`info['root']`) both
+/// work, the same as on `OptimizeResult`. `frozen` because the result is a
+/// snapshot: nothing on the Python side has any business mutating it.
 ///
 /// ## Methods
 /// * `root` — The root that was found.
 /// * `iterations` — Number of iterations taken.
 /// * `function_calls` — Number of evaluations of `func`.
 /// * `converged` — Whether the run met its tolerance.
-/// * `flag` — Termination reason: `'converged'` or `'convergence error'`.
+/// * `flag` — Termination reason: `'converged'`, `'convergence error'`, or
+///   `'value error'` when `func` returned NaN.
 /// * `method` — Which algorithm produced the result.
+/// * `keys()` — Names of the fields, in the order `repr` prints them.
 ///
 /// ## Returns
 /// A frozen result object; every field is read-only.
@@ -82,6 +99,12 @@ impl RootFlag {
 /// False
 /// >>> info.method
 /// 'secant'
+/// >>> info['iterations'] == info.iterations
+/// True
+/// >>> 'flag' in info
+/// True
+/// >>> info.keys()
+/// ['converged', 'flag', 'function_calls', 'iterations', 'method', 'root']
 /// ```
 ///
 /// ## References
@@ -112,6 +135,10 @@ pub struct RootResults {
     pub method: RootMethod,
 }
 
+/// Field names, alphabetically: the order `keys()` returns and `__repr__`
+/// prints, the same layout `OptimizeResult` uses.
+const ROOT_KEYS: [&str; 6] = ["converged", "flag", "function_calls", "iterations", "method", "root"];
+
 // RUST
 //-----------------------------------------------------------------------------#
 // Constructors are named `success`/`failure` rather than `converged`/`failed`:
@@ -130,9 +157,31 @@ impl RootResults {
         Self { root, iterations, function_calls, flag: RootFlag::ConvergenceError, method }
     }
 
+    /// `func` returned NaN at `root`; the counts include that evaluation.
+    pub fn value_error(
+        root: f64, iterations: usize, function_calls: usize, method: RootMethod
+    ) -> Self {
+        Self { root, iterations, function_calls, flag: RootFlag::ValueError, method }
+    }
+
     /// Rust-side predicate. Named `is_converged` for the collision reason above.
     pub fn is_converged(&self) -> bool {
         self.flag == RootFlag::Converged
+    }
+
+    /// One field as the Python object `info.<key>` would give, or `None` for
+    /// a name that is not a field.
+    fn field<'py>(&self, py: Python<'py>, key: &str) -> PyResult<Option<Bound<'py, PyAny>>> {
+        let v: Bound<'py, PyAny> = match key {
+            "converged" => PyBool::new(py, self.is_converged()).to_owned().into_any(),
+            "flag" => self.flag.as_str().into_pyobject(py)?.into_any(),
+            "function_calls" => self.function_calls.into_pyobject(py)?.into_any(),
+            "iterations" => self.iterations.into_pyobject(py)?.into_any(),
+            "method" => self.method.as_str().into_pyobject(py)?.into_any(),
+            "root" => self.root.into_pyobject(py)?.into_any(),
+            _ => return Ok(None),
+        };
+        Ok(Some(v))
     }
 }
 
@@ -146,30 +195,44 @@ impl RootResults {
         self.is_converged()
     }
 
-    /// Termination reason: `'converged'` or `'convergence error'`.
+    /// Termination reason: `'converged'`, `'convergence error'` or
+    /// `'value error'`.
     #[getter]
     fn flag(&self) -> &'static str {
         self.flag.as_str()
     }
 
-    /// Algorithm used: `'newton'`, `'halley'` or `'secant'`.
+    /// Algorithm used: `'newton'`, `'halley'`, `'secant'`, `'bisect'`,
+    /// `'ridder'`, `'brentq'`, `'brenth'` or `'toms748'`.
     #[getter]
     fn method(&self) -> &'static str {
         self.method.as_str()
     }
 
+    fn __getitem__<'py>(&self, py: Python<'py>, key: &str) -> PMFResult<Bound<'py, PyAny>> {
+        self.field(py, key)?.ok_or_else(|| PMFError::key(key))
+    }
+
+    fn __contains__(&self, key: &str) -> bool {
+        ROOT_KEYS.contains(&key)
+    }
+
+    fn keys(&self) -> Vec<&'static str> {
+        ROOT_KEYS.to_vec()
+    }
+
     /// Key-per-line, right-aligned on the longest key and alphabetically
-    /// ordered, the same layout `OptimizeResult` uses.
-    fn __repr__(&self) -> String {
-        format!(
-            "{:>14}: {}\n{:>14}: {}\n{:>14}: {}\n{:>14}: {}\n{:>14}: {}\n{:>14}: {}",
-            "converged", if self.is_converged() { "True" } else { "False" },
-            "flag", self.flag.as_str(),
-            "function_calls", self.function_calls,
-            "iterations", self.iterations,
-            "method", self.method.as_str(),
-            "root", self.root,
-        )
+    /// ordered, the same layout `OptimizeResult` uses. Values are rendered by
+    /// Python's `str`, so they read the way they do at the prompt: `True`,
+    /// `1.0`, `1e-300` - not Rust's `true`, `1`, or three hundred zeros.
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        let width: usize = ROOT_KEYS.iter().map(|k: &&str| k.len()).max().unwrap_or(0);
+        let mut lines: Vec<String> = Vec::with_capacity(ROOT_KEYS.len());
+        for k in ROOT_KEYS {
+            let v: Bound<'_, PyAny> = self.field(py, k)?.expect("listed key");
+            lines.push(format!("{k:>width$}: {}", v.str()?));
+        }
+        Ok(lines.join("\n"))
     }
 }
 

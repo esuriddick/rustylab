@@ -32,6 +32,22 @@ const _: () = assert!(FSUM_BATCH_MIN_ROWS >= FSUM_BUCKET_MIN_ROWS);
 /// a parameter vector of n = 100_000 would need 80 GB.
 pub const OPTIMIZE_MAX_DENSE_ELEMS: usize = 1 << 26;
 
+/// Smallest `rtol` the bracketing root finders accept: `4·ε`. Their stopping
+/// test is `|step| < xtol + rtol·|x|`, and a relative tolerance below a few
+/// ulps asks for a bracket narrower than floating point can represent around
+/// `x`, so the run would only spend its iteration budget.
+pub const ROOT_RTOL_MIN: f64 = 4.0 * f64::EPSILON;
+
+/// Default absolute tolerance of the bracketing root finders.
+pub const ROOT_XTOL: f64 = 2e-12;
+
+/// Default absolute tolerance of `newton`, which also serves the secant and
+/// Halley methods.
+pub const NEWTON_TOL: f64 = 1e-12;
+
+/// Default iteration budget of every scalar root finder.
+pub const ROOT_MAXITER: usize = 100;
+
 /// ln(2) as a double-double pair: LN_2_HI is the nearest f64, LN_2_LO the remainder,
 /// so LN_2_HI + LN_2_LO carries ln(2) to ~106 bits.
 pub const LN_2_HI: f64 = 0.6931471805599453;

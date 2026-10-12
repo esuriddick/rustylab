@@ -159,6 +159,12 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
         slug="optimize/scalar_roots",
         item_level="####",
         items=(
+            Item("rustylab.optimize.root_scalar", "src/optimize/root_scalar.rs"),
+            Item("rustylab.optimize.bisect", "src/optimize/bisect.rs"),
+            Item("rustylab.optimize.brentq", "src/optimize/brentq.rs"),
+            Item("rustylab.optimize.brenth", "src/optimize/brentq.rs"),
+            Item("rustylab.optimize.ridder", "src/optimize/ridder.rs"),
+            Item("rustylab.optimize.toms748", "src/optimize/toms748.rs"),
             Item("rustylab.optimize.newton", "src/optimize/newton.rs"),
             Item("rustylab.optimize.RootResults", "src/optimize/results.rs",
                  signature="()"),

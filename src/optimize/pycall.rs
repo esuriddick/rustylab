@@ -2,7 +2,7 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::types::{PyByteArray, PyString, PyTuple};
+use pyo3::types::{PyByteArray, PyDict, PyString, PyTuple};
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -17,13 +17,13 @@ use crate::optimize::results::OptimizeResult;
 //-----------------------------------------------------------------------------#
 // ---- PYTHON ↔ RUST BRIDGE FOR THE MINIMIZERS
 //-----------------------------------------------------------------------------#
-// The Rust minimizers only see `FnMut(&[f64]) -> f64` closures. This file builds
-// those closures from Python callables, with the same error discipline as
-// `newton_py`: the first exception raised by a callback is stored, every later
-// call short-circuits to NaN without re-entering Python, and `minimize_py`
-// re-raises the stored exception once the minimizer returns. Unlike `newton_py`,
-// the original `PyErr` is kept (not stringified), so a user's `ZeroDivisionError`
-// surfaces as a `ZeroDivisionError`.
+// The Rust minimizers only see `FnMut(&[f64]) -> f64` closures, and the root
+// finders `Fn(f64, &Args) -> f64` ones. This file builds both from Python
+// callables, with one error discipline: the first exception raised by a
+// callback is stored, every later call short-circuits to NaN without
+// re-entering Python, and the caller re-raises the stored exception once the
+// solver returns. The original `PyErr` is kept, so a user's
+// `ZeroDivisionError` surfaces as a `ZeroDivisionError`.
 
 // RUST
 //-----------------------------------------------------------------------------#
@@ -79,6 +79,18 @@ impl<'py> NumPy<'py> {
         out.clear();
         out.extend(bytes.chunks_exact(8).map(|c| f64::from_ne_bytes(c.try_into().unwrap())));
         Ok(out.len())
+    }
+}
+
+/// Pull one option out of a solver's `options` dict, leaving the dict itself
+/// untouched. A key set to `None` counts as absent.
+pub fn opt<'py, T>(options: &Bound<'py, PyDict>, key: &str) -> PyResult<Option<T>>
+where
+    T: for<'a> FromPyObject<'a, 'py, Error = PyErr>,
+{
+    match options.get_item(key)? {
+        Some(v) if !v.is_none() => Ok(Some(v.extract()?)),
+        _ => Ok(None),
     }
 }
 
@@ -454,6 +466,112 @@ impl<'py> PyCallback<'py> {
             Ok(_) => false,
             Err(e) if PMFError::is_stop_iteration(ctx.py, &e) => true,
             Err(e) => { ctx.record(e); true }
+        }
+    }
+}
+
+//-----------------------------------------------------------------------------#
+// ---- PYTHON ↔ RUST BRIDGE FOR THE SCALAR ROOT FINDERS
+//-----------------------------------------------------------------------------#
+// The scalar sibling of `PyCtx`: `x` crosses as a Python `float` rather than
+// as an array, since the root finders work on one variable and a callback
+// written for them expects `x**3 - 1`, not an element of a vector.
+
+// RUST
+//-----------------------------------------------------------------------------#
+/// Shared state of one scalar root-finding call: the extra `args` and the
+/// error slot.
+pub struct ScalarCtx<'py> {
+    py: Python<'py>,
+    args: Vec<Bound<'py, PyAny>>,
+    err: RefCell<Option<PyErr>>,
+}
+
+impl<'py> ScalarCtx<'py> {
+    /// Any iterable `args` is splatted (`args=(8.0,)` ≡ `args=[8.0]`), anything
+    /// else is passed as a single extra argument (`args=8.0`).
+    pub fn new(py: Python<'py>, args: Option<&Bound<'py, PyAny>>) -> PyResult<Self> {
+        let args: Vec<Bound<'py, PyAny>> = match args {
+            None => vec![],
+            Some(a) if a.is_none() => vec![],
+            Some(a) => match a.try_iter() {
+                Ok(items) => items.collect::<PyResult<_>>()?,
+                Err(_) => vec![a.clone()],
+            },
+        };
+        Ok(Self { py, args, err: RefCell::new(None) })
+    }
+
+    pub fn failed(&self) -> bool {
+        self.err.borrow().is_some()
+    }
+
+    /// The first exception raised by any callback, if one was.
+    pub fn take_err(&self) -> Option<PMFError> {
+        self.err.borrow_mut().take().map(PMFError::from)
+    }
+
+    fn record(&self, e: PyErr) {
+        let mut slot: std::cell::RefMut<'_, Option<PyErr>> = self.err.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(e);
+        }
+    }
+
+    /// `callable(x, *args)`, with `x` as a Python `float`.
+    fn call(&self, callable: &Bound<'py, PyAny>, x: f64) -> PyResult<Bound<'py, PyAny>> {
+        if self.args.is_empty() {
+            return callable.call1((x,)); // the common case: no tuple to build
+        }
+        let mut items: Vec<Bound<'py, PyAny>> = Vec::with_capacity(1 + self.args.len());
+        items.push(x.into_pyobject(self.py)?.into_any());
+        items.extend(self.args.iter().cloned());
+        callable.call1(PyTuple::new(self.py, items)?)
+    }
+
+    /// `f(x, *args)` as `f64`; NaN once any callback has failed.
+    pub fn scalar(&self, callable: &Bound<'py, PyAny>, x: f64) -> f64 {
+        if self.failed() {
+            return f64::NAN;
+        }
+        let res: PyResult<f64> = self.call(callable, x).and_then(|r: Bound<'py, PyAny>| {
+            r.extract::<f64>().map_err(|_| PMFError::value(
+                "The user-provided function must return a scalar value."
+            ).into())
+        });
+        match res {
+            Ok(v) => v,
+            Err(e) => { self.record(e); f64::NAN }
+        }
+    }
+
+    /// `f(x, *args)` for an `f` that returns its value and derivatives in one
+    /// sequence, `(f, f', ...)`: the first `out.len()` of them land in `out`,
+    /// and any beyond are ignored. All-NaN once any callback has failed.
+    pub fn several(&self, callable: &Bound<'py, PyAny>, x: f64, out: &mut [f64]) {
+        if self.failed() {
+            return out.fill(f64::NAN);
+        }
+        let n: usize = out.len();
+        let res: PyResult<()> = self.call(callable, x).and_then(|r: Bound<'py, PyAny>| {
+            let shape_error = || -> PyErr {
+                PMFError::type_error(format!(
+                    "The user-provided function must return a sequence of at least {n} numbers: \
+                     its value and its derivatives."
+                )).into()
+            };
+            let items: Vec<Bound<'py, PyAny>> = r.extract().map_err(|_| shape_error())?;
+            if items.len() < n {
+                return Err(shape_error());
+            }
+            for (o, item) in out.iter_mut().zip(items) {
+                *o = item.extract::<f64>().map_err(|_| shape_error())?;
+            }
+            Ok(())
+        });
+        if let Err(e) = res {
+            self.record(e);
+            out.fill(f64::NAN);
         }
     }
 }

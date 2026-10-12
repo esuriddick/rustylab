@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
 use crate::pyerr::{PMFError, PMFResult, PMFWarning};
 use crate::optimize::bounds;
-use crate::optimize::pycall::{objective, JacSpec, PyCallback, PyCtx};
+use crate::optimize::pycall::{objective, opt, JacSpec, PyCallback, PyCtx};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
@@ -130,17 +130,6 @@ fn parse_x0(py: Python<'_>, x0: &Bound<'_, PyAny>) -> PMFResult<Vec<f64>> {
         Ok(_) => PMFError::value("'x0' must only have one dimension."),
         Err(_) => PMFError::value("'x0' must be a one-dimensional sequence of floats."),
     })
-}
-
-/// Pull one option out of the dict, leaving the dict itself untouched.
-fn opt<'py, T>(options: &Bound<'py, PyDict>, key: &str) -> PyResult<Option<T>>
-where
-    T: for<'a> FromPyObject<'a, 'py, Error = PyErr>,
-{
-    match options.get_item(key)? {
-        Some(v) if !v.is_none() => Ok(Some(v.extract()?)),
-        _ => Ok(None),
-    }
 }
 
 /// A boolean option, read by Python's truth rules rather than by type, so

@@ -2,16 +2,15 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::types::PyTuple;
-use pyo3::PyAny;
 use crate::pyerr::{PMFError, PMFResult};
+use crate::optimize::pycall::ScalarCtx;
 use crate::optimize::results::{RootMethod, RootResults};
+use crate::optimize::rootfind::{finish_py, fmt_g};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::{f64::EPSILON, cell::Cell};
-use std::rc::Rc;
+use core::f64::EPSILON;
 
 // RUST
 //-----------------------------------------------------------------------------#
@@ -40,8 +39,14 @@ where
                 return RootResults::failure(x, maxiter, funcalls, RootMethod::Halley);
             }
 
-            // Setup
+            // `x` is an exact root: stop before paying for the derivatives.
+            // This iteration took no step, so it is not counted.
             let f_x: f64 = func(x, &args); funcalls += 1;
+            if f_x == 0.0 {
+                return RootResults::success(x, iters - 1, funcalls, RootMethod::Halley);
+            }
+
+            // Setup
             let f1: f64  = fp(x, &args);   funcalls += 1;
             let f2: f64  = fpp(x, &args);  funcalls += 1;
 
@@ -77,8 +82,14 @@ where
                 return RootResults::failure(x, maxiter, funcalls, RootMethod::Newton);
             }
 
-            // Setup
+            // `x` is an exact root: stop before paying for the derivative.
+            // This iteration took no step, so it is not counted.
             let f_x: f64 = func(x, &args); funcalls += 1;
+            if f_x == 0.0 {
+                return RootResults::success(x, iters - 1, funcalls, RootMethod::Newton);
+            }
+
+            // Setup
             let f1: f64  = fp(x, &args);   funcalls += 1;
 
             // No further increment possible
@@ -137,6 +148,26 @@ where
     }
 }
 
+/// Validate what a Python caller passed, and resolve `maxiter` to a count.
+/// Kept out of `newton_full`, which Rust callers may drive outside these
+/// limits on purpose: `stats::t` takes exactly one Halley step by passing
+/// `tol = 0` and `maxiter = 1`. `maxiter` arrives signed, so that a negative
+/// value gets this message rather than an `OverflowError`.
+pub fn check_inputs(tol: f64, maxiter: i64, x0: f64, x1: Option<f64>, secant: bool) -> PMFResult<usize> {
+    // A non-positive `tol` could only be met by a step of exactly zero
+    if tol <= 0.0 {
+        return Err(PMFError::value(format!("tol too small ({} <= 0)", fmt_g(tol))));
+    }
+    if maxiter < 1 {
+        return Err(PMFError::value("maxiter must be greater than 0"));
+    }
+    // A second guess equal to the first gives the secant method no slope
+    if secant && x1 == Some(x0) {
+        return Err(PMFError::value("x1 and x0 must be different"));
+    }
+    Ok(maxiter as usize)
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// # Newton-Raphson Method [newton]
@@ -153,10 +184,13 @@ where
 /// * `fprime` — First derivative of `func` (optional).
 /// * `args` — Extra arguments passed to `func`, `fprime`, and `fprime2`.
 ///            Accepts a scalar, tuple, or list (default: `None`).
-/// * `tol` — Absolute tolerance for convergence (default: `1e-12`).
-/// * `maxiter` — Maximum number of iterations (default: `100`).
+/// * `tol` — Absolute tolerance for convergence; must be positive
+///           (default: `1e-12`).
+/// * `maxiter` — Maximum number of iterations; must be at least `1`
+///               (default: `100`).
 /// * `fprime2` — Second derivative of `func`, enables Halley's method (optional).
-/// * `x1` — Second initial guess for the Secant method (optional).
+/// * `x1` — Second initial guess for the Secant method; must differ from `x0`
+///          (optional).
 /// * `rtol` — Relative tolerance for convergence (default: `8.881784197001252e-16`).
 /// * `full_output` — If `True`, returns `(root, RootResults)` instead of just
 ///                   the root (default: `False`). Pair it with `disp = False`:
@@ -167,7 +201,10 @@ where
 /// ## Returns
 /// The root of `func` as `f64`, or `(root, RootResults)` when
 /// `full_output = True`. `RootResults` exposes `root`, `iterations`,
-/// `function_calls`, `converged`, `flag` and `method`.
+/// `function_calls`, `converged`, `flag` and `method`. When `func` is exactly
+/// zero at an iterate, Newton and Halley stop there without evaluating the
+/// derivatives. Raises `ValueError` for `tol <= 0`, `maxiter < 1`, or, for
+/// the Secant method, `x1 == x0`.
 /// 
 /// ## Examples
 /// ```
@@ -212,116 +249,33 @@ where
     full_output = false,
     disp = true
 ))]
-pub fn newton_py(
-    py: Python<'_>,
-    func: Py<PyAny>,
+pub fn newton_py<'py>(
+    py: Python<'py>,
+    func: Bound<'py, PyAny>,
     x0: f64,
-    fprime: Option<Py<PyAny>>,
-    args: Option<Py<PyAny>>,
+    fprime: Option<Bound<'py, PyAny>>,
+    args: Option<Bound<'py, PyAny>>,
     tol: f64,
-    maxiter: usize,
-    fprime2: Option<Py<PyAny>>,
+    maxiter: i64,
+    fprime2: Option<Bound<'py, PyAny>>,
     x1: Option<f64>,
     rtol: f64,
     full_output: bool,
     disp: bool,
 ) -> PMFResult<Py<PyAny>> {
- 
-    // Normalize args
-    let args_vec: Vec<Py<PyAny>> = match &args {
-        None => vec![],
-        Some(a) => {
-            let bound: &Bound<'_, PyAny> = a.bind(py);
-            match bound.try_iter() {
-                Ok(seq) => seq.map(|item: Result<Bound<'_, PyAny>, PyErr>| item.map(Bound::unbind)).collect::<PyResult<_>>()?,
-                Err(_) => vec![a.clone_ref(py)],
-            }
-        }
-    };
- 
-    // Shared error slot: if any Python call fails, we store the error here
-    // and return a dummy value; after newton returns we check and propagate it.
-    // The exception itself is kept, not its text, so a user's `ZeroDivisionError`
-    // surfaces as a `ZeroDivisionError`.
-    let py_err: Rc<Cell<Option<PMFError>>> = Rc::new(Cell::new(None));
- 
-    // Fast flag to short-circuit callbacks once a Python error has occurred, so
-    // we don't keep re-entering the interpreter with NaN for the remaining
-    // iterations (up to ~2*maxiter wasted calls otherwise).
-    let py_failed: Rc<Cell<bool>> = Rc::new(Cell::new(false));
- 
-    // Helper: call a Python callable with (x, *args_vec)
-    let call_py = {
-        let py_err: Rc<Cell<Option<PMFError>>>    = Rc::clone(&py_err);
-        let py_failed: Rc<Cell<bool>> = Rc::clone(&py_failed);
-        Rc::new(move |callable: &Py<PyAny>, x: f64| -> f64 {
-            // A previous callback already failed — do not call Python again.
-            if py_failed.get() {
-                return f64::NAN;
-            }
- 
-            let result: Result<f64, PMFError> = (|| -> PMFResult<f64> {
-                let mut items: Vec<Py<PyAny>> = Vec::with_capacity(1 + args_vec.len());
-                items.push(x.into_pyobject(py)?.into_any().unbind());
-                items.extend(args_vec.iter().map(|a: &Py<PyAny>| a.clone_ref(py)));
-                let full_args: Bound<'_, PyTuple> = PyTuple::new(py, items)?;
-                let fx: Py<PyAny> = callable.call1(py, full_args)?;
-                fx.extract::<f64>(py).map_err(|_| PMFError::value(
-                    "The user-provided function must return a scalar value."
-                ))
-            })();
- 
-            match result {
-                Ok(v)  => v,
-                Err(e) => {
-                    // Store the first error and stop further Python calls.
-                    py_err.set(Some(e));
-                    py_failed.set(true);
-                    f64::NAN
-                }
-            }
-        })
-    };
- 
-    let call_py_fp  = Rc::clone(&call_py);
-    let call_py_fpp = Rc::clone(&call_py);
-    let py_err_check: Rc<Cell<Option<PMFError>>> = Rc::clone(&py_err);
- 
-    let func_rust    = move |x: f64, _: &()| -> f64 { call_py(&func, x) };
-    let fprime_rust  = fprime.map( |fp: Py<PyAny>|  move |x: f64, _: &()| -> f64 { call_py_fp(&fp,   x) });
-    let fprime2_rust = fprime2.map(|fpp: Py<PyAny>| move |x: f64, _: &()| -> f64 { call_py_fpp(&fpp, x) });
- 
-    let result: RootResults = newton_full(
-        func_rust,
-        x0,
-        fprime_rust,
-        (),
-        tol,
-        maxiter,
-        fprime2_rust,
-        x1,
-        rtol,
-    );
- 
-    // Propagate the first Python error, if any occurred during the iterations.
-    // This precedes the convergence check: a run that aborted because a callback
-    // raised has not "failed to converge", it has failed outright, and the
-    // callback's own message is the useful one.
-    if let Some(err) = py_err_check.take() {
-        return Err(err);
-    }
+    let maxiter: usize = check_inputs(tol, maxiter, x0, x1, fprime.is_none())?;
+    let ctx: ScalarCtx<'py> = ScalarCtx::new(py, args.as_ref())?;
 
-    // `disp` outranks `full_output`: asking for diagnostics does not
-    // suppress the exception.
-    if disp && !result.is_converged() {
-        return Err(PMFError::convergence(
-            "Convergence not achieved", Some(result.iterations), Some(result.root)
-        ));
-    }
+    // The callbacks go over as plain closures; the first exception any of them
+    // raises is stored in `ctx`, and `finish_py` re-raises it with its own
+    // type intact.
+    let result: RootResults = {
+        let ctx: &ScalarCtx<'py> = &ctx;
+        let func_rust    = |x: f64, _: &()| -> f64 { ctx.scalar(&func, x) };
+        let fprime_rust  = fprime.as_ref().map( |fp: &Bound<'py, PyAny>|  move |x: f64, _: &()| -> f64 { ctx.scalar(fp, x) });
+        let fprime2_rust = fprime2.as_ref().map(|fpp: &Bound<'py, PyAny>| move |x: f64, _: &()| -> f64 { ctx.scalar(fpp, x) });
+        newton_full(func_rust, x0, fprime_rust, (), tol, maxiter, fprime2_rust, x1, rtol)
+    };
 
-    if full_output {
-        let root: f64 = result.root;
-        return Ok((root, result).into_pyobject(py)?.into_any().unbind());
-    }
-    Ok(result.root.into_pyobject(py)?.into_any().unbind())
+    finish_py(py, &ctx, result, full_output, disp)
 }

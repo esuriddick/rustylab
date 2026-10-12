@@ -14,8 +14,15 @@ default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
 #-----------------------------------------------------------------------------#
-# ---- NEWTON(func, x0, fprime = None, args = None, tol = 1e-12, maxiter = 100, fprime2 = None, x1 = None, rtol = 4.0 * EPS, full_output = false, disp = True)
+# ---- HELPERS
 #-----------------------------------------------------------------------------#
+def summary(info):
+    return (info.root, info.iterations, info.function_calls, info.flag, info.method)
+
+def f_cubic_and_derivs(x):
+    """x^3 - 1 with its first and second derivatives, in one call"""
+    return x**3 - 1, 3 * x**2, 6 * x
+
 def f_quadratic(x, a):
     """x^2 - a, root at sqrt(a)"""
     return x**2 - a
@@ -56,6 +63,314 @@ def f_two_args_prime(x, a, b):
 def f_two_args_prime2(x, a, b):
     return 2.0
 
+#-----------------------------------------------------------------------------#
+# ---- BISECT(f, a, b, args = None, xtol = 2e-12, rtol = 4.0 * EPS, maxiter = 100, full_output = False, disp = True)
+#-----------------------------------------------------------------------------#
+class Testbisect:
+    def test_01(self):
+        # Roots inside the bracket, whichever way round it is given
+        assert rl.bisect(f_cubic, 0.0, 2.0) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.bisect(f_cubic, 2.0, 0.0) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.bisect(f_trig, 0.0, 1.5, args=(0.5,)) == pytest.approx(math.asin(0.5), abs = abs_thresh, rel = rel_thresh)
+
+    def test_02(self):
+        # Every form of args: scalar, tuple, list, several values
+        expected = math.sqrt(8)
+        assert rl.bisect(f_quadratic, 0.0, 5.0, args=8) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        assert rl.bisect(f_quadratic, 0.0, 5.0, args=(8.0,)) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        assert rl.bisect(f_quadratic, 0.0, 5.0, args=[8.0]) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        a, b = 5.0, 2.0
+        expected = (-b + math.sqrt(b**2 + 4 * a)) / 2
+        assert rl.bisect(f_two_args, 0.0, 5.0, args=(a, b)) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+
+    def test_03(self):
+        # Exact iteration and call counts: 2 calls for the ends, then 1 per iteration
+        _, info = rl.bisect(f_quadratic, 0.0, 5.0, args=8, full_output=True)
+        assert (info.iterations, info.function_calls) == (42, 44)
+        assert info.root == 2.828427124746895
+        _, info = rl.bisect(lambda x: x**20 - 1, 0.0, 1.5, full_output=True)
+        assert (info.iterations, info.function_calls) == (40, 42)
+        assert info.root == 1.0000000000004547
+
+    def test_04(self):
+        # A midpoint that is an exact root stops at once
+        _, info = rl.bisect(f_cubic, 0.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 1, 3)
+
+    def test_05(self):
+        # An end that is an exact root: no iterations at all
+        _, info = rl.bisect(lambda x: x - 1.0, 1.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 0, 2)
+        _, info = rl.bisect(lambda x: x - 2.0, 1.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (2.0, 0, 2)
+        _, info = rl.bisect(lambda x: x - 1.0, 1.0, 2.0, maxiter=0, full_output=True)
+        assert info.converged
+
+    def test_06(self):
+        # Same sign at both ends, including two values whose product underflows
+        with pytest.raises(ValueError, match="must have different signs"):
+            rl.bisect(lambda x: x**2 + 1, 0.0, 2.0)
+        with pytest.raises(ValueError, match="must have different signs"):
+            rl.bisect(lambda x: 1e-200, 0.0, 2.0)
+
+    def test_07(self):
+        # Tolerance and budget validation
+        with pytest.raises(ValueError, match=r"^xtol too small \(0 <= 0\)$"):
+            rl.bisect(f_cubic, 0.0, 2.0, xtol=0.0)
+        with pytest.raises(ValueError, match=r"^xtol too small \(-1e-300 <= 0\)$"):
+            rl.bisect(f_cubic, 0.0, 2.0, xtol=-1e-300)
+        with pytest.raises(ValueError, match=r"^rtol too small \(1e-17 < 8.88178e-16\)$"):
+            rl.bisect(f_cubic, 0.0, 2.0, rtol=1e-17)
+        with pytest.raises(ValueError, match="maxiter must be >= 0"):
+            rl.bisect(f_cubic, 0.0, 2.0, maxiter=-1)
+        with pytest.raises(TypeError):
+            rl.bisect(f_cubic, 0.0, 2.0, maxiter=2.5)
+
+    def test_08(self):
+        # Budget exhausted: the end on the side of f(a) is reported
+        _, info = rl.bisect(f_cubic, 0.25, 2.0, maxiter=3, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (0.90625, 3, 5)
+        assert not info.converged and info.flag == "convergence error"
+        _, info = rl.bisect(f_cubic, 2.0, 0.25, maxiter=3, full_output=True, disp=False)
+        assert info.root == 1.125
+        _, info = rl.bisect(f_cubic, 0.25, 2.0, maxiter=0, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (0.25, 0, 2)
+        with pytest.raises(RuntimeError):
+            rl.bisect(f_cubic, 0.25, 2.0, maxiter=3)
+        with pytest.raises(RuntimeError):
+            rl.bisect(f_cubic, 0.25, 2.0, maxiter=3, full_output=True)
+
+    def test_09(self):
+        # NaN is a ValueError naming the point, whatever disp and full_output say
+        f = lambda x: math.nan if x > 0.6 else x - 0.7
+        with pytest.raises(ValueError, match=r"^The function value at x=1.0 is NaN; solver cannot continue.$"):
+            rl.bisect(f, 0.0, 1.0)
+        with pytest.raises(ValueError, match="x=0.5 is NaN"):
+            rl.bisect(lambda x: math.nan if 0.4 < x < 0.6 else x - 0.7, 0.0, 1.0, full_output=True, disp=False)
+        with pytest.raises(ValueError, match="x=0.0 is NaN"):
+            rl.bisect(lambda x: math.nan, 0.0, 1.0)
+
+    def test_10(self):
+        # Callback exceptions keep their type, and stop the run at once
+        calls = []
+        def f(x):
+            calls.append(x)
+            if len(calls) == 3:
+                raise ZeroDivisionError
+            return x - 0.7
+        with pytest.raises(ZeroDivisionError):
+            rl.bisect(f, 0.0, 1.0)
+        assert len(calls) == 3
+        with pytest.raises(TypeError):
+            rl.bisect(f_quadratic, 0.0, 5.0)  # missing args
+        with pytest.raises(ValueError, match="must return a scalar value"):
+            rl.bisect(lambda x: "not a number", 0.0, 1.0)
+
+    def test_11(self):
+        # Infinite values are signs like any other; only NaN stops the run
+        _, info = rl.bisect(lambda x: math.inf if x > 0.6 else x - 0.7, 0.0, 1.0, full_output=True)
+        assert info.converged and info.root == pytest.approx(0.6, abs = abs_thresh, rel = rel_thresh)
+
+    def test_12(self):
+        # full_output shape and result fields
+        root, info = rl.bisect(f_cubic, 0.25, 2.0, full_output=True)
+        assert isinstance(info, rl.RootResults)
+        assert root == info.root
+        assert info.method == "bisect" and info.flag == "converged"
+
+#-----------------------------------------------------------------------------#
+# ---- BRENTH(f, a, b, args = None, xtol = 2e-12, rtol = 4.0 * EPS, maxiter = 100, full_output = False, disp = True)
+#-----------------------------------------------------------------------------#
+class Testbrenth:
+    def test_01(self):
+        # Roots inside the bracket, whichever way round it is given
+        assert rl.brenth(f_cubic, 0.25, 2.0, xtol=1e-14) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.brenth(f_cubic, 2.0, 0.25, xtol=1e-14) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.brenth(f_trig, 0.0, 1.5, args=(0.5,), xtol=1e-14) == pytest.approx(math.asin(0.5), abs = abs_thresh, rel = rel_thresh)
+
+    def test_02(self):
+        # Every form of args: scalar, tuple, list, several values
+        expected = math.sqrt(8)
+        assert rl.brenth(f_quadratic, 0.0, 5.0, args=8, xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        assert rl.brenth(f_quadratic, 0.0, 5.0, args=(8.0,), xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        assert rl.brenth(f_quadratic, 0.0, 5.0, args=[8.0], xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        a, b = 5.0, 2.0
+        expected = (-b + math.sqrt(b**2 + 4 * a)) / 2
+        assert rl.brenth(f_two_args, 0.0, 5.0, args=(a, b), xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+
+    def test_03(self):
+        # Exact iteration and call counts: 2 calls for the ends, then 1 per iteration
+        _, info = rl.brenth(f_quadratic, 0.0, 5.0, args=8, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (2.8284271247461223, 9, 10)
+        _, info = rl.brenth(lambda x: x**20 - 1, 0.0, 1.5, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 13, 14)
+
+    def test_04(self):
+        # An end that is an exact root: no iterations at all
+        _, info = rl.brenth(lambda x: x - 1.0, 1.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 0, 2)
+        _, info = rl.brenth(lambda x: x - 2.0, 1.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (2.0, 0, 2)
+
+    def test_05(self):
+        # Same sign at both ends, including two values whose product underflows
+        with pytest.raises(ValueError, match="must have different signs"):
+            rl.brenth(lambda x: x**2 + 1, 0.0, 2.0)
+        with pytest.raises(ValueError, match="must have different signs"):
+            rl.brenth(lambda x: 1e-200, 0.0, 2.0)
+
+    def test_06(self):
+        # Tolerance and budget validation
+        with pytest.raises(ValueError, match=r"^xtol too small \(0 <= 0\)$"):
+            rl.brenth(f_cubic, 0.0, 2.0, xtol=0.0)
+        with pytest.raises(ValueError, match=r"^rtol too small \(1e-17 < 8.88178e-16\)$"):
+            rl.brenth(f_cubic, 0.0, 2.0, rtol=1e-17)
+        with pytest.raises(ValueError, match="maxiter must be >= 0"):
+            rl.brenth(f_cubic, 0.0, 2.0, maxiter=-1)
+
+    def test_07(self):
+        # Budget exhausted: the latest estimate is reported
+        _, info = rl.brenth(f_cubic, 0.25, 2.0, maxiter=1, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (0.4657534246575342, 1, 3)
+        assert not info.converged and info.flag == "convergence error"
+        _, info = rl.brenth(f_cubic, 0.25, 2.0, maxiter=3, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (0.8547262276045859, 3, 5)
+        _, info = rl.brenth(f_cubic, 0.25, 2.0, maxiter=0, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (2.0, 0, 2)
+        with pytest.raises(RuntimeError):
+            rl.brenth(f_cubic, 0.25, 2.0, maxiter=3)
+
+    def test_08(self):
+        # Roots far below zero converge as quickly as roots above it
+        _, info = rl.brenth(lambda x: math.sin(x / 1000) - 0.3, -3500.0, -2000.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (-3446.2853076051906, 7, 8)
+
+    def test_09(self):
+        # NaN is a ValueError naming the point
+        with pytest.raises(ValueError, match=r"^The function value at x=0.9826527169829427 is NaN; solver cannot continue.$"):
+            rl.brenth(lambda x: math.nan if 0.9 < x < 1.1 else x**3 - 1, 0.0, 2.0)
+        with pytest.raises(ValueError, match="x=2.0 is NaN"):
+            rl.brenth(lambda x: math.nan if x > 1.5 else x**3 - 1, 0.0, 2.0, full_output=True, disp=False)
+
+    def test_10(self):
+        # Callback exceptions keep their type, and stop the run at once
+        calls = []
+        def f(x):
+            calls.append(x)
+            if len(calls) == 4:
+                raise ZeroDivisionError
+            return x**3 - 1
+        with pytest.raises(ZeroDivisionError):
+            rl.brenth(f, 0.25, 2.0)
+        assert len(calls) == 4
+        with pytest.raises(TypeError):
+            rl.brenth(f_quadratic, 0.0, 5.0)  # missing args
+
+    def test_11(self):
+        # A steep, nearly discontinuous function: the bisection safeguard keeps it bracketed
+        _, info = rl.brenth(lambda x: math.tanh(50 * (x - 0.77)), -10.0, 10.0, full_output=True)
+        assert info.converged and info.root == pytest.approx(0.77, abs=1e-11)
+        root, info = rl.brenth(f_cubic, 0.25, 2.0, full_output=True)
+        assert root == info.root and info.method == "brenth" and info.flag == "converged"
+
+#-----------------------------------------------------------------------------#
+# ---- BRENTQ(f, a, b, args = None, xtol = 2e-12, rtol = 4.0 * EPS, maxiter = 100, full_output = False, disp = True)
+#-----------------------------------------------------------------------------#
+class Testbrentq:
+    def test_01(self):
+        # Roots inside the bracket, whichever way round it is given
+        assert rl.brentq(f_cubic, 0.25, 2.0, xtol=1e-14) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.brentq(f_cubic, 2.0, 0.25, xtol=1e-14) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.brentq(f_trig, 0.0, 1.5, args=(0.5,), xtol=1e-14) == pytest.approx(math.asin(0.5), abs = abs_thresh, rel = rel_thresh)
+
+    def test_02(self):
+        # Every form of args: scalar, tuple, list, several values
+        expected = math.sqrt(8)
+        assert rl.brentq(f_quadratic, 0.0, 5.0, args=8, xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        assert rl.brentq(f_quadratic, 0.0, 5.0, args=(8.0,), xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        assert rl.brentq(f_quadratic, 0.0, 5.0, args=[8.0], xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        a, b = 5.0, 2.0
+        expected = (-b + math.sqrt(b**2 + 4 * a)) / 2
+        assert rl.brentq(f_two_args, 0.0, 5.0, args=(a, b), xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+
+    def test_03(self):
+        # Exact iteration and call counts: 2 calls for the ends, then 1 per iteration
+        _, info = rl.brentq(f_quadratic, 0.0, 5.0, args=8, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (2.828427124745935, 9, 10)
+        _, info = rl.brentq(lambda x: x**20 - 1, 0.0, 1.5, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 14, 15)
+
+    def test_04(self):
+        # An end that is an exact root: no iterations at all
+        _, info = rl.brentq(lambda x: x - 1.0, 1.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 0, 2)
+        _, info = rl.brentq(lambda x: x - 2.0, 1.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (2.0, 0, 2)
+
+    def test_05(self):
+        # Same sign at both ends, including two values whose product underflows
+        with pytest.raises(ValueError, match="must have different signs"):
+            rl.brentq(lambda x: x**2 + 1, 0.0, 2.0)
+        with pytest.raises(ValueError, match="must have different signs"):
+            rl.brentq(lambda x: 1e-200, 0.0, 2.0)
+
+    def test_06(self):
+        # Tolerance and budget validation
+        with pytest.raises(ValueError, match=r"^xtol too small \(0 <= 0\)$"):
+            rl.brentq(f_cubic, 0.0, 2.0, xtol=0.0)
+        with pytest.raises(ValueError, match=r"^rtol too small \(1e-17 < 8.88178e-16\)$"):
+            rl.brentq(f_cubic, 0.0, 2.0, rtol=1e-17)
+        with pytest.raises(ValueError, match="maxiter must be >= 0"):
+            rl.brentq(f_cubic, 0.0, 2.0, maxiter=-1)
+
+    def test_07(self):
+        # Budget exhausted: the latest estimate is reported
+        _, info = rl.brentq(f_cubic, 0.25, 2.0, maxiter=1, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (0.4657534246575342, 1, 3)
+        assert not info.converged and info.flag == "convergence error"
+        _, info = rl.brentq(f_cubic, 0.25, 2.0, maxiter=3, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (0.8547262276045859, 3, 5)
+        _, info = rl.brentq(f_cubic, 0.25, 2.0, maxiter=0, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (2.0, 0, 2)
+        with pytest.raises(RuntimeError):
+            rl.brentq(f_cubic, 0.25, 2.0, maxiter=3)
+
+    def test_08(self):
+        # Roots far below zero converge as quickly as roots above it
+        _, info = rl.brentq(lambda x: math.sin(x / 1000) - 0.3, -3500.0, -2000.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (-3446.2853076051906, 7, 8)
+
+    def test_09(self):
+        # NaN is a ValueError naming the point
+        with pytest.raises(ValueError, match=r"^The function value at x=0.9826527169829427 is NaN; solver cannot continue.$"):
+            rl.brentq(lambda x: math.nan if 0.9 < x < 1.1 else x**3 - 1, 0.0, 2.0)
+        with pytest.raises(ValueError, match="x=2.0 is NaN"):
+            rl.brentq(lambda x: math.nan if x > 1.5 else x**3 - 1, 0.0, 2.0, full_output=True, disp=False)
+
+    def test_10(self):
+        # Callback exceptions keep their type, and stop the run at once
+        calls = []
+        def f(x):
+            calls.append(x)
+            if len(calls) == 4:
+                raise ZeroDivisionError
+            return x**3 - 1
+        with pytest.raises(ZeroDivisionError):
+            rl.brentq(f, 0.25, 2.0)
+        assert len(calls) == 4
+        with pytest.raises(TypeError):
+            rl.brentq(f_quadratic, 0.0, 5.0)  # missing args
+
+    def test_11(self):
+        # A steep, nearly discontinuous function: the bisection safeguard keeps it bracketed
+        _, info = rl.brentq(lambda x: math.tanh(50 * (x - 0.77)), -10.0, 10.0, xtol=1e-14, full_output=True)
+        assert info.converged and info.root == pytest.approx(0.77, abs = abs_thresh, rel = rel_thresh)
+        root, info = rl.brentq(f_cubic, 0.25, 2.0, full_output=True)
+        assert root == info.root and info.method == "brentq" and info.flag == "converged"
+
+#-----------------------------------------------------------------------------#
+# ---- NEWTON(func, x0, fprime = None, args = None, tol = 1e-12, maxiter = 100, fprime2 = None, x1 = None, rtol = 4.0 * EPS, full_output = false, disp = True)
+#-----------------------------------------------------------------------------#
 class Testnewton:
     def test_01(self):
         # Secant Method
@@ -164,7 +479,7 @@ class Testnewton:
     def test_14(self):
         # Converged run, one per method
         root, info = rl.newton(f_cubic, 1.5, full_output=True)
-        assert root == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+        assert root == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
         assert isinstance(info, rl.RootResults)
         assert info.root == root
         assert info.converged is True
@@ -192,13 +507,17 @@ class Testnewton:
         assert info.root == root
 
     def test_16(self):
-        # Zero derivative: x^2 has f'(0) = 0, so Newton cannot step
-        _, info = rl.newton(lambda x: x**2, 0.0, fprime=lambda x: 2 * x,
+        # Zero derivative: x^2 + 1 has f'(0) = 0 while f(0) = 1, so Newton cannot step
+        _, info = rl.newton(lambda x: x**2 + 1, 0.0, fprime=lambda x: 2 * x,
             full_output=True, disp=False)
         assert info.converged is False
         assert info.flag == "convergence error"
         assert info.iterations == 1
         assert info.method == "newton"
+        # x^2 also has f'(0) = 0, but 0 is its root: that is a success, found without a step
+        _, info = rl.newton(lambda x: x**2, 0.0, fprime=lambda x: 2 * x,
+            full_output=True, disp=False)
+        assert (info.converged, info.root, info.iterations, info.function_calls) == (True, 0.0, 0, 1)
 
     def test_17(self):
         # disp outranks full_output — a failed run still raises
@@ -230,3 +549,430 @@ class Testnewton:
         # A callback that returns something other than a number
         with pytest.raises(ValueError, match = "must return a scalar value"):
             rl.newton(lambda x: "not a number", 1.5)
+
+    def test_21(self):
+        # An exact root stops Newton and Halley before the derivatives are evaluated
+        _, info = rl.newton(lambda x: x - 1.0, 1.0, fprime=lambda x: 1.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 0, 1)
+        _, info = rl.newton(lambda x: x - 1.0, 1.0, fprime=lambda x: 1.0, fprime2=lambda x: 0.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 0, 1)
+        # Hit mid-run: one full step to x = 3, then f(3) == 0 costs a single call
+        _, info = rl.newton(lambda x: x - 3.0, 0.0, fprime=lambda x: 1.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls, info.converged) == (3.0, 1, 3, True)
+
+    def test_22(self):
+        # Input validation
+        with pytest.raises(ValueError, match=r"^tol too small \(0 <= 0\)$"):
+            rl.newton(f_cubic, 1.5, tol=0.0)
+        with pytest.raises(ValueError, match=r"^tol too small \(-1e-08 <= 0\)$"):
+            rl.newton(f_cubic, 1.5, tol=-1e-8)
+        with pytest.raises(ValueError, match="^maxiter must be greater than 0$"):
+            rl.newton(f_cubic, 1.5, maxiter=0)
+        with pytest.raises(ValueError, match="^maxiter must be greater than 0$"):
+            rl.newton(f_cubic, 1.5, maxiter=-1)
+        with pytest.raises(ValueError, match="^x1 and x0 must be different$"):
+            rl.newton(f_cubic, 1.5, x1=1.5)
+        # x1 only matters to the secant method
+        assert rl.newton(f_cubic, 1.5, fprime=f_cubic_prime, x1=1.5) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+        # The same checks apply through root_scalar
+        with pytest.raises(ValueError, match="^x1 and x0 must be different$"):
+            rl.root_scalar(f_cubic, x0=1.5, x1=1.5)
+        with pytest.raises(ValueError, match="^maxiter must be greater than 0$"):
+            rl.root_scalar(f_cubic, x0=1.5, fprime=f_cubic_prime, maxiter=0)
+        with pytest.raises(ValueError, match=r"^tol too small \(0 <= 0\)$"):
+            rl.root_scalar(f_cubic, x0=1.5, fprime=f_cubic_prime, options={"tol": 0.0})
+
+#-----------------------------------------------------------------------------#
+# ---- RIDDER(f, a, b, args = None, xtol = 2e-12, rtol = 4.0 * EPS, maxiter = 100, full_output = False, disp = True)
+#-----------------------------------------------------------------------------#
+class Testridder:
+    def test_01(self):
+        # Roots inside the bracket, whichever way round it is given
+        assert rl.ridder(f_cubic, 0.25, 2.0) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.ridder(f_cubic, 2.0, 0.25) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.ridder(f_trig, 0.0, 1.5, args=(0.5,), xtol=1e-14) == pytest.approx(math.asin(0.5), abs = abs_thresh, rel = rel_thresh)
+
+    def test_02(self):
+        # Every form of args: scalar, tuple, list, several values
+        expected = math.sqrt(8)
+        assert rl.ridder(f_quadratic, 0.0, 5.0, args=8) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        assert rl.ridder(f_quadratic, 0.0, 5.0, args=(8.0,)) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        assert rl.ridder(f_quadratic, 0.0, 5.0, args=[8.0]) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        a, b = 5.0, 2.0
+        expected = (-b + math.sqrt(b**2 + 4 * a)) / 2
+        assert rl.ridder(f_two_args, 0.0, 5.0, args=(a, b)) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+
+    def test_03(self):
+        # Exact iteration and call counts: 2 calls for the ends, then 2 per iteration
+        _, info = rl.ridder(f_quadratic, 0.0, 5.0, args=8, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (2.828427124745406, 5, 12)
+        _, info = rl.ridder(lambda x: x**20 - 1, 0.0, 1.5, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (0.999999999999135, 7, 16)
+
+    def test_04(self):
+        # A midpoint that is an exact root stops before the interpolated point
+        _, info = rl.ridder(f_cubic, 0.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 1, 3)
+
+    def test_05(self):
+        # An end that is an exact root: no iterations at all
+        _, info = rl.ridder(lambda x: x - 1.0, 1.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 0, 2)
+        _, info = rl.ridder(lambda x: x - 2.0, 1.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (2.0, 0, 2)
+
+    def test_06(self):
+        # Same sign at both ends, including two values whose product underflows
+        with pytest.raises(ValueError, match="must have different signs"):
+            rl.ridder(lambda x: x**2 + 1, 0.0, 2.0)
+        with pytest.raises(ValueError, match="must have different signs"):
+            rl.ridder(lambda x: 1e-200, 0.0, 2.0)
+
+    def test_07(self):
+        # Tolerance and budget validation
+        with pytest.raises(ValueError, match=r"^xtol too small \(0 <= 0\)$"):
+            rl.ridder(f_cubic, 0.0, 2.0, xtol=0.0)
+        with pytest.raises(ValueError, match=r"^rtol too small \(1e-17 < 8.88178e-16\)$"):
+            rl.ridder(f_cubic, 0.0, 2.0, rtol=1e-17)
+        with pytest.raises(ValueError, match="maxiter must be >= 0"):
+            rl.ridder(f_cubic, 0.0, 2.0, maxiter=-1)
+
+    def test_08(self):
+        # Budget exhausted: the last interpolated point is reported
+        _, info = rl.ridder(f_cubic, 0.25, 2.0, maxiter=1, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (0.9855301677622422, 1, 4)
+        assert not info.converged and info.flag == "convergence error"
+        _, info = rl.ridder(f_cubic, 0.25, 2.0, maxiter=2, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (0.9999834041056873, 2, 6)
+        # With no iterations at all there is no iterate, so the run reports a
+        _, info = rl.ridder(f_cubic, 0.25, 2.0, maxiter=0, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (0.25, 0, 2)
+        with pytest.raises(RuntimeError):
+            rl.ridder(f_cubic, 0.25, 2.0, maxiter=2)
+
+    def test_09(self):
+        # Roots far below zero converge: the tolerance is measured on |x|
+        _, info = rl.ridder(lambda x: math.sin(x / 1000) - 0.3, -3500.0, -2000.0, full_output=True)
+        assert info.converged and info.iterations < 20
+        assert info.root == pytest.approx(-1000 * (math.pi + math.asin(0.3)), rel=1e-14)
+
+    def test_10(self):
+        # NaN is a ValueError naming the point, at the midpoint or the interpolated point
+        with pytest.raises(ValueError, match=r"^The function value at x=1.0 is NaN; solver cannot continue.$"):
+            rl.ridder(lambda x: math.nan if 0.9 < x < 1.1 else x**3 - 1, 0.0, 2.0)
+        with pytest.raises(ValueError, match="x=0.9855301677622422 is NaN"):
+            rl.ridder(lambda x: math.nan if 0.98 < x < 0.99 else x**3 - 1, 0.25, 2.0, full_output=True, disp=False)
+
+    def test_11(self):
+        # Callback exceptions keep their type, and stop the run at once
+        calls = []
+        def f(x):
+            calls.append(x)
+            if len(calls) == 4:
+                raise ZeroDivisionError
+            return x**3 - 1
+        with pytest.raises(ZeroDivisionError):
+            rl.ridder(f, 0.25, 2.0)
+        assert len(calls) == 4
+
+    def test_12(self):
+        # Huge function values: the radicand overflows to inf, and the run still converges
+        _, info = rl.ridder(lambda x: 1e200 * (x - 0.3), 0.0, 1.0, full_output=True)
+        assert info.converged and info.root == pytest.approx(0.3, abs=1e-11)
+        root, info = rl.ridder(f_cubic, 0.25, 2.0, full_output=True)
+        assert root == info.root and info.method == "ridder" and info.flag == "converged"
+
+#-----------------------------------------------------------------------------#
+# ---- ROOT_SCALAR(f, args = None, method = None, bracket = None, fprime = None, fprime2 = None, x0 = None, x1 = None, xtol = None, rtol = None, maxiter = None, options = None)
+#-----------------------------------------------------------------------------#
+class Testroot_scalar:
+    def test_01(self):
+        # The method chosen from the arguments when none is named
+        assert rl.root_scalar(f_cubic, bracket=[0.0, 3.0]).method == "brentq"
+        assert rl.root_scalar(f_cubic, x0=0.2, fprime=f_cubic_prime, fprime2=f_cubic_prime2).method == "halley"
+        assert rl.root_scalar(f_cubic, x0=0.2, fprime=f_cubic_prime).method == "newton"
+        assert rl.root_scalar(f_cubic, x0=0.2, x1=0.3).method == "secant"
+        assert rl.root_scalar(f_cubic, x0=0.2).method == "newton"
+        # A bracket wins over a starting point; an empty name means "choose"
+        assert rl.root_scalar(f_cubic, bracket=[0.0, 3.0], x0=0.2, method="").method == "brentq"
+
+    def test_02(self):
+        # Each bracketing method gives exactly what the standalone function gives
+        for name in ("bisect", "brentq", "brenth", "ridder", "toms748"):
+            _, direct = getattr(rl, name)(f_quadratic, 0.0, 5.0, args=8, full_output=True)
+            assert summary(rl.root_scalar(f_quadratic, args=8, bracket=[0.0, 5.0], method=name)) == summary(direct)
+        # Names are case-insensitive, and elements past the second are ignored
+        assert rl.root_scalar(f_cubic, bracket=(0.0, 3.0, 99.0), method="BrentQ").method == "brentq"
+
+    def test_03(self):
+        # The Newton family gives exactly what newton gives
+        _, direct = rl.newton(f_quadratic, 3.0, args=8, x1=3.1, full_output=True)
+        assert summary(rl.root_scalar(f_quadratic, args=8, x0=3.0, x1=3.1, method="secant")) == summary(direct)
+        _, direct = rl.newton(f_quadratic, 3.0, args=8, fprime=f_quadratic_prime, full_output=True)
+        assert summary(rl.root_scalar(f_quadratic, args=8, x0=3.0, fprime=f_quadratic_prime, method="newton")) == summary(direct)
+        _, direct = rl.newton(f_quadratic, 3.0, args=8, fprime=f_quadratic_prime, fprime2=f_quadratic_prime2, full_output=True)
+        assert summary(rl.root_scalar(f_quadratic, args=8, x0=3.0, fprime=f_quadratic_prime,
+                                      fprime2=f_quadratic_prime2, method="halley")) == summary(direct)
+        # Arguments a method does not use are ignored
+        assert summary(rl.root_scalar(f_quadratic, args=8, x0=3.0, x1=3.1, fprime=f_quadratic_prime,
+                                      method="secant")) == summary(rl.root_scalar(f_quadratic, args=8, x0=3.0, x1=3.1))
+
+    def test_04(self):
+        # Newton with no derivative estimates one by forward differences: 2 calls to f per estimate
+        info = rl.root_scalar(f_trig, args=(0.5,), x0=1.0, method="newton", xtol=1e-14)
+        assert info.converged and info.root == pytest.approx(math.asin(0.5), abs = abs_thresh, rel = rel_thresh)
+        calls = []
+        rl.root_scalar(lambda x: (calls.append(x), x**3 - 1)[1], x0=0.2, method="newton", maxiter=1)
+        h = 1.4901161193847656e-08 * 1.0                       # sqrt(eps) * max(1, |x0|)
+        assert calls == [0.2, 0.2, 0.2 + h]
+
+    def test_05(self):
+        # fprime=True: f returns (f, f'), and one Python call serves both
+        python_calls = []
+        def f(x):
+            python_calls.append(x)
+            return x**3 - 1, 3 * x**2
+        info = rl.root_scalar(f, x0=0.2, fprime=True, method="newton")
+        assert info.converged and info.method == "newton"
+        assert info.function_calls == len(python_calls) == len(set(python_calls))
+
+    def test_06(self):
+        # fprime2=True: f returns (f, f', f''), fprime comes from f whatever was passed, and halley is chosen
+        info = rl.root_scalar(f_cubic_and_derivs, x0=0.2, fprime=f_cubic_prime, fprime2=True)
+        assert info.converged and info.method == "halley"
+        assert info.root == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert info.function_calls == info.iterations           # one call per step
+        with pytest.raises(TypeError, match="sequence of at least 3 numbers"):
+            rl.root_scalar(lambda x: (x - 1, 1.0), x0=0.2, fprime2=True)
+        with pytest.raises(TypeError, match="sequence of at least 2 numbers"):
+            rl.root_scalar(f_cubic, x0=0.2, fprime=True)
+
+    def test_07(self):
+        # Options override the explicit arguments; tol is the Newton family's name for xtol
+        loose = rl.root_scalar(f_cubic, bracket=[0.0, 3.0], method="bisect", xtol=1e-1)
+        tight = rl.root_scalar(f_cubic, bracket=[0.0, 3.0], method="bisect", xtol=1e-1, options={"xtol": 1e-6})
+        assert tight.iterations > loose.iterations
+        a = rl.root_scalar(f_cubic, x0=0.2, fprime=f_cubic_prime, options={"tol": 1e-3})
+        b = rl.root_scalar(f_cubic, x0=0.2, fprime=f_cubic_prime, xtol=1e-3)
+        assert summary(a) == summary(b)
+        # k reaches toms748
+        _, direct = rl.toms748(f_quadratic, 0.0, 5.0, args=8, k=2, full_output=True)
+        assert summary(rl.root_scalar(f_quadratic, args=8, bracket=[0.0, 5.0], method="toms748", options={"k": 2})) == summary(direct)
+        with pytest.warns(RuntimeWarning, match="above the maximum of 100"):
+            rl.root_scalar(f_cubic, bracket=[0.0, 3.0], method="toms748", options={"k": 150})
+        with pytest.raises(TypeError, match="unexpected option 'k'"):
+            rl.root_scalar(f_cubic, bracket=[0.0, 3.0], method="brentq", options={"k": 2})
+
+    def test_08(self):
+        # What each method needs, and names that do not exist
+        with pytest.raises(ValueError, match="^Unable to select a solver as neither bracket nor starting point provided.$"):
+            rl.root_scalar(f_cubic)
+        with pytest.raises(ValueError, match="^Unknown solver foo$"):
+            rl.root_scalar(f_cubic, x0=1.0, method="Foo")
+        with pytest.raises(ValueError, match="^Bracket needed for bisect$"):
+            rl.root_scalar(f_cubic, x0=1.0, method="bisect")
+        with pytest.raises(ValueError, match="must hold two numbers"):
+            rl.root_scalar(f_cubic, bracket=[0.0], method="bisect")
+        with pytest.raises(ValueError, match="^x0 must not be None for newton$"):
+            rl.root_scalar(f_cubic, bracket=[0.0, 3.0], method="newton")
+        with pytest.raises(ValueError, match="^fprime must be specified for halley$"):
+            rl.root_scalar(f_cubic, x0=1.0, method="halley")
+        with pytest.raises(ValueError, match="^fprime2 must be specified for halley$"):
+            rl.root_scalar(f_cubic, x0=1.0, fprime=f_cubic_prime, method="halley")
+        with pytest.raises(ValueError, match="maxiter must be >= 0"):
+            rl.root_scalar(f_cubic, bracket=[0.0, 3.0], method="bisect", maxiter=-1)
+
+    def test_09(self):
+        # A run that does not converge is reported, not raised
+        info = rl.root_scalar(f_cubic, bracket=[0.25, 2.0], method="bisect", maxiter=3)
+        assert not info.converged and info.flag == "convergence error" and info.iterations == 3
+        info = rl.root_scalar(f_cubic, x0=1.5, method="secant", maxiter=2)
+        assert not info.converged
+
+    def test_10(self):
+        # NaN is reported too, at the point where f returned it
+        info = rl.root_scalar(lambda x: math.nan if x > 1.4 else x - 1.2, bracket=[0.0, 2.0], method="bisect")
+        assert (info.converged, info.flag, info.root, info.function_calls) == (False, "value error", 2.0, 2)
+        info = rl.root_scalar(lambda x: math.nan if 0.9 < x < 1.1 else x**3 - 1, bracket=[0.0, 2.0], method="toms748")
+        assert info.flag == "value error" and 0.9 < info.root < 1.1
+
+    def test_11(self):
+        # Errors that are not about convergence still raise
+        with pytest.raises(ValueError, match="must have different signs"):
+            rl.root_scalar(lambda x: x**2 + 1, bracket=[0.0, 2.0])
+        with pytest.raises(ValueError, match="Invalid function value"):
+            rl.root_scalar(lambda x: math.inf if x > 1.5 else x - 1, bracket=[0.0, 2.0], method="toms748")
+        with pytest.raises(ZeroDivisionError):
+            rl.root_scalar(lambda x: 1 / 0, bracket=[0.0, 2.0])
+        with pytest.raises(ZeroDivisionError):
+            rl.root_scalar(lambda x: (1 / 0, 1.0), x0=0.2, fprime=True)
+        with pytest.raises(TypeError):
+            rl.root_scalar(f_quadratic, bracket=[0.0, 5.0])     # missing args
+
+    def test_12(self):
+        # The result is a RootResults like any other
+        info = rl.root_scalar(f_cubic, bracket=[0.0, 3.0])
+        assert isinstance(info, rl.RootResults)
+        assert info["root"] == info.root == 1.0 and info.converged
+
+#-----------------------------------------------------------------------------#
+# ---- TOMS748(f, a, b, args = None, k = 1, xtol = 2e-12, rtol = 4.0 * EPS, maxiter = 100, full_output = False, disp = True)
+#-----------------------------------------------------------------------------#
+class Testtoms748:
+    def test_01(self):
+        # Roots inside the bracket
+        assert rl.toms748(f_cubic, 0.25, 2.0, xtol=1e-14) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.toms748(f_trig, 0.0, 1.5, args=(0.5,), xtol=1e-14) == pytest.approx(math.asin(0.5), abs = abs_thresh, rel = rel_thresh)
+        assert rl.toms748(f_cubic, 0.25, 2.0, k=2, xtol=1e-14) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+
+    def test_02(self):
+        # Every form of args: scalar, tuple, list, several values
+        expected = math.sqrt(8)
+        assert rl.toms748(f_quadratic, 0.0, 5.0, args=8, xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        assert rl.toms748(f_quadratic, 0.0, 5.0, args=(8.0,), xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        assert rl.toms748(f_quadratic, 0.0, 5.0, args=[8.0], xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+        a, b = 5.0, 2.0
+        expected = (-b + math.sqrt(b**2 + 4 * a)) / 2
+        assert rl.toms748(f_two_args, 0.0, 5.0, args=(a, b), xtol=1e-14) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
+
+    def test_03(self):
+        # Exact iteration and call counts; the opening secant step counts as an iteration
+        _, info = rl.toms748(f_cubic, 0.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 5, 11)
+        _, info = rl.toms748(f_quadratic, 0.0, 5.0, args=8, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (2.82842712474619, 4, 9)
+        _, info = rl.toms748(f_quadratic, 0.0, 5.0, args=8, k=2, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (2.82842712474619, 4, 12)
+        _, info = rl.toms748(lambda x: x**20 - 1, 0.0, 1.5, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 7, 16)
+
+    def test_04(self):
+        # An end that is an exact root: f(b) is not even evaluated when f(a) == 0
+        _, info = rl.toms748(lambda x: x, 0.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (0.0, 0, 1)
+        _, info = rl.toms748(lambda x: x - 2.0, 0.0, 2.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (2.0, 0, 2)
+
+    def test_05(self):
+        # Input validation, in the order the checks run
+        with pytest.raises(ValueError, match=r"^xtol too small \(0 <= 0\)$"):
+            rl.toms748(f_cubic, 0.0, 2.0, xtol=0.0)
+        with pytest.raises(ValueError, match=r"^rtol too small \(1e-17 < 2.22045e-16\)$"):
+            rl.toms748(f_cubic, 0.0, 2.0, rtol=1e-17)
+        with pytest.raises(ValueError, match="^maxiter must be greater than 0$"):
+            rl.toms748(f_cubic, 0.0, 2.0, maxiter=0)
+        with pytest.raises(ValueError, match="^a is not finite inf$"):
+            rl.toms748(f_cubic, math.inf, 2.0)
+        with pytest.raises(ValueError, match="^b is not finite nan$"):
+            rl.toms748(f_cubic, 0.0, math.nan)
+        with pytest.raises(ValueError, match=r"^a and b are not an interval \[2.0, 0.0\]$"):
+            rl.toms748(f_cubic, 2.0, 0.0)
+        with pytest.raises(ValueError, match=r"^a and b are not an interval \[1.5, 1.5\]$"):
+            rl.toms748(f_cubic, 1.5, 1.5)
+        with pytest.raises(ValueError, match=r"^k too small \(-3 < 1\)$"):
+            rl.toms748(f_cubic, 0.0, 2.0, k=-3)
+        with pytest.raises(ValueError, match="must have different signs"):
+            rl.toms748(lambda x: x**2 + 1, 0.0, 2.0)
+
+    def test_06(self):
+        # The smallest rtol accepted is eps, not 4 * eps
+        _, info = rl.toms748(f_cubic, 0.0, 2.0, rtol=2.220446049250313e-16, full_output=True)
+        assert info.converged
+
+    def test_07(self):
+        # k above 100 is lowered, with a warning
+        with pytest.warns(RuntimeWarning, match="above the maximum of 100"):
+            root = rl.toms748(f_cubic, 0.25, 2.0, k=150)
+        assert root == pytest.approx(1.0, abs=default_abs_thresh)
+
+    def test_08(self):
+        # Budget exhausted: the midpoint of the final bracket is reported
+        _, info = rl.toms748(f_cubic, 0.25, 2.0, maxiter=1, full_output=True, disp=False)
+        assert (info.root, info.iterations, info.function_calls) == (1.2446822296218651, 2, 6)
+        assert not info.converged and info.flag == "convergence error"
+        with pytest.raises(RuntimeError):
+            rl.toms748(f_cubic, 0.25, 2.0, maxiter=1)
+
+    def test_09(self):
+        # NaN is a ValueError naming the point; an infinite value is a ValueError too
+        with pytest.raises(ValueError, match=r"^The function value at x=0.25 is NaN; solver cannot continue.$"):
+            rl.toms748(lambda x: math.nan if 0.2 < x < 0.3 else x**3 - 1, 0.0, 2.0)
+        with pytest.raises(ValueError, match=r"^Invalid function value: f\(2.000000\) -> inf$"):
+            rl.toms748(lambda x: math.inf if x > 1.5 else x - 1, 0.0, 2.0)
+        with pytest.raises(ValueError, match=r"^Invalid function value: f\(0.000000\) -> -inf$"):
+            rl.toms748(lambda x: -math.inf if x < 0.5 else x - 1, 0.0, 2.0)
+
+    def test_10(self):
+        # Callback exceptions keep their type, and stop the run at once
+        calls = []
+        def f(x):
+            calls.append(x)
+            if len(calls) == 4:
+                raise ZeroDivisionError
+            return x**3 - 1
+        with pytest.raises(ZeroDivisionError):
+            rl.toms748(f, 0.25, 2.0)
+        assert len(calls) == 4
+        with pytest.raises(TypeError):
+            rl.toms748(f_quadratic, 0.0, 5.0)  # missing args
+
+    def test_11(self):
+        # With k = 2, every interpolation step proposes a fresh point: none is evaluated twice
+        points = []
+        def f(x):
+            points.append(x)
+            return x**3 - 2
+        _, info = rl.toms748(f, -1.0, 3.0, k=2, full_output=True)
+        assert info.converged and len(points) == len(set(points)) == info.function_calls == 14
+
+    def test_12(self):
+        # Roots far below zero, and the result fields
+        _, info = rl.toms748(lambda x: math.sin(x / 1000) - 0.3, -3500.0, -2000.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (-3446.2853076051906, 4, 9)
+        root, info = rl.toms748(f_cubic, 0.25, 2.0, full_output=True)
+        assert root == info.root and info.method == "toms748" and info.flag == "converged"
+
+#-----------------------------------------------------------------------------#
+# ---- ROOTRESULTS
+#-----------------------------------------------------------------------------#
+class TestRootResults:
+    KEYS = ["converged", "flag", "function_calls", "iterations", "method", "root"]
+
+    def test_01(self):
+        # Dict-style access agrees with attribute access, field by field
+        _, info = rl.newton(f_cubic, 1.5, full_output=True)
+        for key in self.KEYS:
+            assert info[key] == getattr(info, key)
+            assert type(info[key]) is type(getattr(info, key))
+
+    def test_02(self):
+        # keys() lists every field, in the order repr prints them
+        _, info = rl.newton(f_cubic, 1.5, full_output=True)
+        assert info.keys() == self.KEYS
+        printed = [line.split(":")[0].strip() for line in repr(info).splitlines()]
+        assert printed == self.KEYS
+
+    def test_03(self):
+        # Membership, and an unknown key raises KeyError
+        _, info = rl.newton(f_cubic, 1.5, full_output=True)
+        assert "root" in info
+        assert "x" not in info
+        with pytest.raises(KeyError):
+            info["x"]
+
+    def test_04(self):
+        # repr renders values the way Python would
+        _, info = rl.newton(f_cubic, 1.5, maxiter=2, full_output=True, disp=False)
+        text = repr(info)
+        assert "converged: False" in text
+        assert f"root: {info.root!r}" in text
+        _, info = rl.newton(lambda x: x - 1.0, 0.5, fprime=lambda x: 1.0, full_output=True)
+        assert "root: 1.0" in repr(info)
+        _, info = rl.newton(lambda x: x - 1e-300, 2e-300, fprime=lambda x: 1.0, full_output=True)
+        assert repr(info).splitlines()[-1] == "          root: 1e-300"  # not a run of zeros
+
+    def test_05(self):
+        # Frozen: fields cannot be reassigned
+        _, info = rl.newton(f_cubic, 1.5, full_output=True)
+        with pytest.raises(AttributeError):
+            info.root = 0.0
