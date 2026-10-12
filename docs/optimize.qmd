@@ -1,3 +1,21 @@
 # Module optimize
 
-{{< include ./_generated/optimize.qmd >}}
+{{< include ./_generated/optimize/common.qmd >}}
+
+## Optimization
+
+### Local (Multivariate) Optimization
+
+{{< include ./_generated/optimize/local.qmd >}}
+
+## Root Finding
+
+### Scalar Functions
+
+{{< include ./_generated/optimize/scalar_roots.qmd >}}
+
+## Utilities
+
+### Hessian Approximation
+
+{{< include ./_generated/optimize/hessian_approx.qmd >}}

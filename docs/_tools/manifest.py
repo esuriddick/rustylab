@@ -8,7 +8,7 @@ else in `docs/**` is hand-maintained.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 REPO = "https://codeberg.org/esuriddick/rustylab"
 BRANCH = "main"
@@ -58,6 +58,7 @@ class Fragment:
 class Section:
     heading: str | None
     fragments: tuple[str, ...]
+    """Empty for a heading-only parent, e.g. ``## Optimization`` above its ``###`` sub-sections."""
 
 @dataclass(frozen=True)
 class Page:
@@ -138,10 +139,36 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
         ),
     ),
     Fragment(
-        slug="optimize",
+        slug="optimize/common",
+        items=(
+            Item("rustylab.optimize.OptimizeResult", "src/optimize/results.rs",
+                 signature="()"),
+            Item("rustylab.optimize.OptimizeWarning", "src/pyerr.rs",
+                 signature="()"),
+        ),
+    ),
+    Fragment(
+        slug="optimize/local",
+        item_level="####",
+        items=(
+            Item("rustylab.optimize.minimize", "src/optimize/minimize.rs"),
+            Item("rustylab.optimize.Bounds", "src/optimize/bounds.rs"),
+        ),
+    ),
+    Fragment(
+        slug="optimize/scalar_roots",
+        item_level="####",
         items=(
             Item("rustylab.optimize.newton", "src/optimize/newton.rs"),
             Item("rustylab.optimize.RootResults", "src/optimize/results.rs",
+                 signature="()"),
+        ),
+    ),
+    Fragment(
+        slug="optimize/hessian_approx",
+        item_level="####",
+        items=(
+            Item("rustylab.optimize.LbfgsInvHessProduct", "src/optimize/results.rs",
                  signature="()"),
         ),
     ),
@@ -158,8 +185,21 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
 PAGES: tuple[Page, ...] = (
     Page("misc", "# Module misc", (Section(None, ("misc",)),),
          index_title="misc", check_against="misc.qmd"),
-    Page("optimize", "# Module optimize", (Section(None, ("optimize",)),),
-         index_title="optimize", check_against="optimize.qmd"),
+    Page(
+        "optimize",
+        "# Module optimize",
+        (
+            Section(None, ("optimize/common",)),
+            Section("## Optimization", ()),
+            Section("### Local (Multivariate) Optimization", ("optimize/local",)),
+            Section("## Root Finding", ()),
+            Section("### Scalar Functions", ("optimize/scalar_roots",)),
+            Section("## Utilities", ()),
+            Section("### Hessian Approximation", ("optimize/hessian_approx",)),
+        ),
+        index_title="optimize",
+        check_against="optimize.qmd",
+    ),
     Page("special", "# Module special", (Section(None, ("special",)),),
          index_title="special", check_against="special.qmd"),
     Page(

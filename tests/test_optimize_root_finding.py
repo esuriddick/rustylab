@@ -1,8 +1,8 @@
 #-----------------------------------------------------------------------------#
 # ---- INSTALLED MODULES
 #-----------------------------------------------------------------------------#
-import pytest
 import math
+import pytest
 from rustylab import optimize as rl
 
 #-----------------------------------------------------------------------------#
@@ -141,9 +141,9 @@ class Testnewton:
         assert isinstance(result, float)
 
     def test_11(self):
-        with pytest.raises(RuntimeError):
+        with pytest.raises(TypeError):
             rl.newton(f_quadratic, 3.0) # missing args
-        with pytest.raises(RuntimeError):
+        with pytest.raises(TypeError):
             rl.newton(f_quadratic, 3.0, args=(8.0, 99.0)) # too many args
 
     def test_12(self):
@@ -214,5 +214,19 @@ class Testnewton:
     def test_18(self):
         # A raising callback outranks both: full_output=True and dis=False must
         # not convert a Python-side failure into a RootResults
-        with pytest.raises(RuntimeError):
+        with pytest.raises(TypeError):
             rl.newton(f_quadratic, 3.0, full_output=True, disp=False) # missing args
+
+    def test_19(self):
+        # Callback exceptions keep their type, whichever derivative raised them
+        with pytest.raises(ZeroDivisionError):
+            rl.newton(lambda x: 1 / 0, 1.5)
+        with pytest.raises(KeyError):
+            rl.newton(f_cubic, 1.5, fprime = lambda x: {}["k"])
+        with pytest.raises(ZeroDivisionError):
+            rl.newton(f_cubic, 1.5, fprime = f_cubic_prime, fprime2 = lambda x: 1 / 0)
+
+    def test_20(self):
+        # A callback that returns something other than a number
+        with pytest.raises(ValueError, match = "must return a scalar value"):
+            rl.newton(lambda x: "not a number", 1.5)

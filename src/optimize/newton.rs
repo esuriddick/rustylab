@@ -4,11 +4,11 @@
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use pyo3::PyAny;
-use crate::pyerr::PMFError;
+use crate::pyerr::{PMFError, PMFResult};
 use crate::optimize::results::{RootMethod, RootResults};
 
 //-----------------------------------------------------------------------------#
-// ---- NEWTON-RAPHSON, HALLEY'S AND SECANT METHODS
+// ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::{f64::EPSILON, cell::Cell};
 use std::rc::Rc;
@@ -31,7 +31,7 @@ where
 
     // 1. Halley's method
     if let (Some(fp), Some(fpp)) = (&fprime, &fprime2) {
-        let mut iters = 0usize;
+        let mut iters: usize = 0usize;
         loop {
             // Iterations Check — `iters` has not been spent yet, so the budget
             // that was actually consumed is `maxiter`.
@@ -41,9 +41,9 @@ where
             }
 
             // Setup
-            let f_x = func(x, &args); funcalls += 1;
-            let f1  = fp(x, &args);   funcalls += 1;
-            let f2  = fpp(x, &args);  funcalls += 1;
+            let f_x: f64 = func(x, &args); funcalls += 1;
+            let f1: f64  = fp(x, &args);   funcalls += 1;
+            let f2: f64  = fpp(x, &args);  funcalls += 1;
 
             // No further increment possible
             if f1 == 0.0 {
@@ -51,13 +51,13 @@ where
             }
 
             // Guard against a (near-)zero denominator
-            let denom = f1 - 0.5 * f_x * f2 / f1;
+            let denom: f64 = f1 - 0.5 * f_x * f2 / f1;
             if denom == 0.0 || denom.abs() <= EPSILON * f1.abs() {
                 return RootResults::failure(x, iters, funcalls, RootMethod::Halley);
             }
 
             // Result assessment
-            let delta = f_x / denom;
+            let delta: f64 = f_x / denom;
             if delta.abs() < tol + rtol * x.abs() {
                 return RootResults::success(x - delta, iters, funcalls, RootMethod::Halley);
             }
@@ -69,7 +69,7 @@ where
 
     // 2. Newton–Raphson
     if let Some(fp) = &fprime {
-        let mut iters = 0usize;
+        let mut iters: usize = 0usize;
         loop {
             // Iterations Check
             iters += 1;
@@ -78,8 +78,8 @@ where
             }
 
             // Setup
-            let f_x = func(x, &args); funcalls += 1;
-            let f1  = fp(x, &args);   funcalls += 1;
+            let f_x: f64 = func(x, &args); funcalls += 1;
+            let f1: f64  = fp(x, &args);   funcalls += 1;
 
             // No further increment possible
             if f1 == 0.0 {
@@ -87,7 +87,7 @@ where
             }
 
             // Result assessment
-            let delta = f_x / f1;
+            let delta: f64 = f_x / f1;
             if delta.abs() < tol + rtol * x.abs() {
                 return RootResults::success(x - delta, iters, funcalls, RootMethod::Newton);
             }
@@ -98,7 +98,7 @@ where
     }
 
     // 3. Secant method — only here do we need the second point / f_prev
-    let mut x_prev = x1.unwrap_or(x0 * (1.0 + 1e-4));
+    let mut x_prev: f64 = x1.unwrap_or(x0 * (1.0 + 1e-4));
     if x_prev == x0 {
         x_prev = if x0 >= 0.0 {
             1e-4
@@ -106,8 +106,8 @@ where
             -1e-4
         };
     }
-    let mut f_prev = func(x_prev, &args); funcalls += 1;
-    let mut iters = 0usize;
+    let mut f_prev: f64 = func(x_prev, &args); funcalls += 1;
+    let mut iters: usize = 0usize;
     loop {
         // Iterations Check
         iters += 1;
@@ -116,8 +116,8 @@ where
         }
 
         // Setup
-        let f_x = func(x, &args); funcalls += 1;
-        let denom = f_x - f_prev;
+        let f_x: f64 = func(x, &args); funcalls += 1;
+        let denom: f64 = f_x - f_prev;
 
         // No further increment possible
         if denom == 0.0 {
@@ -225,23 +225,24 @@ pub fn newton_py(
     rtol: f64,
     full_output: bool,
     disp: bool,
-) -> PyResult<Py<PyAny>> {
+) -> PMFResult<Py<PyAny>> {
  
     // Normalize args
     let args_vec: Vec<Py<PyAny>> = match &args {
         None => vec![],
         Some(a) => {
-            let bound = a.bind(py);
-            if let Ok(seq) = bound.try_iter() {
-                seq.map(|item| item.unwrap().unbind()).collect()
-            } else {
-                vec![a.clone_ref(py)]
+            let bound: &Bound<'_, PyAny> = a.bind(py);
+            match bound.try_iter() {
+                Ok(seq) => seq.map(|item: Result<Bound<'_, PyAny>, PyErr>| item.map(Bound::unbind)).collect::<PyResult<_>>()?,
+                Err(_) => vec![a.clone_ref(py)],
             }
         }
     };
  
     // Shared error slot: if any Python call fails, we store the error here
     // and return a dummy value; after newton returns we check and propagate it.
+    // The exception itself is kept, not its text, so a user's `ZeroDivisionError`
+    // surfaces as a `ZeroDivisionError`.
     let py_err: Rc<Cell<Option<PMFError>>> = Rc::new(Cell::new(None));
  
     // Fast flag to short-circuit callbacks once a Python error has occurred, so
@@ -251,27 +252,30 @@ pub fn newton_py(
  
     // Helper: call a Python callable with (x, *args_vec)
     let call_py = {
-        let py_err    = Rc::clone(&py_err);
-        let py_failed = Rc::clone(&py_failed);
+        let py_err: Rc<Cell<Option<PMFError>>>    = Rc::clone(&py_err);
+        let py_failed: Rc<Cell<bool>> = Rc::clone(&py_failed);
         Rc::new(move |callable: &Py<PyAny>, x: f64| -> f64 {
             // A previous callback already failed — do not call Python again.
             if py_failed.get() {
                 return f64::NAN;
             }
  
-            let result = (|| -> PyResult<f64> {
+            let result: Result<f64, PMFError> = (|| -> PMFResult<f64> {
                 let mut items: Vec<Py<PyAny>> = Vec::with_capacity(1 + args_vec.len());
                 items.push(x.into_pyobject(py)?.into_any().unbind());
-                items.extend(args_vec.iter().map(|a| a.clone_ref(py)));
-                let full_args = PyTuple::new(py, items)?;
-                callable.call1(py, full_args)?.extract::<f64>(py)
+                items.extend(args_vec.iter().map(|a: &Py<PyAny>| a.clone_ref(py)));
+                let full_args: Bound<'_, PyTuple> = PyTuple::new(py, items)?;
+                let fx: Py<PyAny> = callable.call1(py, full_args)?;
+                fx.extract::<f64>(py).map_err(|_| PMFError::value(
+                    "The user-provided function must return a scalar value."
+                ))
             })();
  
             match result {
                 Ok(v)  => v,
                 Err(e) => {
                     // Store the first error and stop further Python calls.
-                    py_err.set(Some(PMFError::runtime(&e.to_string())));
+                    py_err.set(Some(e));
                     py_failed.set(true);
                     f64::NAN
                 }
@@ -281,13 +285,13 @@ pub fn newton_py(
  
     let call_py_fp  = Rc::clone(&call_py);
     let call_py_fpp = Rc::clone(&call_py);
-    let py_err_check = Rc::clone(&py_err);
+    let py_err_check: Rc<Cell<Option<PMFError>>> = Rc::clone(&py_err);
  
     let func_rust    = move |x: f64, _: &()| -> f64 { call_py(&func, x) };
-    let fprime_rust  = fprime.map( |fp|  move |x: f64, _: &()| -> f64 { call_py_fp(&fp,   x) });
-    let fprime2_rust = fprime2.map(|fpp| move |x: f64, _: &()| -> f64 { call_py_fpp(&fpp, x) });
+    let fprime_rust  = fprime.map( |fp: Py<PyAny>|  move |x: f64, _: &()| -> f64 { call_py_fp(&fp,   x) });
+    let fprime2_rust = fprime2.map(|fpp: Py<PyAny>| move |x: f64, _: &()| -> f64 { call_py_fpp(&fpp, x) });
  
-    let result = newton_full(
+    let result: RootResults = newton_full(
         func_rust,
         x0,
         fprime_rust,
@@ -304,15 +308,15 @@ pub fn newton_py(
     // raised has not "failed to converge", it has failed outright, and the
     // callback's own message is the useful one.
     if let Some(err) = py_err_check.take() {
-        return Err(err.into());
+        return Err(err);
     }
 
-    // `disp` outranks `full_output`, as in SciPy: asking for diagnostics does not
+    // `disp` outranks `full_output`: asking for diagnostics does not
     // suppress the exception.
     if disp && !result.is_converged() {
         return Err(PMFError::convergence(
             "Convergence not achieved", Some(result.iterations), Some(result.root)
-        ).into());
+        ));
     }
 
     if full_output {

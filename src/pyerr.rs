@@ -1,13 +1,22 @@
-use pyo3::exceptions::{PyValueError, PyTypeError, PyOverflowError, PyRuntimeError};
-use pyo3::PyErr;
-use std::{error::Error, fmt};
+use pyo3::exceptions::{
+    PyValueError, PyTypeError, PyOverflowError, PyRuntimeError, PyNotImplementedError, PyKeyError,
+    PyAttributeError, PyStopIteration, PyRuntimeWarning, PyUserWarning,
+};
+use pyo3::prelude::*;
+use pyo3::PyTypeInfo;
+use std::{error::Error, ffi::CString, fmt};
 
 /// Maps to Python exceptions:
-/// - Value(...)       -> ValueError
-/// - Type(...)        -> TypeError
-/// - Overflow(...)    -> OverflowError
-/// - Convergence(...) -> RuntimeError
-#[derive(Debug, Clone)]
+/// - Value(...)          -> ValueError
+/// - Type(...)           -> TypeError
+/// - Overflow(...)       -> OverflowError
+/// - Convergence(...)    -> RuntimeError
+/// - Runtime(...)        -> RuntimeError
+/// - NotImplemented(...) -> NotImplementedError
+/// - Key(...)            -> KeyError
+/// - Attribute(...)      -> AttributeError
+/// - Python(...)         -> the original exception, unchanged
+#[derive(Debug)]
 pub enum PMFError {
     // Invalid input domain, parameter constraints
     Value(String),
@@ -26,12 +35,31 @@ pub enum PMFError {
     },
 
     // Unexpected runtime error, e.g. bad Python callback
-    Runtime(String), 
+    Runtime(String),
+
+    // Valid request for a feature/option that is not available yet
+    NotImplemented(String),
+
+    // Missing key in a mapping-like object (`obj[key]`)
+    Key(String),
+
+    // Missing attribute on an object (`obj.name`); keeps `hasattr` working
+    Attribute(String),
+
+    // A Python exception raised by user code, re-raised unchanged
+    Python(PyErr),
 }
 
 impl From<PyErr> for PMFError {
     fn from(e: PyErr) -> Self {
-        PMFError::Value(e.to_string())
+        PMFError::Python(e)
+    }
+}
+
+// Converting a plain number to Python cannot fail, so `?` passes straight through it
+impl From<std::convert::Infallible> for PMFError {
+    fn from(e: std::convert::Infallible) -> Self {
+        match e {}
     }
 }
 
@@ -68,6 +96,21 @@ impl PMFError {
     pub fn runtime(msg: impl Into<String>) -> Self {
         Self::Runtime(msg.into())
     }
+
+    // Example: return Err(PMFError::not_implemented("jac='cs' is not supported yet."));
+    pub fn not_implemented(msg: impl Into<String>) -> Self {
+        Self::NotImplemented(msg.into())
+    }
+
+    // Example: return Err(PMFError::key("jac"));
+    pub fn key(msg: impl Into<String>) -> Self {
+        Self::Key(msg.into())
+    }
+
+    // Example: return Err(PMFError::attribute("jac"));
+    pub fn attribute(msg: impl Into<String>) -> Self {
+        Self::Attribute(msg.into())
+    }
 }
 
 impl fmt::Display for PMFError {
@@ -86,7 +129,11 @@ impl fmt::Display for PMFError {
                 }
                 Ok(())
             }
-            ,PMFError::Runtime(msg) => write!(f, "{msg}"),
+            ,PMFError::Runtime(msg) => write!(f, "{msg}")
+            ,PMFError::NotImplemented(msg) => write!(f, "{msg}")
+            ,PMFError::Key(msg) => write!(f, "{msg}")
+            ,PMFError::Attribute(msg) => write!(f, "{msg}")
+            ,PMFError::Python(e) => write!(f, "{e}")
         }
     }
 }
@@ -110,10 +157,99 @@ impl From<PMFError> for PyErr {
                 }
                 PyRuntimeError::new_err(full)
             }
-            ,PMFError::Runtime(msg) => PyRuntimeError::new_err(msg),
+            ,PMFError::Runtime(msg) => PyRuntimeError::new_err(msg)
+            ,PMFError::NotImplemented(msg) => PyNotImplementedError::new_err(msg)
+            ,PMFError::Key(msg) => PyKeyError::new_err(msg)
+            ,PMFError::Attribute(msg) => PyAttributeError::new_err(msg)
+            ,PMFError::Python(e) => e
         }
     }
 }
 
 // Alias
 pub type PMFResult<T> = Result<T, PMFError>;
+
+// Checks on an exception caught from Python, so callers need not name pyo3's types
+impl PMFError {
+    // Example: if PMFError::is_value_error(py, &e) { ... }
+    pub fn is_value_error(py: Python<'_>, e: &PyErr) -> bool {
+        e.is_instance_of::<PyValueError>(py)
+    }
+
+    // Example: Err(e) if PMFError::is_stop_iteration(py, &e) => true,
+    pub fn is_stop_iteration(py: Python<'_>, e: &PyErr) -> bool {
+        e.is_instance_of::<PyStopIteration>(py)
+    }
+}
+
+pyo3::create_exception!(
+    rustylab.optimize,
+    OptimizeWarning,
+    PyUserWarning,
+    "# Optimization Warning [OptimizeWarning]\n\
+     Warns about a problem that does not stop the run.\n\
+     \n\
+     ## Description\n\
+     Raised when `minimize` can carry on but the caller probably did not get what\n\
+     they meant: an option the chosen method does not recognise, or a starting point\n\
+     outside the bounds, which is moved onto them. A subclass of `UserWarning`, so\n\
+     `warnings.filterwarnings` can single it out.\n\
+     \n\
+     ## Returns\n\
+     Nothing; it is a warning category, passed to `warnings.simplefilter` or\n\
+     `warnings.filterwarnings`, or caught with `warnings.catch_warnings`.\n\
+     \n\
+     ## Examples\n\
+     ```\n\
+     >>> import warnings\n\
+     >>> from rustylab.optimize import minimize, OptimizeWarning\n\
+     \n\
+     >>> with warnings.catch_warnings(record=True) as caught:\n\
+     ...     warnings.simplefilter('always')\n\
+     ...     res = minimize(lambda x: x[0]**2, [1.0], method='Nelder-Mead',\n\
+     ...                    options={'not_an_option': 1})\n\
+     >>> print(caught[0].message)\n\
+     Unknown solver options: not_an_option\n\
+     >>> issubclass(caught[0].category, OptimizeWarning)\n\
+     True\n\
+     ```\n\
+     \n\
+     ## References\n\
+     * [Python warnings module](https://docs.python.org/3/library/warnings.html)\n"
+);
+
+/// Maps to Python warning categories:
+/// - Optimize(...) -> rustylab.optimize.OptimizeWarning (a UserWarning)
+/// - Runtime(...)  -> RuntimeWarning
+#[derive(Debug, Clone)]
+pub enum PMFWarning {
+    // The run carries on, but probably not as the caller meant
+    Optimize(String),
+
+    // Input the method ignores, or a run that ended without success
+    Runtime(String),
+}
+
+impl PMFWarning {
+    // Example: PMFWarning::optimize("Initial guess is not within the specified bounds").emit(py)?;
+    pub fn optimize(msg: impl Into<String>) -> Self {
+        Self::Optimize(msg.into())
+    }
+
+    // Example: PMFWarning::runtime("Method Powell cannot handle bounds.").emit(py)?;
+    pub fn runtime(msg: impl Into<String>) -> Self {
+        Self::Runtime(msg.into())
+    }
+
+    /// Issue it through Python's `warnings` module, as `warnings.warn(msg, category)`
+    /// would. Fails only when a filter turns the warning into an exception (which
+    /// is passed on unchanged) or the text holds a NUL byte.
+    pub fn emit(self, py: Python<'_>) -> PMFResult<()> {
+        let (category, msg) = match self {
+            PMFWarning::Optimize(msg) => (OptimizeWarning::type_object(py), msg),
+            PMFWarning::Runtime(msg) => (PyRuntimeWarning::type_object(py), msg),
+        };
+        let msg: CString = CString::new(msg).map_err(|_| PMFError::value("invalid warning text"))?;
+        Ok(PyErr::warn(py, category.as_any(), &msg, 1)?)
+    }
+}

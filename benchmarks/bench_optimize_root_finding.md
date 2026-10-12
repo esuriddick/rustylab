@@ -31,7 +31,7 @@ print(f"Benchmark execution: {datetime_now_formatted} (Timezone: {timezone_name}
     Username: esuriddick
     Operating System: Linux
     Python version: 3.12
-    Benchmark execution: 22 August 2026 (11:43:03) (Timezone: GMT)
+    Benchmark execution: 11 October 2026 (22:42:32) (Timezone: GMT)
 
 
 
@@ -57,8 +57,8 @@ print(f"Number of runs: {RUNS}.")
 print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
 print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
 
-print(f"\nPython's native function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"Python's native function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
+print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
+print(f"SciPyfunction ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
 
 ratio = alt_func_time_per_call / rustylab_time_per_call
 benchmark_results.append(ratio)
@@ -77,8 +77,8 @@ print(f"Number of runs: {RUNS}.")
 print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
 print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
 
-print(f"\nPython's native function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"Python's native function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
+print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
+print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
 
 ratio = alt_func_time_per_call / rustylab_time_per_call
 benchmark_results.append(ratio)
@@ -97,8 +97,8 @@ print(f"Number of runs: {RUNS}.")
 print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
 print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
 
-print(f"\nPython's native function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"Python's native function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
+print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
+print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
 
 ratio = alt_func_time_per_call / rustylab_time_per_call
 benchmark_results.append(ratio)
@@ -107,31 +107,31 @@ print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
 
     Number of runs: 100.
     
-    RustyLab µs per call: 1.11 µs.
+    RustyLab µs per call: 1.16 µs.
     RustyLab ms per call: 0.00 ms.
     
-    Python's native function µs per call: 66.19 µs.
-    Python's native function ms per call: 0.07 ms.
+    SciPy function µs per call: 71.75 µs.
+    SciPyfunction ms per call: 0.07 ms.
     
-    RustyLab is 59.48x quicker.
+    RustyLab is 61.66x quicker.
     Number of runs: 100.
     
-    RustyLab µs per call: 1.47 µs.
+    RustyLab µs per call: 1.38 µs.
     RustyLab ms per call: 0.00 ms.
     
-    Python's native function µs per call: 56.00 µs.
-    Python's native function ms per call: 0.06 ms.
+    SciPy function µs per call: 56.92 µs.
+    SciPy function ms per call: 0.06 ms.
     
-    RustyLab is 38.19x quicker.
+    RustyLab is 41.27x quicker.
     Number of runs: 100.
     
-    RustyLab µs per call: 1.46 µs.
+    RustyLab µs per call: 1.43 µs.
     RustyLab ms per call: 0.00 ms.
     
-    Python's native function µs per call: 42.41 µs.
-    Python's native function ms per call: 0.04 ms.
+    SciPy function µs per call: 38.57 µs.
+    SciPy function ms per call: 0.04 ms.
     
-    RustyLab is 29.03x quicker.
+    RustyLab is 26.93x quicker.
 
 
 
@@ -150,6 +150,6 @@ n_slower = sum(r < 1 for r in benchmark_results)
 print(f"RustyLab was slower in {n_slower} out of {n_total} individual tests ({n_slower/n_total:.1%}).")
 ```
 
-    On average, RustyLab is 42.24x quicker than alternative module(s).
+    On average, RustyLab is 43.29x quicker than alternative module(s).
     RustyLab was slower in 0 out of 3 individual tests (0.0%).
 

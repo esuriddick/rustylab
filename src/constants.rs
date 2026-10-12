@@ -25,6 +25,13 @@ pub const FSUM_BUCKET_MIN_ROWS: usize = 1 << 10;
 // bucketed path.
 const _: () = assert!(FSUM_BATCH_MIN_ROWS >= FSUM_BUCKET_MIN_ROWS);
 
+/// Largest dense `n×n` matrix `crate::optimize` will allocate for one inverse
+/// Hessian: 64 Mi f64, i.e. 512 MiB, which is reached at n = 8_192. Past that
+/// the dense quasi-Newton methods refuse to start and say which method to use
+/// instead, rather than asking the allocator for a matrix that cannot fit:
+/// a parameter vector of n = 100_000 would need 80 GB.
+pub const OPTIMIZE_MAX_DENSE_ELEMS: usize = 1 << 26;
+
 /// ln(2) as a double-double pair: LN_2_HI is the nearest f64, LN_2_LO the remainder,
 /// so LN_2_HI + LN_2_LO carries ln(2) to ~106 bits.
 pub const LN_2_HI: f64 = 0.6931471805599453;
