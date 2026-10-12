@@ -95,10 +95,9 @@ fn digamma_asymptotic(x: f64) -> f64 {
     x.ln() - 0.5 / x - tail
 }
 
-// psi(x) for x > 0, structured exactly as cephes' `psi` (the routine behind
-// SciPy's `digamma`): integers up to 10 by the harmonic sum, x < 1 lifted by one
-// recurrence step, 2 < x < 10 lowered into [1, 2] by recurrence, x >= 10 by the
-// asymptotic series.
+// psi(x) for x > 0, structured exactly as cephes' `psi`: integers up to 10 by
+// the harmonic sum, x < 1 lifted by one recurrence step, 2 < x < 10 lowered
+// into [1, 2] by recurrence, x >= 10 by the asymptotic series.
 // `lbeta_dd` and `apser` call this directly and must pass x > 0: the engine does
 // no validation, and returns a finite, wrong value at x = 0 instead of the pole.
 pub fn digamma_engine(x: f64) -> f64 {
@@ -142,7 +141,7 @@ pub fn digamma(x: f64) -> PMFResult<f64> {
         return Ok(NAN)
     }
     if x == 0.0 {
-        // SciPy answers -inf at +0 and +inf at -0; the sign is the only thing that
+        // Answers -inf at +0 and +inf at -0; the sign is the only thing that
         // distinguishes the two sides of the pole.
         return Ok(if x.is_sign_negative() { INFINITY } else { NEG_INFINITY })
     }

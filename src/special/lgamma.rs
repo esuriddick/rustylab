@@ -63,7 +63,7 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
             e.ln_1p() + lgam1p(e)?   // lnΓ(2+e) = ln(1+e) + lnΓ(1+e)
         }
 
-        // Sterling's approximation (x > 171.6243769563027 -> SciPy's threshold)
+        // Stirling's approximation (x > 171.6243769563027)
         _ if x > 171.6243769563027 => {
             (x - 0.5).mul_add(
                 x.ln(),

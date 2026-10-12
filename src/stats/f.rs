@@ -767,7 +767,7 @@ pub fn interval(confidence: f64, dfn: f64, dfd: f64, loc: f64, scale: f64) -> PM
 /// │ B    ┆  5    ┆  10   ┆ 1.316659 │
 /// └──────┴───────┴───────┴──────────┘
 /// ```
-
+///
 /// `group_by().agg()` does the same thing — `A` and `B` both receive `[0.791873, 0.979147,
 /// 0.397268, 1.316659]`. Two sites you meant to simulate independently are perfectly
 /// correlated, and nothing errors.

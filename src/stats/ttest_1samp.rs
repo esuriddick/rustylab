@@ -60,8 +60,8 @@ impl Alternative {
 /// `Propagate` refuses to guess and returns an all-NaN result; `Omit` drops the missing
 /// values and tests whatever is left; `Raise` treats them as a caller error and fails.
 /// 
-/// Polars has two spellings of "missing" where SciPy has one: a `null` and a float `NaN`.
-/// Both are treated identically here, and both are governed by this policy.
+/// Polars has two spellings of "missing": a `null` and a float `NaN`. Both are treated
+/// identically here, and both are governed by this policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NanPolicy {
     Propagate,
