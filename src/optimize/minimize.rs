@@ -21,14 +21,6 @@ use crate::optimize::powell::{minimize_powell, PowellOptions};
 use crate::optimize::objective::{Bounds, ScalarFunction};
 use crate::optimize::results::OptimizeResult;
 
-//-----------------------------------------------------------------------------#
-// ---- MINIMIZATION OF A SCALAR FUNCTION OF ONE OR MORE VARIABLES
-//-----------------------------------------------------------------------------#
-// The dispatcher: validates the problem, resolves the method and its options,
-// and hands a plain Rust closure to the chosen minimizer. Methods not yet
-// implemented are still named, so asking for one gives a straight answer
-// instead of an unknown-solver error.
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// Methods this module knows about. Nelder-Mead, Powell, BFGS, CG, Newton-CG

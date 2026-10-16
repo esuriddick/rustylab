@@ -4,19 +4,6 @@
 use crate::optimize::objective::Bounds;
 use crate::optimize::results::{status_message, OptimizeResult};
 
-//-----------------------------------------------------------------------------#
-// ---- NELDER-MEAD SIMPLEX METHOD
-//-----------------------------------------------------------------------------#
-// Derivative-free minimization of `f: R^n → R` by the downhill simplex of
-// Nelder and Mead (1965), with the dimension-adaptive coefficients of Gao and
-// Han (2012) behind `adaptive`, and box constraints applied by clipping every
-// vertex - which is what makes the bounded variant approximate rather than
-// exact, since a clipped simplex can collapse onto a face.
-//
-// Pure Rust: no Python types appear here, so `crate::stats` can minimize a
-// closure directly. Everything that needs the interpreter - parsing options,
-// warnings, `disp` output - lives in `crate::optimize::minimize`.
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// Simplex contraction and expansion coefficients.

@@ -11,16 +11,6 @@ use crate::optimize::pycall::to_array;
 //-----------------------------------------------------------------------------#
 use crate::optimize::objective::Bounds;
 
-//-----------------------------------------------------------------------------#
-// ---- BOX CONSTRAINTS FROM PYTHON
-//-----------------------------------------------------------------------------#
-// `bounds` reaches `minimize` in either of two forms, and both end up as the
-// dense `lb`/`ub` pair the minimizers work with:
-//   * an object carrying `lb` and `ub` (a `Bounds`, or anything shaped like
-//     one), each a scalar to broadcast or a vector of length n;
-//   * a sequence of `(min, max)` pairs, one per variable, where `None` on
-//     either side means that side is unbounded.
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// One side of a bound: a scalar broadcast to length `n`, or a vector that must

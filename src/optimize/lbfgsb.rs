@@ -8,21 +8,6 @@ use crate::optimize::objective::{Bounds, ScalarFunction};
 use crate::optimize::results::{HessInv, OptimizeResult};
 use crate::utils::{dd_add, dd_sub, two_prod};
 
-//-----------------------------------------------------------------------------#
-// ---- LIMITED-MEMORY BFGS WITH BOUNDS (L-BFGS-B)
-//-----------------------------------------------------------------------------#
-// BFGS without the matrix: instead of an `n×n` inverse Hessian, the last
-// `maxcor` pairs `(s, y) = (Δx, Δ∇f)` are kept and the product `H·g` is formed
-// from them by the two-loop recursion, which costs O(mn) time and memory. That
-// is what makes this the method to reach for when `n` is large enough that
-// `bfgs`'s dense matrix will not fit.
-//
-// Bounds are handled in two stages per iteration: the generalized Cauchy point
-// walks the projected-gradient path to find which variables hit their bounds,
-// and subspace minimization then takes a quasi-Newton step over the rest. With
-// no bounds active the Cauchy point spans the whole ray and the subspace step
-// reduces to the unconstrained `-H·g`, so the same code serves both cases.
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// Options, with the defaults `minimize` applies when the caller gives none.

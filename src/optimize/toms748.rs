@@ -12,16 +12,6 @@ use crate::optimize::rootfind::finish_py;
 use crate::optimize::results::{RootMethod, RootResults};
 use crate::optimize::rootfind::{check_tols, fmt_repr};
 
-//-----------------------------------------------------------------------------#
-// ---- ALGORITHM 748: ENCLOSING ZEROS OF CONTINUOUS FUNCTIONS
-//-----------------------------------------------------------------------------#
-// Unlike Brent's method, which may only shrink the bracket on its last steps,
-// this one shrinks it on every iteration while finding the root just as fast:
-// each iteration takes `k` interpolation steps (inverse cubic when the four
-// latest function values are well separated, a few Newton steps on a
-// quadratic otherwise), then a double-length secant step from the better end,
-// and bisects if the bracket still has not halved.
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// Largest `k` accepted; anything above is clamped to it. Each extra step adds

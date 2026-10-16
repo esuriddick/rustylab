@@ -12,15 +12,6 @@ use crate::optimize::linesearch::{line_search_wolfe12, LineSearchError};
 use crate::optimize::objective::ScalarFunction;
 use crate::optimize::results::{status_message, HessInv, OptimizeResult};
 
-//-----------------------------------------------------------------------------#
-// ---- BROYDEN-FLETCHER-GOLDFARB-SHANNO (BFGS)
-//-----------------------------------------------------------------------------#
-// Quasi-Newton minimization: each step goes along `-H·∇f`, where `H` is a dense
-// approximation to the inverse Hessian built from the steps and gradient
-// differences seen so far. `H` costs O(n²) memory, which is why anything beyond
-// a few thousand variables belongs in L-BFGS-B instead - `Mat::try_identity`
-// refuses to start rather than ask for a matrix that cannot fit.
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// Options, with the defaults `minimize` applies when the caller gives none.

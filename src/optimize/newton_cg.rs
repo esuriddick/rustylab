@@ -12,21 +12,6 @@ use crate::optimize::linesearch::{line_search_wolfe12, LineSearchError};
 use crate::optimize::objective::ScalarFunction;
 use crate::optimize::results::{status_message, OptimizeResult};
 
-//-----------------------------------------------------------------------------#
-// ---- TRUNCATED NEWTON (NEWTON-CG)
-//-----------------------------------------------------------------------------#
-// Newton's method without ever forming or inverting a Hessian. Each outer step
-// solves `∇²f(x)·p = -∇f(x)` approximately, by running conjugate gradients on
-// that system and stopping early - the "truncation" - once the residual is
-// small next to the gradient, or as soon as CG meets a direction of negative
-// curvature, which is where the quadratic model stops being trustworthy.
-//
-// The Hessian enters only through products `∇²f·p`, supplied in one of three
-// ways, cheapest first: a `hessp` callable, a dense `hess` (formed once per
-// outer iteration), or a difference of gradients when neither is given. The
-// last needs no second derivatives at all, which is why `jac` is required but
-// `hess` is not.
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// A dense Hessian at `x`, written into the matrix.

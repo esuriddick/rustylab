@@ -1,22 +1,3 @@
-//-----------------------------------------------------------------------------#
-// ---- SCALAR MINIMIZATION: BRACKETING, BRENT, AND BOUNDED BRENT
-//-----------------------------------------------------------------------------#
-// Minimizing along a line, for methods that have no derivatives to follow.
-// Three pieces, used together by Powell:
-//
-//   * `bracket` walks downhill until it has three points with the middle one
-//     lowest, which is what guarantees a minimum lies between the outer two;
-//   * `brent_minimize` then shrinks that bracket, taking a parabola through the
-//     three best points when the parabola behaves and a golden-section step
-//     when it does not;
-//   * `brent_bounded` does the same inside a fixed interval, for a direction
-//     that runs into a bound.
-//
-// Every evaluation goes through a closure returning `Option<f64>`, where `None`
-// means the caller's evaluation budget is spent. That unwinds the search
-// wherever it happens to be, like an exception thrown from inside the loop,
-// and the partial result is still usable.
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// Three points with the middle one lowest: `f(xb) <= f(xa)` and

@@ -11,20 +11,6 @@ use crate::optimize::linalg::Mat;
 use crate::optimize::objective::Bounds;
 use crate::optimize::results::{status_message, OptimizeResult};
 
-//-----------------------------------------------------------------------------#
-// ---- POWELL'S DIRECTION-SET METHOD
-//-----------------------------------------------------------------------------#
-// Derivative-free, but unlike Nelder-Mead it works by line minimizations: one
-// sweep minimizes along each of `n` directions in turn, and then the net
-// movement of that sweep replaces whichever direction gained the most. Over
-// several sweeps the set turns into directions that are conjugate for a
-// quadratic, which is what makes it converge faster than a simplex on smooth
-// problems.
-//
-// Bounds are handled by shortening each line search to the segment that stays
-// inside the box, not by clipping points afterwards - so, unlike bounded
-// Nelder-Mead, the search never evaluates outside the bounds.
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// Options, with the defaults `minimize` applies when the caller gives none.

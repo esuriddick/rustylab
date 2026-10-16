@@ -6,18 +6,6 @@ use crate::optimize::linesearch::{line_search_wolfe12, LineSearchError};
 use crate::optimize::objective::ScalarFunction;
 use crate::optimize::results::{status_message, OptimizeResult};
 
-//-----------------------------------------------------------------------------#
-// ---- NONLINEAR CONJUGATE GRADIENT (POLAK-RIBIERE+)
-//-----------------------------------------------------------------------------#
-// Keeps no matrix at all: the next direction is the current steepest descent
-// plus a multiple of the previous direction, so memory is O(n) and the method
-// stays usable where BFGS's dense inverse Hessian will not fit.
-//
-// The `+` in Polak-Ribière+ is the `max(0, ...)` on beta, which restarts the
-// method along `-∇f` whenever the formula turns negative. Even so the direction
-// is not guaranteed to descend, so each step must pass an explicit descent test
-// on top of the Wolfe conditions (Gilbert and Nocedal, 1992).
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// Options, with the defaults `minimize` applies when the caller gives none.

@@ -21,14 +21,6 @@ use crate::optimize::results::RootResults;
 use crate::optimize::ridder::ridder_full;
 use crate::optimize::toms748::toms748_full;
 
-//-----------------------------------------------------------------------------#
-// ---- ROOT FINDING OF A SCALAR FUNCTION, ANY METHOD
-//-----------------------------------------------------------------------------#
-// The dispatcher: chooses a method from what the caller supplied when none is
-// named, checks that the method has what it needs, and hands plain closures
-// to the standalone solver. It always returns a `RootResults` - a run that
-// does not converge says so in the result rather than raising.
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// Every method `root_scalar` can dispatch to.

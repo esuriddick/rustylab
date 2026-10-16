@@ -13,14 +13,6 @@ use crate::constants::ROOT_RTOL_MIN;
 use crate::optimize::results::{RootMethod, RootResults};
 use crate::optimize::rootfind::{bracket_start, check_tols, BracketStart};
 
-//-----------------------------------------------------------------------------#
-// ---- BRENT'S ROOT FINDER, WITH TWO CHOICES OF EXTRAPOLATION
-//-----------------------------------------------------------------------------#
-// `brentq` and `brenth` differ only in the step they take when three distinct
-// points are known; the bracket bookkeeping, the safeguard that falls back to
-// bisection, and the stopping test are shared. Not to be confused with
-// `brent.rs`, which minimizes along a line rather than finding a root.
-
 // RUST
 //-----------------------------------------------------------------------------#
 /// The fast step taken once the bracket holds three distinct points.
