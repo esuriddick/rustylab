@@ -122,6 +122,7 @@ where
 /// ```
 ///
 /// ## References
+/// * [An Introduction to Numerical Analysis, Chapter 1](https://doi.org/10.1017/CBO9780511801181)
 /// * [Bisection method](https://en.wikipedia.org/wiki/Bisection_method)
 /// * [Intermediate value theorem](https://en.wikipedia.org/wiki/Intermediate_value_theorem)
 #[pyfunction(name = "bisect")]

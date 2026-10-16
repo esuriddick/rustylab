@@ -232,6 +232,9 @@ pub fn check_inputs(tol: f64, maxiter: i64, x0: f64, x1: Option<f64>, secant: bo
 /// ```
 /// 
 /// ## References
+/// * [Historical Development of the Newton–Raphson Method](https://doi.org/10.1137/1037125)
+/// * [On the Geometry of Halley's Method](https://doi.org/10.2307/2975033)
+/// * [An Introduction to Numerical Analysis, Chapter 1](https://doi.org/10.1017/CBO9780511801181)
 /// * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
 /// * [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
 /// * [Secant method](https://en.wikipedia.org/wiki/Secant_method)

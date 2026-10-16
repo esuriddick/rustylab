@@ -265,9 +265,14 @@ fn parse_bracket(bracket: Option<&Bound<'_, PyAny>>, method: Method) -> PMFResul
 ///
 /// ## References
 /// * [Root-finding algorithms](https://en.wikipedia.org/wiki/Root-finding_algorithms)
+/// * [An Introduction to Numerical Analysis, Chapter 1](https://doi.org/10.1017/CBO9780511801181)
 /// * [An Algorithm with Guaranteed Convergence for Finding a Zero of a Function](https://doi.org/10.1093/comjnl/14.4.422)
+/// * [Two Efficient Algorithms with Guaranteed Convergence for Finding a Zero of a Function](https://doi.org/10.1145/355656.355659)
+/// * [A New Algorithm for Computing a Single Root of a Real Continuous Function](https://doi.org/10.1109/TCS.1979.1084580)
 /// * [Algorithm 748: Enclosing Zeros of Continuous Functions](https://doi.org/10.1145/210089.210111)
 /// * [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
+/// * [On the Geometry of Halley's Method](https://doi.org/10.2307/2975033)
+/// * [Numerical Optimization, 2nd ed., Section 8.1](https://doi.org/10.1007/978-0-387-40065-5)
 #[pyfunction(name = "root_scalar")]
 #[pyo3(signature = (
     f,
