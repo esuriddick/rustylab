@@ -11,7 +11,7 @@ use crate::optimize::rootfind::{check_maxiter, finish_py};
 //-----------------------------------------------------------------------------#
 use crate::constants::ROOT_RTOL_MIN;
 use crate::optimize::results::{RootMethod, RootResults};
-use crate::optimize::rootfind::{bracket_start, check_tols, BracketStart};
+use crate::optimize::rootfind::{bracket_secant, bracket_start, check_tols, BracketStart};
 
 // RUST
 //-----------------------------------------------------------------------------#
@@ -69,29 +69,44 @@ where
             fpre = fcur; fcur = fblk; fblk = fpre;
         }
 
-        // Result assessment — the tolerance on the bracket is `2·delta`
+        // Result assessment — the tolerance on the bracket is `2·delta`. The
+        // ends are halved before subtracting, so a bracket wider than
+        // `f64::MAX` does not overflow into an infinite bisection step.
         let delta: f64 = (xtol + rtol * xcur.abs()) / 2.0;
-        let sbis: f64 = (xblk - xcur) / 2.0;
-        if fcur == 0.0 || sbis.abs() < delta {
+        let sbis: f64 = 0.5 * xblk - 0.5 * xcur;
+        if fcur == 0.0 {
             return Ok(RootResults::success(xcur, iters, funcalls, method));
+        }
+        if sbis.abs() < delta {
+            // The secant point of the final bracket rather than its better
+            // end: the same guarantee, no extra call, and for a smooth `f`
+            // accurate well past the tolerance. Runs that close the bracket
+            // with a minimal `delta` step otherwise leave `xcur` up to a whole
+            // tolerance from the root.
+            let root: f64 = bracket_secant(xcur, xblk, fcur, fblk);
+            return Ok(RootResults::success(root, iters, funcalls, method));
         }
 
         // Choose the step: a fast one if the last steps were making progress
-        // and the residual is shrinking, bisection otherwise.
+        // and the residual is shrinking, bisection otherwise. Fast steps are
+        // built from ratios of function values, never their products: those
+        // overflow or underflow once `|f|` strays far from 1 (around `1e±150`),
+        // and the step then silently degrades to bisection.
         if spre.abs() > delta && fcur.abs() < fpre.abs() {
             let stry: f64 = if xpre == xblk {
                 // Only two distinct points: secant
-                -fcur * (xcur - xpre) / (fcur - fpre)
+                -(xcur - xpre) * (fcur / (fcur - fpre))
             } else {
                 // Three distinct points: extrapolate through all of them
-                let dpre: f64 = (fpre - fcur) / (xpre - xcur);
-                let dblk: f64 = (fblk - fcur) / (xblk - xcur);
                 match extrapolation {
                     Extrapolation::InverseQuadratic => {
-                        -fcur * (fblk * dblk - fpre * dpre) / (dblk * dpre * (fblk - fpre))
+                        // Lagrange form of the inverse quadratic, as an offset from `xcur`
+                        (xpre - xcur) * (fcur / (fpre - fcur)) * (fblk / (fpre - fblk))
+                            + (xblk - xcur) * (fcur / (fblk - fcur)) * (fpre / (fblk - fpre))
                     }
                     Extrapolation::Hyperbolic => {
-                        -fcur * (fblk - fpre) / (fblk * dpre - fpre * dblk)
+                        let (rpre, rblk): (f64, f64) = (fcur / fpre, fcur / fblk);
+                        (rblk - rpre) / ((1.0 - rpre) / (xpre - xcur) - (1.0 - rblk) / (xblk - xcur))
                     }
                 }
             };
@@ -157,8 +172,11 @@ where
 /// the root is superlinear.
 ///
 /// It stops when half the bracket is narrower than `(xtol + rtol * |x|) / 2`,
-/// or when `f` is exactly zero at the current estimate. Of the bracketing
-/// methods, this is the usual first choice.
+/// or when `f` is exactly zero at the current estimate. On a tolerance stop it
+/// returns the secant point between the two ends of the final bracket: no
+/// extra evaluation, the same guarantee, and for a smooth `f` a root accurate
+/// well beyond the tolerance. Of the bracketing methods, this is the usual
+/// first choice.
 ///
 /// ## Arguments
 /// * `f` — The function whose root is sought: `f(x, *args) -> float`.
@@ -262,7 +280,10 @@ pub fn brentq_py<'py>(
 /// evaluations; which one is faster depends on `f`.
 ///
 /// It stops when half the bracket is narrower than `(xtol + rtol * |x|) / 2`,
-/// or when `f` is exactly zero at the current estimate.
+/// or when `f` is exactly zero at the current estimate. On a tolerance stop it
+/// returns the secant point between the two ends of the final bracket: no
+/// extra evaluation, the same guarantee, and for a smooth `f` a root accurate
+/// well beyond the tolerance.
 ///
 /// ## Arguments
 /// * `f` — The function whose root is sought: `f(x, *args) -> float`.

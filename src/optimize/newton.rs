@@ -7,11 +7,6 @@ use crate::optimize::pycall::ScalarCtx;
 use crate::optimize::results::{RootMethod, RootResults};
 use crate::optimize::rootfind::{finish_py, fmt_g};
 
-//-----------------------------------------------------------------------------#
-// ---- CRATES (RUST)
-//-----------------------------------------------------------------------------#
-use core::f64::EPSILON;
-
 // RUST
 //-----------------------------------------------------------------------------#
 pub fn newton_full<F, FP, FPP, Args>(
@@ -45,24 +40,34 @@ where
             if f_x == 0.0 {
                 return RootResults::success(x, iters - 1, funcalls, RootMethod::Halley);
             }
+            // NaN: nothing to step from, so stop here rather than iterate on it
+            if f_x.is_nan() {
+                return RootResults::value_error(x, iters - 1, funcalls, RootMethod::Halley);
+            }
 
             // Setup
             let f1: f64  = fp(x, &args);   funcalls += 1;
             let f2: f64  = fpp(x, &args);  funcalls += 1;
 
             // No further increment possible
-            if f1 == 0.0 {
+            if f1 == 0.0 || !f1.is_finite() {
                 return RootResults::failure(x, iters, funcalls, RootMethod::Halley);
             }
 
-            // Guard against a (near-)zero denominator
-            let denom: f64 = f1 - 0.5 * f_x * f2 / f1;
-            if denom == 0.0 || denom.abs() <= EPSILON * f1.abs() {
+            // Halley's step is the Newton step divided by `1 - adj`, where
+            // `adj = f·f''/(2·f'²)` is built from ratios: the product `f·f''`
+            // overflows long before the step does. The correction is applied
+            // only while `|adj| < 1`; beyond that it would reverse the step
+            // (`adj > 1`) or blow it up (`adj → 1`), and the plain Newton step is
+            // the safer move. A NaN `f''` falls back the same way.
+            let newton_step: f64 = f_x / f1;
+            let adj: f64 = 0.5 * newton_step * (f2 / f1);
+            let delta: f64 = if adj.abs() < 1.0 { newton_step / (1.0 - adj) } else { newton_step };
+            if !delta.is_finite() {
                 return RootResults::failure(x, iters, funcalls, RootMethod::Halley);
             }
 
             // Result assessment
-            let delta: f64 = f_x / denom;
             if delta.abs() < tol + rtol * x.abs() {
                 return RootResults::success(x - delta, iters, funcalls, RootMethod::Halley);
             }
@@ -88,17 +93,22 @@ where
             if f_x == 0.0 {
                 return RootResults::success(x, iters - 1, funcalls, RootMethod::Newton);
             }
+            // NaN: nothing to step from, so stop here rather than iterate on it
+            if f_x.is_nan() {
+                return RootResults::value_error(x, iters - 1, funcalls, RootMethod::Newton);
+            }
 
             // Setup
             let f1: f64  = fp(x, &args);   funcalls += 1;
 
-            // No further increment possible
-            if f1 == 0.0 {
+            // No further increment possible — an infinite derivative included,
+            // whose zero step would otherwise read as convergence
+            let delta: f64 = f_x / f1;
+            if f1 == 0.0 || !f1.is_finite() || !delta.is_finite() {
                 return RootResults::failure(x, iters, funcalls, RootMethod::Newton);
             }
 
             // Result assessment
-            let delta: f64 = f_x / f1;
             if delta.abs() < tol + rtol * x.abs() {
                 return RootResults::success(x - delta, iters, funcalls, RootMethod::Newton);
             }
@@ -108,16 +118,28 @@ where
         }
     }
 
-    // 3. Secant method — only here do we need the second point / f_prev
-    let mut x_prev: f64 = x1.unwrap_or(x0 * (1.0 + 1e-4));
-    if x_prev == x0 {
-        x_prev = if x0 >= 0.0 {
-            1e-4
-        } else {
-            -1e-4
-        };
-    }
+    // 3. Secant method — only here do we need the second point / f_prev. The
+    // default second point steps away from `x0` both relatively and
+    // absolutely: a purely relative step vanishes for a tiny `x0`, and the two
+    // values of `f` are then identical.
+    let mut x_prev: f64 = x1.filter(|&x1: &f64| x1 != x0).unwrap_or_else(|| {
+        let p: f64 = x0 * (1.0 + 1e-4);
+        p + if p >= 0.0 { 1e-4 } else { -1e-4 }
+    });
     let mut f_prev: f64 = func(x_prev, &args); funcalls += 1;
+    if f_prev.is_nan() {
+        return RootResults::value_error(x_prev, 0, funcalls, RootMethod::Secant);
+    }
+    // The second point is an exact root: nothing to iterate on. Caught here,
+    // before `f_x - f_prev` can vanish because `f(x0)` happens to be zero too.
+    if f_prev == 0.0 {
+        return RootResults::success(x_prev, 0, funcalls, RootMethod::Secant);
+    }
+    // An infinite `f_prev` turns every step into `x·(f_x / ∞) = 0`, which the
+    // step test would read as convergence at `x0`.
+    if f_prev.is_infinite() {
+        return RootResults::failure(x, 0, funcalls, RootMethod::Secant);
+    }
     let mut iters: usize = 0usize;
     loop {
         // Iterations Check
@@ -128,6 +150,9 @@ where
 
         // Setup
         let f_x: f64 = func(x, &args); funcalls += 1;
+        if f_x.is_nan() {
+            return RootResults::value_error(x, iters - 1, funcalls, RootMethod::Secant);
+        }
         let denom: f64 = f_x - f_prev;
 
         // No further increment possible
@@ -135,8 +160,12 @@ where
             return RootResults::failure(x, iters, funcalls, RootMethod::Secant);
         }
 
-        // Result assessment
-        let x_new: f64 = x - f_x * (x - x_prev) / denom;
+        // Result assessment — the ratio of `f` values is formed first, so the
+        // step neither overflows for huge `f` nor underflows for tiny `f`
+        let x_new: f64 = x - (x - x_prev) * (f_x / denom);
+        if !x_new.is_finite() {
+            return RootResults::failure(x, iters, funcalls, RootMethod::Secant);
+        }
         if (x_new - x).abs() < tol + rtol * x.abs() {
             return RootResults::success(x_new, iters, funcalls, RootMethod::Secant);
         }
@@ -203,8 +232,8 @@ pub fn check_inputs(tol: f64, maxiter: i64, x0: f64, x1: Option<f64>, secant: bo
 /// `full_output = True`. `RootResults` exposes `root`, `iterations`,
 /// `function_calls`, `converged`, `flag` and `method`. When `func` is exactly
 /// zero at an iterate, Newton and Halley stop there without evaluating the
-/// derivatives. Raises `ValueError` for `tol <= 0`, `maxiter < 1`, or, for
-/// the Secant method, `x1 == x0`.
+/// derivatives. Raises `ValueError` for `tol <= 0`, `maxiter < 1`, for the
+/// Secant method `x1 == x0`, or if `func` returns NaN.
 /// 
 /// ## Examples
 /// ```

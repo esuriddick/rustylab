@@ -10,7 +10,7 @@ use crate::optimize::rootfind::finish_py;
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use crate::optimize::results::{RootMethod, RootResults};
-use crate::optimize::rootfind::{check_tols, fmt_repr};
+use crate::optimize::rootfind::{bracket_secant, check_tols, fmt_repr};
 
 // RUST
 //-----------------------------------------------------------------------------#
@@ -52,12 +52,17 @@ fn frexp_exponent(x: f64) -> i32 {
 }
 
 /// Whether four function values are usable for inverse cubic interpolation:
-/// all non-zero, all finite, and no two within `32·ε` of each other.
+/// all non-zero, all finite, and no two within `32·ε` of each other relative to
+/// the largest of them — roughly the noise floor of `f`. Relative, so that the
+/// test reads the same for `f` and `s·f`: with an absolute `32·ε`, a function
+/// scaled by `1e-20` never passes and every step falls back to Newton on a
+/// quadratic.
 fn well_separated(fs: [f64; 4]) -> bool {
-    let atol: f64 = 32.0 * f64::EPSILON;
     if fs.iter().any(|&f| f == 0.0 || !f.is_finite()) {
         return false;
     }
+    let scale: f64 = fs.iter().fold(0.0_f64, |m: f64, &f: &f64| m.max(f.abs()));
+    let atol: f64 = 32.0 * f64::EPSILON * scale;
     (0..4).all(|i| (i + 1..4).all(|j| !isclose(fs[i], fs[j], 0.0, atol)))
 }
 
@@ -109,7 +114,10 @@ fn newton_quadratic(a: f64, b: f64, fa: f64, fb: f64, d: f64, fd: f64, k: usize)
     let p = |x: f64| -> f64 { (a2 * (x - b) + b1) * (x - a) + fa };
 
     if a2 == 0.0 {
-        return a - fa / b1;
+        // `p` is a line: its root lies inside `(a, b)` in exact arithmetic,
+        // but rounding can put it on or just past an end.
+        let r: f64 = a - fa / b1;
+        return if a < r && r < b { r } else { a.midpoint(b) };
     }
     let mut r: f64 = if same_sign(a2, fa) { a } else { b };
     for _ in 0..k {
@@ -118,7 +126,7 @@ fn newton_quadratic(a: f64, b: f64, fa: f64, fb: f64, d: f64, fd: f64, k: usize)
             if a < r && r < b {
                 return r;
             }
-            return (a + b) / 2.0;
+            return a.midpoint(b);
         }
         r = r1;
     }
@@ -194,7 +202,13 @@ where
     }
 
     fn midpoint(&self) -> f64 {
-        (self.ab[0] + self.ab[1]) / 2.0
+        self.ab[0].midpoint(self.ab[1])
+    }
+
+    /// Half the bracket width, with the ends halved before subtracting so that
+    /// a bracket wider than `f64::MAX` stays finite.
+    fn half_width(&self) -> f64 {
+        0.5 * self.ab[1] - 0.5 * self.ab[0]
     }
 
     /// Replace the end of the bracket on the same side of the root as `c`,
@@ -253,7 +267,7 @@ where
 
     loop {
         s.iterations += 1;
-        let width: f64 = s.ab[1] - s.ab[0];
+        let half: f64 = s.half_width();
 
         // `k` interpolation steps. Each computes a fresh point: inverse cubic
         // through the four latest values when they are well separated and the
@@ -283,7 +297,8 @@ where
         let (u, fu): (f64, f64) = (s.ab[uix], s.fab[uix]);
         let slope: f64 = (s.fab[1] - s.fab[0]) / (s.ab[1] - s.ab[0]);
         let mut c: f64 = u - 2.0 * fu / slope;
-        if (c - u).abs() > 0.5 * (s.ab[1] - s.ab[0]) {
+        // Written as `!(… <= …)` so that a NaN or infinite `c` bisects too
+        if !((c - u).abs() <= s.half_width()) {
             c = s.midpoint();
         } else if isclose(c, u, f64::EPSILON, 0.0) {
             // The step barely moved: the residuals at the two ends differ
@@ -308,7 +323,7 @@ where
         (d, fd) = s.update_bracket(c, fc);
 
         // The bracket did not at least halve this iteration: bisect
-        if s.ab[1] - s.ab[0] > MU * width {
+        if s.half_width() > MU * half {
             (e, fe) = (d, fd);
             let z: f64 = s.midpoint();
             let fz: f64 = s.call(z)?;
@@ -318,9 +333,13 @@ where
             (d, fd) = s.update_bracket(z, fz);
         }
 
-        // Result assessment, on the bracket itself
+        // Result assessment, on the bracket itself — the secant point of the
+        // final bracket rather than its midpoint: no extra call, and for a
+        // smooth `f` accurate well past the tolerance. The worst case is now
+        // the whole bracket rather than half of it, which this test still
+        // bounds by the tolerance.
         if isclose(s.ab[0], s.ab[1], rtol, xtol) {
-            return Ok(s.success(s.midpoint()));
+            return Ok(s.success(bracket_secant(s.ab[0], s.ab[1], s.fab[0], s.fab[1])));
         }
         if s.iterations >= maxiter {
             return Ok(RootResults::failure(
@@ -378,10 +397,12 @@ pub fn warn_if_clamped(py: Python<'_>, k: usize) -> PMFResult<()> {
 /// roughly 3; larger `k` rarely helps.
 ///
 /// The run stops once `|a - b| <= xtol + rtol * |b|` for the current bracket,
-/// and returns its midpoint, or as soon as `f` is exactly zero at a point it
-/// evaluates. Because the test is on the bracket rather than on a step, the
-/// default `xtol = 2e-12` can end well short of full precision for roots near
-/// zero; pass a smaller `xtol` (down to `5e-324`) when that matters.
+/// and returns the secant point between its two ends (no extra evaluation,
+/// and for a smooth `f` accurate well beyond the tolerance), or as soon as
+/// `f` is exactly zero at a point it evaluates. Because the test is on the
+/// bracket rather than on a step, the default `xtol = 2e-12` only guarantees
+/// that much for roots near zero; pass a smaller `xtol` (down to `5e-324`)
+/// when the guarantee matters.
 ///
 /// ## Arguments
 /// * `f` — The function whose root is sought: `f(x, *args) -> float`.

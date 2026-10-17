@@ -11,7 +11,7 @@ use crate::optimize::rootfind::{check_maxiter, finish_py};
 //-----------------------------------------------------------------------------#
 use crate::constants::ROOT_RTOL_MIN;
 use crate::optimize::results::{RootMethod, RootResults};
-use crate::optimize::rootfind::{bracket_start, check_tols, BracketStart};
+use crate::optimize::rootfind::{bracket_secant, bracket_start, check_tols, BracketStart};
 
 // RUST
 //-----------------------------------------------------------------------------#
@@ -41,8 +41,9 @@ where
     let mut funcalls: usize = 2;
 
     for iters in 1..=maxiter {
-        // Midpoint
-        let dm: f64 = 0.5 * (xb - xa);
+        // Midpoint — the ends are halved before subtracting, so a bracket
+        // wider than `f64::MAX` does not overflow
+        let dm: f64 = 0.5 * xb - 0.5 * xa;
         let xm: f64 = xa + dm;
         let fm: f64 = func(xm, &args); funcalls += 1;
         if fm.is_nan() {
@@ -54,10 +55,19 @@ where
 
         // Ridders' step: scaling `f` by an exponential puts the three points
         // on a straight line, whose root is `xm + dn`. The step is capped so
-        // that `xn` stays at least half a tolerance inside the bracket. The
-        // radicand is positive, since `fa` and `fb` always differ in sign.
-        let dn: f64 = sign(fb - fa) * fm * dm / (fm * fm - fa * fb).sqrt();
-        xn = xm - sign(dn) * dn.abs().min(dm.abs() - 0.5 * tol);
+        // that `xn` stays at least half a tolerance inside the bracket, and at
+        // zero when the first bracket is already narrower than the tolerance
+        // (otherwise `xn` would land outside it). The radicand is positive,
+        // since `fa` and `fb` always differ in sign. Once `fm²` or `fa·fb`
+        // leaves the normal range (`|f|` beyond about `1e±154`) it is formed as
+        // `hypot(fm, √|fa|·√|fb|)`, which can neither overflow nor underflow.
+        let radicand: f64 = fm * fm - fa * fb;
+        let dn: f64 = if radicand.is_normal() {
+            sign(fb - fa) * dm * (fm / radicand.sqrt())
+        } else {
+            sign(fb - fa) * dm * (fm / fm.hypot(fa.abs().sqrt() * fb.abs().sqrt()))
+        };
+        xn = xm - sign(dn) * dn.abs().min((dm.abs() - 0.5 * tol).max(0.0));
         let f_n: f64 = func(xn, &args); funcalls += 1;
         if f_n.is_nan() {
             return Ok(RootResults::value_error(xn, iters, funcalls, RootMethod::Ridder));
@@ -79,8 +89,15 @@ where
         // tolerance negative for roots below `-xtol / rtol` (about -2250 with
         // the defaults), and the bracket test could then never pass.
         tol = xtol + rtol * xn.abs();
-        if f_n == 0.0 || (xb - xa).abs() < tol {
+        if f_n == 0.0 {
             return Ok(RootResults::success(xn, iters, funcalls, RootMethod::Ridder));
+        }
+        if (xb - xa).abs() < tol {
+            // The secant point of the final bracket rather than `xn`: the
+            // same guarantee, no extra call, and for a smooth `f` accurate
+            // well past the tolerance.
+            let root: f64 = bracket_secant(xa, xb, fa, fb);
+            return Ok(RootResults::success(root, iters, funcalls, RootMethod::Ridder));
         }
     }
 
@@ -106,7 +123,9 @@ where
 /// correct digits, which makes it far faster than bisection on smooth
 /// functions while keeping its guarantee. It stops when the bracket is
 /// narrower than `xtol + rtol * |x|`, or when `f` is exactly zero at a
-/// point it evaluates.
+/// point it evaluates. On a tolerance stop it returns the secant point between
+/// the two ends of the final bracket: no extra evaluation, the same guarantee,
+/// and for a smooth `f` a root accurate well beyond the tolerance.
 ///
 /// ## Arguments
 /// * `f` — The function whose root is sought: `f(x, *args) -> float`.

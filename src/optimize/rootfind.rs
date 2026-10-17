@@ -121,6 +121,37 @@ where
     Ok(BracketStart::Search { fa, fb })
 }
 
+/// The secant point between the ends of a converged bracket `[x0, x1]`, across
+/// which `f` changes sign, taken from the end with the smaller residual. It
+/// costs no evaluation and stays inside the bracket, so the error bound the
+/// stopping test guarantees still holds; for a smooth `f` it is far tighter,
+/// since `f` is all but linear across a bracket that narrow, and the point
+/// lands within the rounding noise of `f` rather than within the tolerance.
+pub fn bracket_secant(x0: f64, x1: f64, f0: f64, f1: f64) -> f64 {
+    // What every caller guarantees: both values are non-zero, not NaN, and of
+    // opposite signs. Otherwise `r` below can reach `1` and the step is
+    // unbounded.
+    debug_assert!(
+        f0 != 0.0 && f1 != 0.0 && !f0.is_nan() && !f1.is_nan()
+            && f0.is_sign_negative() != f1.is_sign_negative(),
+        "bracket_secant: f0 = {f0} and f1 = {f1} do not bracket a sign change"
+    );
+    let (x0, x1, f0, f1): (f64, f64, f64, f64) =
+        if f0.abs() <= f1.abs() { (x0, x1, f0, f1) } else { (x1, x0, f1, f0) };
+    // An infinite residual says nothing about where in the bracket the sign
+    // changes: the midpoint then halves the worst-case error.
+    if f1.is_infinite() {
+        return x0.midpoint(x1);
+    }
+    // `r = f0/f1` lies in `[-1, 0]` (it underflows to `-0` when `f0` is
+    // negligible next to `f1`, and the point is then `x0` itself), so the step,
+    // `r/(1 - r)` of the bracket, is at most half of it, and neither quotient
+    // can overflow. The ends are halved before subtracting, so a bracket wider
+    // than `f64::MAX` does not overflow either.
+    let r: f64 = f0 / f1;
+    x0 - (0.5 * x1 - 0.5 * x0) * (2.0 * (r / (1.0 - r)))
+}
+
 // PYTHON
 //-----------------------------------------------------------------------------#
 /// `maxiter` as a count. Taken from Python as a signed integer so that a

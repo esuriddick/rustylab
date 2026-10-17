@@ -133,7 +133,8 @@ impl Memo<'_, '_> {
 /// `f'(x)` by a forward difference, for `newton` with no derivative given.
 /// The step is `√ε` relative to `max(1, |x|)`, taken towards `+∞` from a
 /// non-negative `x` and towards `-∞` otherwise, then rounded to a step that
-/// `x` can actually take. Two evaluations of `f`.
+/// `x` can actually take. Two evaluations of `f`; in root_scalar the first is
+/// the cached `f(x)` Newton just computed.
 fn forward_difference(f: &dyn Fn(f64) -> f64, x: f64) -> f64 {
     let f0: f64 = f(x);
     let sign: f64 = if x >= 0.0 { 1.0 } else { -1.0 };
@@ -249,8 +250,8 @@ fn parse_bracket(bracket: Option<&Bound<'_, PyAny>>, method: Method) -> PMFResul
 /// >>> sol = root_scalar(f_p_pp, x0=0.2, fprime=True, fprime2=True)
 /// >>> round(sol.root, 12), sol.method
 /// (1.0, 'halley')
-/// >>> sol.function_calls == sol.iterations                # one call per step
-/// True
+/// >>> sol.iterations, sol.function_calls          # one call per point; the last finds f == 0
+/// (7, 8)
 ///
 /// >>> sol = root_scalar(f, bracket=[0, 0.5], method='bisect', maxiter=3)
 /// Traceback (most recent call last):
@@ -378,11 +379,25 @@ pub fn root_scalar_py<'py>(
     }.map(|n: usize| Memo {
         ctx: &ctx, f: &f, n, x: Cell::new(None), vals: RefCell::new([f64::NAN; 3]), calls: Cell::new(0),
     });
+    // Newton with no `fprime` differentiates by a forward difference from
+    // `f(x)`, the value Newton has just computed at the same `x`. The last
+    // value is kept so that it is not paid for twice.
+    let reuse_last: bool = meth == Method::Newton && !fprime.is_present();
+    let last: Cell<Option<(f64, f64)>> = Cell::new(None);
     let value = |x: f64| -> f64 {
-        match &memo {
-            Some(m) => m.get(x, 0),
-            None => ctx.scalar(&f, x),
+        if let Some(m) = &memo {
+            return m.get(x, 0);
         }
+        if reuse_last {
+            // `==` is false for NaN, so a NaN `x` is never served from here
+            if let Some((_, fx)) = last.get().filter(|&(cx, _): &(f64, f64)| cx == x) {
+                return fx;
+            }
+            let fx: f64 = ctx.scalar(&f, x);
+            last.set(Some((x, fx)));
+            return fx;
+        }
+        ctx.scalar(&f, x)
     };
     let derivative = |d: &Deriv<'py>, i: usize, x: f64| -> f64 {
         match d {

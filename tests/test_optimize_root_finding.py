@@ -87,10 +87,10 @@ class Testbisect:
         # Exact iteration and call counts: 2 calls for the ends, then 1 per iteration
         _, info = rl.bisect(f_quadratic, 0.0, 5.0, args=8, full_output=True)
         assert (info.iterations, info.function_calls) == (42, 44)
-        assert info.root == 2.828427124746895
+        assert info.root == 2.8284271247461903
         _, info = rl.bisect(lambda x: x**20 - 1, 0.0, 1.5, full_output=True)
         assert (info.iterations, info.function_calls) == (40, 42)
-        assert info.root == 1.0000000000004547
+        assert info.root == 1.0
 
     def test_04(self):
         # A midpoint that is an exact root stops at once
@@ -178,6 +178,11 @@ class Testbisect:
         assert root == info.root
         assert info.method == "bisect" and info.flag == "converged"
 
+    def test_13(self):
+        # A bracket wider than f64::MAX: the ends are halved before subtracting
+        _, info = rl.bisect(lambda x: x, -1e308, 1e308, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (0.0, 1, 3)
+
 #-----------------------------------------------------------------------------#
 # ---- BRENTH(f, a, b, args = None, xtol = 2e-12, rtol = 4.0 * EPS, maxiter = 100, full_output = False, disp = True)
 #-----------------------------------------------------------------------------#
@@ -201,7 +206,7 @@ class Testbrenth:
     def test_03(self):
         # Exact iteration and call counts: 2 calls for the ends, then 1 per iteration
         _, info = rl.brenth(f_quadratic, 0.0, 5.0, args=8, full_output=True)
-        assert (info.root, info.iterations, info.function_calls) == (2.8284271247461223, 9, 10)
+        assert (info.root, info.iterations, info.function_calls) == (2.8284271247461903, 9, 10)
         _, info = rl.brenth(lambda x: x**20 - 1, 0.0, 1.5, full_output=True)
         assert (info.root, info.iterations, info.function_calls) == (1.0, 13, 14)
 
@@ -269,7 +274,7 @@ class Testbrenth:
     def test_11(self):
         # A steep, nearly discontinuous function: the bisection safeguard keeps it bracketed
         _, info = rl.brenth(lambda x: math.tanh(50 * (x - 0.77)), -10.0, 10.0, full_output=True)
-        assert info.converged and info.root == pytest.approx(0.77, abs=1e-11)
+        assert info.converged and info.root == pytest.approx(0.77, abs = abs_thresh, rel = rel_thresh)
         root, info = rl.brenth(f_cubic, 0.25, 2.0, full_output=True)
         assert root == info.root and info.method == "brenth" and info.flag == "converged"
 
@@ -296,7 +301,7 @@ class Testbrentq:
     def test_03(self):
         # Exact iteration and call counts: 2 calls for the ends, then 1 per iteration
         _, info = rl.brentq(f_quadratic, 0.0, 5.0, args=8, full_output=True)
-        assert (info.root, info.iterations, info.function_calls) == (2.828427124745935, 9, 10)
+        assert (info.root, info.iterations, info.function_calls) == (2.8284271247461903, 9, 10)
         _, info = rl.brentq(lambda x: x**20 - 1, 0.0, 1.5, full_output=True)
         assert (info.root, info.iterations, info.function_calls) == (1.0, 14, 15)
 
@@ -374,43 +379,43 @@ class Testbrentq:
 class Testnewton:
     def test_01(self):
         # Secant Method
-        assert rl.newton(f_cubic, 1.5) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_cubic, 1.5) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
 
         # Newton-Raphson Method
-        assert rl.newton(f_cubic, 1.5, fprime=f_cubic_prime) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_cubic, 1.5, fprime=f_cubic_prime) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
 
         # Halley's Method
-        assert rl.newton(f_cubic, 1.5, fprime=f_cubic_prime, fprime2=f_cubic_prime2) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_cubic, 1.5, fprime=f_cubic_prime, fprime2=f_cubic_prime2) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
 
     def test_02(self):
         # Secant Method
-        assert rl.newton(f_quadratic, 3.0, args=8) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, args=8) == pytest.approx(math.sqrt(8), abs = abs_thresh, rel = rel_thresh)
 
         # Newton-Raphson Method
-        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, args=8) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, args=8) == pytest.approx(math.sqrt(8), abs = abs_thresh, rel = rel_thresh)
 
         # Halley's Method
-        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, fprime2=f_quadratic_prime2, args=8) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, fprime2=f_quadratic_prime2, args=8) == pytest.approx(math.sqrt(8), abs = abs_thresh, rel = rel_thresh)
 
     def test_03(self):
         # Secant Method
-        assert rl.newton(f_quadratic, 3.0, args=(8.0,)) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, args=(8.0,)) == pytest.approx(math.sqrt(8), abs = abs_thresh, rel = rel_thresh)
 
         # Newton-Raphson Method
-        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, args=(8.0,)) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, args=(8.0,)) == pytest.approx(math.sqrt(8), abs = abs_thresh, rel = rel_thresh)
 
         # Halley's Method
-        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, fprime2=f_quadratic_prime2, args=(8.0,)) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, fprime2=f_quadratic_prime2, args=(8.0,)) == pytest.approx(math.sqrt(8), abs = abs_thresh, rel = rel_thresh)
 
     def test_04(self):
         # Secant Method
-        assert rl.newton(f_quadratic, 3.0, args=[8.0]) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, args=[8.0]) == pytest.approx(math.sqrt(8), abs = abs_thresh, rel = rel_thresh)
 
         # Newton-Raphson Method
-        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, args=[8.0]) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, args=[8.0]) == pytest.approx(math.sqrt(8), abs = abs_thresh, rel = rel_thresh)
 
         # Halley's Method
-        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, fprime2=f_quadratic_prime2, args=[8.0]) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, fprime2=f_quadratic_prime2, args=[8.0]) == pytest.approx(math.sqrt(8), abs = abs_thresh, rel = rel_thresh)
 
     def test_05(self):
         # x^2 + 2x - 8 = 0  →  positive root = 2.0
@@ -418,34 +423,34 @@ class Testnewton:
         expected = (-b + math.sqrt(b**2 + 4 * a)) / 2.0
 
         # Secant Method
-        assert rl.newton(f_two_args, 3.0, args=(a, b)) == pytest.approx(expected, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_two_args, 3.0, args=(a, b)) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
 
         # Newton-Raphson Method
-        assert rl.newton(f_two_args, 3.0, fprime=f_two_args_prime, args=(a, b)) == pytest.approx(expected, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_two_args, 3.0, fprime=f_two_args_prime, args=(a, b)) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
 
         # Halley's Method
-        assert rl.newton(f_two_args, 3.0, fprime=f_two_args_prime, fprime2=f_two_args_prime2, args=(a, b)) == pytest.approx(expected, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_two_args, 3.0, fprime=f_two_args_prime, fprime2=f_two_args_prime2, args=(a, b)) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
 
     def test_06(self):
         a        = 0.5
         expected = math.asin(a)
 
         # Secant Method
-        assert rl.newton(f_trig, 1.0, args=(a,)) == pytest.approx(expected, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_trig, 1.0, args=(a,)) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
 
         # Newton-Raphson Method
-        assert rl.newton(f_trig, 1.0, fprime=f_trig_prime, args=(a,)) == pytest.approx(expected, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_trig, 1.0, fprime=f_trig_prime, args=(a,)) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
 
         # Halley's Method
-        assert rl.newton(f_trig, 1.0, fprime=f_trig_prime, fprime2=f_trig_prime2, args=(a,)) == pytest.approx(expected, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_trig, 1.0, fprime=f_trig_prime, fprime2=f_trig_prime2, args=(a,)) == pytest.approx(expected, abs = abs_thresh, rel = rel_thresh)
 
     def test_07(self):
-        assert rl.newton(f_cubic, 1.5, tol=1e-6, rtol=1e-6) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
-        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, args=(8.0,), tol=1e-6, rtol=1e-6) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_cubic, 1.5, tol=1e-6, rtol=1e-6) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, fprime=f_quadratic_prime, args=(8.0,), tol=1e-6, rtol=1e-6) == pytest.approx(math.sqrt(8), abs = abs_thresh, rel = rel_thresh)
 
     def test_08(self):
-        assert rl.newton(f_cubic, 1.5, x1=2.0) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
-        assert rl.newton(f_quadratic, 3.0, x1=4.0, args=(8.0,)) == pytest.approx(math.sqrt(8), abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_cubic, 1.5, x1=2.0) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.newton(f_quadratic, 3.0, x1=4.0, args=(8.0,)) == pytest.approx(math.sqrt(8), abs = abs_thresh, rel = rel_thresh)
 
     def test_09(self):
         with pytest.raises(RuntimeError):
@@ -463,13 +468,13 @@ class Testnewton:
 
     def test_12(self):
         # Secant Method
-        assert rl.newton(lambda x: x**3 - 1, 1.5) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(lambda x: x**3 - 1, 1.5) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
 
         # Newton-Raphson Method
-        assert rl.newton(lambda x: x**3 - 1, 1.5, fprime=lambda x: 3 * x**2) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(lambda x: x**3 - 1, 1.5, fprime=lambda x: 3 * x**2) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
 
         # Halley's Method
-        assert rl.newton(lambda x: x**3 - 1, 1.5, fprime=lambda x: 3 * x**2, fprime2=lambda x: 6 * x) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(lambda x: x**3 - 1, 1.5, fprime=lambda x: 3 * x**2, fprime2=lambda x: 6 * x) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
 
     def test_13(self):
         # full_output defaults to False — the return stays a bare float
@@ -573,7 +578,7 @@ class Testnewton:
         with pytest.raises(ValueError, match="^x1 and x0 must be different$"):
             rl.newton(f_cubic, 1.5, x1=1.5)
         # x1 only matters to the secant method
-        assert rl.newton(f_cubic, 1.5, fprime=f_cubic_prime, x1=1.5) == pytest.approx(1.0, abs=abs_thresh, rel=rel_thresh)
+        assert rl.newton(f_cubic, 1.5, fprime=f_cubic_prime, x1=1.5) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
         # The same checks apply through root_scalar
         with pytest.raises(ValueError, match="^x1 and x0 must be different$"):
             rl.root_scalar(f_cubic, x0=1.5, x1=1.5)
@@ -581,6 +586,19 @@ class Testnewton:
             rl.root_scalar(f_cubic, x0=1.5, fprime=f_cubic_prime, maxiter=0)
         with pytest.raises(ValueError, match=r"^tol too small \(0 <= 0\)$"):
             rl.root_scalar(f_cubic, x0=1.5, fprime=f_cubic_prime, options={"tol": 0.0})
+
+    def test_23(self):
+        # Secant: f(x1) an exact root stops at once; an infinite f(x1) is not a false root at x0
+        _, info = rl.newton(lambda x: x * (x - 1), 1.0, x1=0.0, full_output=True)
+        assert (info.root, info.iterations, info.function_calls, info.converged) == (0.0, 0, 1, True)
+        _, info = rl.newton(lambda x: math.inf if x == 2.0 else x - 3.0, 1.0, x1=2.0,
+                            full_output=True, disp=False)
+        assert not info.converged
+
+        # Halley takes the plain Newton step where |adj| >= 1 (adj ≈ 5.67 at x0 = -0.5)
+        _, info = rl.newton(lambda x: x**3 - 2, -0.5, fprime=lambda x: 3 * x**2,
+                            fprime2=lambda x: 6 * x, maxiter=1, full_output=True, disp=False)
+        assert info.root == pytest.approx(-0.5 + 2.125 / 0.75, abs = abs_thresh, rel = rel_thresh)
 
 #-----------------------------------------------------------------------------#
 # ---- RIDDER(f, a, b, args = None, xtol = 2e-12, rtol = 4.0 * EPS, maxiter = 100, full_output = False, disp = True)
@@ -605,9 +623,9 @@ class Testridder:
     def test_03(self):
         # Exact iteration and call counts: 2 calls for the ends, then 2 per iteration
         _, info = rl.ridder(f_quadratic, 0.0, 5.0, args=8, full_output=True)
-        assert (info.root, info.iterations, info.function_calls) == (2.828427124745406, 5, 12)
+        assert (info.root, info.iterations, info.function_calls) == (2.8284271247461903, 5, 12)
         _, info = rl.ridder(lambda x: x**20 - 1, 0.0, 1.5, full_output=True)
-        assert (info.root, info.iterations, info.function_calls) == (0.999999999999135, 7, 16)
+        assert (info.root, info.iterations, info.function_calls) == (1.0, 7, 16)
 
     def test_04(self):
         # A midpoint that is an exact root stops before the interpolated point
@@ -654,7 +672,7 @@ class Testridder:
         # Roots far below zero converge: the tolerance is measured on |x|
         _, info = rl.ridder(lambda x: math.sin(x / 1000) - 0.3, -3500.0, -2000.0, full_output=True)
         assert info.converged and info.iterations < 20
-        assert info.root == pytest.approx(-1000 * (math.pi + math.asin(0.3)), rel=1e-14)
+        assert info.root == pytest.approx(-1000 * (math.pi + math.asin(0.3)), abs = abs_thresh, rel = rel_thresh)
 
     def test_10(self):
         # NaN is a ValueError naming the point, at the midpoint or the interpolated point
@@ -677,10 +695,15 @@ class Testridder:
 
     def test_12(self):
         # Huge function values: the radicand overflows to inf, and the run still converges
-        _, info = rl.ridder(lambda x: 1e200 * (x - 0.3), 0.0, 1.0, full_output=True)
-        assert info.converged and info.root == pytest.approx(0.3, abs=1e-11)
+        _, info = rl.ridder(lambda x: 1e200 * (x - 0.3), 0.0, 1.0, xtol=1e-15, full_output=True)
+        assert info.converged and info.root == pytest.approx(0.3, abs = abs_thresh, rel = rel_thresh)
         root, info = rl.ridder(f_cubic, 0.25, 2.0, full_output=True)
         assert root == info.root and info.method == "ridder" and info.flag == "converged"
+
+    def test_13(self):
+        # A bracket wider than f64::MAX: the ends are halved before subtracting
+        _, info = rl.ridder(lambda x: x, -1e308, 1e308, full_output=True)
+        assert (info.root, info.iterations, info.function_calls) == (0.0, 1, 3)
 
 #-----------------------------------------------------------------------------#
 # ---- ROOT_SCALAR(f, args = None, method = None, bracket = None, fprime = None, fprime2 = None, x0 = None, x1 = None, xtol = None, rtol = None, maxiter = None, options = None)
@@ -718,13 +741,13 @@ class Testroot_scalar:
                                       method="secant")) == summary(rl.root_scalar(f_quadratic, args=8, x0=3.0, x1=3.1))
 
     def test_04(self):
-        # Newton with no derivative estimates one by forward differences: 2 calls to f per estimate
+        # Newton with no derivative estimates one by forward differences: 1 extra call to f per estimate
         info = rl.root_scalar(f_trig, args=(0.5,), x0=1.0, method="newton", xtol=1e-14)
         assert info.converged and info.root == pytest.approx(math.asin(0.5), abs = abs_thresh, rel = rel_thresh)
         calls = []
         rl.root_scalar(lambda x: (calls.append(x), x**3 - 1)[1], x0=0.2, method="newton", maxiter=1)
         h = 1.4901161193847656e-08 * 1.0                       # sqrt(eps) * max(1, |x0|)
-        assert calls == [0.2, 0.2, 0.2 + h]
+        assert calls == [0.2, 0.2 + h]
 
     def test_05(self):
         # fprime=True: f returns (f, f'), and one Python call serves both
@@ -738,10 +761,14 @@ class Testroot_scalar:
 
     def test_06(self):
         # fprime2=True: f returns (f, f', f''), fprime comes from f whatever was passed, and halley is chosen
-        info = rl.root_scalar(f_cubic_and_derivs, x0=0.2, fprime=f_cubic_prime, fprime2=True)
+        calls = []
+        def f(x):
+            calls.append(x)
+            return f_cubic_and_derivs(x)
+        info = rl.root_scalar(f, x0=0.2, fprime=f_cubic_prime, fprime2=True)
         assert info.converged and info.method == "halley"
         assert info.root == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
-        assert info.function_calls == info.iterations           # one call per step
+        assert info.function_calls == len(calls) == len(set(calls))   # one call per point
         with pytest.raises(TypeError, match="sequence of at least 3 numbers"):
             rl.root_scalar(lambda x: (x - 1, 1.0), x0=0.2, fprime2=True)
         with pytest.raises(TypeError, match="sequence of at least 2 numbers"):
@@ -815,6 +842,43 @@ class Testroot_scalar:
         assert isinstance(info, rl.RootResults)
         assert info["root"] == info.root == 1.0 and info.converged
 
+    def test_13(self):
+        # Secant from a tiny x0 (was: identical f values, immediate failure)
+        assert rl.newton(lambda x: x - 1, 1e-20) == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+
+        # Halley must not claim convergence where f*f'' overflows
+        _, info = rl.newton(lambda x: math.exp(x) - 2, 460.0, fprime=math.exp, fprime2=math.exp,
+                            full_output=True, disp=False)
+        assert not info.converged
+
+        # ...nor where f'' is infinite: the correction is dropped, and the Newton step is taken
+        _, info = rl.newton(lambda x: x - 1, 0.0, fprime=lambda x: 1.0, fprime2=lambda x: math.inf,
+                            full_output=True, disp=False)
+        assert info.converged and info.root == 1.0
+
+        # NaN stops Newton at once, as a ValueError
+        calls = []
+        with pytest.raises(ValueError, match="is NaN"):
+            rl.newton(lambda x: (calls.append(x), math.nan)[1], 1.0)
+        assert len(calls) == 1                                  # the secant's seeding call
+
+        # Bracketing methods are scale-invariant in f
+        for name in ("brentq", "brenth", "ridder"):
+            ref = getattr(rl, name)(lambda x: x**3 - 2, 0.0, 2.0, full_output=True)[1]
+            for s in (1e-200, 1e200):
+                info = getattr(rl, name)(lambda x: s * (x**3 - 2), 0.0, 2.0, full_output=True)[1]
+                assert (info.root, info.iterations) == (ref.root, ref.iterations)
+
+        # Ridder never evaluates outside a bracket narrower than the tolerance
+        seen = []
+        rl.ridder(lambda x: (seen.append(x), x - (1.0 + 2e-14))[1], 1.0, 1.0 + 1e-13)
+        assert all(1.0 <= x <= 1.0 + 1e-13 for x in seen)
+
+        # root_scalar's Newton-by-forward-difference reports the calls it makes
+        calls = []
+        info = rl.root_scalar(lambda x: (calls.append(x), x**3 - 2)[1], x0=1.0, method="newton")
+        assert info.function_calls == len(calls)
+
 #-----------------------------------------------------------------------------#
 # ---- TOMS748(f, a, b, args = None, k = 1, xtol = 2e-12, rtol = 4.0 * EPS, maxiter = 100, full_output = False, disp = True)
 #-----------------------------------------------------------------------------#
@@ -883,7 +947,7 @@ class Testtoms748:
         # k above 100 is lowered, with a warning
         with pytest.warns(RuntimeWarning, match="above the maximum of 100"):
             root = rl.toms748(f_cubic, 0.25, 2.0, k=150)
-        assert root == pytest.approx(1.0, abs=default_abs_thresh)
+        assert root == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
 
     def test_08(self):
         # Budget exhausted: the midpoint of the final bracket is reported
@@ -931,6 +995,17 @@ class Testtoms748:
         assert (info.root, info.iterations, info.function_calls) == (-3446.2853076051906, 4, 9)
         root, info = rl.toms748(f_cubic, 0.25, 2.0, full_output=True)
         assert root == info.root and info.method == "toms748" and info.flag == "converged"
+
+    def test_13(self):
+        # Inverse cubic steps are used whatever the scale of f
+        ref = rl.toms748(lambda x: x**20 - 1, 0.0, 1.5, full_output=True)[1]
+        for s in (1e-200, 1e200):
+            info = rl.toms748(lambda x: s * (x**20 - 1), 0.0, 1.5, full_output=True)[1]
+            assert (info.iterations, info.function_calls) == (ref.iterations, ref.function_calls)
+
+    def test_14(self):
+        # Ends near f64::MAX: the midpoint does not overflow into f(inf)
+        assert rl.toms748(lambda x: x - 1.5e308, 1e308, 1.7e308) == pytest.approx(1.5e308, abs = abs_thresh, rel = rel_thresh)
 
 #-----------------------------------------------------------------------------#
 # ---- ROOTRESULTS

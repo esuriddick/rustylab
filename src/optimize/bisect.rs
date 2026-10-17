@@ -11,7 +11,7 @@ use crate::optimize::rootfind::{check_maxiter, finish_py};
 //-----------------------------------------------------------------------------#
 use crate::constants::ROOT_RTOL_MIN;
 use crate::optimize::results::{RootMethod, RootResults};
-use crate::optimize::rootfind::{bracket_start, check_tols, BracketStart};
+use crate::optimize::rootfind::{bracket_secant, bracket_start, check_tols, BracketStart};
 
 // RUST
 //-----------------------------------------------------------------------------#
@@ -22,35 +22,48 @@ where
     F: Fn(f64, &Args) -> f64,
 {
     check_tols(xtol, rtol, ROOT_RTOL_MIN)?;
-    let fa: f64 = match bracket_start(&func, a, b, &args, RootMethod::Bisect)? {
-        BracketStart::Search { fa, .. } => fa,
+    let (mut fa, mut fb): (f64, f64) = match bracket_start(&func, a, b, &args, RootMethod::Bisect)? {
+        BracketStart::Search { fa, fb } => (fa, fb),
         BracketStart::Done(result) => return Ok(result),
     };
 
-    // Setup — `xa` is the end where `f` has the sign of `f(a)`, and `dm` the
-    // signed distance from it to the other end. Only the sign of `f(xa)` is
-    // ever needed, and it never changes, so `fa` is not updated as `xa` moves.
-    let mut xa: f64 = a;
-    let mut dm: f64 = b - a;
+    // Setup — `xa` is the end where `f` has the sign of `f(a)`, and `xb` the
+    // other one. Both ends are kept with their values, rather than one end
+    // and a width halved each step, since the final secant step needs `f` at
+    // both.
+    let (mut xa, mut xb): (f64, f64) = (a, b);
     let mut funcalls: usize = 2;
 
     for iters in 1..=maxiter {
-        // Halve the bracket and evaluate at its midpoint
-        dm *= 0.5;
-        let xm: f64 = xa + dm;
+        // Evaluate at the midpoint of the bracket: correctly rounded, and
+        // finite however wide the bracket
+        let xm: f64 = xa.midpoint(xb);
         let fm: f64 = func(xm, &args); funcalls += 1;
         if fm.is_nan() {
             return Ok(RootResults::value_error(xm, iters, funcalls, RootMethod::Bisect));
         }
+        if fm == 0.0 {
+            return Ok(RootResults::success(xm, iters, funcalls, RootMethod::Bisect));
+        }
+
+        // Half the width of the bracket being split, which is the width of
+        // the half kept. The ends are halved before subtracting, so a bracket
+        // wider than `f64::MAX` does not overflow.
+        let dm: f64 = 0.5 * xb - 0.5 * xa;
 
         // Keep the half where the sign changes
         if fm.is_sign_negative() == fa.is_sign_negative() {
-            xa = xm;
+            xa = xm; fa = fm;
+        } else {
+            xb = xm; fb = fm;
         }
 
-        // Result assessment
-        if fm == 0.0 || dm.abs() < xtol + rtol * xm.abs() {
-            return Ok(RootResults::success(xm, iters, funcalls, RootMethod::Bisect));
+        // Result assessment — the secant point of the final bracket rather
+        // than its end: the same guarantee, no extra call, and for a smooth
+        // `f` accurate well past the tolerance.
+        if dm.abs() < xtol + rtol * xm.abs() {
+            let root: f64 = bracket_secant(xa, xb, fa, fb);
+            return Ok(RootResults::success(root, iters, funcalls, RootMethod::Bisect));
         }
     }
 
@@ -69,7 +82,10 @@ where
 /// the midpoint and keeps the half across which the sign still changes, so
 /// the bracket halves every step and, for a continuous `f`, always contains a
 /// root. It stops when half the bracket width falls below
-/// `xtol + rtol * |x|`, or when `f` is exactly zero at the midpoint.
+/// `xtol + rtol * |x|`, or when `f` is exactly zero at the midpoint. On a
+/// tolerance stop it returns the secant point between the two ends of the
+/// final bracket: no extra evaluation, the same guarantee, and for a smooth
+/// `f` a root accurate well beyond the tolerance.
 ///
 /// Convergence is linear — about one bit per iteration — but guaranteed:
 /// slow, but it cannot be led astray by the shape of `f`.
