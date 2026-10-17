@@ -133,8 +133,20 @@ where
         }
     }
 
-    // Budget spent: report the latest estimate.
-    Ok(RootResults::failure(xcur, maxiter, funcalls, method))
+    // Budget spent. An exact zero from the last step is a root all the same;
+    // otherwise report the secant point of the bracket reached, the best
+    // estimate it holds, at no extra call. That bracket pairs `xcur` with
+    // `xpre` if the last step crossed the root and with `xblk` if not, as the
+    // next iteration would have set it up (with no iterations, `[b, a]`).
+    if fcur == 0.0 {
+        return Ok(RootResults::success(xcur, maxiter, funcalls, method));
+    }
+    let (xoth, foth): (f64, f64) = if fcur.is_sign_negative() != fpre.is_sign_negative() {
+        (xpre, fpre)
+    } else {
+        (xblk, fblk)
+    };
+    Ok(RootResults::failure(bracket_secant(xcur, xoth, fcur, foth), maxiter, funcalls, method))
 }
 
 pub fn brentq_full<F, Args>(
@@ -175,8 +187,14 @@ where
 /// or when `f` is exactly zero at the current estimate. On a tolerance stop it
 /// returns the secant point between the two ends of the final bracket: no
 /// extra evaluation, the same guarantee, and for a smooth `f` a root accurate
-/// well beyond the tolerance. Of the bracketing methods, this is the usual
-/// first choice.
+/// well beyond the tolerance. If `maxiter` runs out first, the secant point of
+/// the bracket reached is reported, the best estimate it holds. Of the
+/// bracketing methods, this is the usual first choice.
+///
+/// Near a repeated root (`(x - 1)**3`, say) the fast steps converge only
+/// linearly and from one side, so the bracket does not close and the default
+/// `maxiter` can run out before the tolerance is met. `toms748`, `ridder` and
+/// `bisect` keep shrinking the bracket, and converge there.
 ///
 /// ## Arguments
 /// * `f` — The function whose root is sought: `f(x, *args) -> float`.
@@ -283,7 +301,13 @@ pub fn brentq_py<'py>(
 /// or when `f` is exactly zero at the current estimate. On a tolerance stop it
 /// returns the secant point between the two ends of the final bracket: no
 /// extra evaluation, the same guarantee, and for a smooth `f` a root accurate
-/// well beyond the tolerance.
+/// well beyond the tolerance. If `maxiter` runs out first, the secant point of
+/// the bracket reached is reported, the best estimate it holds.
+///
+/// Near a repeated root (`(x - 1)**3`, say) the fast steps converge only
+/// linearly and from one side, so the bracket does not close and the default
+/// `maxiter` can run out before the tolerance is met. `toms748`, `ridder` and
+/// `bisect` keep shrinking the bracket, and converge there.
 ///
 /// ## Arguments
 /// * `f` — The function whose root is sought: `f(x, *args) -> float`.

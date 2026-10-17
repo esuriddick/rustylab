@@ -127,14 +127,14 @@ class Testbisect:
             rl.bisect(f_cubic, 0.0, 2.0, maxiter=2.5)
 
     def test_08(self):
-        # Budget exhausted: the end on the side of f(a) is reported
+        # Budget exhausted: the secant point of the final bracket is reported
         _, info = rl.bisect(f_cubic, 0.25, 2.0, maxiter=3, full_output=True, disp=False)
-        assert (info.root, info.iterations, info.function_calls) == (0.90625, 3, 5)
+        assert (info.root, info.iterations, info.function_calls) == (0.9885649166928638, 3, 5)
         assert not info.converged and info.flag == "convergence error"
         _, info = rl.bisect(f_cubic, 2.0, 0.25, maxiter=3, full_output=True, disp=False)
-        assert info.root == 1.125
+        assert info.root == 0.9885649166928638
         _, info = rl.bisect(f_cubic, 0.25, 2.0, maxiter=0, full_output=True, disp=False)
-        assert (info.root, info.iterations, info.function_calls) == (0.25, 0, 2)
+        assert (info.root, info.iterations, info.function_calls) == (0.4657534246575342, 0, 2)
         with pytest.raises(RuntimeError):
             rl.bisect(f_cubic, 0.25, 2.0, maxiter=3)
         with pytest.raises(RuntimeError):
@@ -234,14 +234,14 @@ class Testbrenth:
             rl.brenth(f_cubic, 0.0, 2.0, maxiter=-1)
 
     def test_07(self):
-        # Budget exhausted: the latest estimate is reported
+        # Budget exhausted: the secant point of the bracket reached is reported
         _, info = rl.brenth(f_cubic, 0.25, 2.0, maxiter=1, full_output=True, disp=False)
-        assert (info.root, info.iterations, info.function_calls) == (0.4657534246575342, 1, 3)
+        assert (info.root, info.iterations, info.function_calls) == (0.640363026680274, 1, 3)
         assert not info.converged and info.flag == "convergence error"
         _, info = rl.brenth(f_cubic, 0.25, 2.0, maxiter=3, full_output=True, disp=False)
-        assert (info.root, info.iterations, info.function_calls) == (0.8547262276045859, 3, 5)
+        assert (info.root, info.iterations, info.function_calls) == (0.9683878951068879, 3, 5)
         _, info = rl.brenth(f_cubic, 0.25, 2.0, maxiter=0, full_output=True, disp=False)
-        assert (info.root, info.iterations, info.function_calls) == (2.0, 0, 2)
+        assert (info.root, info.iterations, info.function_calls) == (0.4657534246575342, 0, 2)
         with pytest.raises(RuntimeError):
             rl.brenth(f_cubic, 0.25, 2.0, maxiter=3)
 
@@ -329,14 +329,14 @@ class Testbrentq:
             rl.brentq(f_cubic, 0.0, 2.0, maxiter=-1)
 
     def test_07(self):
-        # Budget exhausted: the latest estimate is reported
+        # Budget exhausted: the secant point of the bracket reached is reported
         _, info = rl.brentq(f_cubic, 0.25, 2.0, maxiter=1, full_output=True, disp=False)
-        assert (info.root, info.iterations, info.function_calls) == (0.4657534246575342, 1, 3)
+        assert (info.root, info.iterations, info.function_calls) == (0.640363026680274, 1, 3)
         assert not info.converged and info.flag == "convergence error"
         _, info = rl.brentq(f_cubic, 0.25, 2.0, maxiter=3, full_output=True, disp=False)
-        assert (info.root, info.iterations, info.function_calls) == (0.8547262276045859, 3, 5)
+        assert (info.root, info.iterations, info.function_calls) == (0.9683878951068879, 3, 5)
         _, info = rl.brentq(f_cubic, 0.25, 2.0, maxiter=0, full_output=True, disp=False)
-        assert (info.root, info.iterations, info.function_calls) == (2.0, 0, 2)
+        assert (info.root, info.iterations, info.function_calls) == (0.4657534246575342, 0, 2)
         with pytest.raises(RuntimeError):
             rl.brentq(f_cubic, 0.25, 2.0, maxiter=3)
 
@@ -656,15 +656,15 @@ class Testridder:
             rl.ridder(f_cubic, 0.0, 2.0, maxiter=-1)
 
     def test_08(self):
-        # Budget exhausted: the last interpolated point is reported
+        # Budget exhausted: the secant point of the bracket reached is reported
         _, info = rl.ridder(f_cubic, 0.25, 2.0, maxiter=1, full_output=True, disp=False)
-        assert (info.root, info.iterations, info.function_calls) == (0.9855301677622422, 1, 4)
+        assert (info.root, info.iterations, info.function_calls) == (0.9983183647018973, 1, 4)
         assert not info.converged and info.flag == "convergence error"
         _, info = rl.ridder(f_cubic, 0.25, 2.0, maxiter=2, full_output=True, disp=False)
-        assert (info.root, info.iterations, info.function_calls) == (0.9999834041056873, 2, 6)
-        # With no iterations at all there is no iterate, so the run reports a
+        assert (info.root, info.iterations, info.function_calls) == (0.9999991156923743, 2, 6)
+        # With no iterations, the secant point of the starting bracket
         _, info = rl.ridder(f_cubic, 0.25, 2.0, maxiter=0, full_output=True, disp=False)
-        assert (info.root, info.iterations, info.function_calls) == (0.25, 0, 2)
+        assert (info.root, info.iterations, info.function_calls) == (0.4657534246575342, 0, 2)
         with pytest.raises(RuntimeError):
             rl.ridder(f_cubic, 0.25, 2.0, maxiter=2)
 

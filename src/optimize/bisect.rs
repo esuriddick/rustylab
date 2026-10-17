@@ -67,8 +67,10 @@ where
         }
     }
 
-    // Budget spent: report the end of the bracket on the side of `f(a)`.
-    Ok(RootResults::failure(xa, maxiter, funcalls, RootMethod::Bisect))
+    // Budget spent: report the secant point of the bracket reached, the best
+    // estimate it holds — no extra call, and inside the bracket like either
+    // end.
+    Ok(RootResults::failure(bracket_secant(xa, xb, fa, fb), maxiter, funcalls, RootMethod::Bisect))
 }
 
 // PYTHON
@@ -85,7 +87,9 @@ where
 /// `xtol + rtol * |x|`, or when `f` is exactly zero at the midpoint. On a
 /// tolerance stop it returns the secant point between the two ends of the
 /// final bracket: no extra evaluation, the same guarantee, and for a smooth
-/// `f` a root accurate well beyond the tolerance.
+/// `f` a root accurate well beyond the tolerance. If `maxiter` runs out
+/// first, the secant point of the bracket reached is reported, the best
+/// estimate it holds.
 ///
 /// Convergence is linear — about one bit per iteration — but guaranteed:
 /// slow, but it cannot be led astray by the shape of `f`.

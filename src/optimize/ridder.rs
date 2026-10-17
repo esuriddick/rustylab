@@ -34,10 +34,9 @@ where
     };
 
     // Setup — before the first iterate exists, the tolerance is measured at
-    // the end nearer zero. `xn` is what a run with no iterations reports.
+    // the end nearer zero.
     let (mut xa, mut xb): (f64, f64) = (a, b);
     let mut tol: f64 = xtol + rtol * a.abs().min(b.abs());
-    let mut xn: f64 = a;
     let mut funcalls: usize = 2;
 
     for iters in 1..=maxiter {
@@ -67,11 +66,18 @@ where
         } else {
             sign(fb - fa) * dm * (fm / fm.hypot(fa.abs().sqrt() * fb.abs().sqrt()))
         };
-        xn = xm - sign(dn) * dn.abs().min((dm.abs() - 0.5 * tol).max(0.0));
-        let f_n: f64 = func(xn, &args); funcalls += 1;
-        if f_n.is_nan() {
-            return Ok(RootResults::value_error(xn, iters, funcalls, RootMethod::Ridder));
-        }
+        let xn: f64 = xm - sign(dn) * dn.abs().min((dm.abs() - 0.5 * tol).max(0.0));
+        // `xn` lands on `xm` itself when the step is capped to zero or is below
+        // half an ulp of `xm`: `f` is already known there.
+        let f_n: f64 = if xn == xm {
+            fm
+        } else {
+            let f_n: f64 = func(xn, &args); funcalls += 1;
+            if f_n.is_nan() {
+                return Ok(RootResults::value_error(xn, iters, funcalls, RootMethod::Ridder));
+            }
+            f_n
+        };
 
         // Keep the tightest pair of points across which the sign changes:
         // `xm` and `xn` if they straddle the root, otherwise `xn` and
@@ -101,8 +107,9 @@ where
         }
     }
 
-    // Budget spent: report the last iterate.
-    Ok(RootResults::failure(xn, maxiter, funcalls, RootMethod::Ridder))
+    // Budget spent: report the secant point of the bracket reached, the best
+    // estimate it holds — no extra call, and inside the bracket like `xn`.
+    Ok(RootResults::failure(bracket_secant(xa, xb, fa, fb), maxiter, funcalls, RootMethod::Ridder))
 }
 
 // PYTHON
@@ -119,13 +126,15 @@ where
 /// the closest pair of points across which the sign still changes, so a root
 /// is never lost.
 ///
-/// Each iteration costs two evaluations and roughly doubles the number of
-/// correct digits, which makes it far faster than bisection on smooth
-/// functions while keeping its guarantee. It stops when the bracket is
-/// narrower than `xtol + rtol * |x|`, or when `f` is exactly zero at a
-/// point it evaluates. On a tolerance stop it returns the secant point between
-/// the two ends of the final bracket: no extra evaluation, the same guarantee,
-/// and for a smooth `f` a root accurate well beyond the tolerance.
+/// Each iteration costs at most two evaluations and roughly doubles the
+/// number of correct digits, which makes it far faster than bisection on
+/// smooth functions while keeping its guarantee. It stops when the bracket
+/// is narrower than `xtol + rtol * |x|`, or when `f` is exactly zero at a
+/// point it evaluates. On a tolerance stop it returns the secant point
+/// between the two ends of the final bracket: no extra evaluation, the same
+/// guarantee, and for a smooth `f` a root accurate well beyond the
+/// tolerance. If `maxiter` runs out first, the secant point of the bracket
+/// reached is reported, the best estimate it holds.
 ///
 /// ## Arguments
 /// * `f` — The function whose root is sought: `f(x, *args) -> float`.

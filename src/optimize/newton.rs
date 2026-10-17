@@ -9,6 +9,22 @@ use crate::optimize::rootfind::{finish_py, fmt_g};
 
 // RUST
 //-----------------------------------------------------------------------------#
+/// How far the point a step lands on may still be from the root, as a
+/// multiple of the step. Near a simple root the steps shrink quadratically
+/// and the step itself bounds the error: `1`. Near a repeated root they
+/// shrink linearly, by a ratio `ρ` (about `(m - 1)/m` for Newton at a root of
+/// multiplicity `m`), and `ρ/(1 - ρ)` steps' worth of error is still to go:
+/// twice the step for a triple root. Read off two consecutive steps in the
+/// same direction, the shape linear convergence takes; never below `1`, so
+/// the stopping test can only get stricter.
+fn remaining_error_factor(step: f64, prev_step: f64) -> f64 {
+    if prev_step == 0.0 || step.is_sign_negative() != prev_step.is_sign_negative() {
+        return 1.0;
+    }
+    let ratio: f64 = step.abs() / prev_step.abs();
+    if ratio < 1.0 { (ratio / (1.0 - ratio)).max(1.0) } else { 1.0 }
+}
+
 pub fn newton_full<F, FP, FPP, Args>(
     func: F, x0: f64, fprime: Option<FP>, args: Args,
     tol: f64, maxiter: usize, fprime2: Option<FPP>,
@@ -26,6 +42,7 @@ where
     // 1. Halley's method
     if let (Some(fp), Some(fpp)) = (&fprime, &fprime2) {
         let mut iters: usize = 0usize;
+        let mut prev_delta: f64 = 0.0;
         loop {
             // Iterations Check — `iters` has not been spent yet, so the budget
             // that was actually consumed is `maxiter`.
@@ -67,12 +84,14 @@ where
                 return RootResults::failure(x, iters, funcalls, RootMethod::Halley);
             }
 
-            // Result assessment
-            if delta.abs() < tol + rtol * x.abs() {
+            // Result assessment — on the error the step leaves behind, which
+            // near a repeated root is a multiple of the step itself
+            if delta.abs() * remaining_error_factor(delta, prev_delta) < tol + rtol * x.abs() {
                 return RootResults::success(x - delta, iters, funcalls, RootMethod::Halley);
             }
 
             // Carry state to the next iteration
+            prev_delta = delta;
             x -= delta;
         }
     }
@@ -80,6 +99,7 @@ where
     // 2. Newton–Raphson
     if let Some(fp) = &fprime {
         let mut iters: usize = 0usize;
+        let mut prev_delta: f64 = 0.0;
         loop {
             // Iterations Check
             iters += 1;
@@ -108,12 +128,14 @@ where
                 return RootResults::failure(x, iters, funcalls, RootMethod::Newton);
             }
 
-            // Result assessment
-            if delta.abs() < tol + rtol * x.abs() {
+            // Result assessment — on the error the step leaves behind, which
+            // near a repeated root is a multiple of the step itself
+            if delta.abs() * remaining_error_factor(delta, prev_delta) < tol + rtol * x.abs() {
                 return RootResults::success(x - delta, iters, funcalls, RootMethod::Newton);
             }
 
             // Carry state to the next iteration
+            prev_delta = delta;
             x -= delta;
         }
     }
@@ -141,6 +163,7 @@ where
         return RootResults::failure(x, 0, funcalls, RootMethod::Secant);
     }
     let mut iters: usize = 0usize;
+    let mut prev_step: f64 = 0.0;
     loop {
         // Iterations Check
         iters += 1;
@@ -161,12 +184,15 @@ where
         }
 
         // Result assessment — the ratio of `f` values is formed first, so the
-        // step neither overflows for huge `f` nor underflows for tiny `f`
+        // step neither overflows for huge `f` nor underflows for tiny `f`. The
+        // test is on the error the step leaves behind, which near a repeated
+        // root is a multiple of the step itself.
         let x_new: f64 = x - (x - x_prev) * (f_x / denom);
         if !x_new.is_finite() {
             return RootResults::failure(x, iters, funcalls, RootMethod::Secant);
         }
-        if (x_new - x).abs() < tol + rtol * x.abs() {
+        let step: f64 = x_new - x;
+        if step.abs() * remaining_error_factor(step, prev_step) < tol + rtol * x.abs() {
             return RootResults::success(x_new, iters, funcalls, RootMethod::Secant);
         }
 
@@ -174,6 +200,7 @@ where
         x_prev = x;
         f_prev = f_x;
         x = x_new;
+        prev_step = step;
     }
 }
 
@@ -206,6 +233,15 @@ pub fn check_inputs(tol: f64, maxiter: i64, x0: f64, x1: Option<f64>, secant: bo
 /// - If `fprime` and `fprime2` are both provided: **Halley's method**.
 /// - If only `fprime` is provided: **Newton-Raphson**.
 /// - If neither is provided: **Secant method**.
+///
+/// The run stops once the step, scaled by an estimate of the error still to
+/// go, is below `tol + rtol * |x|`. Near a simple root that estimate is the
+/// step itself; near a repeated root, where convergence slows to linear, it
+/// is a multiple of the step read off the last two, so the root returned is
+/// within the tolerance rather than a few times outside it. That holds while
+/// `f` is computed accurately near the root: where rounding noise dominates
+/// it (`x**3 - 3*x**2 + 3*x - 1` around `1`, say), the steps carry no
+/// information and a run can report convergence far outside the tolerance.
 ///  
 /// ## Arguments
 /// * `func` — The function whose root is sought: `f(x, *args) -> f64`.
