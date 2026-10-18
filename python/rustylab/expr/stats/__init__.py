@@ -1,4 +1,4 @@
-from . import bernoulli, beta, binom, cauchy, chi2, expon, f, gamma, norm, poisson, randint, t, uniform
+from . import bernoulli, beta, binom, cauchy, chi2, descriptive, expon, f, gamma, norm, poisson, randint, t, uniform
 from ._ttest_1samp import ttest_1samp
 
 __all__ = [
@@ -7,6 +7,7 @@ __all__ = [
     "binom",
     "cauchy",
     "chi2",
+    "descriptive",
     "expon",
     "f",
     "gamma",

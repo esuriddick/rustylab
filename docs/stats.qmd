@@ -1,5 +1,9 @@
 # Module stats
 
+## Descriptive Statistics
+
+{{< include ./_generated/stats/descriptive.qmd >}}
+
 ## Discrete Distributions
 
 {{< include ./_generated/stats/bernoulli.qmd >}}

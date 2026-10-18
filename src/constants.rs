@@ -21,8 +21,8 @@ pub const FSUM_BATCH_MIN_ROWS: usize = 1 << 10;
 /// Tune it with the benchmark, since the break-even point depends on the machine.
 pub const FSUM_BUCKET_MIN_ROWS: usize = 1 << 10;
 
-// `lazy_reduce` in `ttest_1samp` relies on its batch floor keeping every slice on the
-// bucketed path.
+// `lazy_reduce` in `stats::descriptive::moments` relies on its batch floor keeping every
+// slice on the bucketed path.
 const _: () = assert!(FSUM_BATCH_MIN_ROWS >= FSUM_BUCKET_MIN_ROWS);
 
 /// Largest dense `n×n` matrix `crate::optimize` will allocate for one inverse

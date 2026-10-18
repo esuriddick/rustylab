@@ -8,6 +8,9 @@ use pyo3::types::PyDict;
 // ---- MODULE STATS - FUNCTIONS
 //-----------------------------------------------------------------------------#
 
+// DESCRIPTIVE STATISTICS
+pub mod descriptive;
+
 // HYPOTHESIS TESTING
 pub mod ttest_1samp;
 
@@ -32,6 +35,14 @@ pub mod uniform;
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();
     let sys = py.import("sys")?;
+
+    // DESCRIPTIVE STATISTICS
+    // Submodule: descriptive
+    let descriptive_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "descriptive")?; // Create submodule
+    descriptive::register_py(&descriptive_mod)?; // Register functions in the submodule
+    m.add_submodule(&descriptive_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.stats.descriptive", &descriptive_mod)?; // Register as importable module name (2/2)
 
     // HYPOTHESIS TESTING
     m.add_function(wrap_pyfunction!(ttest_1samp::ttest_1samp_py, m)?)?;

@@ -262,6 +262,22 @@ impl FsumState {
         Ok((hi, lo))
     }
 
+    /// The partials themselves, whose exact sum is the running total - `None` once that total
+    /// is not a finite number (a NaN, an infinity, or an overflow). For a caller that has to
+    /// combine two exact totals before either is rounded, as `stats::descriptive::moments`
+    /// does to form n·M2.
+    pub fn exact_partials(&self) -> Option<&[f64]> {
+        let finite: bool = !(self.nan || self.pos_inf || self.neg_inf || self.overflow)
+            && self.partials.iter().all(|p: &f64| p.is_finite());
+        finite.then_some(self.partials.as_slice())
+    }
+
+    /// Records that a piece of the total could not be written as finite doubles, as
+    /// `ExpBuckets::drain_into` does for a bucket total: `finish` then reports an overflow.
+    pub fn mark_overflow(&mut self) {
+        self.overflow = true;
+    }
+
     pub fn reset(&mut self) {
         self.partials.clear();
         self.pos_inf = false;

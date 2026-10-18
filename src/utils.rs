@@ -1120,6 +1120,24 @@ pub fn dd_div(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
     dd_add(head, (q3, 0.0))
 }
 
+#[inline(always)]
+pub fn dd_sqrt(a: (f64, f64)) -> (f64, f64) {
+    // One Newton step on the f64 root, with the residual a − s² taken exactly: enough for the
+    // full double-double mantissa. Where that residual would not be exact - a non-finite,
+    // non-positive or subnormal a.0, or an s² that overflows - the f64 root is returned as is
+    let s: f64 = a.0.sqrt();
+    if !(a.0 >= f64::MIN_POSITIVE && a.0 < f64::INFINITY) {
+        return (s, 0.0);
+    }
+    let (p, e): (f64, f64) = two_prod(s, s);
+    if !p.is_finite() {
+        return (s, 0.0);
+    }
+    // a.0 − p is exact (Sterbenz: p is within an ulp of a.0)
+    let r: f64 = ((a.0 - p) - e + a.1) / (2.0 * s);
+    quick_two_sum(s, r)
+}
+
 pub fn frexp(x: f64) -> (f64, i32) {
     // Splits a finite x > 0 into (m, e) with m ∈ [0.5, 1) and x = m·2^e
     let bits: u64 = x.to_bits();

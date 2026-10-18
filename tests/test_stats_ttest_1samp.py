@@ -7,6 +7,7 @@ from rustylab import expr, stats as rl
 import math
 import numpy as np
 from fractions import Fraction
+from decimal import Decimal, localcontext
 from scipy import stats as sc
 
 #-----------------------------------------------------------------------------#
@@ -27,6 +28,18 @@ def exact_t(vals, popmean):
     mean = sum(fr) / n
     var = sum((x - mean) ** 2 for x in fr) / (n - 1)
     return float(mean - Fraction(popmean)) / math.sqrt(float(var) / n)
+
+def exact_t_rounded(vals, popmean):
+    """The t-statistic rounded once, to the nearest double: `exact_t` rounds the mean and the
+    variance on the way, so it can sit an ulp or two away from it."""
+    d = [Fraction(v) - Fraction(popmean) for v in vals]
+    n = len(d)
+    s = sum(d)
+    t2 = s * s * (n - 1) / (n * sum(x * x for x in d) - s * s)
+    with localcontext() as ctx:
+        ctx.prec = 60
+        t = (Decimal(t2.numerator) / Decimal(t2.denominator)).sqrt()
+    return math.copysign(float(t), s)
 
 def row(res, i = 0, ci = False):
     """One row of a result frame, in the order SciPy's result object reports."""
@@ -431,3 +444,29 @@ class TestTtest1samp:
             a = [float(v) for v in rng.normal(1.0, 3.0, 200)]
             got = rl.ttest_1samp(pl.Series(a), popmean)["statistic"][0]
             assert got == pytest.approx(exact_t(a, popmean), abs=abs_thresh, rel=rel_thresh)
+
+    def test_20(self):
+        # The statistic is the nearest double to the exact t, and integers beyond 2^53 are
+        # tested as themselves rather than as their nearest doubles
+        rng = np.random.RandomState(53)
+        for _ in range(500):
+            a = [float(v) for v in rng.uniform(0.0, 10.0, 9)]
+            popmean = float(rng.uniform(0.0, 10.0))
+            assert rl.ttest_1samp(a, popmean)["statistic"][0] == exact_t_rounded(a, popmean)
+        big = [2**53 + 1, 2**53 + 3, 2**53 + 4]
+        want = exact_t_rounded(big, 2**53)
+        for a in (big, pl.Series(big, dtype = pl.Int64), pl.Series(big, dtype = pl.UInt64)):
+            assert rl.ttest_1samp(a, 2**53)["statistic"][0] == want
+
+    def test_21(self):
+        # A near-constant sample far from popmean: the shift's rounding error dl is wide enough
+        # that dl² needs its own error term, or n·M2 cancels to a wrong or zero spread
+        rng = np.random.RandomState(59)
+        for _ in range(200):
+            base = float(rng.uniform(0.5, 2.0))
+            n = int(rng.choice([3, 5, 50, 2000]))
+            a = [base + int(k) * math.ulp(base) for k in rng.randint(-2, 3, n)]
+            if len(set(a)) < 2:
+                continue
+            popmean = -float(rng.uniform(0.5, 1.0)) * 1e9
+            assert rl.ttest_1samp(a, popmean)["statistic"][0] == exact_t_rounded(a, popmean)

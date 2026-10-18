@@ -2,7 +2,7 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyIterator, PyList};
+use pyo3::types::{PyDict, PyList};
 use pyo3_polars::{PyDataFrame, PySeries};
 use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
@@ -13,11 +13,11 @@ use crate::pyerr::{PMFError, PMFResult};
 use core::f64::{INFINITY, NAN, NEG_INFINITY};
 use polars::prelude::*;
 use serde::Deserialize;
-use rayon::prelude::*;
-use crate::constants::{FSUM_BATCH_VALUES, FSUM_BATCH_MIN_ROWS, FSUM_BUCKET_MIN_ROWS};
-use crate::misc::fsum::{fsum_grain, ExpBuckets, FsumState};
+use crate::stats::descriptive::moments::{
+    reduce, sample_from, series_moments, Moments, NanPolicy, Order, Sample,
+};
 use crate::stats::t::{cdf, isf, ppf, sf};
-use crate::utils::{polars_value_err, BroadcastIn, in_pool, two_sum, two_prod, dd_div, dd_mul, dd_sub};
+use crate::utils::{polars_value_err, BroadcastIn, in_pool, dd_div, dd_mul, dd_sqrt, two_prod};
 
 //-----------------------------------------------------------------------------#
 // ---- ONE-SAMPLE T-TEST
@@ -55,367 +55,6 @@ impl Alternative {
     }
 }
 
-/// Parameter 'nan_policy' -> What to do with a missing observation.
-/// 
-/// `Propagate` refuses to guess and returns an all-NaN result; `Omit` drops the missing
-/// values and tests whatever is left; `Raise` treats them as a caller error and fails.
-/// 
-/// Polars has two spellings of "missing": a `null` and a float `NaN`. Both are treated
-/// identically here, and both are governed by this policy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NanPolicy {
-    Propagate,
-    Omit,
-    Raise,
-}
-
-impl NanPolicy {
-    /// Turns the Python string into the enum, and rejects anything else with a message
-    /// naming the three spellings that are accepted.
-    /// 
-    /// Named 'from_name' rather than 'from_str' so that it cannot be confused with, or
-    /// shadowed by, 'std::str::FromStr::from_str'.
-    pub fn from_name(s: &str) -> PMFResult<Self> {
-        match s {
-            "propagate" => Ok(NanPolicy::Propagate)
-            ,"omit" => Ok(NanPolicy::Omit)
-            ,"raise" => Ok(NanPolicy::Raise)
-            ,other => Err(PMFError::value(format!(
-                "Parameter 'nan_policy' must be one of 'propagate', 'omit' or 'raise', got '{other}'."
-            ))),
-        }
-    }
-}
-
-/// Everything one column contributes to a test: exact shifted power sums, how many
-/// observations were missing, and whether every kept observation was the same value.
-/// 
-/// These few numbers are all the test itself needs, which is why the counting pass and
-/// the arithmetic pass can be separated: this is the boundary between them.
-///
-/// The sums are taken about `popmean` and accumulated exactly: a long slice through
-/// `ExpBuckets`, whose totals are then handed to `FsumState`, and a short one straight into
-/// `FsumState`. The value is the correctly-rounded exact total whatever order the input
-/// arrived in. That is what makes the result reproducible: it cannot depend on how many
-/// threads ran, how Polars split the scan, or which morsel landed first.
-#[derive(Debug, Clone, Copy)]
-pub struct ColumnStats {
-    pub n: u64,
-
-    /// Σ(x − popmean), the exact total as a (hi, lo) pair.
-    pub s1: (f64, f64),
-
-    /// Σ(x − popmean)², the exact total as a (hi, lo) pair.
-    pub s2: (f64, f64),
-
-    pub missing: u64,
-
-    /// `Some(v)` when every kept observation was the same finite value `v`, so the sample
-    /// variance is exactly zero. Decided from the min and max, never from the cancelled sums.
-    pub uniform: Option<f64>,
-}
-
-/// The same numbers while they are still being collected: the resumable form of
-/// `ColumnStats`, so a LazyFrame can be folded one morsel at a time.
-#[derive(Debug, Clone)]
-struct ColumnAcc {
-    n: u64,
-    missing: u64,
-    s1: FsumState,
-    s2: FsumState,
-    /// Smallest and largest kept value. Min and max merge exactly, whatever the split.
-    lo: f64,
-    hi: f64,
-}
-
-impl Default for ColumnAcc {
-    fn default() -> Self {
-        Self {
-            n: 0,
-            missing: 0,
-            s1: FsumState::default(),
-            s2: FsumState::default(),
-            lo: INFINITY,
-            hi: NEG_INFINITY,
-        }
-    }
-}
-
-/// Folds v − shift straight into the two accumulators. Used for short slices and the
-/// multi-chunk fallback; longer slices go through `push_shifted_exp`.
-///
-/// No per-element rounding: d is kept as an exact (hi, lo) pair and d² is expanded exactly,
-/// so s1 and s2 hold the true Σd and Σd². Zero limbs are skipped (exact). Non-finite pieces
-/// fall back to the plain form so the ±inf flags keep their meaning.
-#[inline(always)]
-fn push_shifted(s1: &mut FsumState, s2: &mut FsumState, v: f64, shift: f64) {
-    let (dh, dl): (f64, f64) = two_sum(v, -shift);
-    if !dh.is_finite() {
-        s1.update(dh);
-        s2.update(dh * dh);
-        return;
-    }
-    s1.update(dh);
-    if dl != 0.0 { s1.update(dl); }
-
-    let (ph, pl): (f64, f64) = two_prod(dh, dh);
-    if !ph.is_finite() {
-        s2.update(ph);
-        return;
-    }
-    s2.update(ph);
-    if pl != 0.0 { s2.update(pl); }
-    if dl != 0.0 {
-        let (ch, cl): (f64, f64) = two_prod(2.0 * dh, dl);
-        s2.update(ch);
-        if cl != 0.0 { s2.update(cl); }
-        s2.update(dl * dl);
-    }
-}
-
-/// `push_shifted` with the finite pieces sent to exponent buckets instead of straight into
-/// the accumulators: the same exact Σd and Σd², without the per-piece distillation loop.
-/// Non-finite pieces still go to `FsumState::update`, so the ±inf flags keep their meaning.
-/// The caller must drain `b1` into `s1` and `b2` into `s2`.
-#[inline(always)]
-fn push_shifted_exp(
-    s1: &mut FsumState,
-    s2: &mut FsumState,
-    b1: &mut ExpBuckets,
-    b2: &mut ExpBuckets,
-    v: f64,
-    shift: f64,
-) {
-    let (dh, dl): (f64, f64) = two_sum(v, -shift);
-    if !dh.is_finite() {
-        s1.update(dh);
-        s2.update(dh * dh);
-        return;
-    }
-    // dh is finite, so dl is too. A zero adds nothing to a bucket, so no skip is needed.
-    b1.add(dh);
-    b1.add(dl);
-
-    let (ph, pl): (f64, f64) = two_prod(dh, dh);
-    if !ph.is_finite() {
-        s2.update(ph);
-        return;
-    }
-    b2.add(ph);
-    b2.add(pl);
-    // Cross term and dl², only when the shift was inexact. |dh| < 1.4e154 here, so 2·dh
-    // stays finite.
-    if dl != 0.0 {
-        let (ch, cl): (f64, f64) = two_prod(2.0 * dh, dl);
-        b2.add(ch);
-        b2.add(cl);
-        b2.add(dl * dl);
-    }
-}
-
-/// Arrow's validity bitmap for one slice: bit `off + i` of `bytes` is set when row `i` holds a
-/// value and clear when it is null (least-significant bit first). Plain bytes plus an offset,
-/// so it is `Copy + Send + Sync` and can be re-based per rayon chunk without touching the bitmap.
-#[derive(Clone, Copy)]
-struct Validity<'a> {
-    bytes: &'a [u8],
-    off: usize,
-}
-
-impl Validity<'_> {
-    #[inline(always)]
-    fn is_set(self, i: usize) -> bool {
-        let bit: usize = self.off + i;
-        (self.bytes[bit >> 3] >> (bit & 7)) & 1 == 1
-    }
-
-    /// The same bitmap, seen from row `start` onwards.
-    #[inline(always)]
-    fn at(self, start: usize) -> Self {
-        Validity { bytes: self.bytes, off: self.off + start }
-    }
-}
-
-impl ColumnAcc {
-    /// Row bookkeeping shared by both loops: skips a null (already counted from
-    /// `null_count()`), counts a NaN as missing, and otherwise counts the row and widens the
-    /// min/max. Returns true when the value should be folded.
-    #[inline(always)]
-    fn admit(&mut self, valid: Option<Validity<'_>>, i: usize, v: f64) -> bool {
-        if let Some(m) = valid {
-            if !m.is_set(i) {
-                return false;
-            }
-        }
-        if v.is_nan() {
-            self.missing += 1;
-            return false;
-        }
-        self.n += 1;
-        self.lo = self.lo.min(v);
-        self.hi = self.hi.max(v);
-        true
-    }
-
-    /// Folds one slice into this accumulator, skipping the rows `valid` marks as null. This is
-    /// the whole per-row loop, written once. `#[inline(always)]` so each caller below gets its
-    /// own copy, compiled with that caller's target features.
-    #[inline(always)]
-    fn fold_slice_generic(&mut self, vals: &[f64], valid: Option<Validity<'_>>, shift: f64) {
-        // Short slice: the bucket tables cost more to set up than they save.
-        if vals.len() < FSUM_BUCKET_MIN_ROWS {
-            for (i, &v) in vals.iter().enumerate() {
-                if self.admit(valid, i, v) {
-                    push_shifted(&mut self.s1, &mut self.s2, v, shift);
-                }
-            }
-            return;
-        }
-
-        let mut b1: ExpBuckets = ExpBuckets::new();
-        let mut b2: ExpBuckets = ExpBuckets::new();
-        for (i, &v) in vals.iter().enumerate() {
-            if self.admit(valid, i, v) {
-                push_shifted_exp(&mut self.s1, &mut self.s2, &mut b1, &mut b2, v, shift);
-            }
-        }
-        b1.drain_into(&mut self.s1);
-        b2.drain_into(&mut self.s2);
-    }
-
-    /// The same loop, compiled with FMA so `two_prod`'s `mul_add` becomes an inline `vfmadd`
-    /// instead of a call into libm's `fma`. Exact either way, so the results are bit-identical.
-    ///
-    /// # Safety
-    /// The CPU must support AVX2 and FMA.
-    #[cfg(target_arch = "x86_64")]
-    #[target_feature(enable = "avx2,fma")]
-    unsafe fn fold_slice_fma(&mut self, vals: &[f64], valid: Option<Validity<'_>>, shift: f64) {
-        self.fold_slice_generic(vals, valid, shift)
-    }
-
-    /// Picks the fastest build of the loop this CPU can run. Detection is cached by std,
-    /// so each call costs about one atomic load.
-    #[inline]
-    fn fold_slice(&mut self, vals: &[f64], valid: Option<Validity<'_>>, shift: f64) {
-        #[cfg(target_arch = "x86_64")]
-        if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
-            // SAFETY: both features were detected on this CPU just above.
-            unsafe { self.fold_slice_fma(vals, valid, shift) };
-            return;
-        }
-        self.fold_slice_generic(vals, valid, shift)
-    }
-
-    /// Absorbs another chunk's totals. Every piece merges exactly: counts add, min and max
-    /// combine, and `FsumState::merge` never rounds.
-    fn absorb(&mut self, other: &ColumnAcc) {
-        self.n += other.n;
-        self.missing += other.missing;
-        self.lo = self.lo.min(other.lo);
-        self.hi = self.hi.max(other.hi);
-        self.s1.merge(&other.s1);
-        self.s2.merge(&other.s2);
-    }
-
-    /// Adds one column - or one streamed batch of one column - into the running totals,
-    /// subtracting `shift` from every value first. Rejects a non-numeric column, counts
-    /// nulls and NaNs as missing, and splits across threads once the column is long
-    /// enough to pay for it.
-    ///
-    /// A NaN must never reach `FsumState` or `ExpBuckets`. In `FsumState` it latches the
-    /// accumulator, and `extend` stops pulling from the iterator on it, which would silently
-    /// truncate the sum; in `ExpBuckets` its exponent bits would be read as a finite value.
-    /// NaNs are counted as missing here and never folded.
-    fn fold(&mut self, s: &Series, shift: f64) -> PolarsResult<()> {
-        if !s.dtype().is_primitive_numeric() {
-            polars_bail!(
-                InvalidOperation:
-                "ttest_1samp expected a numeric column, got '{}' of dtype {}", s.name(), s.dtype()
-            );
-        }
-
-        let ca: Float64Chunked = <f64 as BroadcastIn>::to_ca(s)?;
-        let nulls: usize = ca.null_count();
-        self.missing += nulls as u64;
-
-        // `to_ca` rechunks, so there is one array. Its values form one contiguous slice
-        // whether or not it holds nulls, and the validity bitmap marks the real slots. A short
-        // column folds straight into `self`. A long one splits: rayon may schedule it any way
-        // it likes, because an exact merge cannot be changed by the partition. The grain is
-        // `fsum`'s, so a huge column queues a bounded number of accumulators.
-        if ca.chunks().len() == 1 {
-            let arr = ca.downcast_iter().next().expect("one chunk after rechunk");
-            let vals: &[f64] = arr.values();
-            let valid: Option<Validity<'_>> = if nulls == 0 {
-                None
-            } else {
-                arr.validity().map(|bm| {
-                    let (bytes, off, _len): (&[u8], usize, usize) = bm.as_slice();
-                    Validity { bytes, off }
-                })
-            };
-
-            let grain: usize = fsum_grain(vals.len());
-            if vals.len() <= grain {
-                self.fold_slice(vals, valid, shift);
-                return Ok(());
-            }
-            let parts: Vec<ColumnAcc> = vals
-                .par_chunks(grain)
-                .enumerate()
-                .map(|(c, chunk): (usize, &[f64])| {
-                    let mut part: ColumnAcc = ColumnAcc::default();
-                    part.fold_slice(chunk, valid.map(|m: Validity<'_>| m.at(c * grain)), shift);
-                    part
-                })
-                .collect();
-            for part in &parts {
-                self.absorb(part);
-            }
-            return Ok(());
-        }
-
-        // Unreachable after `to_ca`'s rechunk. Kept so that an input with several chunks is
-        // still folded in full rather than truncated.
-        for v in ca.iter().flatten() {
-            if v.is_nan() {
-                self.missing += 1;
-                continue;
-            }
-            self.n += 1;
-            self.lo = self.lo.min(v);
-            self.hi = self.hi.max(v);
-            push_shifted(&mut self.s1, &mut self.s2, v, shift);
-        }
-        Ok(())
-    }
-
-    /// Closes the accumulator and rounds the two exact sums to a (hi, lo) pair.
-    /// A sum that overflowed is an error here, not a silently infinite
-    /// statistic later.
-    fn finish(&self) -> PolarsResult<ColumnStats> {
-        let to_polars = |e: PMFError| polars_err!(ComputeError: "{}", e);
-        Ok(ColumnStats {
-            n: self.n,
-            s1: self.s1.finish_pair().map_err(to_polars)?,
-            s2: self.s2.finish_pair().map_err(to_polars)?,
-            missing: self.missing,
-            // The finite guard keeps an all-infinity column on its documented NaN path.
-            uniform: (self.n > 0 && self.lo == self.hi && self.lo.is_finite()).then_some(self.lo),
-        })
-    }
-}
-
-/// Fold-and-finish in one call, for a column that arrives whole. The eager path and the
-/// expression plugins both enter the accumulator through here, so neither can drift from
-/// the streamed path.
-fn series_sums(s: &Series, shift: f64) -> PolarsResult<ColumnStats> {
-    let mut acc: ColumnAcc = ColumnAcc::default();
-    acc.fold(s, shift)?;
-    acc.finish()
-}
-
 /// The outcome of one test. `ci_lower`/`ci_upper` are NaN when no confidence level was
 /// asked for; the caller decides whether to surface the columns at all.
 #[derive(Debug, Clone, Copy)]
@@ -439,14 +78,15 @@ impl TTestOutcome {
 /// Turns one column's aggregate into a test result: the t statistic, its p-value, the
 /// degrees of freedom and - when asked for - the confidence interval.
 ///
-/// This is the whole test. Everything above it only counts and adds up; nothing here
-/// touches Python, Polars or threads, which is what makes it directly testable and what
-/// lets the eager form and the expression form share one definition of the answer.
+/// This is the whole test. The moments engine (`stats::descriptive::moments`) only counts
+/// and adds up; nothing here touches Python, Polars or threads, which is what makes it
+/// directly testable and what lets the eager form and the expression form share one
+/// definition of the answer.
 ///
 /// `df` is NaN when the policy is `propagate` and something was missing, but it is still
 /// `n - 1` when the data merely contained an infinity.
 pub fn ttest_from_stats(
-    stats: &ColumnStats,
+    stats: &Moments,
     popmean: f64,
     confidence_level: Option<f64>,
     alternative: Alternative,
@@ -494,38 +134,43 @@ pub fn ttest_from_stats(
     // subtraction of two large nearly-equal numbers.
     let diff: f64 = stats.s1.0 / n + stats.s1.1 / n;
 
-    // M2 = Σd² − (Σd)²/n. Both totals are exact pairs of error-free-transformed inputs, so
-    // taking the difference in double-double resolves the cancellation to ~eps·(1 + eps·t²/df):
-    // full precision until |t| nears 1e8 (in f64 the error was eps·(1 + t²/df)).
-    // The quotient is taken before the product so the correction only overflows where the
-    // true value does. Non-finite totals keep the plain f64 spelling and its NaN/inf
-    // semantics. `raw < 0.0` is false for NaN, so clamping does not turn an
-    // infinity-poisoned sum into a spurious zero variance.
-    let raw: f64 = if stats.s1.0.is_finite() && stats.s2.0.is_finite() {
-        let corr: (f64, f64) = dd_mul(dd_div(stats.s1, (n, 0.0)), stats.s1);
-        if corr.0.is_finite() {
-            let r: (f64, f64) = dd_sub(stats.s2, corr);
-            r.0 + r.1
-        } else {
-            stats.s2.0 - corr.0
-        }
-    } else {
-        stats.s2.0 - stats.s1.0 * stats.s1.0 / n
-    };
+    // M2 is formed exactly by the shared engine and rounded once; see `Moments::m2`.
+    let m2: f64 = stats.m2();
     // Trust the min/max only while the shift itself stayed finite: if v − popmean
     // overflowed, the statistic is NaN and the interval has to follow it.
     let uniform: Option<f64> = stats.uniform.filter(|_| diff.is_finite());
-    let m2: f64 = if uniform.is_some() || raw < 0.0 { 0.0 } else { raw };
 
-    // A constant sample's mean is that value exactly; popmean + Σd/n can be an ulp off it.
-    let mean: f64 = uniform.unwrap_or(popmean + diff);
-    let sem:  f64 = (m2 / df / n).sqrt();
+    // A constant sample's mean is that value exactly; otherwise popmean + Σd/n is added in
+    // double-double, so the mean is rounded once rather than once for Σd/n and again here.
+    let mean: f64 = match uniform {
+        Some(v) => v,
+        None => stats.mean(),
+    };
+
+    // With the exact n·M2, both sem² = n·M2 / (df·n²) and t = Σd·√(df / n·M2) are taken in
+    // double-double and rounded once each: t no longer inherits the roundings of the
+    // variance, two divisions, the root and Σd/n (up to ~3 ulps, amplified by ~t² in a tail
+    // p-value). Anything degenerate - a constant sample, a zero or subnormal n·M2, a quotient
+    // out of range - keeps the f64 spelling below and its NaN/inf semantics.
+    let exact: Option<(f64, f64)> = stats.nm2
+        .filter(|&(h, _): &(f64, f64)| {
+            uniform.is_none() && diff.is_finite() && h >= f64::MIN_POSITIVE
+        })
+        .map(|nm2: (f64, f64)| {
+            let sem: (f64, f64) = dd_sqrt(dd_div(nm2, dd_mul(two_prod(df, n), (n, 0.0))));
+            let t: (f64, f64) = dd_mul(stats.s1, dd_sqrt(dd_div((df, 0.0), nm2)));
+            (sem.0 + sem.1, t.0 + t.1)
+        })
+        .filter(|&(sem, t): &(f64, f64)| sem.is_finite() && sem > 0.0 && t.is_finite());
+    let sem: f64 = exact.map_or_else(|| (m2 / df / n).sqrt(), |(sem, _): (f64, f64)| sem);
 
     // `sem` is non-finite when the data held an infinity, which makes the variance NaN.
     // `sem` is exactly zero when every observation was identical: the test degenerates
     // to "is the mean the popmean", which is +/-inf if it is not and NaN if it is.
     let statistic: f64 = if !(sem.is_finite()) || !(diff.is_finite()) {
         NAN
+    } else if let Some((_, t)) = exact {
+        t
     } else if sem > 0.0 {
         diff / sem
     } else if diff == 0.0 {
@@ -593,172 +238,6 @@ pub fn ttest_from_stats(
 
     // Output(s)
     return Ok(result);
-}
-
-/// The sample, resolved to something that can be reduced once `popmean` is known.
-///
-/// Two phases are needed now that the shift is `popmean`: the column count has to be read
-/// first so the parameter can broadcast, and only then can the data be folded.
-enum Sample {
-    /// A list, an iterable or a `pl.Series` - already one materialised column.
-    Column(Series),
-
-    /// A `pl.DataFrame` - k columns already in memory, folded one per thread.
-    Frame(DataFrame),
-
-    /// Still unevaluated. Held unbound so `Sample` needs no lifetime parameter.
-    Lazy(Py<PyAny>),
-}
-
-/// Works out which of the accepted inputs `a` actually is, and returns the column names
-/// together with a handle the second phase can fold.
-///
-/// Phase one: the column names, and a handle to fold later. Takes no `Python` token -
-/// every operation here goes through `a`, which already carries one.
-fn sample_from(a: &Bound<'_, PyAny>) -> PyResult<(Vec<PlSmallStr>, Sample)> {
-    let frame_names = |df: &DataFrame| -> Vec<PlSmallStr> {
-        df.columns().iter().map(|c: &Column| c.as_materialized_series().name().clone()).collect()
-    };
-
-    // The probe order is `misc::fsum`'s: a bare list must not pay for two failed frame
-    // probes, each of which raises and discards an `AttributeError`.
-    if let Ok(list) = a.cast::<PyList>() {
-        let s: Series = iter_to_series(list.iter().map(Ok))?;
-        return Ok((vec![PlSmallStr::from_static("a")], Sample::Column(s)));
-    }
-
-    if let Ok(s) = a.extract::<PySeries>() {
-        let name: PlSmallStr = if s.0.name().is_empty() {
-            PlSmallStr::from_static("a")
-        } else {
-            s.0.name().clone()
-        };
-        return Ok((vec![name], Sample::Column(s.0)));
-    }
-
-    if let Ok(df) = a.extract::<PyDataFrame>() {
-        return Ok((frame_names(&df.0), Sample::Frame(df.0)));
-    }
-
-    if a.hasattr("_ldf")? {
-        // Names and dtypes from a zero-row collect: a predicate can filter every row away
-        // and the result must still be one row per column, and a wrong dtype has to raise
-        // before any data is read.
-        let head: DataFrame = a
-            .call_method1("limit", (0,))?
-            .call_method0("collect")?
-            .extract::<PyDataFrame>()?
-            .0;
-        for c in head.columns() {
-            let s: &Series = c.as_materialized_series();
-            if !s.dtype().is_primitive_numeric() {
-                return Err(PMFError::value(format!(
-                    "ttest_1samp expected a numeric column, got '{}' of dtype {}",
-                    s.name(), s.dtype()
-                )).into());
-            }
-        }
-        return Ok((frame_names(&head), Sample::Lazy(a.clone().unbind())));
-    }
-
-    let s: Series = iter_to_series(PyIterator::from_object(a)?)?;
-    Ok((vec![PlSmallStr::from_static("a")], Sample::Column(s)))
-}
-
-/// Phase two: fold, one shift per column. Sends each `Sample` variant down its own route -
-/// a single column straight through, a frame column-per-thread, a LazyFrame batch by
-/// batch - and releases the GIL for all three.
-fn reduce(py: Python<'_>, sample: &Sample, shifts: &[f64]) -> PyResult<Vec<ColumnStats>> {
-    match sample {
-        Sample::Column(s) => Ok(vec![
-            py.detach(|| in_pool(|| series_sums(s, shifts[0]))).map_err(polars_value_err)?
-        ]),
-        Sample::Frame(df) => py
-            .detach(|| -> PolarsResult<Vec<ColumnStats>> {
-                in_pool(|| {
-                    df.columns()
-                        .par_iter()
-                        .zip(shifts.par_iter())
-                        .map(|(c, &shift)| series_sums(c.as_materialized_series(), shift))
-                        .collect()
-                })
-            })
-            .map_err(polars_value_err),
-        Sample::Lazy(obj) => lazy_reduce(py, obj.bind(py), shifts),
-    }
-}
-
-/// Folds a LazyFrame one morsel at a time, so the data is never materialised.
-///
-/// Pulls streaming batches out of the query and folds each into the per-column
-/// accumulators, so peak memory is one batch rather than the whole result. A batch holds
-/// about `FSUM_BATCH_VALUES` values across all columns, and never fewer than
-/// `FSUM_BATCH_MIN_ROWS` rows, so a frame wider than that many columns gets more.
-///
-/// `maintain_order` stays on. The *value* does not depend on it - exact sums are
-/// order-independent - but whether an overflow is reported can: bucket totals are formed
-/// per batch and per chunk, so it depends on which rows land together. Row order keeps
-/// even that reproducible.
-fn lazy_reduce(
-    py: Python<'_>,
-    lf: &Bound<'_, PyAny>,
-    shifts: &[f64],
-) -> PyResult<Vec<ColumnStats>> {
-    let mut accs: Vec<ColumnAcc> = vec![ColumnAcc::default(); shifts.len()];
-
-    let fold_frame = |accs: &mut Vec<ColumnAcc>, df: DataFrame| -> PyResult<()> {
-        py.detach(|| -> PolarsResult<()> {
-            in_pool(|| {
-                accs.par_iter_mut()
-                    .zip(df.columns().par_iter())
-                    .zip(shifts.par_iter())
-                    .try_for_each(|((acc, c), &shift)| {
-                        acc.fold(c.as_materialized_series(), shift)
-                    })
-            })
-        })
-        .map_err(polars_value_err)
-    };
-
-    if lf.hasattr("collect_batches")? {
-        // Sized in values, not rows: `collect_batches` buffers `chunk_size` rows of every
-        // column before handing a batch over, so a fixed row count would hold
-        // width x 8 MiB at once. The floor keeps each slice on the bucketed path and
-        // bounds the batch count.
-        let rows: usize = (FSUM_BATCH_VALUES / shifts.len().max(1)).max(FSUM_BATCH_MIN_ROWS);
-        let kwargs: Bound<'_, PyDict> = PyDict::new(py);
-        kwargs.set_item("engine", "streaming")?;
-        kwargs.set_item("maintain_order", true)?;
-        kwargs.set_item("chunk_size", rows)?;
-        let batches: Bound<'_, PyAny> = lf.call_method("collect_batches", (), Some(&kwargs))?;
-        for batch in PyIterator::from_object(&batches)? {
-            fold_frame(&mut accs, batch?.extract::<PyDataFrame>()?.0)?;
-        }
-    } else {
-        // If collect_batches is unavailable in the installed version of polars, then
-        // return an error instead of attempting to fully materialise the LazyFrame
-        return Err(PMFError::runtime(
-            "ttest_1samp needs LazyFrame.collect_batches to reduce a query without \
-             materialising it; this polars build does not provide it."
-        ).into());
-    }
-
-    accs.iter().map(|a| a.finish().map_err(polars_value_err)).collect()
-}
-
-/// Builds a one-column Series out of a Python iterable, so that a list reduces through
-/// exactly the same kernel a `pl.Series` does and the two cannot disagree.
-fn iter_to_series<'py>(
-    items: impl Iterator<Item = PyResult<Bound<'py, PyAny>>>,
-) -> PyResult<Series> {
-    let mut vals: Vec<Option<f64>> = Vec::new();
-    for item in items {
-        let obj: Bound<'_, PyAny> = item?;
-        // `None` is a missing observation, exactly like a Polars null.
-        vals.push(if obj.is_none() { None } else { Some(obj.extract::<f64>()?) });
-    }
-    Ok(Float64Chunked::from_iter_options(PlSmallStr::from_static("a"), vals.into_iter())
-        .into_series())
 }
 
 /// Flattens a `pl.Series` parameter into values, a null becoming NaN so that the finite
@@ -954,7 +433,11 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// * A one-sided alternative gives a one-sided interval: `'greater'` returns
 ///   `(lower, inf)` and `'less'` returns `(-inf, upper)`.
 /// * The two sums are taken about `popmean` and accumulated exactly, so the reported
-///   statistic does not depend on how many threads ran or how the scan was split.
+///   statistic does not depend on how many threads ran or how the scan was split. The
+///   statistic, the standard error and the mean are then each rounded once, from those
+///   exact sums: the statistic is the nearest double to the true `t`.
+/// * `Int64` and `UInt64` columns, and lists of Python integers, are tested as the integers
+///   themselves rather than their nearest doubles, so values beyond `2**53` lose nothing.
 /// 
 /// A test can degenerate, and each way degenerates differently:
 ///
@@ -1007,7 +490,7 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// >>> rl.ttest_1samp(b, 5.0)["statistic"][0]
 /// nan
 /// >>> rl.ttest_1samp(b, 5.0, nan_policy = "omit")["statistic"][0]
-/// 1.6590301240125065
+/// 1.6590301240125067
 /// 
 /// >>> lf = pl.LazyFrame({"height": a, "weight": [x * 2.0 for x in a]})
 /// >>> res = rl.ttest_1samp(lf, [5.0, 11.0])
@@ -1092,7 +575,7 @@ pub fn ttest_1samp_py(
     let alt: Alternative = Alternative::from_name(alternative)?;
     let pol: NanPolicy = NanPolicy::from_name(nan_policy)?;
 
-    let (names, sample): (Vec<PlSmallStr>, Sample) = sample_from(a)?;
+    let (names, sample): (Vec<PlSmallStr>, Sample) = sample_from(a, "ttest_1samp")?;
     let k: usize = names.len();
 
     let popmeans: Vec<f64> =
@@ -1115,7 +598,13 @@ pub fn ttest_1samp_py(
         )?),
     };
 
-    let stats: Vec<ColumnStats> = reduce(py, &sample, &popmeans)?;
+    // An overflowing sum keeps the error this function has always raised: a ValueError.
+    let stats: Vec<Moments> = reduce(py, &sample, &popmeans, Order::Second, "ttest_1samp")?
+        .into_iter()
+        .map(|r: PMFResult<Moments>| {
+            r.map_err(|e: PMFError| polars_value_err(polars_err!(ComputeError: "{}", e)))
+        })
+        .collect::<PyResult<Vec<Moments>>>()?;
 
     // A parameter error - a non-finite popmean, a confidence level outside [0; 1], or a
     // `raise` policy meeting missing data - is the caller's mistake, not one column's bad
@@ -1215,7 +704,8 @@ fn ttest_1samp_expr_outcome(
         return Ok(TTestOutcome::nan());
     }
 
-    let stats: ColumnStats = in_pool(|| series_sums(&inputs[0], popmean))?;
+    let stats: Moments = in_pool(|| series_moments(&inputs[0], popmean, Order::Second, "ttest_1samp"))?
+        .map_err(|e: PMFError| polars_err!(ComputeError: "{}", e))?;
 
     // The one place this module departs from "a bad parameter reports NaN": `raise` is
     // an explicit request to fail, so it fails the query.

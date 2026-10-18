@@ -126,6 +126,12 @@ _SPECIAL_ORDER = (
 
 FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
     Fragment(
+        slug="stats/descriptive",
+        item_level="###",
+        items=tuple(Item(f"rustylab.stats.descriptive.{fn}", "src/stats/descriptive/reductions.rs")
+                    for fn in ("len", "sum", "mean", "var", "std")),
+    ),
+    Fragment(
         slug="stats/ttest_1samp",
         item_level="###",
         items=(Item("rustylab.stats.ttest_1samp", "src/stats/ttest_1samp.rs"),),
@@ -212,6 +218,7 @@ PAGES: tuple[Page, ...] = (
         "stats",
         "# Module stats",
         (
+            Section("## Descriptive Statistics", ("stats/descriptive",)),
             Section("## Discrete Distributions", DISCRETE_SLUGS),
             Section("## Continuous Distributions", CONTINUOUS_SLUGS),
             Section("## Hypothesis Testing", ("stats/ttest_1samp",)),
@@ -260,6 +267,7 @@ timing-dependent repr, a platform-dependent last digit.
 
 INDEX_GROUPS = {
     "stats": (
+        ("Descriptive Statistics", ("stats/descriptive",)),
         ("Discrete Distributions", DISCRETE_SLUGS),
         ("Continuous Distributions", CONTINUOUS_SLUGS),
         ("Hypothesis Testing", ("stats/ttest_1samp",)),
