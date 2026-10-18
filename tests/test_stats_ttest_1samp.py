@@ -470,3 +470,26 @@ class TestTtest1samp:
                 continue
             popmean = -float(rng.uniform(0.5, 1.0)) * 1e9
             assert rl.ttest_1samp(a, popmean)["statistic"][0] == exact_t_rounded(a, popmean)
+
+    def test_22(self):
+        # The mean - the centre of the interval, so both bounds at level 0 - is the nearest
+        # double to the exact mean even when it sits near zero far from popmean, where adding
+        # popmean back onto Σ(x − popmean)/n would cancel to a few correct digits
+        a = [6.322527182400628e-11, -0.0007938885751128173, 2.778269378523681e-08,
+             -0.08051388480105333, -8.744220500533537e-13, 2.3801918634710773e-06]
+        want = float(sum(map(Fraction, a)) / len(a))
+        res = rl.ttest_1samp(a, 1e25, confidence_level = 0.0)
+        assert res["ci_lower"][0] == res["ci_upper"][0] == want
+        assert rl.ttest_1samp(pl.LazyFrame({"x": a}), 1e25, confidence_level = 0.0)["ci_lower"][0] == want
+        out = (pl.DataFrame({"x": a})
+                 .select(r = expr.stats.ttest_1samp("x", 1e25, 0.0))
+                 .unnest("r"))
+        assert out["ci_lower"][0] == want
+
+        rng = np.random.RandomState(61)
+        for _ in range(300):
+            n = int(rng.randint(2, 10))
+            popmean = 10.0 ** int(rng.randint(8, 31))
+            a = [float(rng.uniform(-1.0, 1.0)) * 10.0 ** int(rng.randint(-12, 1)) for _ in range(n)]
+            want = float(sum(map(Fraction, a)) / n)
+            assert rl.ttest_1samp(a, popmean, confidence_level = 0.0)["ci_lower"][0] == want

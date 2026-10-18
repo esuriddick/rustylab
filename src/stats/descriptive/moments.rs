@@ -2,7 +2,7 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyFloat, PyInt, PyIterator, PyList};
+use pyo3::types::{PyDict, PyIterator, PyList};
 use pyo3_polars::{PyDataFrame, PySeries};
 use crate::pyerr::{PMFError, PMFResult};
 
@@ -15,7 +15,7 @@ use rayon::prelude::*;
 use crate::constants::{FSUM_BATCH_VALUES, FSUM_BATCH_MIN_ROWS, FSUM_BUCKET_MIN_ROWS};
 use crate::misc::fsum::{fsum_grain, fsum_int_into, ExpBuckets, FsumState, IntHalves};
 use crate::utils::{
-    polars_value_err, BroadcastIn, in_pool, two_sum, two_prod, dd_add, dd_div, dd_mul, dd_sub, dd_sqrt,
+    number_pair, polars_value_err, ArrowFrames, BroadcastIn, in_pool, Obs, Validity, two_sum, two_prod, dd_add, dd_div, dd_mul, dd_sub, dd_sqrt,
 };
 
 //-----------------------------------------------------------------------------#
@@ -94,6 +94,12 @@ pub struct Moments {
     /// Σ(x − shift)², the exact total as a (hi, lo) pair. Zero below `Order::Second`.
     pub s2: (f64, f64),
 
+    /// Σx itself, when `shift` is not zero: Σ(x − shift) + n·shift formed exactly on the
+    /// partials of `s1` and rounded once to a (hi, lo) pair. `None` with a zero shift (`s1` is
+    /// already Σx), when `s1` is not finite, or when n·shift or the total leaves the range of
+    /// `f64`; `sum` and `mean` then fall back to adding the shift back in double-double.
+    pub sx: Option<(f64, f64)>,
+
     /// n·M2 = n·Σd² − (Σd)², formed exactly from the two sums' partials and rounded once to a
     /// (hi, lo) pair. `None` below `Order::Second`, and whenever a sum is not finite or a
     /// product leaves the range of `f64`; `m2` and `var` then fall back to `s1` and `s2`.
@@ -104,6 +110,7 @@ pub struct Moments {
 
     /// `Some(v)` when every kept observation was the same finite value `v`, so the sample
     /// variance is exactly zero. Decided from the min and max, never from the cancelled sums.
+    /// Always `None` for an integer column folded under `Order::First`; see `fold_int`.
     pub uniform: Option<f64>,
 
     /// The value subtracted from every observation before it was folded.
@@ -118,6 +125,9 @@ impl Moments {
         debug_assert!(self.order >= Order::First);
         if self.shift == 0.0 {
             return self.s1.0;
+        }
+        if let Some(sx) = self.sx {
+            return sx.0;
         }
         let back: (f64, f64) = two_prod(self.n as f64, self.shift);
         if !(back.0.is_finite() && self.s1.0.is_finite()) {
@@ -142,6 +152,10 @@ impl Moments {
         let n: f64 = self.n as f64;
         if !self.s1.0.is_finite() {
             return self.shift + self.s1.0 / n;
+        }
+        if let Some(sx) = self.sx {
+            let m: (f64, f64) = dd_div(sx, (n, 0.0));
+            return m.0 + m.1;
         }
         let m: (f64, f64) = dd_add((self.shift, 0.0), dd_div(self.s1, (n, 0.0)));
         m.0 + m.1
@@ -266,88 +280,12 @@ impl MomentsAcc {
     }
 }
 
-/// One observation as an exact pair of doubles, x = h + l with h the nearest double to x.
-/// A float is its own h. An integer beyond 2^53 also carries the l that a cast to f64 would
-/// round away - |l| <= 2^10 for a 64-bit integer, more for a wider Python int - which is what
-/// lets an Int64 column of nanosecond timestamps reduce exactly instead of on a 256-wide grid.
-trait Obs: Copy + Send + Sync {
-    fn split(self) -> (f64, f64);
-}
-
-impl Obs for f64 {
+/// An item of a Python list already split into its pair (`Sample::Pairs`). A missing one is
+/// stored as (NaN, 0), so that `admit` counts it exactly as it counts a null.
+impl Obs for (f64, f64) {
     #[inline(always)]
     fn split(self) -> (f64, f64) {
-        (self, 0.0)
-    }
-}
-
-impl Obs for i64 {
-    #[inline(always)]
-    fn split(self) -> (f64, f64) {
-        let h: f64 = self as f64;
-        // |self − h| <= 2^10, so l is exact. `h as i64` is exact too, except when h rounded up
-        // to 2^63, one past `i64::MAX`. Plain 64-bit casts: an `i128` one is a library call.
-        let l: i64 = if h < 9_223_372_036_854_775_808.0 {
-            self - h as i64
-        } else {
-            (self - i64::MAX) - 1
-        };
-        (h, l as f64)
-    }
-}
-
-impl Obs for u64 {
-    #[inline(always)]
-    fn split(self) -> (f64, f64) {
-        let h: f64 = self as f64;
-        // As for `i64`, with 2^64 the one value of h past `u64::MAX`. The difference is within
-        // ±2^10, so the wrapping subtraction read as an `i64` is exact.
-        let l: i64 = if h < 18_446_744_073_709_551_616.0 {
-            self.wrapping_sub(h as u64) as i64
-        } else {
-            self.wrapping_sub(u64::MAX) as i64 - 1
-        };
-        (h, l as f64)
-    }
-}
-
-impl Obs for i128 {
-    #[inline(always)]
-    fn split(self) -> (f64, f64) {
-        let h: f64 = self as f64;
-        // As for `i64`, with 2^127 the one value of h past `i128::MAX`. The difference is an
-        // integer below 2^75: exact as an f64 while |self| < 2^106, and rounded once beyond,
-        // as for a Python int that wide (see `number_pair`).
-        let l: i128 = if h < 170_141_183_460_469_231_731_687_303_715_884_105_728.0 {
-            self - h as i128
-        } else {
-            (self - i128::MAX) - 1
-        };
-        (h, l as f64)
-    }
-}
-
-impl Obs for u128 {
-    #[inline(always)]
-    fn split(self) -> (f64, f64) {
-        let h: f64 = self as f64;
-        // As for `u64`, with 2^128 the one value of h past `u128::MAX`; exact while
-        // self < 2^106, as for `i128`.
-        let l: i128 = if h < 340_282_366_920_938_463_463_374_607_431_768_211_456.0 {
-            self.wrapping_sub(h as u128) as i128
-        } else {
-            self.wrapping_sub(u128::MAX) as i128 - 1
-        };
-        (h, l as f64)
-    }
-}
-
-/// An item of a Python list already split into its pair (`Sample::Pairs`). `None` is a missing
-/// observation, read as a NaN so that `admit` counts it exactly as it counts a null.
-impl Obs for Option<(f64, f64)> {
-    #[inline(always)]
-    fn split(self) -> (f64, f64) {
-        self.unwrap_or((NAN, 0.0))
+        self
     }
 }
 
@@ -570,64 +508,47 @@ fn exact_nm2(s1: &FsumState, s2: &FsumState, n: u64) -> Option<(f64, f64)> {
     Some(if nm2.0 < 0.0 { (0.0, 0.0) } else { nm2 })
 }
 
-/// The smallest and largest kept value of an integer column, `None` when every row is null.
-/// One pass, split like `misc::fsum`'s integer sum: min and max are exact and order-free, so
-/// chunks and rayon tasks combine in any order.
-fn int_min_max<T>(ca: &ChunkedArray<T>) -> Option<(T::Native, T::Native)>
-where
-    T: PolarsNumericType,
-    T::Native: Ord,
-{
-    type Span<X> = Option<(X, X)>;
-    let merge = |a: Span<T::Native>, b: Span<T::Native>| -> Span<T::Native> {
-        match (a, b) {
-            (Some((l1, h1)), Some((l2, h2))) => Some((l1.min(l2), h1.max(h2))),
-            (a, None) => a,
-            (None, b) => b,
-        }
-    };
-    let scan = |vals: &[T::Native]| -> Span<T::Native> {
-        let (&first, rest): (&T::Native, &[T::Native]) = vals.split_first()?;
-        Some(rest.iter().fold((first, first), |(lo, hi), &x| (lo.min(x), hi.max(x))))
-    };
-
-    if ca.null_count() > 0 {
-        return ca.iter().flatten().fold(None, |acc, x| merge(acc, Some((x, x))));
+/// Σx = Σ(x − shift) + n·shift, formed on the partials of `s1` before either is rounded, so the
+/// total is exact and rounded only by `finish_pair`. `None` for a zero shift (nothing to add
+/// back), a non-finite `s1`, or an n·shift or total outside the range of `f64`.
+fn exact_sum(s1: &FsumState, n: u64, shift: f64) -> Option<(f64, f64)> {
+    if shift.to_bits() == 0 {
+        return None;
     }
+    s1.exact_partials()?;
+    let (h, l): (f64, f64) = two_prod(n as f64, shift);
+    if !h.is_finite() {
+        return None;
+    }
+    let mut acc: FsumState = s1.clone();
+    acc.update(h);
+    if l != 0.0 { acc.update(l); }
+    acc.finish_pair().ok()
+}
+
+/// The NaNs among the valid slots of a float column, counted in place: `is_nan` would build a
+/// mask the length of the column only to count its set bits. A null slot's value is
+/// undefined, so it is read only where the validity bitmap marks a value.
+fn count_nan<T>(ca: &ChunkedArray<T>) -> usize
+where
+    T: PolarsFloatType,
+{
+    // NaN is the one float unequal to itself.
+    #[allow(clippy::eq_op)]
+    let is_nan = |v: T::Native| v != v;
     ca.downcast_iter()
         .map(|arr| {
             let vals: &[T::Native] = arr.values();
-            let grain: usize = fsum_grain(vals.len());
-            if vals.len() <= grain {
-                scan(vals)
-            } else {
-                vals.par_chunks(grain).map(scan).reduce(|| None, merge)
+            match arr.validity().filter(|bm| bm.unset_bits() > 0) {
+                None => vals.iter().filter(|&&v| is_nan(v)).count(),
+                Some(bm) => {
+                    let (bytes, off, _len): (&[u8], usize, usize) = bm.as_slice();
+                    let m: Validity<'_> = Validity::new(bytes, off);
+                    vals.iter().enumerate().filter(|&(i, &v)| m.is_set(i) && is_nan(v)).count()
+                }
             }
         })
-        .fold(None, merge)
-}
-
-/// Arrow's validity bitmap for one slice: bit `off + i` of `bytes` is set when row `i` holds a
-/// value and clear when it is null (least-significant bit first). Plain bytes plus an offset,
-/// so it is `Copy + Send + Sync` and can be re-based per rayon chunk without touching the bitmap.
-#[derive(Clone, Copy)]
-struct Validity<'a> {
-    bytes: &'a [u8],
-    off: usize,
-}
-
-impl Validity<'_> {
-    #[inline(always)]
-    fn is_set(self, i: usize) -> bool {
-        let bit: usize = self.off + i;
-        (self.bytes[bit >> 3] >> (bit & 7)) & 1 == 1
-    }
-
-    /// The same bitmap, seen from row `start` onwards.
-    #[inline(always)]
-    fn at(self, start: usize) -> Self {
-        Validity { bytes: self.bytes, off: self.off + start }
-    }
+        .sum()
 }
 
 impl MomentsAcc {
@@ -778,11 +699,15 @@ impl MomentsAcc {
             );
         }
 
-        // `len` reads the counts alone: no cast and no per-row loop. Only a float column can
-        // hold a NaN, and `num_trues` skips the null slots, whose values are undefined.
+        // `len` reads the counts alone: no cast and no fold. Only a float column can hold a
+        // NaN, and `count_nan` reads only the slots that hold a value.
         if self.order == Order::Count {
             let nulls: usize = s.null_count();
-            let nans: usize = if s.dtype().is_float() { s.is_nan()?.num_trues() } else { 0 };
+            let nans: usize = match s.dtype() {
+                DataType::Float64 => count_nan(s.f64()?),
+                DataType::Float32 => count_nan(s.f32()?),
+                _ => 0,
+            };
             self.missing += (nulls + nans) as u64;
             self.n += (s.len() - nulls - nans) as u64;
             return Ok(());
@@ -810,25 +735,18 @@ impl MomentsAcc {
     /// `misc::fsum`'s own: each value is kept as two integer halves rather than split into
     /// doubles, so nothing is rounded however wide the integer, 128 bits included.
     ///
-    /// Only the min and max are split, to keep `uniform` decided as `fold_slice` decides it:
-    /// `lo` and `hi` take their nearest doubles, and `wide` is set when either is not exact.
-    /// While both are exact, `lo == hi` across every batch still means one value, because the
-    /// overall min and max are among them.
+    /// No min or max is taken, so `uniform` stays `None` here. Neither reader at this order
+    /// needs it: `sum` never looks, and for a constant integer v that is a double - the one
+    /// case `uniform` could answer - the exact Σ = n·v divided in double-double lies within
+    /// ~2^-104·|v| of v, so `mean` already rounds to v exactly.
     fn fold_int<T>(&mut self, ca: &ChunkedArray<T>) -> PolarsResult<()>
     where
         T: PolarsNumericType,
-        T::Native: IntHalves + Obs + Ord,
+        T::Native: IntHalves,
     {
         let nulls: usize = ca.null_count();
         self.missing += nulls as u64;
         self.n += (ca.len() - nulls) as u64;
-        if let Some((min, max)) = int_min_max(ca) {
-            let (min_h, min_l): (f64, f64) = min.split();
-            let (max_h, max_l): (f64, f64) = max.split();
-            self.lo = self.lo.min(min_h);
-            self.hi = self.hi.max(max_h);
-            self.wide |= min_l != 0.0 || max_l != 0.0;
-        }
         fsum_int_into(&mut self.s1, ca);
         Ok(())
     }
@@ -878,7 +796,7 @@ impl MomentsAcc {
             } else {
                 arr.validity().map(|bm| {
                     let (bytes, off, _len): (&[u8], usize, usize) = bm.as_slice();
-                    Validity { bytes, off }
+                    Validity::new(bytes, off)
                 })
             };
 
@@ -925,6 +843,11 @@ impl MomentsAcc {
             n: self.n,
             s1: self.s1.finish_pair()?,
             s2: self.s2.finish_pair()?,
+            sx: if self.order >= Order::First {
+                exact_sum(&self.s1, self.n, self.shift)
+            } else {
+                None
+            },
             nm2: if self.order == Order::Second {
                 exact_nm2(&self.s1, &self.s2, self.n)
             } else {
@@ -960,7 +883,7 @@ pub fn series_moments(
 /// Fold-and-finish for a Python list kept as exact pairs (`Sample::Pairs`). There is no dtype
 /// to reject, so the only failure is an overflowing sum.
 fn pairs_moments(
-    pairs: &[Option<(f64, f64)>],
+    pairs: &[(f64, f64)],
     shift: f64,
     order: Order,
     caller: &'static str,
@@ -980,8 +903,9 @@ pub enum Sample {
 
     /// A list or an iterable holding a number no `f64` column can: an integer beyond 2^53,
     /// possibly beside floats or beyond 64 bits. Each item is kept as its exact pair
-    /// (see `number_pair`), `None` for a missing one.
-    Pairs(Vec<Option<(f64, f64)>>),
+    /// (see `number_pair`), a missing one as (NaN, 0), which `admit` counts as it counts a
+    /// null.
+    Pairs(Vec<(f64, f64)>),
 
     /// A `pl.DataFrame` - k columns already in memory, folded one per thread.
     Frame(DataFrame),
@@ -1112,17 +1036,6 @@ fn lazy_reduce(
         .map(|&shift: &f64| MomentsAcc::new(order, shift, caller))
         .collect();
 
-    let fold_frame = |accs: &mut Vec<MomentsAcc>, df: DataFrame| -> PyResult<()> {
-        py.detach(|| -> PolarsResult<()> {
-            in_pool(|| {
-                accs.par_iter_mut()
-                    .zip(df.columns().par_iter())
-                    .try_for_each(|(acc, c)| acc.fold(c.as_materialized_series()))
-            })
-        })
-        .map_err(polars_value_err)
-    };
-
     if lf.hasattr("collect_batches")? {
         // Sized in values, not rows: `collect_batches` buffers `chunk_size` rows of every
         // column before handing a batch over, so a fixed row count would hold
@@ -1134,8 +1047,28 @@ fn lazy_reduce(
         kwargs.set_item("maintain_order", true)?;
         kwargs.set_item("chunk_size", rows)?;
         let batches: Bound<'_, PyAny> = lf.call_method("collect_batches", (), Some(&kwargs))?;
-        for batch in PyIterator::from_object(&batches)? {
-            fold_frame(&mut accs, batch?.extract::<PyDataFrame>()?.0)?;
+        // Read through the Arrow C stream, not batch by batch from Python: see `ArrowFrames`.
+        let mut frames: ArrowFrames = ArrowFrames::new(&batches)?;
+        loop {
+            // Waiting for a batch and folding it both run without the GIL.
+            let more: bool = py
+                .detach(|| -> PolarsResult<bool> {
+                    let Some(df) = frames.next_frame()? else {
+                        return Ok(false);
+                    };
+                    in_pool(|| {
+                        accs.par_iter_mut()
+                            .zip(df.columns().par_iter())
+                            .try_for_each(|(acc, c)| acc.fold(c.as_materialized_series()))
+                    })?;
+                    Ok(true)
+                })
+                .map_err(polars_value_err)?;
+            if !more {
+                break;
+            }
+            // The loop no longer passes through Python, so Ctrl-C is checked here.
+            py.check_signals()?;
         }
     } else {
         // If collect_batches is unavailable in the installed version of polars, then
@@ -1149,43 +1082,6 @@ fn lazy_reduce(
     Ok(accs.iter().map(MomentsAcc::finish).collect())
 }
 
-/// Splits one Python number into its exact pair (h, l): x = h + l, h the nearest double.
-///
-/// A float is its own h. An integer - a Python int, a bool, a NumPy integer: anything with
-/// `__index__` - is split through `Obs` when it fits 64 bits, and in Python's own integers
-/// when it does not, so l is exact for any |x| < 2^106 and rounded once beyond. Anything
-/// else is read as `float(x)` would read it.
-pub(crate) fn number_pair(obj: &Bound<'_, PyAny>) -> PyResult<(f64, f64)> {
-    // The exact type only: a float subclass (a NumPy float64, say) takes the generic route
-    // below to the same value, and the cheaper test keeps an int list off a subtype walk.
-    if obj.is_exact_instance_of::<PyFloat>() {
-        return Ok((obj.extract::<f64>()?, 0.0));
-    }
-    // A plain int that fits 64 bits - nearly every integer a list holds - needs no type probe.
-    if obj.is_exact_instance_of::<PyInt>() {
-        if let Ok(i) = obj.extract::<i64>() {
-            return Ok(i.split());
-        }
-    }
-    // SAFETY: `obj` is a live object for the whole call. `PyIndex_Check` only reads its type
-    // slots and never raises, unlike a failed integer extraction.
-    if unsafe { pyo3::ffi::PyIndex_Check(obj.as_ptr()) } == 0 {
-        return Ok((obj.extract::<f64>()?, 0.0));
-    }
-    if let Ok(i) = obj.extract::<i64>() {
-        return Ok(i.split());
-    }
-    if let Ok(u) = obj.extract::<u64>() {
-        return Ok(u.split());
-    }
-    // Wider than 64 bits. float(x) is correctly rounded (and an OverflowError past
-    // `f64::MAX`, as before), and x − int(h) is exact in Python's integers before its one
-    // conversion.
-    let h: f64 = obj.extract::<f64>()?;
-    let rest: Bound<'_, PyAny> = obj.sub(PyFloat::new(obj.py(), h).call_method0("__int__")?)?;
-    Ok((h, rest.extract::<f64>()?))
-}
-
 /// Turns a Python list or iterable into the sample `reduce` folds, so that a list reduces
 /// through exactly the same kernel a `pl.Series` does and the two cannot disagree.
 ///
@@ -1196,35 +1092,32 @@ pub(crate) fn number_pair(obj: &Bound<'_, PyAny>) -> PyResult<(f64, f64)> {
 fn list_sample<'py>(
     items: impl Iterator<Item = PyResult<Bound<'py, PyAny>>>,
 ) -> PyResult<Sample> {
-    let mut hi: Vec<Option<f64>> = Vec::new();
-    // The second pieces, allocated only once one is not zero: a list of floats and small
-    // integers never pays for them.
-    let mut lo: Option<Vec<f64>> = None;
+    // A missing item is stored as a NaN rather than a null: the two are counted alike
+    // (`MomentsAcc::admit`), and a plain Vec<f64> becomes the column without a copy or a
+    // validity bitmap - 8 bytes an item.
+    let mut hi: Vec<f64> = Vec::new();
+    // Switched to once an item needs a second piece; the items so far move over with a zero
+    // tail. A list of floats and small integers never pays for the pairs.
+    let mut pairs: Option<Vec<(f64, f64)>> = None;
     for item in items {
         let obj: Bound<'_, PyAny> = item?;
         // `None` is a missing observation, exactly like a Polars null.
-        if obj.is_none() {
-            hi.push(None);
-            if let Some(lo) = lo.as_mut() { lo.push(0.0); }
-            continue;
+        let (h, l): (f64, f64) = if obj.is_none() { (NAN, 0.0) } else { number_pair(&obj)? };
+        match pairs.as_mut() {
+            Some(p) => p.push((h, l)),
+            None if l != 0.0 => {
+                let mut p: Vec<(f64, f64)> = Vec::with_capacity(hi.len() + 1);
+                p.extend(core::mem::take(&mut hi).into_iter().map(|h: f64| (h, 0.0)));
+                p.push((h, l));
+                pairs = Some(p);
+            }
+            None => hi.push(h),
         }
-        let (h, l): (f64, f64) = number_pair(&obj)?;
-        if l != 0.0 && lo.is_none() {
-            lo = Some(vec![0.0; hi.len()]);
-        }
-        hi.push(Some(h));
-        if let Some(lo) = lo.as_mut() { lo.push(l); }
     }
-    Ok(match lo {
+    Ok(match pairs {
         None => Sample::Column(
-            Float64Chunked::from_iter_options(PlSmallStr::from_static("a"), hi.into_iter())
-                .into_series(),
+            Float64Chunked::from_vec(PlSmallStr::from_static("a"), hi).into_series(),
         ),
-        Some(lo) => Sample::Pairs(
-            hi.into_iter()
-                .zip(lo)
-                .map(|(h, l): (Option<f64>, f64)| h.map(|h: f64| (h, l)))
-                .collect(),
-        ),
+        Some(p) => Sample::Pairs(p),
     })
 }

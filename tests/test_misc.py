@@ -299,3 +299,71 @@ class Testfsum:
         assert rl.fsum(pl.Series([2**120 + 1, -(2**120)], dtype=pl.Int128)) == 1.0
         u = [2**64 + 2**11 - 1] * 3
         assert rl.fsum(pl.Series(u, dtype=pl.UInt128)) == float(sum(u))
+
+    def test_36(self):
+        # Columns with nulls are summed exactly in parallel: above the grain, from a sliced
+        # bitmap whose offset is not a multiple of 8, across chunks and streamed batches
+        ints = [(2**62 + k) * (-1) ** k if k % 3 else None for k in range(100_000)]
+        for dt, vals in ((pl.Int64, ints),
+                         (pl.UInt64, [None if v is None else abs(v) for v in ints]),
+                         (pl.Int128, [None if v is None else v * 2**50 for v in ints])):
+            s = pl.Series("a", vals, dtype = dt)
+            want = float(sum(v for v in vals if v is not None))
+            assert rl.fsum(s) == want
+            assert rl.fsum(s.slice(7, 60_000)) == float(sum(v for v in vals[7:60_007] if v is not None))
+            chunked = pl.concat([s.slice(0, 33_333), s.slice(33_333)], rechunk = False)
+            assert chunked.n_chunks() == 2 and rl.fsum(chunked) == want
+            assert rl.fsum(pl.LazyFrame({"a": s}))["a"][0] == want
+
+        # The float path: nulls skipped, the sum still correctly rounded
+        floats = [math.ldexp(1.0 + k / 7, (k * 37) % 200 - 100) * (-1) ** k if k % 5 else None
+                  for k in range(200_000)]
+        s = pl.Series("a", floats, dtype = pl.Float64)
+        want = math.fsum(v for v in floats if v is not None)
+        assert rl.fsum(s) == want
+        assert rl.fsum(s.slice(3, 150_000)) == math.fsum(v for v in floats[3:150_003] if v is not None)
+        assert rl.fsum(pl.LazyFrame({"a": s}))["a"][0] == want
+        assert rl.fsum(pl.Series([None, 3] * 20_000, dtype = pl.Int32)) == 60_000.0
+
+        # An infinity or a NaN beside the nulls still decides the total
+        assert rl.fsum(pl.Series([None, 1.0] * 20_000 + [math.inf])) == math.inf
+        assert math.isnan(rl.fsum(pl.Series([None, 1.0] * 20_000 + [math.inf, -math.inf])))
+        assert math.isnan(rl.fsum(pl.Series([None, 1.0] * 20_000 + [math.nan])))
+
+    def test_37(self):
+        # 40 columns crosses ONE_ROW_TRANSPOSE_MIN_COLS, so the one-row frame is built by transposing
+        df = pl.DataFrame({f"c{i}": [float(i), 0.5, None] for i in range(40)})
+        df = df.with_columns(pl.Series("c0", [1e308, 1e308, None]),       # overflow -> null cell
+                             pl.lit(None, dtype = pl.Float64).alias("c39"))
+        out = rl.fsum(df)
+        assert out.columns == df.columns and out.height == 1
+        assert out.schema == {c: pl.Float64 for c in df.columns}
+        assert out["c0"][0] is None
+        assert out.row(0)[1:3] == (1.5, 2.5)
+        assert out["c39"][0] == 0.0
+        assert rl.fsum(df.lazy()).equals(out)
+
+        # UInt128 through the Arrow stream, and Fsum.update on a non-number
+        u = [2**64 + 2**11 - 1] * 3
+        assert rl.fsum(pl.LazyFrame({"a": pl.Series(u, dtype = pl.UInt128)}))["a"][0] == float(sum(u))
+        with pytest.raises(TypeError):
+            rl.Fsum().update("1.0")
+
+    def test_38(self):
+        # Integers are summed as themselves, so beyond 2^53 fsum differs from math.fsum,
+        # which rounds each int to a float first; converting first reproduces math.fsum
+        xs = [2**53 + 1, 1]
+        assert math.fsum(xs) == 9007199254740992.0
+        assert rl.fsum(xs) == 9007199254740994.0
+        assert rl.fsum(map(float, xs)) == math.fsum(xs)
+        s = pl.Series("a", xs, dtype = pl.Int64)
+        assert rl.fsum(s) == 9007199254740994.0
+        assert rl.fsum(s.cast(pl.Float64)) == math.fsum(xs)
+        acc = rl.Fsum()
+        acc.update(2**53 + 1)
+        acc.update(1)
+        assert acc.value() == rl.fsum(xs)
+
+        # Floats and small integers: the two always agree
+        ys = [0.1, 2, 0.2, -3, 1e100, -1e100]
+        assert rl.fsum(ys) == math.fsum(ys)

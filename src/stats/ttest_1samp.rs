@@ -12,10 +12,12 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use core::f64::{INFINITY, NAN, NEG_INFINITY};
 use polars::prelude::*;
+use rayon::prelude::*;
 use serde::Deserialize;
 use crate::stats::descriptive::moments::{
     reduce, sample_from, series_moments, Moments, NanPolicy, Order, Sample,
 };
+use crate::constants::TTEST_PAR_MIN_COLS;
 use crate::stats::t::{cdf, isf, ppf, sf};
 use crate::utils::{polars_value_err, BroadcastIn, in_pool, dd_div, dd_mul, dd_sqrt, two_prod};
 
@@ -607,18 +609,32 @@ pub fn ttest_1samp_py(
         })
         .collect::<PyResult<Vec<Moments>>>()?;
 
+    // Each column's test is independent and touches neither Python nor Polars, so a wide frame
+    // is tested in parallel: with a confidence level, inverting the t distribution costs a few
+    // microseconds a column. A narrow one stays on this thread (`TTEST_PAR_MIN_COLS`). Either
+    // way the results come back in column order.
+    let test = |(i, cs): (usize, &Moments)| -> PMFResult<TTestOutcome> {
+        let level: Option<f64> = levels.as_ref().map(|v: &Vec<f64>| v[i]);
+        ttest_from_stats(cs, popmeans[i], level, alt, pol)
+    };
+    let outcomes: Vec<PMFResult<TTestOutcome>> = if k < TTEST_PAR_MIN_COLS {
+        stats.iter().enumerate().map(test).collect()
+    } else {
+        py.detach(|| in_pool(|| stats.par_iter().enumerate().map(test).collect()))
+    };
+
     // A parameter error - a non-finite popmean, a confidence level outside [0; 1], or a
     // `raise` policy meeting missing data - is the caller's mistake, not one column's bad
-    // luck, so it fails the whole frame rather than reporting NaN for one column.
+    // luck, so it fails the whole frame rather than reporting NaN for one column. The first
+    // failing column is the one reported, whatever order the threads finished in.
     let mut statistic: Vec<f64> = Vec::with_capacity(k);
     let mut pvalue: Vec<f64> = Vec::with_capacity(k);
     let mut dfs: Vec<f64> = Vec::with_capacity(k);
     let mut ci_lower: Vec<f64> = Vec::with_capacity(k);
     let mut ci_upper: Vec<f64> = Vec::with_capacity(k);
 
-    for (i, cs) in stats.iter().enumerate() {
-        let level: Option<f64> = levels.as_ref().map(|v: &Vec<f64>| v[i]);
-        let out: TTestOutcome = ttest_from_stats(cs, popmeans[i], level, alt, pol)?;
+    for r in outcomes {
+        let out: TTestOutcome = r?;
         statistic.push(out.statistic);
         pvalue.push(out.pvalue);
         dfs.push(out.df);

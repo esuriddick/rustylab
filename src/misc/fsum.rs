@@ -14,8 +14,10 @@ use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use polars::prelude::*;
 use rayon::prelude::*;
 use crate::constants::{FSUM_BATCH_MIN_ROWS, FSUM_BATCH_VALUES};
-use crate::stats::descriptive::moments::number_pair;
-use crate::utils::{BroadcastIn, in_pool, ldexp, polars_value_err, two_sum};
+use crate::utils::{
+    number_pair, one_row_frame, polars_value_err, ArrowFrames, BroadcastIn, in_pool, ldexp, two_sum,
+    Validity,
+};
 
 //-----------------------------------------------------------------------------#
 // ---- FSUM FUNCTION
@@ -168,6 +170,37 @@ impl FsumState {
             .map(|chunk| {
                 let mut state: FsumState = FsumState::new();
                 state.extend(chunk.iter().copied());
+                state
+            })
+            .collect();
+
+        for state in &states {
+            self.merge(state);
+        }
+    }
+
+    /// `extend_slice` for a slice with nulls: the rows `valid` marks as null are skipped, and
+    /// the split, the grain and the in-index-order merge are `extend_slice`'s, so a column
+    /// with nulls is summed in parallel over the same machine-independent chunks.
+    fn extend_slice_masked(&mut self, vals: &[f64], valid: Validity<'_>) {
+        // A nested fn rather than a closure: the returned iterator borrows both arguments,
+        // and a closure cannot name that lifetime in its return type.
+        fn kept<'a>(chunk: &'a [f64], m: Validity<'a>) -> impl Iterator<Item = f64> + 'a {
+            chunk.iter().enumerate().filter(move |&(i, _)| m.is_set(i)).map(|(_, &x)| x)
+        }
+        let grain: usize = fsum_grain(vals.len());
+
+        if vals.len() <= grain {
+            self.extend(kept(vals, valid));
+            return;
+        }
+
+        let states: Vec<FsumState> = vals
+            .par_chunks(grain)
+            .enumerate()
+            .map(|(c, chunk)| {
+                let mut state: FsumState = FsumState::new();
+                state.extend(kept(chunk, valid.at(c * grain)));
                 state
             })
             .collect();
@@ -419,33 +452,50 @@ impl IntHalves for u128 {
 /// Integer adds are exact and order-free, and the total stays below 2^189 - far inside the
 /// range of `f64` - so unlike the float path no split can make an intermediate overflow:
 /// chunks and rayon tasks combine in any order. The grain is still `fsum_grain`'s, so a huge
-/// column queues a bounded number of tasks. With nulls it stays sequential, like the float
-/// fallback, since a null slot's value is undefined.
+/// column queues a bounded number of tasks. A null slot's value is undefined, so it is masked
+/// rather than read: its halves are ANDed with 0, a kept slot's with −1, which keeps the loop
+/// branch-free and lets a column with nulls split across threads like one without.
 pub(crate) fn fsum_int_into<T>(state: &mut FsumState, ca: &ChunkedArray<T>)
 where
     T: PolarsNumericType,
     T::Native: IntHalves,
 {
     let add = |a: (i128, i128), b: (i128, i128)| -> (i128, i128) { (a.0 + b.0, a.1 + b.1) };
-    let fold = |vals: &[T::Native]| -> (i128, i128) {
-        vals.iter().fold((0, 0), |acc, &x| add(acc, x.halves()))
+    let fold = |vals: &[T::Native], valid: Option<Validity<'_>>| -> (i128, i128) {
+        match valid {
+            None => vals.iter().fold((0, 0), |acc, &x| add(acc, x.halves())),
+            Some(m) => vals.iter().enumerate().fold((0, 0), |acc, (i, &x)| {
+                let keep: i128 = -(m.is_set(i) as i128);
+                let (h, l): (i128, i128) = x.halves();
+                add(acc, (h & keep, l & keep))
+            }),
+        }
     };
-
-    let (hi, lo): (i128, i128) = if ca.null_count() > 0 {
-        ca.iter().flatten().fold((0, 0), |acc, x| add(acc, x.halves()))
-    } else {
-        ca.downcast_iter()
-            .map(|arr| {
-                let vals: &[T::Native] = arr.values();
-                let grain: usize = fsum_grain(vals.len());
-                if vals.len() <= grain {
-                    fold(vals)
-                } else {
-                    vals.par_chunks(grain).map(fold).reduce(|| (0, 0), add)
-                }
-            })
-            .fold((0, 0), add)
-    };
+    let (hi, lo): (i128, i128) = ca
+        .downcast_iter()
+        .map(|arr| {
+            let vals: &[T::Native] = arr.values();
+            // Decided per chunk: a sliced chunk can keep a bitmap with every bit set.
+            let valid: Option<Validity<'_>> = arr
+                .validity()
+                .filter(|bm| bm.unset_bits() > 0)
+                .map(|bm| {
+                    let (bytes, off, _len): (&[u8], usize, usize) = bm.as_slice();
+                    Validity::new(bytes, off)
+                });
+            let grain: usize = fsum_grain(vals.len());
+            if vals.len() <= grain {
+                fold(vals, valid)
+            } else {
+                vals.par_chunks(grain)
+                    .enumerate()
+                    .map(|(c, chunk): (usize, &[T::Native])| {
+                        fold(chunk, valid.map(|m: Validity<'_>| m.at(c * grain)))
+                    })
+                    .reduce(|| (0, 0), add)
+            }
+        })
+        .fold((0, 0), add);
 
     state.update_scaled(hi, 64);
     state.update_scaled(lo, 0);
@@ -477,14 +527,18 @@ fn fsum_series_into(state: &mut FsumState, s: &Series) -> PolarsResult<()> {
         DataType::Int128 => fsum_int_into(state, s.i128()?),
         DataType::UInt128 => fsum_int_into(state, s.u128()?),
         _ => {
+            // `to_ca` casts and rechunks, so this is a single Float64 chunk; the loop does not
+            // rely on it. A chunk's validity bitmap, when it holds nulls, marks the real slots,
+            // so a column with nulls splits across threads like one without.
             let ca: Float64Chunked = <f64 as BroadcastIn>::to_ca(s)?;
-
-            // `cont_slice` succeeds iff there is one chunk and no nulls: the whole column is
-            // one `&[f64]`, which is also the only shape rayon can split. The fallback drops
-            // nulls on the way through and stays sequential.
-            match ca.cont_slice() {
-                Ok(vals) => state.extend_slice(vals),
-                Err(_)   => state.extend(ca.iter().flatten()),
+            for arr in ca.downcast_iter() {
+                match arr.validity().filter(|bm| bm.unset_bits() > 0) {
+                    Some(bm) => {
+                        let (bytes, off, _len): (&[u8], usize, usize) = bm.as_slice();
+                        state.extend_slice_masked(arr.values(), Validity::new(bytes, off));
+                    }
+                    None => state.extend_slice(arr.values()),
+                }
             }
         }
     }
@@ -506,30 +560,22 @@ fn fsum_series(s: &Series) -> PolarsResult<PMFResult<f64>> {
 /// Reduces every column of `df` to its exact sum, returning a one-row frame with the
 /// same column names - the shape of `DataFrame::sum()`.
 fn fsum_dataframe(py: Python<'_>, df: DataFrame) -> PyResult<Py<PyAny>> {
-    let out: DataFrame = py
-        .detach(|| -> PolarsResult<DataFrame> {
-            in_pool(|| -> PolarsResult<DataFrame> {
-                let cols: Vec<Column> = df
-                    .columns()
+    let cells: Vec<Option<f64>> = py
+        .detach(|| -> PolarsResult<Vec<Option<f64>>> {
+            in_pool(|| {
+                df.columns()
                     .par_iter()
-                    .map(|c| {
-                        let s: &Series = c.as_materialized_series();
-                        // `?` on the dtype error fails the whole frame; `.ok()` on the
-                        // kernel error nulls only this cell. That is the module rule:
-                        // a Polars result never fails wholesale on a value error.
-                        let v: Option<f64> = fsum_series(s)?.ok();
-                        Ok(Float64Chunked::from_iter_options(
-                            s.name().clone(),
-                            core::iter::once(v),
-                        ).into_column())
-                    })
-                    .collect::<PolarsResult<Vec<Column>>>()?;
-                DataFrame::new(1, cols)
+                    // `?` on the dtype error fails the whole frame; `.ok()` on the kernel
+                    // error nulls only this cell. That is the module rule: a Polars result
+                    // never fails wholesale on a value error.
+                    .map(|c| Ok(fsum_series(c.as_materialized_series())?.ok()))
+                    .collect()
             })
         })
         .map_err(polars_value_err)?;
 
-    Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind())
+    let names: Vec<PlSmallStr> = df.get_column_names().into_iter().cloned().collect();
+    one_row_frame(py, &names, Float64Chunked::from_iter_options(PlSmallStr::EMPTY, cells.into_iter()).into_series())
 }
 
 /// Reduces a LazyFrame to a one-row frame without ever holding the whole thing.
@@ -575,19 +621,31 @@ fn fsum_lazyframe(py: Python<'_>, lf: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> 
         kwargs.set_item("chunk_size", rows)?;
         let batches: Bound<'_, PyAny> = lf.call_method("collect_batches", (), Some(&kwargs))?;
 
-        for batch in PyIterator::from_object(&batches)? {
-            let df: DataFrame = batch?.extract::<PyDataFrame>()?.0;
-            py.detach(|| -> PolarsResult<()> {
-                in_pool(|| {
-                    states
-                        .par_iter_mut()
-                        .zip(df.columns().par_iter())
-                        .try_for_each(|(state, c)| {
-                            fsum_series_into(state, c.as_materialized_series())
-                        })
+        // Read through the Arrow C stream, not batch by batch from Python: see `ArrowFrames`.
+        let mut frames: ArrowFrames = ArrowFrames::new(&batches)?;
+        loop {
+            // Waiting for a batch and folding it both run without the GIL.
+            let more: bool = py
+                .detach(|| -> PolarsResult<bool> {
+                    let Some(df) = frames.next_frame()? else {
+                        return Ok(false);
+                    };
+                    in_pool(|| {
+                        states
+                            .par_iter_mut()
+                            .zip(df.columns().par_iter())
+                            .try_for_each(|(state, c)| {
+                                fsum_series_into(state, c.as_materialized_series())
+                            })
+                    })?;
+                    Ok(true)
                 })
-            })
-            .map_err(polars_value_err)?;
+                .map_err(polars_value_err)?;
+            if !more {
+                break;
+            }
+            // The loop no longer passes through Python, so Ctrl-C is checked here.
+            py.check_signals()?;
         }
     } else {
         // If collect_batches is unavailable in the installed version of polars, then
@@ -599,22 +657,12 @@ fn fsum_lazyframe(py: Python<'_>, lf: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> 
     }
 
     // Same shape and same error rule as `fsum_dataframe`: overflow nulls one cell.
-    let cols: Vec<Column> = head
-        .columns()
-        .iter()
-        .zip(&states)
-        .map(|(c, st)| {
-            Float64Chunked::from_iter_options(
-                c.as_materialized_series().name().clone(),
-                core::iter::once(st.finish().ok()),
-            ).into_column()
-        })
-        .collect();
-
-    let out: DataFrame = DataFrame::new(1, cols)
-        .map_err(polars_value_err)?;
-
-    Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind())
+    let names: Vec<PlSmallStr> = head.get_column_names().into_iter().cloned().collect();
+    let cells: Float64Chunked = Float64Chunked::from_iter_options(
+        PlSmallStr::EMPTY,
+        states.iter().map(|st: &FsumState| st.finish().ok()),
+    );
+    one_row_frame(py, &names, cells.into_series())
 }
 
 /// The list and Series fast paths, which must run *before* the frame probes.
@@ -713,6 +761,17 @@ fn extend_state_objects<'py>(
 /// ## Returns
 /// The correctly-rounded sum of all input values.
 /// 
+/// ## Notes
+/// * Unlike `math.fsum`, which converts each integer to its nearest float before
+///   summing, `fsum` sums integers as themselves. The two agree on floats and on
+///   integers up to `2**53` in magnitude, and can differ beyond: `math.fsum([2**53 + 1, 1])`
+///   is `9007199254740992.0`, because `2**53 + 1` is first rounded to `2**53`, while
+///   `fsum([2**53 + 1, 1])` is `9007199254740994.0`, the nearest double to the exact
+///   total. An integer column is exact at any width; a Python int beyond `2**106`
+///   keeps its leading 106 bits exactly and has the rest rounded once.
+/// * To reproduce `math.fsum` on integer input, convert first: `fsum(map(float, xs))`,
+///   or `fsum(s.cast(pl.Float64))` for a `pl.Series`.
+/// 
 /// ## Examples
 /// ```
 /// >>> import polars as pl
@@ -809,10 +868,11 @@ pub fn fsum_py(py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<Py<PyAny
 /// is yours.
 ///
 /// ## Methods
-/// * `update(x)` — Add one number to the running total.
+/// * `update(x)` — Add one number to the running total. An integer is added as itself,
+///   not as its nearest float, as in `fsum` (see its notes on `math.fsum`).
 /// * `extend(values)` — Add many at once: a list, a `pl.Series`, or anything you can
-///   iterate over. A `null` in a `pl.Series` is skipped; a `None` in a plain list raises
-///   `TypeError`.
+///   iterate over. Integers are taken as themselves here too. A `null` in a `pl.Series`
+///   is skipped; a `None` in a plain list raises `TypeError`.
 /// * `merge(other)` — Add another `Fsum`'s total into this one, losing nothing. `other`
 ///   is left as it was.
 /// * `value()` — The total so far, correctly rounded. Reading it empties nothing, so you

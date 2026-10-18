@@ -236,3 +236,62 @@ class TestDescriptive:
 
         # Python lists split each item the same way in both functions, so they agree too
         assert rl.sum([big, -(big - 1)]) == misc.fsum([big, -(big - 1)])
+
+    def test_16(self):
+        # A constant integer column's mean is its value exactly, read off the exact sum alone:
+        # above the parallel grain, with nulls in the middle, across chunks and streamed batches
+        from rustylab import misc
+        n = 2_500_000
+        for dt, x in ((pl.Int64, 2**53), (pl.Int64, -(2**62) + 1), (pl.UInt64, 2**64 - 2**11),
+                      (pl.Int128, 2**100 + 1), (pl.UInt128, 2**127)):
+            s = pl.repeat(x, n, dtype = dt, eager = True)
+            holes = pl.concat([s.slice(0, n // 2), pl.Series([None] * 1_000, dtype = dt),
+                               s.slice(n // 2)], rechunk = False)
+            assert rl.mean(s) == float(x)
+            assert rl.mean(holes, nan_policy = "omit") == float(x)
+            assert rl.mean(pl.LazyFrame({"x": holes}), nan_policy = "omit")["x"][0] == float(x)
+            assert rl.sum(holes, nan_policy = "omit") == misc.fsum(holes) == float(x * n)
+            assert rl.len(holes) == n + 1_000
+            assert rl.len(holes, nan_policy = "omit") == n
+
+    def test_17(self):
+        # A None in a list is a missing observation exactly like a NaN or a Polars null - on the
+        # float path and on the exact-pair path, wherever it sits relative to the first wide int
+        floats = [None, 1.5, float("nan"), 2.5, None, 4.0]
+        series = pl.Series("x", floats, dtype = pl.Float64)
+        for pol in ("propagate", "omit"):
+            for f in (rl.len, rl.sum, rl.mean, rl.var, rl.std):
+                a, b = f(floats, nan_policy = pol), f(series, nan_policy = pol)
+                assert a == b or (math.isnan(a) and math.isnan(b))
+        with pytest.raises(ValueError, match = "3 null or nan"):
+            rl.var(floats, nan_policy = "raise")
+
+        big = 2**60 + 1
+        kept = [1, big, 3]
+        m = Fraction(sum(kept), len(kept))
+        var = float(sum((Fraction(x) - m) ** 2 for x in kept) / len(kept))
+        for items in ([None, 1, big, float("nan"), 3],
+                      [1, big, None, 3, float("nan")],
+                      [big, None, 1, float("nan"), 3]):
+            assert rl.len(items) == 5
+            assert rl.len(items, nan_policy = "omit") == 3
+            assert math.isnan(rl.mean(items))
+            assert rl.sum(items, nan_policy = "omit") == float(sum(kept))
+            assert rl.mean(items, nan_policy = "omit") == float(m)
+            assert rl.mean(iter(items), nan_policy = "omit") == float(m)
+            assert ulps(rl.var(items, nan_policy = "omit"), var) <= 1
+            with pytest.raises(ValueError, match = "2 null or nan"):
+                rl.mean(items, nan_policy = "raise")
+
+        # The test reads the same missing values through the same engine
+        a = stats.ttest_1samp([None, 1.0, float("nan"), 2.0, 4.0], 1.0, nan_policy = "omit")
+        assert a["statistic"][0] == stats.ttest_1samp([1.0, 2.0, 4.0], 1.0)["statistic"][0]
+
+    def test_18(self):
+        # Wide frames take the transpose path, and keep each function's dtype
+        df = pl.DataFrame({f"c{i}": [float(i), 2.0, None] for i in range(40)})
+        assert rl.len(df).schema == {c: pl.UInt64 for c in df.columns}
+        out = rl.mean(df, nan_policy = "omit")
+        assert out.schema == {c: pl.Float64 for c in df.columns}
+        assert out.row(0)[:3] == (1.0, 1.5, 2.0)
+        assert rl.mean(df.lazy(), nan_policy = "omit").equals(out)

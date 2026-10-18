@@ -1805,6 +1805,7 @@ version = "0.3.0"
 dependencies = [
  "fastrand",
  "polars",
+ "polars-arrow",
  "polars-core",
  "pyo3",
  "pyo3-polars",

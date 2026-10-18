@@ -3,7 +3,8 @@
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
 use pyo3::Borrowed;
-use pyo3_polars::PySeries;
+use pyo3::types::{PyCapsule, PyDict, PyFloat, PyInt};
+use pyo3_polars::{PyDataFrame, PySeries};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
@@ -11,13 +12,15 @@ use pyo3_polars::PySeries;
 use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2, NEG_INFINITY, INFINITY};
 use std::cell::Cell;
 use polars::prelude::*;
+use polars_arrow::array::{Array, StructArray};
+use polars_arrow::ffi::{ArrowArrayStream, ArrowArrayStreamReader};
 use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use std::sync::OnceLock;
 use fastrand::Rng;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::constants::{
-    TWO_PI, LN_2PI, LN_2PI_LO, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO, ONE_OVER_SQRT_2PI, LN_1P_J64, LN_1P_J64_OFFSET, ATANH_COEFF_8, TEMME_D
+    ONE_ROW_TRANSPOSE_MIN_COLS, TWO_PI, LN_2PI, LN_2PI_LO, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO, ONE_OVER_SQRT_2PI, LN_1P_J64, LN_1P_J64_OFFSET, ATANH_COEFF_8, TEMME_D
 };
 use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta_dd, lgamma::lgamma, erfc::erfc};
 
@@ -3140,4 +3143,230 @@ pub fn rvs_gamma_at(a: f64, loc: f64, scale: f64, base_seed: u64, index: u64) ->
 
     // Output(s)
     return Ok(sample.mul_add(scale, loc));
+}
+
+//-----------------------------------------------------------------------------#
+// ---- FRAMES ACROSS THE PYTHON BOUNDARY
+//-----------------------------------------------------------------------------#
+/// Reads an Arrow C stream - any object with `__arrow_c_stream__`, such as
+/// `LazyFrame.collect_batches(...)` - one record batch at a time, each as a `DataFrame`.
+///
+/// `PyDataFrame` extraction crosses into Python once per column (`get_columns`, then one
+/// `_export` call per Series, ~1.6 us each), and a streamed LazyFrame pays that again for
+/// every batch: on a wide frame it is most of the reduction. The Arrow C stream crosses once
+/// for the whole query, and each batch is imported in Rust, without the GIL.
+pub struct ArrowFrames {
+    reader: ArrowArrayStreamReader<Box<ArrowArrayStream>>,
+}
+
+impl ArrowFrames {
+    pub fn new(obj: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let capsule: Bound<'_, PyAny> = obj.call_method0("__arrow_c_stream__")?;
+        let capsule: &Bound<'_, PyCapsule> = capsule.cast::<PyCapsule>()?;
+        let ptr = capsule
+            .pointer_checked(Some(c"arrow_array_stream"))?
+            .cast::<ArrowArrayStream>();
+        // SAFETY: the name check above makes this a live `ArrowArrayStream`. Moving it out and
+        // leaving an empty one behind - its release callback null - is how the PyCapsule
+        // interface hands a stream over: the capsule's destructor then releases nothing.
+        let stream: ArrowArrayStream =
+            unsafe { core::ptr::replace(ptr.as_ptr(), ArrowArrayStream::empty()) };
+        // SAFETY: `stream` is a valid stream, and owned here from now on.
+        let reader = unsafe { ArrowArrayStreamReader::try_new(Box::new(stream)) }
+            .map_err(polars_value_err)?;
+        Ok(Self { reader })
+    }
+
+    /// The next batch as a frame, `None` once the stream is exhausted.
+    pub fn next_frame(&mut self) -> PolarsResult<Option<DataFrame>> {
+        // SAFETY: the reader owns a valid stream, and imports each array against the schema
+        // it read when it was built.
+        let Some(arr) = (unsafe { self.reader.next() }) else {
+            return Ok(None);
+        };
+        let arr: Box<dyn Array> = arr?;
+        let batch: StructArray = arr
+            .as_any()
+            .downcast_ref::<StructArray>()
+            .ok_or_else(|| polars_err!(ComputeError: "an Arrow C stream batch was not a struct array"))?
+            .clone();
+        DataFrame::try_from(batch).map(Some)
+    }
+}
+
+/// A one-row frame with a column per name, from the `k` values in `values`.
+///
+/// `PyDataFrame` crosses into Python once per column (~2.7 us each), which a wide frame feels.
+/// From `ONE_ROW_TRANSPOSE_MIN_COLS` columns on, the values cross instead as a single Series
+/// that Polars turns on its side - once whatever the width - and the dtype, nulls included,
+/// carries over. A narrower frame, the empty one included (which `transpose` refuses), is
+/// still handed over column by column.
+pub fn one_row_frame(
+    py: Python<'_>,
+    names: &[PlSmallStr],
+    values: Series,
+) -> PyResult<Py<PyAny>> {
+    if names.len() < ONE_ROW_TRANSPOSE_MIN_COLS {
+        let cols: Vec<Column> = names
+            .iter()
+            .enumerate()
+            .map(|(i, name): (usize, &PlSmallStr)| {
+                values.slice(i as i64, 1).with_name(name.clone()).into_column()
+            })
+            .collect();
+        let out: DataFrame = DataFrame::new(1, cols).map_err(polars_value_err)?;
+        return Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind());
+    }
+    let kwargs: Bound<'_, PyDict> = PyDict::new(py);
+    kwargs.set_item("column_names", names.iter().map(|n: &PlSmallStr| n.as_str()).collect::<Vec<&str>>())?;
+    Ok(PySeries(values)
+        .into_pyobject(py)?
+        .call_method0("to_frame")?
+        .call_method("transpose", (), Some(&kwargs))?
+        .unbind())
+}
+
+//-----------------------------------------------------------------------------#
+// ---- EXACT PAIRS AND VALIDITY BITMAPS
+//-----------------------------------------------------------------------------#
+/// One observation as an exact pair of doubles, x = h + l with h the nearest double to x.
+/// A float is its own h. An integer beyond 2^53 also carries the l that a cast to f64 would
+/// round away - |l| <= 2^10 for a 64-bit integer, more for a wider Python int - which is what
+/// lets an Int64 column of nanosecond timestamps reduce exactly instead of on a 256-wide grid.
+pub(crate) trait Obs: Copy + Send + Sync {
+    fn split(self) -> (f64, f64);
+}
+
+impl Obs for f64 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        (self, 0.0)
+    }
+}
+
+impl Obs for i64 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        let h: f64 = self as f64;
+        // |self − h| <= 2^10, so l is exact. `h as i64` is exact too, except when h rounded up
+        // to 2^63, one past `i64::MAX`. Plain 64-bit casts: an `i128` one is a library call.
+        let l: i64 = if h < 9_223_372_036_854_775_808.0 {
+            self - h as i64
+        } else {
+            (self - i64::MAX) - 1
+        };
+        (h, l as f64)
+    }
+}
+
+impl Obs for u64 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        let h: f64 = self as f64;
+        // As for `i64`, with 2^64 the one value of h past `u64::MAX`. The difference is within
+        // ±2^10, so the wrapping subtraction read as an `i64` is exact.
+        let l: i64 = if h < 18_446_744_073_709_551_616.0 {
+            self.wrapping_sub(h as u64) as i64
+        } else {
+            self.wrapping_sub(u64::MAX) as i64 - 1
+        };
+        (h, l as f64)
+    }
+}
+
+impl Obs for i128 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        let h: f64 = self as f64;
+        // As for `i64`, with 2^127 the one value of h past `i128::MAX`. The difference is an
+        // integer below 2^75: exact as an f64 while |self| < 2^106, and rounded once beyond,
+        // as for a Python int that wide (see `number_pair`).
+        let l: i128 = if h < 170_141_183_460_469_231_731_687_303_715_884_105_728.0 {
+            self - h as i128
+        } else {
+            (self - i128::MAX) - 1
+        };
+        (h, l as f64)
+    }
+}
+
+impl Obs for u128 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        let h: f64 = self as f64;
+        // As for `u64`, with 2^128 the one value of h past `u128::MAX`; exact while
+        // self < 2^106, as for `i128`.
+        let l: i128 = if h < 340_282_366_920_938_463_463_374_607_431_768_211_456.0 {
+            self.wrapping_sub(h as u128) as i128
+        } else {
+            self.wrapping_sub(u128::MAX) as i128 - 1
+        };
+        (h, l as f64)
+    }
+}
+
+/// Arrow's validity bitmap for one slice: bit `off + i` of `bytes` is set when row `i` holds a
+/// value and clear when it is null (least-significant bit first). Plain bytes plus an offset,
+/// so it is `Copy + Send + Sync` and can be re-based per rayon chunk without touching the bitmap.
+#[derive(Clone, Copy)]
+pub(crate) struct Validity<'a> {
+    bytes: &'a [u8],
+    off: usize,
+}
+
+impl<'a> Validity<'a> {
+    /// Wraps the bytes and bit offset `Bitmap::as_slice` returns.
+    #[inline(always)]
+    pub(crate) fn new(bytes: &'a [u8], off: usize) -> Self {
+        Validity { bytes, off }
+    }
+
+    #[inline(always)]
+    pub(crate) fn is_set(self, i: usize) -> bool {
+        let bit: usize = self.off + i;
+        (self.bytes[bit >> 3] >> (bit & 7)) & 1 == 1
+    }
+
+    /// The same bitmap, seen from row `start` onwards.
+    #[inline(always)]
+    pub(crate) fn at(self, start: usize) -> Self {
+        Validity { bytes: self.bytes, off: self.off + start }
+    }
+}
+
+/// Splits one Python number into its exact pair (h, l): x = h + l, h the nearest double.
+///
+/// A float is its own h. An integer - a Python int, a bool, a NumPy integer: anything with
+/// `__index__` - is split through `Obs` when it fits 64 bits, and in Python's own integers
+/// when it does not, so l is exact for any |x| < 2^106 and rounded once beyond. Anything
+/// else is read as `float(x)` would read it.
+pub(crate) fn number_pair(obj: &Bound<'_, PyAny>) -> PyResult<(f64, f64)> {
+    // The exact type only: a float subclass (a NumPy float64, say) takes the generic route
+    // below to the same value, and the cheaper test keeps an int list off a subtype walk.
+    if obj.is_exact_instance_of::<PyFloat>() {
+        return Ok((obj.extract::<f64>()?, 0.0));
+    }
+    // A plain int that fits 64 bits - nearly every integer a list holds - needs no type probe.
+    if obj.is_exact_instance_of::<PyInt>() {
+        if let Ok(i) = obj.extract::<i64>() {
+            return Ok(i.split());
+        }
+    }
+    // SAFETY: `obj` is a live object for the whole call. `PyIndex_Check` only reads its type
+    // slots and never raises, unlike a failed integer extraction.
+    if unsafe { pyo3::ffi::PyIndex_Check(obj.as_ptr()) } == 0 {
+        return Ok((obj.extract::<f64>()?, 0.0));
+    }
+    if let Ok(i) = obj.extract::<i64>() {
+        return Ok(i.split());
+    }
+    if let Ok(u) = obj.extract::<u64>() {
+        return Ok(u.split());
+    }
+    // Wider than 64 bits. float(x) is correctly rounded (and an OverflowError past
+    // `f64::MAX`, as before), and x − int(h) is exact in Python's integers before its one
+    // conversion.
+    let h: f64 = obj.extract::<f64>()?;
+    let rest: Bound<'_, PyAny> = obj.sub(PyFloat::new(obj.py(), h).call_method0("__int__")?)?;
+    Ok((h, rest.extract::<f64>()?))
 }

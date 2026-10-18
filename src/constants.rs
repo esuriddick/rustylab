@@ -18,8 +18,17 @@ pub const FSUM_BATCH_MIN_ROWS: usize = 1 << 10;
 
 /// Below this many rows an exact fold goes straight into `FsumState`: allocating, clearing
 /// and scanning the two 2048-bucket tables of `ExpBuckets` costs more than the buckets save.
-/// Tune it with the benchmark, since the break-even point depends on the machine.
 pub const FSUM_BUCKET_MIN_ROWS: usize = 1 << 10;
+
+/// Fewest columns for which `utils::one_row_frame` builds its frame as one Series turned on
+/// its side by Polars: that costs two Python calls (~70 us) whatever the width, against
+/// ~2.7 us a column for a frame handed over column by column.
+pub const ONE_ROW_TRANSPOSE_MIN_COLS: usize = 32;
+
+/// Fewest columns `ttest_1samp` tests in parallel. Entering the pool costs ~20 us a call,
+/// against a few microseconds a column to finish a test with its confidence interval, so a
+/// narrow frame stays on the calling thread.
+pub const TTEST_PAR_MIN_COLS: usize = 32;
 
 // `lazy_reduce` in `stats::descriptive::moments` relies on its batch floor keeping every
 // slice on the bucketed path.

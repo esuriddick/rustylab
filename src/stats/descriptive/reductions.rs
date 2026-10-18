@@ -2,7 +2,6 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3_polars::PyDataFrame;
 use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
 
@@ -15,7 +14,7 @@ use serde::Deserialize;
 use crate::stats::descriptive::moments::{
     reduce, sample_from, series_moments, Moments, NanPolicy, Order, Sample,
 };
-use crate::utils::{in_pool, polars_value_err};
+use crate::utils::{in_pool, one_row_frame};
 
 //-----------------------------------------------------------------------------#
 // ---- DESCRIPTIVE REDUCTIONS
@@ -76,17 +75,16 @@ fn eager_f64(
         return Ok(v.into_pyobject(py)?.into_any().unbind());
     }
 
-    let mut cols: Vec<Column> = Vec::with_capacity(names.len());
-    for (name, r) in names.into_iter().zip(results) {
+    let mut cells: Vec<Option<f64>> = Vec::with_capacity(names.len());
+    for r in results {
         // `?` on the policy fails the whole frame; an overflow nulls only this cell.
-        let v: Option<f64> = match r {
+        cells.push(match r {
             Ok(m) => Some(if policy_admits(&m, policy)? { f(&m) } else { NAN }),
             Err(_) => None,
-        };
-        cols.push(Float64Chunked::from_iter_options(name, core::iter::once(v)).into_column());
+        });
     }
-    let out: DataFrame = DataFrame::new(1, cols).map_err(polars_value_err)?;
-    Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind())
+    let values: Series = Float64Chunked::from_iter_options(PlSmallStr::EMPTY, cells.into_iter()).into_series();
+    one_row_frame(py, &names, values)
 }
 
 // PYTHON
@@ -165,13 +163,7 @@ pub fn len_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
         return Ok(counts[0].into_pyobject(py)?.into_any().unbind());
     }
 
-    let cols: Vec<Column> = names
-        .into_iter()
-        .zip(counts)
-        .map(|(name, c): (PlSmallStr, u64)| UInt64Chunked::from_vec(name, vec![c]).into_column())
-        .collect();
-    let out: DataFrame = DataFrame::new(1, cols).map_err(polars_value_err)?;
-    Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind())
+    one_row_frame(py, &names, UInt64Chunked::from_vec(PlSmallStr::EMPTY, counts).into_series())
 }
 
 /// # Exact Sum [sum]
