@@ -13,7 +13,7 @@ use core::f64::{INFINITY, NAN, NEG_INFINITY};
 use polars::prelude::*;
 use rayon::prelude::*;
 use crate::constants::{FSUM_BATCH_VALUES, FSUM_BATCH_MIN_ROWS, FSUM_BUCKET_MIN_ROWS};
-use crate::misc::fsum::{fsum_grain, ExpBuckets, FsumState};
+use crate::misc::fsum::{fsum_grain, fsum_int_into, ExpBuckets, FsumState, IntHalves};
 use crate::utils::{
     polars_value_err, BroadcastIn, in_pool, two_sum, two_prod, dd_add, dd_div, dd_mul, dd_sub, dd_sqrt,
 };
@@ -311,6 +311,37 @@ impl Obs for u64 {
     }
 }
 
+impl Obs for i128 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        let h: f64 = self as f64;
+        // As for `i64`, with 2^127 the one value of h past `i128::MAX`. The difference is an
+        // integer below 2^75: exact as an f64 while |self| < 2^106, and rounded once beyond,
+        // as for a Python int that wide (see `number_pair`).
+        let l: i128 = if h < 170_141_183_460_469_231_731_687_303_715_884_105_728.0 {
+            self - h as i128
+        } else {
+            (self - i128::MAX) - 1
+        };
+        (h, l as f64)
+    }
+}
+
+impl Obs for u128 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        let h: f64 = self as f64;
+        // As for `u64`, with 2^128 the one value of h past `u128::MAX`; exact while
+        // self < 2^106, as for `i128`.
+        let l: i128 = if h < 340_282_366_920_938_463_463_374_607_431_768_211_456.0 {
+            self.wrapping_sub(h as u128) as i128
+        } else {
+            self.wrapping_sub(u128::MAX) as i128 - 1
+        };
+        (h, l as f64)
+    }
+}
+
 /// An item of a Python list already split into its pair (`Sample::Pairs`). `None` is a missing
 /// observation, read as a NaN so that `admit` counts it exactly as it counts a null.
 impl Obs for Option<(f64, f64)> {
@@ -539,6 +570,43 @@ fn exact_nm2(s1: &FsumState, s2: &FsumState, n: u64) -> Option<(f64, f64)> {
     Some(if nm2.0 < 0.0 { (0.0, 0.0) } else { nm2 })
 }
 
+/// The smallest and largest kept value of an integer column, `None` when every row is null.
+/// One pass, split like `misc::fsum`'s integer sum: min and max are exact and order-free, so
+/// chunks and rayon tasks combine in any order.
+fn int_min_max<T>(ca: &ChunkedArray<T>) -> Option<(T::Native, T::Native)>
+where
+    T: PolarsNumericType,
+    T::Native: Ord,
+{
+    type Span<X> = Option<(X, X)>;
+    let merge = |a: Span<T::Native>, b: Span<T::Native>| -> Span<T::Native> {
+        match (a, b) {
+            (Some((l1, h1)), Some((l2, h2))) => Some((l1.min(l2), h1.max(h2))),
+            (a, None) => a,
+            (None, b) => b,
+        }
+    };
+    let scan = |vals: &[T::Native]| -> Span<T::Native> {
+        let (&first, rest): (&T::Native, &[T::Native]) = vals.split_first()?;
+        Some(rest.iter().fold((first, first), |(lo, hi), &x| (lo.min(x), hi.max(x))))
+    };
+
+    if ca.null_count() > 0 {
+        return ca.iter().flatten().fold(None, |acc, x| merge(acc, Some((x, x))));
+    }
+    ca.downcast_iter()
+        .map(|arr| {
+            let vals: &[T::Native] = arr.values();
+            let grain: usize = fsum_grain(vals.len());
+            if vals.len() <= grain {
+                scan(vals)
+            } else {
+                vals.par_chunks(grain).map(scan).reduce(|| None, merge)
+            }
+        })
+        .fold(None, merge)
+}
+
 /// Arrow's validity bitmap for one slice: bit `off + i` of `bytes` is set when row `i` holds a
 /// value and clear when it is null (least-significant bit first). Plain bytes plus an offset,
 /// so it is `Copy + Send + Sync` and can be re-based per rayon chunk without touching the bitmap.
@@ -720,13 +788,49 @@ impl MomentsAcc {
             return Ok(());
         }
 
-        // A 64-bit integer beyond 2^53 does not survive a cast to f64, so those two dtypes
-        // fold from their own values; every other numeric dtype casts to f64 exactly.
+        // An integer beyond 2^53 does not survive a cast to f64, so the 64- and 128-bit dtypes
+        // fold from their own values; every other numeric dtype casts to f64 exactly. A plain
+        // sum of them - `sum` and `mean` - takes `misc::fsum`'s integer path, so the two agree
+        // on every integer column; the shifted and second-order folds split each value instead.
+        let plain_sum: bool = self.order == Order::First && self.shift.to_bits() == 0;
         match s.dtype() {
+            DataType::Int64 if plain_sum => self.fold_int(s.i64()?),
+            DataType::UInt64 if plain_sum => self.fold_int(s.u64()?),
+            DataType::Int128 if plain_sum => self.fold_int(s.i128()?),
+            DataType::UInt128 if plain_sum => self.fold_int(s.u128()?),
             DataType::Int64 => self.fold_ca(&*s.i64()?.rechunk()),
             DataType::UInt64 => self.fold_ca(&*s.u64()?.rechunk()),
+            DataType::Int128 => self.fold_ca(&*s.i128()?.rechunk()),
+            DataType::UInt128 => self.fold_ca(&*s.u128()?.rechunk()),
             _ => self.fold_ca(&<f64 as BroadcastIn>::to_ca(s)?),
         }
+    }
+
+    /// `fold` for an integer column under `Order::First` with a zero shift. The sum is
+    /// `misc::fsum`'s own: each value is kept as two integer halves rather than split into
+    /// doubles, so nothing is rounded however wide the integer, 128 bits included.
+    ///
+    /// Only the min and max are split, to keep `uniform` decided as `fold_slice` decides it:
+    /// `lo` and `hi` take their nearest doubles, and `wide` is set when either is not exact.
+    /// While both are exact, `lo == hi` across every batch still means one value, because the
+    /// overall min and max are among them.
+    fn fold_int<T>(&mut self, ca: &ChunkedArray<T>) -> PolarsResult<()>
+    where
+        T: PolarsNumericType,
+        T::Native: IntHalves + Obs + Ord,
+    {
+        let nulls: usize = ca.null_count();
+        self.missing += nulls as u64;
+        self.n += (ca.len() - nulls) as u64;
+        if let Some((min, max)) = int_min_max(ca) {
+            let (min_h, min_l): (f64, f64) = min.split();
+            let (max_h, max_l): (f64, f64) = max.split();
+            self.lo = self.lo.min(min_h);
+            self.hi = self.hi.max(max_h);
+            self.wide |= min_l != 0.0 || max_l != 0.0;
+        }
+        fsum_int_into(&mut self.s1, ca);
+        Ok(())
     }
 
     /// Folds one contiguous slice. A short one folds straight into `self`. A long one splits:
@@ -1051,7 +1155,7 @@ fn lazy_reduce(
 /// `__index__` - is split through `Obs` when it fits 64 bits, and in Python's own integers
 /// when it does not, so l is exact for any |x| < 2^106 and rounded once beyond. Anything
 /// else is read as `float(x)` would read it.
-fn number_pair(obj: &Bound<'_, PyAny>) -> PyResult<(f64, f64)> {
+pub(crate) fn number_pair(obj: &Bound<'_, PyAny>) -> PyResult<(f64, f64)> {
     // The exact type only: a float subclass (a NumPy float64, say) takes the generic route
     // below to the same value, and the cheaper test keeps an int list off a subtype walk.
     if obj.is_exact_instance_of::<PyFloat>() {

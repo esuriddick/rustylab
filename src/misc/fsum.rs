@@ -2,7 +2,7 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::types::{PyList, PyIterator, PyDict};
+use pyo3::types::{PyList, PyIterator, PyDict, PyFloat};
 use pyo3_polars::{PySeries, PyDataFrame};
 use pyo3_polars::derive::polars_expr;
 use crate::pyerr::{PMFError, PMFResult};
@@ -14,6 +14,7 @@ use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use polars::prelude::*;
 use rayon::prelude::*;
 use crate::constants::{FSUM_BATCH_MIN_ROWS, FSUM_BATCH_VALUES};
+use crate::stats::descriptive::moments::number_pair;
 use crate::utils::{BroadcastIn, in_pool, ldexp, polars_value_err, two_sum};
 
 //-----------------------------------------------------------------------------#
@@ -278,6 +279,39 @@ impl FsumState {
         self.overflow = true;
     }
 
+    /// Folds in one number already split into its exact pair, x = h + l (`number_pair`).
+    /// A float's l is zero and skipped, so it costs exactly the one `update` it always did.
+    #[inline]
+    pub fn update_pair(&mut self, (h, l): (f64, f64)) {
+        self.update(h);
+        if l != 0.0 { self.update(l); }
+    }
+
+    /// Folds in the integer `total` times 2^scale, exactly.
+    ///
+    /// The total is split into pieces of 53 bits or fewer. Each piece is exactly a double, and
+    /// scaling it by a power of two is exact while the scale is at least −1074, as every
+    /// caller's is: even the smallest piece lands on the subnormal grid. A piece that scales past
+    /// `f64::MAX` sets the overflow flag instead of reaching `update` as an infinity.
+    fn update_scaled(&mut self, total: i128, mut scale: i32) {
+        let negative: bool = total < 0;
+        let mut rest: u128 = total.unsigned_abs();
+        while rest != 0 {
+            let limb: u128 = rest & LIMB_MASK;
+            if limb != 0 {
+                let m: f64 = limb as f64; // < 2^53, so exact
+                let piece: f64 = ldexp(if negative { -m } else { m }, scale);
+                if piece.is_finite() {
+                    self.update(piece);
+                } else {
+                    self.overflow = true;
+                }
+            }
+            rest >>= 53;
+            scale += 53;
+        }
+    }
+
     pub fn reset(&mut self) {
         self.partials.clear();
         self.pos_inf = false;
@@ -340,37 +374,81 @@ impl ExpBuckets {
         self.buckets[e & 0x7ff] += m as i128;
     }
 
-    /// Moves every bucket total into `st` and clears the buckets.
-    ///
-    /// Each total is split into pieces of 53 bits or fewer. Each piece is exactly a double,
-    /// and scaling it by a power of two is exact: the exponent is at least −1074, so even the
-    /// smallest piece lands on the subnormal grid. A piece that scales past `f64::MAX` sets the
-    /// overflow flag instead of reaching `update` as an infinity.
+    /// Moves every bucket total into `st` and clears the buckets. Bucket `e` holds a multiple
+    /// of 2^(e−1075), with e >= 1, which `FsumState::update_scaled` writes as exact pieces.
     pub fn drain_into(&mut self, st: &mut FsumState) {
         for (e, slot) in self.buckets.iter_mut().enumerate() {
             if *slot == 0 {
                 continue;
             }
-            let total: i128 = core::mem::take(slot);
-            let negative: bool = total < 0;
-            let mut rest: u128 = total.unsigned_abs();
-            let mut scale: i32 = e as i32 - 1075;
-            while rest != 0 {
-                let limb: u128 = rest & LIMB_MASK;
-                if limb != 0 {
-                    let m: f64 = limb as f64; // < 2^53, so exact
-                    let piece: f64 = ldexp(if negative { -m } else { m }, scale);
-                    if piece.is_finite() {
-                        st.update(piece);
-                    } else {
-                        st.overflow = true;
-                    }
-                }
-                rest >>= 53;
-                scale += 53;
-            }
+            st.update_scaled(core::mem::take(slot), e as i32 - 1075);
         }
     }
+}
+
+/// An integer as two halves, x = hi·2^64 + lo with |hi|, |lo| < 2^64. A slice holds at most
+/// 2^61 values, so each half sums in an `i128` with room to spare (below 2^125), and the
+/// column's total is exactly hi_total·2^64 + lo_total. Plain integer adds, so an integer
+/// column needs no floating-point split.
+pub(crate) trait IntHalves: Copy + Send + Sync {
+    fn halves(self) -> (i128, i128);
+}
+
+impl IntHalves for i64 {
+    #[inline(always)]
+    fn halves(self) -> (i128, i128) { (0, self as i128) }
+}
+
+impl IntHalves for u64 {
+    #[inline(always)]
+    fn halves(self) -> (i128, i128) { (0, self as i128) }
+}
+
+impl IntHalves for i128 {
+    #[inline(always)]
+    fn halves(self) -> (i128, i128) { (self >> 64, (self as u64) as i128) }
+}
+
+impl IntHalves for u128 {
+    #[inline(always)]
+    fn halves(self) -> (i128, i128) { ((self >> 64) as i128, (self as u64) as i128) }
+}
+
+/// Folds an integer column in exactly, nulls skipped.
+///
+/// Integer adds are exact and order-free, and the total stays below 2^189 - far inside the
+/// range of `f64` - so unlike the float path no split can make an intermediate overflow:
+/// chunks and rayon tasks combine in any order. The grain is still `fsum_grain`'s, so a huge
+/// column queues a bounded number of tasks. With nulls it stays sequential, like the float
+/// fallback, since a null slot's value is undefined.
+pub(crate) fn fsum_int_into<T>(state: &mut FsumState, ca: &ChunkedArray<T>)
+where
+    T: PolarsNumericType,
+    T::Native: IntHalves,
+{
+    let add = |a: (i128, i128), b: (i128, i128)| -> (i128, i128) { (a.0 + b.0, a.1 + b.1) };
+    let fold = |vals: &[T::Native]| -> (i128, i128) {
+        vals.iter().fold((0, 0), |acc, &x| add(acc, x.halves()))
+    };
+
+    let (hi, lo): (i128, i128) = if ca.null_count() > 0 {
+        ca.iter().flatten().fold((0, 0), |acc, x| add(acc, x.halves()))
+    } else {
+        ca.downcast_iter()
+            .map(|arr| {
+                let vals: &[T::Native] = arr.values();
+                let grain: usize = fsum_grain(vals.len());
+                if vals.len() <= grain {
+                    fold(vals)
+                } else {
+                    vals.par_chunks(grain).map(fold).reduce(|| (0, 0), add)
+                }
+            })
+            .fold((0, 0), add)
+    };
+
+    state.update_scaled(hi, 64);
+    state.update_scaled(lo, 0);
 }
 
 /// Folds one numeric column into a running accumulator, nulls skipped.
@@ -389,16 +467,26 @@ fn fsum_series_into(state: &mut FsumState, s: &Series) -> PolarsResult<()> {
         );
     }
 
-    // Same cast-and-rechunk the `special` broadcasts use, so an Int64 or Float32
-    // column arrives here as a single Float64 chunk.
-    let ca: Float64Chunked = <f64 as BroadcastIn>::to_ca(s)?;
+    // A 64- or 128-bit integer beyond 2^53 does not survive a cast to f64, so those dtypes
+    // are summed from their own values, exactly. Every other numeric dtype casts to f64
+    // exactly: the same cast-and-rechunk the `special` broadcasts use, so an Int32 or
+    // Float32 column arrives here as a single Float64 chunk.
+    match s.dtype() {
+        DataType::Int64 => fsum_int_into(state, s.i64()?),
+        DataType::UInt64 => fsum_int_into(state, s.u64()?),
+        DataType::Int128 => fsum_int_into(state, s.i128()?),
+        DataType::UInt128 => fsum_int_into(state, s.u128()?),
+        _ => {
+            let ca: Float64Chunked = <f64 as BroadcastIn>::to_ca(s)?;
 
-    // `cont_slice` succeeds iff there is one chunk and no nulls: the whole column is
-    // one `&[f64]`, which is also the only shape rayon can split. The fallback drops
-    // nulls on the way through and stays sequential.
-    match ca.cont_slice() {
-        Ok(vals) => state.extend_slice(vals),
-        Err(_)   => state.extend(ca.iter().flatten()),
+            // `cont_slice` succeeds iff there is one chunk and no nulls: the whole column is
+            // one `&[f64]`, which is also the only shape rayon can split. The fallback drops
+            // nulls on the way through and stays sequential.
+            match ca.cont_slice() {
+                Ok(vals) => state.extend_slice(vals),
+                Err(_)   => state.extend(ca.iter().flatten()),
+            }
+        }
     }
     Ok(())
 }
@@ -541,23 +629,9 @@ fn extend_state_direct(
     iterable: &Bound<'_, PyAny>,
 ) -> PyResult<bool> {
     // Fast path: Python list - stream elements straight into the accumulator instead
-    // of collecting a throwaway `Vec<f64>` first. Extraction can fail, so the first
-    // error is captured out-of-band; `map_while` stops the iterator on that error, and
-    // it takes precedence over whatever was accumulated from the prefix.
+    // of collecting a throwaway `Vec<f64>` first.
     if let Ok(list) = iterable.cast::<PyList>() {
-        let mut err: Option<PyErr> = None;
-        state.extend(list.iter().map_while(|item| {
-            match item.extract::<f64>() {
-                Ok(v) => Some(v),
-                Err(e) => {
-                    err = Some(e);
-                    None
-                }
-            }
-        }));
-        if let Some(e) = err {
-            return Err(e);
-        }
+        extend_state_objects(state, list.iter().map(Ok))?;
         return Ok(true);
     }
 
@@ -583,20 +657,32 @@ fn extend_state_iter(
     state: &mut FsumState,
     iterable: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
-    let mut err: Option<PyErr> = None;
-    state.extend(
-        PyIterator::from_object(iterable)?.map_while(|item| {
-            match item.and_then(|obj| obj.extract::<f64>()) {
-                Ok(v) => Some(v),
-                Err(e) => {
-                    err = Some(e);
-                    None
-                }
-            }
-        })
-    );
-    if let Some(e) = err {
-        return Err(e);
+    extend_state_objects(state, PyIterator::from_object(iterable)?)
+}
+
+/// Folds Python numbers in one at a time, each split into its exact pair first
+/// (`number_pair`), so an integer beyond 2^53 is not rounded to the nearest double before it
+/// is summed. A float is its own pair, so a float list makes exactly the `update` calls it
+/// always did.
+///
+/// The first failed step - iterating or extracting - is returned and nothing after it is
+/// pulled. Nor is anything after a NaN: the element after a NaN may fail to extract, and it
+/// must still not raise.
+fn extend_state_objects<'py>(
+    state: &mut FsumState,
+    items: impl Iterator<Item = PyResult<Bound<'py, PyAny>>>,
+) -> PyResult<()> {
+    for item in items {
+        let obj: Bound<'py, PyAny> = item?;
+        // A float - the commonest item by far - is its own pair; reading it directly skips
+        // `number_pair`'s type probes, which cost more than the summation step itself.
+        match obj.cast_exact::<PyFloat>() {
+            Ok(f) => state.update(f.value()),
+            Err(_) => state.update_pair(number_pair(&obj)?),
+        }
+        if state.nan {
+            break;
+        }
     }
     Ok(())
 }
@@ -613,15 +699,16 @@ fn extend_state_iter(
 /// ![fsum](https://latex.codecogs.com/svg.image?%5Ctext%7Bfsum%7D(x_1,%5Cldots,x_n)=%5Ctext%7Bround%7D%5C!%5Cleft(%5Csum_%7Bi=1%7D%5E%7Bn%7Dx_i%5Cright))
 ///
 /// ## Arguments
-/// * `iterable` — An iterable of `f64` values. A `pl.Series` reduces to a float; a
-///   `pl.DataFrame` reduces to a one-row frame; a `pl.LazyFrame` is consumed in
-///   batches under the streaming engine, so this function never materialises it whole.
-///   Peak memory is one batch of about a million values (at least 1,024 rows, so more
-///   for a frame over 1,024 columns wide), as long as the query itself streams: a
-///   `sort`, a `group_by`, or a `map_batches` not marked `is_elementwise=True` must see
-///   all of its input before emitting a row, and Polars holds that in memory whatever
-///   happens downstream. Row order does not change the sum, so a `sort` only costs
-///   memory and can be dropped.
+/// * `iterable` — An iterable of `f64` values. Integers are summed as themselves, not
+///   as their nearest floats: an integer column of any width exactly, a Python int
+///   exactly up to `2**106`. A `pl.Series` reduces to a float; a `pl.DataFrame` reduces
+///   to a one-row frame; a `pl.LazyFrame` is consumed in batches under the streaming
+///   engine, so this function never materialises it whole. Peak memory is one batch of
+///   about a million values (at least 1,024 rows, so more for a frame over 1,024 columns
+///   wide), as long as the query itself streams: a `sort`, a `group_by`, or a
+///   `map_batches` not marked `is_elementwise=True` must see all of its input before
+///   emitting a row, and Polars holds that in memory whatever happens downstream. Row
+///   order does not change the sum, so a `sort` only costs memory and can be dropped.
 /// 
 /// ## Returns
 /// The correctly-rounded sum of all input values.
@@ -630,6 +717,9 @@ fn extend_state_iter(
 /// ```
 /// >>> import polars as pl
 /// >>> from rustylab import misc as rl
+/// 
+/// >>> rl.fsum(pl.Series([2**53 + 1, 1]))
+/// 9007199254740994.0
 /// 
 /// >>> rl.fsum([0.1, 0.2, 0.3])
 /// 0.6
@@ -782,9 +872,11 @@ impl Fsum {
         Fsum { state: FsumState::new() }
     }
 
-    /// Adds one number to the running total.
-    fn update(&mut self, x: f64) {
-        self.state.update(x);
+    /// Adds one number to the running total. An integer beyond 2^53 is added as itself, not
+    /// as its nearest float.
+    fn update(&mut self, x: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.state.update_pair(number_pair(x)?);
+        Ok(())
     }
 
     /// Adds many numbers at once - a list, a `pl.Series`, or any iterable of numbers.

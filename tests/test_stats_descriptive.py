@@ -185,3 +185,54 @@ class TestDescriptive:
         big += [0.25, -3.5]
         m = sum(map(Fraction, big)) / len(big)
         assert rl.var(big) == float(sum((Fraction(x) - m) ** 2 for x in big) / len(big))
+
+    def test_14(self):
+        # Int128 and UInt128 columns are accepted, and reduced from the integers themselves
+        for dt, v in ((pl.Int128, [2**127 - 1, 2**127 - 3000, 2**100 + 1, -2**90 + 1, None]),
+                      (pl.UInt128, [2**128 - 1, 2**128 - 5000, 2**127 + 3, 5, None])):
+            s = pl.Series("x", v, dtype = dt)
+            kept = [x for x in v if x is not None]
+            m = Fraction(sum(kept), len(kept))
+            var = float(sum((Fraction(x) - m) ** 2 for x in kept) / len(kept))
+            assert rl.len(s) == len(v)
+            assert rl.len(s, nan_policy = "omit") == len(kept)
+            assert rl.sum(s, nan_policy = "omit") == float(sum(kept))
+            assert rl.mean(s, nan_policy = "omit") == float(m)
+            assert ulps(rl.var(s, nan_policy = "omit"), var) <= 1
+            df = pl.DataFrame({"x": s})
+            got = rl.var(s, nan_policy = "omit")
+            assert rl.var(df.lazy(), nan_policy = "omit")["x"][0] == got
+            assert df.select(expr.stats.descriptive.var("x", nan_policy = "omit"))["x"][0] == got
+        # Below 2^106 the tail is the integer itself, so a difference of near-equal values survives
+        assert rl.sum(pl.Series([2**105 + 1, -2**105], dtype = pl.Int128)) == 1.0
+
+    def test_15(self):
+        # sum and mean agree with misc.fsum on every integer column, 128-bit ones beyond
+        # 2^106 included, where splitting each value into two doubles would round its tail
+        from rustylab import misc
+        big = 2**120 + 2**66 + 1
+        for dt, v in ((pl.Int128, [big, -(big - 1)]),
+                      (pl.Int128, [-(2**127), 2**127 - 1, 2**120 + 3, None]),
+                      (pl.UInt128, [2**128 - 1, 2**127 + 2**66 + 1, 2**64 + 2**11 - 1])):
+            s = pl.Series("x", v, dtype = dt)
+            kept = [x for x in v if x is not None]
+            assert rl.sum(s, nan_policy = "omit") == misc.fsum(s) == float(sum(kept))
+            assert rl.mean(s, nan_policy = "omit") == float(Fraction(sum(kept), len(kept)))
+            df = pl.DataFrame({"x": s})
+            assert rl.sum(df.lazy(), nan_policy = "omit")["x"][0] == misc.fsum(s)
+            assert df.select(expr.stats.descriptive.sum("x", nan_policy = "omit"))["x"][0] == misc.fsum(s)
+        assert rl.sum(pl.Series([big, -(big - 1)], dtype = pl.Int128)) == 1.0
+        assert rl.mean(pl.Series([big, -(big - 1)], dtype = pl.Int128)) == 0.5
+
+        # Above the parallel grain and across chunks, Int64 included
+        s = pl.Series("x", [2**53 + 1] * 1_000_000 + [-(2**53)] * 1_000_000, dtype = pl.Int64)
+        chunked = pl.concat([s.slice(0, 700_000), s.slice(700_000)], rechunk = False)
+        assert rl.sum(s) == rl.sum(chunked) == misc.fsum(s) == 1_000_000.0
+        assert rl.mean(s) == 0.5
+
+        # A constant column's mean is its value exactly, even where that value is not a double
+        for dt, x in ((pl.Int64, 2**53 + 1), (pl.Int128, big), (pl.UInt64, 2**64 - 1)):
+            assert rl.mean(pl.Series([x] * 5, dtype = dt)) == float(x)
+
+        # Python lists split each item the same way in both functions, so they agree too
+        assert rl.sum([big, -(big - 1)]) == misc.fsum([big, -(big - 1)])

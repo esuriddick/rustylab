@@ -436,8 +436,9 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 ///   statistic does not depend on how many threads ran or how the scan was split. The
 ///   statistic, the standard error and the mean are then each rounded once, from those
 ///   exact sums: the statistic is the nearest double to the true `t`.
-/// * `Int64` and `UInt64` columns, and lists of Python integers, are tested as the integers
-///   themselves rather than their nearest doubles, so values beyond `2**53` lose nothing.
+/// * Integer columns (`Int64`, `UInt64`, `Int128`, `UInt128`) and lists of Python integers
+///   are tested as the integers themselves rather than their nearest doubles, so values
+///   beyond `2**53` lose nothing (up to `2**106` for a 128-bit or Python integer).
 /// 
 /// A test can degenerate, and each way degenerates differently:
 ///

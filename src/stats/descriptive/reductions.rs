@@ -200,10 +200,12 @@ pub fn len_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
 ///
 /// ## Notes
 /// * The sum of no observation is `0.0`.
-/// * `Int64` and `UInt64` columns, and lists of Python integers, are summed from the integers
-///   themselves rather than from their nearest doubles, so values beyond `2**53` lose nothing:
-///   `sum([2**53 + 1, 1])` is `9007199254740994.0`, where a cast to `f64` first gives
-///   `9007199254740992.0`.
+/// * Integer columns (`Int64`, `UInt64`, `Int128`, `UInt128`) and lists of Python integers are
+///   summed from the integers themselves rather than from their nearest doubles, so values
+///   beyond `2**53` lose nothing: `sum([2**53 + 1, 1])` is `9007199254740994.0`, where a cast
+///   to `f64` first gives `9007199254740992.0`. An integer column is summed exactly whatever
+///   its width; a Python integer beyond `2**106` keeps its leading 106 bits exactly and has the
+///   rest rounded once, as in `misc.fsum`.
 /// * An infinity is summed like any other value, so `inf` and `-inf` together give `NaN`.
 /// * A total of finite values that leaves the range of `f64` raises `OverflowError` for a
 ///   single column, and is a `null` cell in a frame or an expression, as in `misc.fsum`.
@@ -275,8 +277,9 @@ pub fn sum_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
 /// ## Notes
 /// * The mean of no observation is `NaN`.
 /// * A constant sample returns its value exactly.
-/// * `Int64` and `UInt64` columns, and lists of Python integers, are averaged from the integers
-///   themselves rather than from their nearest doubles, so values beyond `2**53` lose nothing.
+/// * Integer columns (`Int64`, `UInt64`, `Int128`, `UInt128`) and lists of Python integers are
+///   averaged from the integers themselves rather than from their nearest doubles, so values
+///   beyond `2**53` lose nothing (up to `2**106` for a Python integer).
 /// * An infinity gives `inf` or `-inf`, and both together give `NaN`.
 /// * A sum of finite values that leaves the range of `f64` raises `OverflowError` for a
 ///   single column, and is a `null` cell in a frame or an expression, as in `misc.fsum`.
@@ -361,11 +364,12 @@ pub fn mean_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResu
 ///   to `1`, the unbiased sample variance.
 /// * `n <= ddof` gives `NaN`, the empty sample included.
 /// * A constant sample has a variance of exactly `0`, decided from its min and max rather
-///   than from the cancelled sums (for 64-bit integers beyond `2**53`, from the exact sums).
-/// * `Int64` and `UInt64` columns, and lists of Python integers, are reduced from the integers
-///   themselves rather than from their nearest doubles, so values beyond `2**53` lose nothing:
-///   the variance of an `Int64` column of nanosecond timestamps is exact, not taken on the
-///   256-wide grid of their nearest doubles.
+///   than from the cancelled sums (for integers beyond `2**53`, from the exact sums).
+/// * Integer columns (`Int64`, `UInt64`, `Int128`, `UInt128`) and lists of Python integers are
+///   reduced from the integers themselves rather than from their nearest doubles, so values
+///   beyond `2**53` lose nothing: the variance of an `Int64` column of nanosecond timestamps
+///   is exact, not taken on the 256-wide grid of their nearest doubles. A 128-bit or Python
+///   integer beyond `2**106` keeps its leading 106 bits exactly and has the rest rounded once.
 /// * An infinity makes the variance `NaN`.
 /// * Observations beyond about `1e154` in magnitude have squares outside the range of
 ///   `f64`: the result is then `inf`, `NaN` or an `OverflowError`.
@@ -452,8 +456,8 @@ pub fn var_py(
 /// ## Notes
 /// * Every degenerate case is `var`'s: `n <= ddof` gives `NaN`, a constant sample `0` and
 ///   an infinity `NaN`.
-/// * As in `var`, `Int64` and `UInt64` columns and lists of Python integers are reduced from
-///   the integers themselves, so values beyond `2**53` lose nothing.
+/// * As in `var`, integer columns of up to 128 bits and lists of Python integers are reduced
+///   from the integers themselves, so values beyond `2**53` lose nothing.
 /// * With `ddof = 1` the square root of the unbiased variance is itself slightly biased low;
 ///   that is the conventional sample standard deviation, not a defect.
 ///

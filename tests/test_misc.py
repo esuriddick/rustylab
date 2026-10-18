@@ -244,3 +244,58 @@ class Testfsum:
         # Infinity and NaN still win over a parallel pass
         assert rl.fsum(pl.Series("a", [1.0] * 1_000_000 + [float("inf")])) == float("inf")
         assert math.isnan(rl.fsum(pl.Series("a", [1.0] * 1_000_000 + [float("nan")])))
+
+    def test_34(self):
+        # Integers beyond 2^53 are summed exactly, not after a cast to f64, which would
+        # round 2^53 + 1 down to 2^53 and answer 2^53
+        big, exact = 2**53 + 1, 9007199254740994.0
+        s = pl.Series("a", [big, 1], dtype=pl.Int64)
+        assert rl.fsum(s) == exact
+        assert rl.fsum(s.cast(pl.UInt64)) == exact
+        assert rl.fsum(pl.Series("a", [big, None, 1], dtype=pl.Int64)) == exact
+
+        # Every value rounds the same way, so the cast's error builds past half an ulp
+        for vals, dtype in (([2**62 + 2**9 - 1] * 3, pl.UInt64),
+                            ([2**63 - 1] * 3, pl.Int64),
+                            ([-(2**63)] * 3, pl.Int64),
+                            ([2**64 - 1] * 3, pl.UInt64)):
+            assert rl.fsum(pl.Series("a", vals, dtype=dtype)) == float(sum(vals))
+
+        # Frame, LazyFrame and expression paths
+        df = pl.DataFrame({"i": s, "u": s.cast(pl.UInt64), "f": [0.1, 0.2]})
+        out = rl.fsum(df)
+        assert out.row(0) == (exact, exact, 0.30000000000000004)
+        assert rl.fsum(df.lazy()).equals(out)
+        assert df.select(expr.misc.fsum("i")).item() == exact
+        assert (pl.DataFrame({"g": [1, 1, 2], "a": [big, 1, big]}, schema_overrides={"a": pl.Int64})
+                  .group_by("g").agg(expr.misc.fsum("a")).sort("g")["a"].to_list()
+                == [exact, float(big)])
+
+        # Python ints, in a list or any iterable, and wider than 64 bits
+        assert rl.fsum([big, 1]) == exact
+        assert rl.fsum(iter([big, 1])) == exact
+        assert rl.fsum([2**80 + 1, -(2**80)]) == 1.0
+        assert rl.fsum([2**64 + 1, 0.5, -(2**64)]) == 1.5
+
+        # The online form, fed by value, by list and by Series
+        acc = rl.Fsum()
+        acc.update(big)
+        acc.update(1)
+        assert acc.value() == exact
+        acc = rl.Fsum()
+        acc.extend([big])
+        acc.extend(pl.Series([1], dtype=pl.Int64))
+        assert acc.value() == exact
+
+    def test_35(self):
+        # Above the parallel grain, across chunks, and on 128-bit columns: still exact
+        s = pl.Series("a", [2**53 + 1] * 1_000_000 + [-(2**53)] * 1_000_000, dtype=pl.Int64)
+        assert rl.fsum(s) == 1_000_000.0
+        chunked = pl.concat([s.slice(0, 700_000), s.slice(700_000)], rechunk=False)
+        assert chunked.n_chunks() == 2 and rl.fsum(chunked) == 1_000_000.0
+        assert rl.fsum(pl.LazyFrame({"a": s}))["a"].to_list() == [1_000_000.0]
+
+        assert rl.fsum(pl.Series([2**100 + 1, -(2**100)], dtype=pl.Int128)) == 1.0
+        assert rl.fsum(pl.Series([2**120 + 1, -(2**120)], dtype=pl.Int128)) == 1.0
+        u = [2**64 + 2**11 - 1] * 3
+        assert rl.fsum(pl.Series(u, dtype=pl.UInt128)) == float(sum(u))
