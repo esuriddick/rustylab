@@ -11,6 +11,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use core::f64::{INFINITY, NAN, NEG_INFINITY};
 use polars::prelude::*;
+use polars_arrow::bitmap::Bitmap;
 use rayon::prelude::*;
 use crate::constants::{FSUM_BATCH_VALUES, FSUM_BATCH_MIN_ROWS, FSUM_BUCKET_MIN_ROWS};
 use crate::misc::fsum::{fsum_grain, fsum_int_into, ExpBuckets, FsumState, IntHalves};
@@ -542,29 +543,71 @@ fn exact_sum(s1: &FsumState, n: u64, shift: f64) -> Option<(f64, f64)> {
     acc.finish_pair().ok()
 }
 
+/// One block's NaNs as bits, row j at bit j: the layout of a validity word. NaN is the one
+/// float unequal to itself.
+#[allow(clippy::eq_op)]
+#[inline(always)]
+fn nan_bits<X: Copy + PartialEq>(blk: &[X]) -> u64 {
+    blk.iter().enumerate().fold(0u64, |m: u64, (j, &v): (usize, &X)| m | (((v != v) as u64) << j))
+}
+
+/// The NaNs among the valid slots of one run of rows, where `valid` covers exactly those rows.
+/// A null slot's value is undefined, so 64 rows at a time its NaN bit is dropped by the
+/// validity word rather than tested row by row.
+#[allow(clippy::eq_op)]
+fn count_nan_slice<X: Copy + PartialEq>(vals: &[X], valid: Option<&Bitmap>) -> usize {
+    match valid {
+        None => vals.iter().filter(|&&v| v != v).count(),
+        Some(bm) => {
+            let words = bm.chunks::<u64>();
+            let rem: u64 = words.remainder();
+            let mut blocks = vals.chunks_exact(64);
+            let full: usize = (&mut blocks)
+                .zip(words)
+                .map(|(blk, w): (&[X], u64)| (nan_bits(blk) & w).count_ones() as usize)
+                .sum();
+            full + (nan_bits(blocks.remainder()) & rem).count_ones() as usize
+        }
+    }
+}
+
 /// The NaNs among the valid slots of a float column, counted in place: `is_nan` would build a
-/// mask the length of the column only to count its set bits. A null slot's value is
-/// undefined, so it is read only where the validity bitmap marks a value.
+/// mask the length of the column only to count its set bits. A long array splits at `fsum`'s
+/// grain, and every caller is already inside the pool.
 fn count_nan<T>(ca: &ChunkedArray<T>) -> usize
 where
     T: PolarsFloatType,
 {
-    // NaN is the one float unequal to itself.
-    #[allow(clippy::eq_op)]
-    let is_nan = |v: T::Native| v != v;
     ca.downcast_iter()
         .map(|arr| {
             let vals: &[T::Native] = arr.values();
-            match arr.validity().filter(|bm| bm.unset_bits() > 0) {
-                None => vals.iter().filter(|&&v| is_nan(v)).count(),
-                Some(bm) => {
-                    let (bytes, off, _len): (&[u8], usize, usize) = bm.as_slice();
-                    let m: Validity<'_> = Validity::new(bytes, off);
-                    vals.iter().enumerate().filter(|&(i, &v)| m.is_set(i) && is_nan(v)).count()
-                }
+            let valid: Option<&Bitmap> = arr.validity().filter(|bm| bm.unset_bits() > 0);
+            let grain: usize = fsum_grain(vals.len());
+            if vals.len() <= grain {
+                return count_nan_slice(vals, valid);
             }
+            vals.par_chunks(grain)
+                .enumerate()
+                .map(|(c, chunk): (usize, &[T::Native])| {
+                    let part: Option<Bitmap> =
+                        valid.map(|bm: &Bitmap| bm.clone().sliced(c * grain, chunk.len()));
+                    count_nan_slice(chunk, part.as_ref())
+                })
+                .sum::<usize>()
         })
         .sum()
+}
+
+/// Rejects a non-numeric column. `fold` and `len`'s length-only path share it, so the two
+/// raise the same message.
+pub fn require_numeric(name: &str, dtype: &DataType, caller: &str) -> PolarsResult<()> {
+    if !dtype.is_primitive_numeric() {
+        polars_bail!(
+            InvalidOperation:
+            "{} expected a numeric column, got '{}' of dtype {}", caller, name, dtype
+        );
+    }
+    Ok(())
 }
 
 impl MomentsAcc {
@@ -708,12 +751,7 @@ impl MomentsAcc {
     /// truncate the sum; in `ExpBuckets` its exponent bits would be read as a finite value.
     /// NaNs are counted as missing here and never folded.
     fn fold(&mut self, s: &Series) -> PolarsResult<()> {
-        if !s.dtype().is_primitive_numeric() {
-            polars_bail!(
-                InvalidOperation:
-                "{} expected a numeric column, got '{}' of dtype {}", self.caller, s.name(), s.dtype()
-            );
-        }
+        require_numeric(s.name(), s.dtype(), self.caller)?;
 
         // `len` reads the counts alone: no cast and no fold. Only a float column can hold a
         // NaN, and `count_nan` reads only the slots that hold a value.

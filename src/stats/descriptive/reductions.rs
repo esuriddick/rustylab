@@ -13,7 +13,7 @@ use core::f64::NAN;
 use polars::prelude::*;
 use serde::Deserialize;
 use crate::stats::descriptive::moments::{
-    policy_keeps, reduce, sample_from, series_moments, Moments, NanPolicy, Order, Sample,
+    policy_keeps, reduce, require_numeric, sample_from, series_moments, Moments, NanPolicy, Order, Sample,
 };
 use crate::stats::descriptive::order::{
     order_select, restore_sorted, series_select, QuantileMethod, Request, Select,
@@ -235,13 +235,38 @@ pub fn len_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
     const CALLER: &str = "len";
     let policy: NanPolicy = NanPolicy::from_name(nan_policy)?;
     let (names, sample): (Vec<PlSmallStr>, Sample) = sample_from(a, CALLER)?;
-    let shifts: Vec<f64> = vec![0.0; names.len()];
 
-    // `Order::Count` folds no sum, so no slot here can hold an overflow.
-    let counts: Vec<u64> = reduce(py, &sample, &shifts, Order::Count, CALLER)?
-        .into_iter()
-        .map(|r: PMFResult<Moments>| count_of(&r?, policy))
-        .collect::<PMFResult<Vec<u64>>>()?;
+    // `propagate` counts every row, so for data already in memory the lengths alone answer:
+    // no value is read, and neither the GIL nor the pool (~20 us to enter) is worth giving up
+    // for that. A LazyFrame runs its whole query whatever the policy: counting its rows
+    // without the columns would report rows that `collect` fails to produce.
+    let lengths: Option<Vec<u64>> = match &sample {
+        _ if policy != NanPolicy::Propagate => None,
+        Sample::Column(s) => {
+            require_numeric(s.name(), s.dtype(), CALLER).map_err(polars_value_err)?;
+            Some(vec![s.len() as u64])
+        }
+        Sample::Pairs(p) => Some(vec![p.len() as u64]),
+        Sample::Frame(df) => {
+            for c in df.columns() {
+                require_numeric(c.name(), c.dtype(), CALLER).map_err(polars_value_err)?;
+            }
+            Some(vec![df.height() as u64; df.width()])
+        }
+        Sample::Lazy(_) => None,
+    };
+
+    let counts: Vec<u64> = match lengths {
+        Some(c) => c,
+        None => {
+            let shifts: Vec<f64> = vec![0.0; names.len()];
+            // `Order::Count` folds no sum, so no slot here can hold an overflow.
+            reduce(py, &sample, &shifts, Order::Count, CALLER)?
+                .into_iter()
+                .map(|r: PMFResult<Moments>| count_of(&r?, policy))
+                .collect::<PMFResult<Vec<u64>>>()?
+        }
+    };
 
     if sample.is_column() {
         return Ok(counts[0].into_pyobject(py)?.into_any().unbind());
@@ -966,6 +991,11 @@ fn expr_f64(
 fn stats_descriptive_len_expr(inputs: &[Series], kwargs: PolicyKwargs) -> PolarsResult<Series> {
     let s: &Series = &inputs[0];
     let policy: NanPolicy = NanPolicy::from_name(&kwargs.nan_policy).map_err(to_polars)?;
+    // `propagate` counts every row: the length answers without reading a value.
+    if policy == NanPolicy::Propagate {
+        require_numeric(s.name(), s.dtype(), "len")?;
+        return Ok(UInt64Chunked::from_vec(s.name().clone(), vec![s.len() as u64]).into_series());
+    }
     let m: Moments = in_pool(|| series_moments(s, 0.0, Order::Count, "len"))?.map_err(to_polars)?;
     let count: u64 = count_of(&m, policy).map_err(to_polars)?;
     Ok(UInt64Chunked::from_vec(s.name().clone(), vec![count]).into_series())

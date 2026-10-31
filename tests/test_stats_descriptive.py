@@ -769,3 +769,68 @@ class TestDescriptive:
         # nothing to report
         assert math.isnan(rl.min(pl.Series("v", [nan] * 100_000), **omit))
         assert math.isnan(rl.max(pl.Series("v", [None] * 100_000, dtype = pl.Float64), **omit))
+
+    def test_45(self):
+        # A query that cannot be collected has no rows to count, under any policy: an error in
+        # a column is raised, even beside a healthy one or past the first batch
+        lf = pl.LazyFrame({"s": ["a", "1"], "x": [1.0, 2.0]})
+        bad = lf.with_columns(n = pl.col("s").cast(pl.Int64))
+        late = pl.LazyFrame({"s": ["1"] * 2_000_000 + ["a"]}).select(pl.col("s").cast(pl.Int64))
+        for q in (bad.select("n"), bad.select("n", "x"), late):
+            for policy in ("propagate", "omit", "raise"):
+                with pytest.raises(ValueError, match = "conversion"):
+                    rl.len(q, nan_policy = policy)
+
+    def test_46(self):
+        # `len` rejects a non-numeric column under every policy, whichever way it counts
+        df = pl.DataFrame({"x": [1.0, None], "s": ["a", "b"]})
+        for policy in ("propagate", "omit", "raise"):
+            for bad in (pl.Series(["a", "b"]), df, df.lazy()):
+                with pytest.raises(ValueError, match = "expected a numeric column"):
+                    rl.len(bad, nan_policy = policy)
+            with pytest.raises(pl.exceptions.ComputeError, match = "expected a numeric column"):
+                df.select(expr.stats.descriptive.len("s", nan_policy = policy))
+
+    def test_47(self):
+        # 'propagate' counts every row in each input form and inside each group; 'omit' does not
+        nan = float("nan")
+        df = pl.DataFrame({"x": [1.0, None, nan, 4.0], "y": [1, None, 3, 4],
+                           "z": [1.5, 2.5, 3.5, 4.5]})
+        assert rl.len(df).row(0) == (4, 4, 4)
+        assert rl.len(df, nan_policy = "omit").row(0) == (2, 3, 4)
+        assert rl.len(df.lazy()).row(0) == (4, 4, 4)
+        assert rl.len(df.lazy()).schema == {c: pl.UInt64 for c in df.columns}
+        assert rl.len(pl.LazyFrame(schema = {"x": pl.Float64})).row(0) == (0,)
+        g = pl.DataFrame({"g": ["a", "a", "b"], "v": [1.0, None, nan]})
+        out = g.group_by("g", maintain_order = True).agg(expr.stats.descriptive.len("v"))
+        assert out["v"].to_list() == [2, 1] and out.schema["v"] == pl.UInt64
+
+    def test_48(self):
+        # A LazyFrame's rows are counted after everything in the query that changes them
+        lf = pl.LazyFrame({"k": [1, 1, 2, 3], "v": [1.0, None, float("nan"), 4.0]})
+        for q in (lf.filter(pl.col("k") > 1), lf.filter(pl.col("k") > 9), lf.head(2),
+                  lf.unique("k", keep = "first"), lf.select("v").drop_nulls()):
+            want = q.collect()
+            assert rl.len(q).row(0) == (want.height,) * want.width
+
+    def test_49(self):
+        # NaNs are counted among the valid slots only: at any slice offset, at lengths around
+        # the 64-row block and the parallel split, across chunks, and never under a null
+        nan = float("nan")
+        rng = random.Random(11)
+        vals = [rng.choice((1.0, nan, None)) for _ in range(50_000)]
+        s = pl.Series("x", vals, dtype = pl.Float64)
+        for dt in (pl.Float64, pl.Float32):
+            c = s.cast(dt)
+            for offset in (0, 1, 3, 8, 63, 64, 67):
+                for length in (0, 1, 63, 64, 65, 127, 128, 129, 1_000, 16_384, 16_385, 40_000):
+                    want = sum(v is not None and v == v for v in vals[offset:offset + length])
+                    assert rl.len(c.slice(offset, length), nan_policy = "omit") == want
+        chunks = pl.concat([s.slice(0, 100), s.slice(100)], rechunk = False)
+        assert rl.len(chunks, nan_policy = "omit") == sum(v is not None and v == v for v in vals)
+
+        # `_from_buffers` is the one way to put a NaN under a null on purpose
+        data = pl.Series([1.0, nan, 2.0, nan], dtype = pl.Float64)
+        holes = pl.Series._from_buffers(pl.Float64, data, pl.Series([True, False, True, False]))
+        assert rl.len(holes, nan_policy = "omit") == 2
+        assert rl.len(holes) == 4
