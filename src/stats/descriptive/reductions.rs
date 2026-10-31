@@ -201,7 +201,7 @@ fn eager_f64(
 /// ## Examples
 /// ```
 /// >>> import polars as pl
-/// >>> from rustylab.stats import descriptive as rl
+/// >>> from rustylab import stats as rl
 ///
 /// >>> rl.len([1.0, None, 3.0, float("nan")])
 /// 4
@@ -221,7 +221,7 @@ fn eager_f64(
 /// ```python
 /// >>> from rustylab import expr
 /// >>> df = pl.DataFrame({"g": ["x", "x", "y"], "v": [1.0, None, 3.0]})
-/// >>> df.group_by("g").agg(expr.stats.descriptive.len("v", nan_policy="omit")).sort("g")["v"].to_list()
+/// >>> df.group_by("g").agg(expr.stats.len("v", nan_policy="omit")).sort("g")["v"].to_list()
 /// [1, 1]
 /// ```
 ///
@@ -314,7 +314,7 @@ pub fn len_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
 /// ## Examples
 /// ```
 /// >>> import polars as pl
-/// >>> from rustylab.stats import descriptive as rl
+/// >>> from rustylab import stats as rl
 ///
 /// >>> rl.sum([0.1, 0.2, 0.3])
 /// 0.6
@@ -339,7 +339,7 @@ pub fn len_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
 /// ```python
 /// >>> from rustylab import expr
 /// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
-/// >>> df.group_by("g").agg(expr.stats.descriptive.sum("v")).sort("g")["v"].to_list()
+/// >>> df.group_by("g").agg(expr.stats.sum("v")).sort("g")["v"].to_list()
 /// [4.0, 24.0]
 /// ```
 ///
@@ -388,7 +388,7 @@ pub fn sum_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
 /// ## Examples
 /// ```
 /// >>> import polars as pl
-/// >>> from rustylab.stats import descriptive as rl
+/// >>> from rustylab import stats as rl
 ///
 /// >>> rl.mean([0.1, 0.2, 0.3])
 /// 0.2
@@ -414,7 +414,7 @@ pub fn sum_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
 /// ```python
 /// >>> from rustylab import expr
 /// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
-/// >>> df.group_by("g").agg(expr.stats.descriptive.mean("v")).sort("g")["v"].to_list()
+/// >>> df.group_by("g").agg(expr.stats.mean("v")).sort("g")["v"].to_list()
 /// [2.0, 12.0]
 /// ```
 ///
@@ -478,7 +478,7 @@ pub fn mean_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResu
 /// ## Examples
 /// ```
 /// >>> import polars as pl
-/// >>> from rustylab.stats import descriptive as rl
+/// >>> from rustylab import stats as rl
 ///
 /// >>> a = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]
 /// >>> rl.var(a)
@@ -505,7 +505,7 @@ pub fn mean_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResu
 /// ```python
 /// >>> from rustylab import expr
 /// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
-/// >>> df.group_by("g").agg(expr.stats.descriptive.var("v")).sort("g")["v"].to_list()
+/// >>> df.group_by("g").agg(expr.stats.var("v")).sort("g")["v"].to_list()
 /// [2.0, 8.0]
 /// ```
 ///
@@ -565,7 +565,7 @@ pub fn var_py(
 /// ## Examples
 /// ```
 /// >>> import polars as pl
-/// >>> from rustylab.stats import descriptive as rl
+/// >>> from rustylab import stats as rl
 ///
 /// >>> a = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]
 /// >>> rl.std(a)
@@ -583,7 +583,7 @@ pub fn var_py(
 /// ```python
 /// >>> from rustylab import expr
 /// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
-/// >>> df.group_by("g").agg(expr.stats.descriptive.std("v")).sort("g")["v"].to_list()
+/// >>> df.group_by("g").agg(expr.stats.std("v")).sort("g")["v"].to_list()
 /// [1.0, 2.0]
 /// ```
 ///
@@ -670,7 +670,7 @@ pub fn std_py(
 /// ## Examples
 /// ```
 /// >>> import polars as pl
-/// >>> from rustylab.stats import descriptive as rl
+/// >>> from rustylab import stats as rl
 ///
 /// >>> a = [1.0, 2.0, 3.0, 4.0]
 /// >>> rl.quantile(a, 0.5)
@@ -701,7 +701,7 @@ pub fn std_py(
 /// ```python
 /// >>> from rustylab import expr
 /// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
-/// >>> df.group_by("g").agg(expr.stats.descriptive.quantile("v", 0.5)).sort("g")["v"].to_list()
+/// >>> df.group_by("g").agg(expr.stats.quantile("v", 0.5)).sort("g")["v"].to_list()
 /// [2.0, 12.0]
 /// ```
 ///
@@ -764,7 +764,7 @@ pub fn quantile_py(
 /// ## Examples
 /// ```
 /// >>> import polars as pl
-/// >>> from rustylab.stats import descriptive as rl
+/// >>> from rustylab import stats as rl
 ///
 /// >>> rl.median([1.0, 3.0, 2.0])
 /// 2.0
@@ -788,7 +788,7 @@ pub fn quantile_py(
 /// ```python
 /// >>> from rustylab import expr
 /// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
-/// >>> df.group_by("g").agg(expr.stats.descriptive.median("v")).sort("g")["v"].to_list()
+/// >>> df.group_by("g").agg(expr.stats.median("v")).sort("g")["v"].to_list()
 /// [2.0, 12.0]
 /// ```
 ///
@@ -846,7 +846,7 @@ pub fn median_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyRe
 /// ## Examples
 /// ```
 /// >>> import polars as pl
-/// >>> from rustylab.stats import descriptive as rl
+/// >>> from rustylab import stats as rl
 ///
 /// >>> rl.min([3.0, 1.0, 2.0])
 /// 1.0
@@ -865,7 +865,7 @@ pub fn median_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyRe
 /// ```python
 /// >>> from rustylab import expr
 /// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
-/// >>> df.group_by("g").agg(expr.stats.descriptive.min("v")).sort("g")["v"].to_list()
+/// >>> df.group_by("g").agg(expr.stats.min("v")).sort("g")["v"].to_list()
 /// [1.0, 10.0]
 /// ```
 ///
@@ -916,7 +916,7 @@ pub fn min_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
 /// ## Examples
 /// ```
 /// >>> import polars as pl
-/// >>> from rustylab.stats import descriptive as rl
+/// >>> from rustylab import stats as rl
 ///
 /// >>> rl.max([3.0, 1.0, 2.0])
 /// 3.0
@@ -935,7 +935,7 @@ pub fn min_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
 /// ```python
 /// >>> from rustylab import expr
 /// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
-/// >>> df.group_by("g").agg(expr.stats.descriptive.max("v")).sort("g")["v"].to_list()
+/// >>> df.group_by("g").agg(expr.stats.max("v")).sort("g")["v"].to_list()
 /// [3.0, 14.0]
 /// ```
 ///

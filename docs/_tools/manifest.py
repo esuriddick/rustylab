@@ -128,7 +128,7 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
     Fragment(
         slug="stats/descriptive",
         item_level="###",
-        items=tuple(Item(f"rustylab.stats.descriptive.{fn}", "src/stats/descriptive/reductions.rs")
+        items=tuple(Item(f"rustylab.stats.{fn}", "src/stats/descriptive/reductions.rs")
                     for fn in ("len", "sum", "mean", "var", "std",
                                "quantile", "median", "min", "max")),
     ),
@@ -234,6 +234,7 @@ PAGES: tuple[Page, ...] = (
          check_against=f"{frag.slug}.qmd")
     for frag in DISTRIBUTIONS
 ) + (
+    Page("descriptive", None, (Section(None, ("stats/descriptive",)),)),
     Page("ttest_1samp", None, (Section(None, ("stats/ttest_1samp",)),),
          check_against="stats/ttest_1samp.qmd"),
 )

@@ -12,7 +12,7 @@ import polars as pl
 import pytest
 from rustylab import expr
 from rustylab import stats
-from rustylab.stats import descriptive as rl
+from rustylab import stats as rl
 
 #-----------------------------------------------------------------------------#
 # ---- CONFIGURATION
@@ -109,7 +109,7 @@ class TestDescriptive:
     def test_08(self):
         # The expression form agrees with the eager one, per group
         df = pl.DataFrame({"g": ["x", "x", "y", "y", "y"], "v": [1.0, 3.0, 10.0, None, 14.0]})
-        d = expr.stats.descriptive
+        d = expr.stats
         out = df.group_by("g", maintain_order = True).agg(
             d.len("v").alias("n"),
             d.sum("v", nan_policy = "omit").alias("s"),
@@ -204,7 +204,7 @@ class TestDescriptive:
             df = pl.DataFrame({"x": s})
             got = rl.var(s, nan_policy = "omit")
             assert rl.var(df.lazy(), nan_policy = "omit")["x"][0] == got
-            assert df.select(expr.stats.descriptive.var("x", nan_policy = "omit"))["x"][0] == got
+            assert df.select(expr.stats.var("x", nan_policy = "omit"))["x"][0] == got
         # Below 2^106 the tail is the integer itself, so a difference of near-equal values survives
         assert rl.sum(pl.Series([2**105 + 1, -2**105], dtype = pl.Int128)) == 1.0
 
@@ -222,7 +222,7 @@ class TestDescriptive:
             assert rl.mean(s, nan_policy = "omit") == float(Fraction(sum(kept), len(kept)))
             df = pl.DataFrame({"x": s})
             assert rl.sum(df.lazy(), nan_policy = "omit")["x"][0] == misc.fsum(s)
-            assert df.select(expr.stats.descriptive.sum("x", nan_policy = "omit"))["x"][0] == misc.fsum(s)
+            assert df.select(expr.stats.sum("x", nan_policy = "omit"))["x"][0] == misc.fsum(s)
         assert rl.sum(pl.Series([big, -(big - 1)], dtype = pl.Int128)) == 1.0
         assert rl.mean(pl.Series([big, -(big - 1)], dtype = pl.Int128)) == 0.5
 
@@ -480,12 +480,12 @@ class TestDescriptive:
             "v": [1.0, 3.0, 2.0, 5.0, 4.0, 10.0, 30.0, 20.0, 50.0, 40.0],
         })
         cases = (
-            (expr.stats.descriptive.median("v"), rl.median),
-            (expr.stats.descriptive.min("v"), rl.min),
-            (expr.stats.descriptive.max("v"), rl.max),
-            (expr.stats.descriptive.quantile("v", 0.25),
+            (expr.stats.median("v"), rl.median),
+            (expr.stats.min("v"), rl.min),
+            (expr.stats.max("v"), rl.max),
+            (expr.stats.quantile("v", 0.25),
              lambda s: rl.quantile(s, 0.25)),
-            (expr.stats.descriptive.quantile("v", 0.25, method = "nearest"),
+            (expr.stats.quantile("v", 0.25, method = "nearest"),
              lambda s: rl.quantile(s, 0.25, method = "nearest")),
         )
         for e, f in cases:
@@ -497,7 +497,7 @@ class TestDescriptive:
         holed = pl.DataFrame({"g": ["x", "x"], "v": [1.0, None]})
         with pytest.raises(pl.exceptions.ComputeError):
             (holed.lazy().group_by("g")
-                  .agg(expr.stats.descriptive.median("v", nan_policy = "raise"))
+                  .agg(expr.stats.median("v", nan_policy = "raise"))
                   .collect())
 
     def test_30(self):
@@ -667,7 +667,7 @@ class TestDescriptive:
             assert rl.median(df, nan_policy = "omit").row(0) == (2.0,)
             assert rl.sum(df, nan_policy = "omit").row(0) == (6.0,)
             assert rl.median(df.lazy(), nan_policy = "omit").row(0) == (2.0,)
-            assert df.select(expr.stats.descriptive.median("v", nan_policy = "omit")).item() == 2.0
+            assert df.select(expr.stats.median("v", nan_policy = "omit")).item() == 2.0
 
     def test_40(self):
         # A non-numeric dtype is refused with a ValueError on every eager route, never a panic
@@ -789,7 +789,7 @@ class TestDescriptive:
                 with pytest.raises(ValueError, match = "expected a numeric column"):
                     rl.len(bad, nan_policy = policy)
             with pytest.raises(pl.exceptions.ComputeError, match = "expected a numeric column"):
-                df.select(expr.stats.descriptive.len("s", nan_policy = policy))
+                df.select(expr.stats.len("s", nan_policy = policy))
 
     def test_47(self):
         # 'propagate' counts every row in each input form and inside each group; 'omit' does not
@@ -802,7 +802,7 @@ class TestDescriptive:
         assert rl.len(df.lazy()).schema == {c: pl.UInt64 for c in df.columns}
         assert rl.len(pl.LazyFrame(schema = {"x": pl.Float64})).row(0) == (0,)
         g = pl.DataFrame({"g": ["a", "a", "b"], "v": [1.0, None, nan]})
-        out = g.group_by("g", maintain_order = True).agg(expr.stats.descriptive.len("v"))
+        out = g.group_by("g", maintain_order = True).agg(expr.stats.len("v"))
         assert out["v"].to_list() == [2, 1] and out.schema["v"] == pl.UInt64
 
     def test_48(self):
