@@ -7,8 +7,8 @@ under `## Expression`.
 
 Resolution happens at import. `rustylab/__init__.py` runs `from .rustylab import *`
 before `from . import expr`, and the pymodule registers `rustylab.stats.cauchy` and
-friends in `sys.modules` (see `src/lib.rs` and `src/stats/mod.rs`), so the eager object is
-reachable without a circular import.
+friends in `sys.modules` (see `src/lib.rs` and `src/stats/prob_dists/mod.rs`), so the
+eager object is reachable without a circular import.
 """
 
 from __future__ import annotations

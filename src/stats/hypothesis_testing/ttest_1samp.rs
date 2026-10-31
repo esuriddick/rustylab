@@ -18,7 +18,7 @@ use crate::stats::descriptive::moments::{
     reduce, sample_from, series_moments, Moments, NanPolicy, Order, Sample,
 };
 use crate::constants::TTEST_PAR_MIN_COLS;
-use crate::stats::t::{cdf, isf, ppf, sf};
+use crate::stats::prob_dists::t::{cdf, isf, ppf, sf};
 use crate::utils::{polars_value_err, BroadcastIn, in_pool, dd_div, dd_mul, dd_sqrt, two_prod};
 
 //-----------------------------------------------------------------------------#
@@ -204,9 +204,9 @@ pub fn ttest_from_stats(
     };
 
     // Bounds are the standard t quantile scaled by `sem` about `mean`, the same recipe
-    // `crate::stats::t::interval` uses. `ppf`/`isf` reject scale <= 0 or NaN, so the
-    // degenerate spreads are answered directly: a zero spread collapses the interval
-    // onto the mean.
+    // `crate::stats::prob_dists::t::interval` uses. `ppf`/`isf` reject scale <= 0 or
+    // NaN, so the degenerate spreads are answered directly: a zero spread collapses
+    // the interval onto the mean.
     let (ci_lower, ci_upper): (f64, f64) = match confidence_level {
         None => (NAN, NAN),
         Some(_) if !(sem.is_finite()) => (NAN, NAN),

@@ -206,7 +206,7 @@ where
 
 /// Validate what a Python caller passed, and resolve `maxiter` to a count.
 /// Kept out of `newton_full`, which Rust callers may drive outside these
-/// limits on purpose: `stats::t` takes exactly one Halley step by passing
+/// limits on purpose: `stats::prob_dists::t` takes exactly one Halley step by passing
 /// `tol = 0` and `maxiter = 1`. `maxiter` arrives signed, so that a negative
 /// value gets this message rather than an `OverflowError`.
 pub fn check_inputs(tol: f64, maxiter: i64, x0: f64, x1: Option<f64>, secant: bool) -> PMFResult<usize> {

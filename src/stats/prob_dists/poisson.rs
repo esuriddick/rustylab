@@ -20,7 +20,7 @@ use serde::Deserialize;
 use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2PI, LN_2PI};
 use crate::utils::{vec_to_pyseries, splitmix64, two_sum, two_prod, cloader_stirlerr, cloader_bd0};
 use crate::special::{gammaincc::gammaincc, gammainc::gammainc};
-use crate::stats::norm::ppf as norm_ppf;
+use crate::stats::prob_dists::norm::ppf as norm_ppf;
 
 //-----------------------------------------------------------------------------#
 // ---- POISSON DISTRIBUTION

@@ -103,8 +103,8 @@ where
 /// Every `PolarsError` that can escape a broadcast is a bad argument from the caller's
 /// point of view - a non-numeric column, a dtype that will not cast, a frame that will
 /// not assemble - so they all land on `PMFError::Value`, which `crate::pyerr` maps to
-/// `ValueError`. Defined once here so that `misc::fsum` and `stats::ttest_1samp` share it
-/// rather than each keeping a copy.
+/// `ValueError`. Defined once here so that `misc::fsum` and
+/// `stats::hypothesis_testing::ttest_1samp` share it rather than each keeping a copy.
 pub fn polars_value_err(e: PolarsError) -> PyErr {
     PMFError::value(e.to_string()).into()
 }

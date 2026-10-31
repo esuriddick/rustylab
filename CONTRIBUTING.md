@@ -184,7 +184,7 @@ Every parameter in the signature needs its own bullet under `## Arguments`:
 **2. Register it for the wiki** by adding one `Item` to the appropriate `Fragment` in `docs/_tools/manifest.py`:
 
 ```python
-Item("rustylab.stats.cauchy.pdf", "src/stats/cauchy.rs")
+Item("rustylab.stats.cauchy.pdf", "src/stats/prob_dists/cauchy.rs")
 ```
 
 The first argument is the dotted path on the built module; the second is the Rust file the "source code" badge links to. Pass `signature="(...)"` only when the automatically detected `__text_signature__` is not the spelling you want documented.

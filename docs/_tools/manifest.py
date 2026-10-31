@@ -81,7 +81,7 @@ DISCRETE = ("rvs", "pmf", "cdf", "sf", "ppf", "isf",
             "median", "mean", "var", "std", "interval")
 
 def _distribution(name: str, title: str, order: tuple[str, ...]) -> Fragment:
-    src = f"src/stats/{name}.rs"
+    src = f"src/stats/prob_dists/{name}.rs"
     return Fragment(
         slug=f"stats/{name}",
         heading=f"### {title} (`{name}`)",
@@ -135,7 +135,7 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
     Fragment(
         slug="stats/ttest_1samp",
         item_level="###",
-        items=(Item("rustylab.stats.ttest_1samp", "src/stats/ttest_1samp.rs"),),
+        items=(Item("rustylab.stats.ttest_1samp", "src/stats/hypothesis_testing/ttest_1samp.rs"),),
     ),
     Fragment(
         slug="misc",

@@ -87,14 +87,14 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
  
             // Initial guess (Wilson-Hilferty): x ~= a*(1 - g + Φ^-1(y)·√g)^3,
             // g = 1/(9a). Φ^-1 is Algorithm AS 241 (`crate::utils::norm_ppf_raw`),
-            // shared with `stats::norm::ppf` - accurate to ~1e-16. At 1e-16 the seed is
-            // limited by Wilson-Hilferty itself (~1e-3 relative), and Halley's cubic
-            // convergence takes that to 1e-9 then 1e-27 - two steps.
+            // shared with `stats::prob_dists::norm::ppf` - accurate to ~1e-16.
+            // At 1e-16 the seed is limited by Wilson-Hilferty itself (~1e-3 relative),
+            // and Halley's cubic convergence takes that to 1e-9 then 1e-27 - two steps.
             let z: f64 = norm_ppf_raw(y);
- 
+
             let g: f64 = 1.0 / (9.0 * a);
             let mut x: f64 = a * (1.0 - g + z * g.sqrt()).powi(3);
- 
+
             // Fallbacks when Wilson-Hilferty is non-positive (small a): the lower-tail
             // power law  P(a, x) ≈ x^a / Γ(a+1), else a crude positive seed. Any of
             // these is fine — the safeguarded loop below guarantees convergence.
@@ -104,7 +104,7 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
             if !(x > 0.0 && x.is_finite()) {
                 x = a.max(1.0);
             }
- 
+
             // Bracket [xlo, xhi] with resid(xlo) <= 0 <= resid(xhi). The upper side is found
             // lazily: from an accurate seed the first Halley step already lands near the root,
             // so evaluating a probe at 2x just to learn its sign would be wasted.
@@ -122,24 +122,24 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
             } else {
                 xlo = x;
             }
-            
+
             // Safeguarded Halley iteration (Halley/Newton steps bracketed by bisection).
             let mut dx_old: f64 = xhi - xlo;
             let mut dx:     f64 = dx_old;
- 
+
             // Reaching the cap means broken, not slow — report it rather than return an
             // unrefined `x`. Every other exit below is a genuine convergence.
             const MAX_ITER: usize = 1000;
             let mut converged: bool = false;
             let mut iters: usize = 0;
             let f_floor: f64 = 4.0 * EPSILON * if use_upper { 1.0 - y } else { y };
- 
+
             for i in 0..MAX_ITER {
                 iters = i + 1;
- 
+
                 let out_of_range: bool = ((x - xhi) * df - f) * ((x - xlo) * df - f) > 0.0;
                 let too_slow:     bool = (2.0 * f).abs() > (dx_old * df).abs();
- 
+
                 if !(df > 0.0 && df.is_finite()) || out_of_range || too_slow {
                     // Bisection - or, while no upper bound is known yet, geometric expansion.
                     dx_old = dx;
@@ -187,7 +187,7 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                         }
                         dx = x - xnew;
                     }
- 
+
                     if xnew == x {
                         // Step has fallen below f64 resolution at `x`.
                         converged = true;
@@ -195,13 +195,13 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                     }
                     x = xnew;
                 }
- 
+
                 // Tolerance reached — the normal exit.
                 if dx.abs() <= EPSILON * x.abs() {
                     converged = true;
                     break;
                 }
- 
+
                 let (fv, dfv) = eval(x)?;
                 f  = fv;
                 df = dfv;
@@ -227,7 +227,7 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                     Some(x),
                 ));
             }
- 
+
             // The x-space residual carries ~ε relative noise, which the inverse amplifies
             // by ≈ 1/a where P ≈ x^a/Γ(1+a). One Newton step in ln x, with the large
             // cancelling terms in double-double, removes that amplification. For a ≥ 1 the
@@ -240,7 +240,7 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
             result = x;
         }
     }
- 
+
     // Output(s)
     return Ok(result);
 }

@@ -19,7 +19,7 @@ use rayon::prelude::*;
 use fastrand::Rng;
 use crate::constants::CHUNK_SIZE;
 use crate::special::{lbeta::lbeta_dd, betainc::betainc, betaincc::betaincc, betaincinv::betaincinv, betainccinv::betainccinv};
-use crate::stats::beta::ln_gamma_std;
+use crate::stats::prob_dists::beta::ln_gamma_std;
 use crate::utils::{vec_to_pyseries, splitmix64, two_sum, dd_add, dd_sub, dd_mul, dd_ln};
 
 //-----------------------------------------------------------------------------#
