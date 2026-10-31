@@ -3,9 +3,11 @@
 #-----------------------------------------------------------------------------#
 import math
 import random
+import statistics
 from fractions import Fraction
 from decimal import Decimal, localcontext
 
+import numpy as np
 import polars as pl
 import pytest
 from rustylab import expr
@@ -295,3 +297,475 @@ class TestDescriptive:
         assert out.schema == {c: pl.Float64 for c in df.columns}
         assert out.row(0)[:3] == (1.0, 1.5, 2.0)
         assert rl.mean(df.lazy(), nan_policy = "omit").equals(out)
+
+    def test_19(self):
+        # quantile against numpy, every method
+        qs = [0.0, 0.01, 0.25, 1 / 3, 0.5, 0.75, 0.99, 1.0]
+        for m in ("linear", "lower", "higher", "nearest", "midpoint"):
+            # VALS sits near 1e9, so nothing cancels and every method is bit-identical: the
+            # same virtual index, the same order statistic, the same interpolated value
+            want = [float(np.quantile(VALS, q, method = m)) for q in qs]
+            assert rl.quantile(VALS, qs, method = m) == want
+            for q, w in zip(qs, want):
+                assert rl.quantile(VALS, q, method = m) == w
+
+    def test_20(self):
+        # Across the sign, 'linear' and 'midpoint' may part from numpy by a rounding of the
+        # data: numpy switches between a + t(b - a) and b - (1 - t)(b - a) at t = 0.5. The
+        # methods that read one order statistic still agree with it exactly.
+        import numpy as np
+        qs = [0.0, 0.01, 0.25, 1 / 3, 0.5, 0.75, 0.99, 1.0]
+        a = [v - 1e9 for v in VALS[:5_000]]
+        srt = sorted(a)
+        for m in ("lower", "higher", "nearest"):
+            assert rl.quantile(a, qs, method = m) == \
+                   [float(np.quantile(a, q, method = m)) for q in qs]
+        # scaled by the endpoints, never by the result, which may sit in the gap between them
+        scale = max(math.ulp(srt[0]), math.ulp(srt[-1]))
+        for m in ("linear", "midpoint"):
+            for q in qs:
+                assert abs(rl.quantile(a, q, method = m)
+                           - float(np.quantile(a, q, method = m))) <= scale
+
+    def test_21(self):
+        # 'linear' is the once-rounded interpolation of the two neighbours, against rational
+        # arithmetic, on the virtual index numpy defines
+        a = [1e9 + 0.1, 1e9 + 0.2, 1e9 + 0.3, 1e9 + 0.4]
+        for q in (0.1, 1 / 3, 0.5, 0.77, 1.0):
+            h = q * (len(a) - 1)
+            lo = int(min(max(math.floor(h), 0), len(a) - 1))
+            frac = Fraction(h - lo)
+            hi = min(lo + 1, len(a) - 1) if frac > 0 else lo
+            exact = Fraction(a[lo]) + frac * (Fraction(a[hi]) - Fraction(a[lo]))
+            assert ulps(rl.quantile(a, q), float(exact)) <= 1
+
+    def test_22(self):
+        # Bit-identical whatever the input shape, the chunking, the streaming split or the row order
+        s = pl.Series("v", VALS)
+        chunked = pl.concat([pl.Series("v", VALS[:1_000]), pl.Series("v", VALS[1_000:])], rechunk = False)
+        lf = pl.LazyFrame({"v": VALS})
+        for f in (rl.median, rl.min, rl.max):
+            want = f(VALS)
+            assert f(s) == want
+            assert f(chunked) == want
+            assert f(pl.DataFrame({"v": VALS})).row(0) == (want,)
+            assert f(lf).row(0) == (want,)
+            assert f(lf.reverse()).row(0) == (want,)
+        qs = [0.1, 0.5, 0.9]
+        want = rl.quantile(VALS, qs)
+        assert rl.quantile(s, qs) == want
+        assert rl.quantile(chunked, qs) == want
+        assert rl.quantile(lf, qs)["v"].to_list() == want
+        assert rl.quantile(lf.reverse(), qs)["v"].to_list() == want
+
+    def test_23(self):
+        # Integer columns select on the integers themselves, not on their nearest doubles
+        base = 2 ** 53
+        ints = [base + 1, base + 7, base + 11, base + 15, base + 19]
+        for dt in (pl.Int64, pl.UInt64, pl.Int128, pl.UInt128):
+            s = pl.Series("v", ints, dtype = dt)
+            assert rl.median(s) == float(statistics.median(ints))
+            assert rl.min(s) == float(min(ints))
+            assert rl.max(s) == float(max(ints))
+            # 0.25 of (n - 1) is exactly 1, so this reads one observation and no interpolation
+            assert rl.quantile(s, 0.25) == float(ints[1])
+            assert rl.median(pl.LazyFrame({"v": s})).row(0) == (float(statistics.median(ints)),)
+        # negatives sort below the positives, whatever the sign bit does to the raw bits
+        s = pl.Series("v", [-(base + 5), -1, 0, base + 5], dtype = pl.Int64)
+        assert rl.min(s) == float(-(base + 5))
+        assert rl.max(s) == float(base + 5)
+        assert rl.median(s) == -0.5
+        # a list of Python integers takes the exact-pairs path to the same answers
+        assert rl.median(ints) == float(statistics.median(ints))
+        assert rl.max([base + 1, 2 ** 80 + 1]) == float(2 ** 80 + 1)
+
+    def test_24(self):
+        # The sort key orders the whole f64 line: signed zeros, subnormals and infinities
+        a = [math.inf, -math.inf, 0.0, -0.0, 1.0, -1.0, 5e-324, -5e-324]
+        assert rl.min(a) == -math.inf
+        assert rl.max(a) == math.inf
+        assert rl.quantile(a, [0.0, 1.0]) == [-math.inf, math.inf]
+        # -0.0 and 0.0 are one observation, reported as +0.0
+        assert math.copysign(1.0, rl.min([-0.0, 0.0])) == 1.0
+        assert rl.median([1.0, math.inf]) == math.inf
+        assert math.isnan(rl.median([-math.inf, math.inf]))
+        assert rl.median(pl.LazyFrame({"v": a})).row(0) == (0.0,)
+
+    def test_25(self):
+        # nan_policy, with null and NaN treated alike
+        a = [1.0, None, 3.0, float("nan")]
+        for f in (rl.median, rl.min, rl.max):
+            assert math.isnan(f(a))
+            with pytest.raises(ValueError):
+                f(a, nan_policy = "raise")
+        assert math.isnan(rl.quantile(a, 0.5))
+        with pytest.raises(ValueError):
+            rl.quantile(a, 0.5, nan_policy = "raise")
+        assert rl.median(a, nan_policy = "omit") == 2.0
+        assert rl.min(a, nan_policy = "omit") == 1.0
+        assert rl.max(a, nan_policy = "omit") == 3.0
+        assert rl.quantile(a, [0.0, 1.0], nan_policy = "omit") == [1.0, 3.0]
+        # the LazyFrame path answers NaN after the counting pass, without narrowing
+        lf = pl.LazyFrame({"v": a})
+        assert math.isnan(rl.median(lf).row(0)[0])
+        assert rl.median(lf, nan_policy = "omit").row(0) == (2.0,)
+        with pytest.raises(ValueError):
+            rl.median(lf, nan_policy = "raise")
+
+    def test_26(self):
+        # Degenerate samples and caller errors
+        for f in (rl.median, rl.min, rl.max):
+            assert math.isnan(f([]))
+            assert f([7.5]) == 7.5
+        assert math.isnan(rl.quantile([], 0.5))
+        assert all(math.isnan(v) for v in rl.quantile([], [0.25, 0.75]))
+        # a constant sample narrows to the last level and still answers its own value
+        assert rl.median([4.0] * 1_000) == 4.0
+        assert rl.median(pl.LazyFrame({"v": [4.0] * 5_000})).row(0) == (4.0,)
+        # q = 0 and q = 1 are min and max
+        assert rl.quantile(VALS, 0.0) == rl.min(VALS)
+        assert rl.quantile(VALS, 1.0) == rl.max(VALS)
+        for bad in (-0.1, 1.1, float("nan")):
+            with pytest.raises(ValueError):
+                rl.quantile(VALS, bad)
+        with pytest.raises(ValueError):
+            rl.quantile(VALS, [])
+        with pytest.raises(ValueError):
+            rl.quantile(VALS, 0.5, method = "cubic")
+        with pytest.raises(ValueError):
+            rl.median(VALS, nan_policy = "sometimes")
+        with pytest.raises(ValueError):
+            rl.median(pl.DataFrame({"s": ["a", "b"]}))
+        with pytest.raises(ValueError):
+            rl.median(pl.LazyFrame({"s": ["a", "b"]}))
+
+    def test_27(self):
+        # A sequence of levels matches the same levels one at a time, in the order given
+        qs = [0.9, 0.1, 0.5, 0.1]
+        assert rl.quantile(VALS, qs) == [rl.quantile(VALS, q) for q in qs]
+        # a scalar answers with a number, a sequence of one with a list
+        assert rl.quantile(VALS, 0.5) == rl.quantile(VALS, [0.5])[0]
+        assert isinstance(rl.quantile(VALS, [0.5]), list)
+        df = pl.DataFrame({"x": [1.0, 2.0, 3.0, 4.0], "y": [10.0, 20.0, 30.0, 40.0]})
+        out = rl.quantile(df, [0.0, 0.5, 1.0])
+        assert out.columns == ["x", "y"]
+        assert out.height == 3
+        assert out["x"].to_list() == [1.0, 2.5, 4.0]
+        assert out["y"].to_list() == [10.0, 25.0, 40.0]
+        assert rl.quantile(df, 0.5).height == 1
+        assert rl.quantile(df.lazy(), [0.0, 0.5, 1.0]).rows() == out.rows()
+
+    def test_28(self):
+        # Bounded memory over a LazyFrame: what the narrowing passes exist for
+        import resource
+        n = 20_000_000
+        # Allocated before the baseline: a lazy `int_range` builds the whole column inside
+        # Polars on every pass, which would measure the source rather than the selection.
+        lf = pl.DataFrame({"v": pl.int_range(0, n, dtype = pl.Int64, eager = True)}).lazy()
+        before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        got = rl.median(lf).row(0)[0]
+        after = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        assert got == (n - 1) / 2
+        assert rl.min(lf).row(0) == (0.0,)
+        assert rl.max(lf).row(0) == (float(n - 1),)
+        # The source is already in memory, so what rises here is the engine's own memory: a
+        # few batches plus one counter table. ru_maxrss is a high-water mark in KiB on Linux,
+        # so this is a smoke test.
+        assert after - before < 64 * 1024
+
+    def test_29(self):
+        # The expression form agrees with the eager one, per group, under both engines
+        df = pl.DataFrame({
+            "g": ["x"] * 5 + ["y"] * 5,
+            "v": [1.0, 3.0, 2.0, 5.0, 4.0, 10.0, 30.0, 20.0, 50.0, 40.0],
+        })
+        cases = (
+            (expr.stats.descriptive.median("v"), rl.median),
+            (expr.stats.descriptive.min("v"), rl.min),
+            (expr.stats.descriptive.max("v"), rl.max),
+            (expr.stats.descriptive.quantile("v", 0.25),
+             lambda s: rl.quantile(s, 0.25)),
+            (expr.stats.descriptive.quantile("v", 0.25, method = "nearest"),
+             lambda s: rl.quantile(s, 0.25, method = "nearest")),
+        )
+        for e, f in cases:
+            want = [f(df.filter(pl.col("g") == g)["v"]) for g in ("x", "y")]
+            for engine in ("in-memory", "streaming"):
+                out = (df.lazy().group_by("g").agg(e).sort("g")
+                       .collect(engine = engine)["v"].to_list())
+                assert out == want
+        holed = pl.DataFrame({"g": ["x", "x"], "v": [1.0, None]})
+        with pytest.raises(pl.exceptions.ComputeError):
+            (holed.lazy().group_by("g")
+                  .agg(expr.stats.descriptive.median("v", nan_policy = "raise"))
+                  .collect())
+
+    def test_30(self):
+        # A wide frame keeps each function's shape and column names (the transpose path)
+        wide = pl.DataFrame({f"c{i}": [float(i), float(i) + 2.0, float(i) + 4.0]
+                             for i in range(40)})
+        for f in (rl.median, rl.min, rl.max):
+            out = f(wide)
+            assert out.columns == wide.columns
+            assert out.height == 1
+            assert out.dtypes == [pl.Float64] * 40
+        assert rl.median(wide).row(0) == tuple(float(i) + 2.0 for i in range(40))
+        out = rl.quantile(wide, [0.0, 1.0])
+        assert out.columns == wide.columns
+        assert out.height == 2
+        assert out["c7"].to_list() == [7.0, 11.0]
+        # the streamed path answers the same, on the same digit width
+        assert rl.median(wide.lazy()).row(0) == rl.median(wide).row(0)
+
+    def test_31(self):
+        # 'linear' and 'midpoint' are exact and rounded once, even when the two sides cancel
+        rng = random.Random(0)
+        for _ in range(20_000):
+            q = rng.uniform(0.1, 0.9)
+            hi = rng.uniform(1.0, 2.0)
+            lo = -q * hi / (1.0 - q)
+            exact = Fraction(lo) + Fraction(q) * (Fraction(hi) - Fraction(lo))
+            assert rl.quantile([lo, hi], q) == float(exact)
+
+    def test_32(self):
+        # Two finite neighbours never overflow between them, and an infinity pulls an
+        # interpolation onto itself
+        assert rl.median([-1e308, 1e308]) == 0.0
+        assert rl.quantile([-1.7e308, 1.7e308], 0.5, method = "midpoint") == 0.0
+        assert rl.quantile([-1.5e308, 1.7e308], 0.25) == float(
+            Fraction(-1.5e308) + (Fraction(1.7e308) - Fraction(-1.5e308)) / 4)
+        assert rl.median([1.7e308, 1.79e308]) == float(
+            (Fraction(1.7e308) + Fraction(1.79e308)) / 2)
+        assert rl.median([1.0, math.inf]) == math.inf
+        assert rl.median([-math.inf, 1.0]) == -math.inf
+        assert rl.median([1.0, math.inf, math.inf, math.inf]) == math.inf
+        assert rl.quantile([math.inf] * 3, 0.3) == math.inf
+        assert math.isnan(rl.median([-math.inf, math.inf]))
+
+    def test_33(self):
+        # Many levels, in any order, agree with a full sort on every route
+        rng = random.Random(1)
+        vals = [rng.gauss(0.0, 1.0) for _ in range(5_000)]
+        qs = [rng.random() for _ in range(2_000)]
+        srt = sorted(vals)
+        want = []
+        for q in qs:
+            h = q * (len(srt) - 1)
+            lo = math.floor(h)
+            frac = Fraction(h - lo)
+            hi = min(lo + 1, len(srt) - 1) if frac > 0 else lo
+            want.append(float(Fraction(srt[lo]) + frac * (Fraction(srt[hi]) - Fraction(srt[lo]))))
+        assert rl.quantile(vals, qs) == want
+        assert rl.quantile(pl.LazyFrame({"v": vals}), qs)["v"].to_list() == want
+
+    def test_34(self):
+        # A narrow key range skips digits without losing a rank, a constant column included
+        ints = [i % 1_000 for i in range(200_000)]
+        lf = pl.LazyFrame({"v": ints})
+        qs = [0.0, 0.1, 0.5, 0.999, 1.0]
+        assert rl.quantile(lf, qs)["v"].to_list() == rl.quantile(ints, qs)
+        big = pl.LazyFrame({"v": pl.Series([7] * 2_000_000, dtype = pl.Int64)})
+        assert rl.median(big).row(0) == (7.0,)
+
+    def test_35(self):
+        # A column flagged as sorted answers exactly as the same values without the flag
+        nan = float("nan")
+        rng = random.Random(2)
+        vals = [None if i % 11 == 0 else nan if i % 13 == 0 else rng.uniform(-5.0, 5.0)
+                for i in range(2_001)]
+        plain = pl.Series("v", vals)
+        qs = [0.0, 0.1, 1 / 3, 0.5, 0.9, 1.0]
+        for descending in (False, True):
+            for nulls_last in (False, True):
+                flagged = plain.sort(descending = descending, nulls_last = nulls_last)
+                assert flagged.flags["SORTED_DESC"] == descending
+                for m in ("linear", "lower", "higher", "nearest", "midpoint"):
+                    assert rl.quantile(flagged, qs, method = m, nan_policy = "omit") == \
+                           rl.quantile(plain, qs, method = m, nan_policy = "omit")
+                assert rl.median(flagged, nan_policy = "omit") == rl.median(plain, nan_policy = "omit")
+                assert rl.min(flagged, nan_policy = "omit") == rl.min(plain, nan_policy = "omit")
+                assert rl.max(flagged, nan_policy = "omit") == rl.max(plain, nan_policy = "omit")
+                assert math.isnan(rl.median(flagged))
+                with pytest.raises(ValueError):
+                    rl.median(flagged, nan_policy = "raise")
+
+        # the flag survives slicing and chunking, and the cast for the narrower dtypes
+        clean = pl.Series("v", [rng.uniform(-5.0, 5.0) for _ in range(1_000)])
+        ordered = clean.sort()
+        assert rl.quantile(ordered.slice(100, 700), qs) == \
+               rl.quantile(pl.Series("v", ordered.slice(100, 700).to_list()), qs)
+        chunked = pl.concat([ordered.slice(0, 400), ordered.slice(400)], rechunk = False)
+        assert rl.quantile(chunked, qs) == rl.quantile(clean, qs)
+        for dt in (pl.Int32, pl.UInt16, pl.Int64, pl.Int128):
+            ints = pl.Series("v", [(i * 37) % 1_009 for i in range(1_000)], dtype = dt)
+            for descending in (False, True):
+                flagged = ints.sort(descending = descending)
+                assert rl.quantile(flagged, qs) == rl.quantile(ints, qs)
+                assert rl.min(flagged) == rl.min(ints)
+                assert rl.max(flagged) == rl.max(ints)
+
+        # layouts only `set_sorted` can flag fall back to the ordinary route
+        assert rl.median(pl.Series("v", [nan, 1.0, 2.0]).set_sorted(), nan_policy = "omit") == 1.5
+        assert rl.median(pl.Series("v", [1.0, None, 2.0]).set_sorted(), nan_policy = "omit") == 1.5
+
+        # nothing to select
+        assert math.isnan(rl.median(pl.Series("v", [None, None], dtype = pl.Float64).sort(),
+                                    nan_policy = "omit"))
+        assert math.isnan(rl.median(pl.Series("v", [nan, nan]).sort(), nan_policy = "omit"))
+        assert math.isnan(rl.quantile(pl.Series("v", [nan]).sort(), 0.5, nan_policy = "omit"))
+
+    def test_36(self):
+        # The flag reaches the engine: a false one is taken at its word, which no scan would do
+        false_flag = pl.Series("v", [3.0, 1.0, 2.0]).set_sorted()
+        assert rl.median(false_flag) == 1.0
+        assert rl.min(false_flag) == 3.0
+        assert rl.max(false_flag) == 2.0
+        # through the cast to Float64 as well
+        assert rl.median(pl.Series("v", [3, 1, 2], dtype = pl.Int32).set_sorted()) == 1.0
+        # and on a frame past the row floor, but not below it, where the column is scanned
+        rows = 1 << 16
+        tall = pl.DataFrame({"v": [float(rows - i) for i in range(rows)]})
+        flagged = tall.with_columns(pl.col("v").set_sorted())
+        assert rl.min(flagged).row(0) == (float(rows),)
+        short = flagged.head(1_000)
+        assert rl.min(short).row(0) == (float(rows - 999),)
+        # the same values without a flag are scanned, so the answer is the true one
+        assert rl.median(pl.Series("v", [3.0, 1.0, 2.0])) == 2.0
+        assert rl.median([3.0, 1.0, 2.0]) == 2.0
+
+    def test_37(self):
+        # Every numeric dtype answers the same with and without the flag, nulls at either end
+        for dt in (pl.Int8, pl.UInt8, pl.Int16, pl.UInt16, pl.Float16,
+                   pl.Int32, pl.UInt32, pl.Int64, pl.UInt64, pl.Int128, pl.UInt128,
+                   pl.Float32, pl.Float64):
+            for vals in ([22, None, None], [22, None], [9, 11, None, None],
+                         [3, 1, 2, None, None, None], [1, 2, 3]):
+                for descending in (False, True):
+                    for nulls_last in (False, True):
+                        flagged = pl.Series("v", vals, dtype = dt).sort(
+                            descending = descending, nulls_last = nulls_last)
+                        plain = pl.Series("v", flagged.to_list(), dtype = dt)
+                        for f in (rl.median, rl.min, rl.max):
+                            assert f(flagged, nan_policy = "omit") == f(plain, nan_policy = "omit")
+
+    def test_38(self):
+        # A flag that does not describe where the NaNs sit is not trusted
+        nan = float("nan")
+        omit = {"nan_policy": "omit"}
+        assert rl.median(pl.Series("v", [22.0, nan, nan]).set_sorted(descending = True), **omit) == 22.0
+        assert rl.median(pl.Series("v", [nan, nan, 22.0]).set_sorted(), **omit) == 22.0
+        assert rl.median(pl.Series("v", [nan, 5.0, nan, nan]).set_sorted(descending = True), **omit) == 5.0
+        assert rl.median(pl.Series("v", [nan, 5.0, nan, nan]).set_sorted(), **omit) == 5.0
+        assert math.isnan(rl.median(pl.Series("v", [nan, nan]).set_sorted(), **omit))
+        # the layouts `sort` produces keep the fast route: a false flag is still believed
+        assert rl.min(pl.Series("v", [3.0, 1.0, 2.0, nan]).set_sorted(), **omit) == 3.0
+
+    def test_39(self):
+        # The 8- and 16-bit dtypes reach every route as themselves, not through Python iteration
+        for dt in (pl.Int8, pl.UInt8, pl.Int16, pl.UInt16, pl.Float16):
+            df = pl.Series("v", [1, 2, 3, None], dtype = dt).to_frame()
+            assert rl.median(df, nan_policy = "omit").row(0) == (2.0,)
+            assert rl.sum(df, nan_policy = "omit").row(0) == (6.0,)
+            assert rl.median(df.lazy(), nan_policy = "omit").row(0) == (2.0,)
+            assert df.select(expr.stats.descriptive.median("v", nan_policy = "omit")).item() == 2.0
+
+    def test_40(self):
+        # A non-numeric dtype is refused with a ValueError on every eager route, never a panic
+        columns = (
+            pl.Series("v", [Decimal("2.5"), None]),
+            pl.Series("v", ["a", "b"], dtype = pl.Categorical),
+            pl.Series("v", ["a"], dtype = pl.Enum(["a"])),
+        )
+        for s in columns:
+            for a in (s, s.to_frame(), s.to_frame().lazy()):
+                with pytest.raises(ValueError):
+                    rl.median(a)
+                with pytest.raises(ValueError):
+                    rl.sum(a)
+
+    def test_41(self):
+        # A column that finishes early leaves the others to the remaining passes
+        nan = float("nan")
+        n = 1_000
+        frame = pl.DataFrame({
+            "hole": [1.0, None] + [2.0] * (n - 2),
+            "flag": [1.0, nan] + [2.0] * (n - 2),
+            "clean": [float(i) for i in range(n)],
+            "empty": pl.Series([None] * n, dtype = pl.Float64),
+        })
+        same = lambda a, b: all(x == y or (x != x and y != y) for x, y in zip(a, b))
+        for policy in ("propagate", "omit"):
+            eager = rl.median(frame, nan_policy = policy)
+            lazy = rl.median(frame.lazy(), nan_policy = policy)
+            assert lazy.columns == frame.columns
+            assert same(lazy.row(0), eager.row(0))
+            many = rl.quantile(frame.lazy(), [0.25, 0.75], nan_policy = policy)
+            for got, want in zip(many.rows(), rl.quantile(frame, [0.25, 0.75], nan_policy = policy).rows()):
+                assert same(got, want)
+        assert rl.median(frame.lazy(), nan_policy = "omit").row(0)[2] == 499.5
+        # a column named like a regex is reached by position
+        odd = frame.rename({"clean": "^clean$"})
+        assert rl.median(odd.lazy(), nan_policy = "omit").row(0)[2] == 499.5
+
+    def test_42(self):
+        # Past the parallel floor, many levels still read the true order statistics
+        rng = random.Random(3)
+        vals = [rng.gauss(0.0, 1.0) for _ in range(100_000)]
+        qs = [rng.random() for _ in range(500)]
+        srt = sorted(vals)
+        want = [srt[math.floor(q * (len(srt) - 1))] for q in qs]
+        assert rl.quantile(pl.Series("v", vals), qs, method = "lower") == want
+        assert rl.quantile(pl.LazyFrame({"v": vals}), qs, method = "lower")["v"].to_list() == want
+
+    def test_43(self):
+        # The narrow integers answer as the same values held as floats, on every route
+        qs = [0.0, 0.1, 1 / 3, 0.5, 0.9, 1.0]
+        vals = [None if i % 11 == 0 else (i * 37) % 101 for i in range(1_000)]
+        floats = pl.Series("v", vals, dtype = pl.Float64)
+        for dt in (pl.Int8, pl.Int16, pl.Int32, pl.UInt8, pl.UInt16, pl.UInt32):
+            s = pl.Series("v", vals, dtype = dt)
+            for m in ("linear", "lower", "higher", "nearest", "midpoint"):
+                want = rl.quantile(floats, qs, method = m, nan_policy = "omit")
+                assert rl.quantile(s, qs, method = m, nan_policy = "omit") == want
+                assert rl.quantile(s.sort(), qs, method = m, nan_policy = "omit") == want
+                assert rl.quantile(s.to_frame().lazy(), qs, method = m,
+                                   nan_policy = "omit")["v"].to_list() == want
+            assert rl.min(s, nan_policy = "omit") == rl.min(floats, nan_policy = "omit")
+            assert rl.max(s.to_frame().lazy(), nan_policy = "omit").row(0)[0] == \
+                   rl.max(floats, nan_policy = "omit")
+
+    def test_44(self):
+        # Past the parallel grain, an extreme is the same whatever the split
+        nan = float("nan")
+        omit = {"nan_policy": "omit"}
+        rng = random.Random(4)
+        vals = [None if i % 17 == 0 else nan if i % 19 == 0 else rng.uniform(-5.0, 5.0)
+                for i in range(100_000)]
+        kept = lambda v: [x for x in v if x is not None and x == x]
+        s = pl.Series("v", vals)
+        assert rl.min(s, **omit) == min(kept(vals))
+        assert rl.max(s, **omit) == max(kept(vals))
+        assert math.isnan(rl.min(s))
+        with pytest.raises(ValueError):
+            rl.max(s, nan_policy = "raise")
+
+        # a slice starts mid-byte in the validity bitmap, and chunks each carry their own
+        cut = s.slice(37, 90_000)
+        assert rl.min(cut, **omit) == min(kept(vals[37:90_037]))
+        assert rl.max(cut, **omit) == max(kept(vals[37:90_037]))
+        chunked = pl.concat([s.slice(i, 1_000) for i in range(0, 100_000, 1_000)], rechunk = False)
+        assert rl.min(chunked, **omit) == min(kept(vals))
+        lazy = pl.LazyFrame({"v": vals})
+        assert rl.min(lazy, **omit).row(0) == (min(kept(vals)),)
+        assert rl.max(lazy, **omit).row(0) == (max(kept(vals)),)
+        assert math.isnan(rl.max(lazy).row(0)[0])
+
+        # the keys stay exact past 2**53, and a signed zero is still reported as +0.0
+        big = pl.Series("v", [2 ** 60 + i for i in range(100_000)], dtype = pl.Int64)
+        assert rl.max(big) == float(2 ** 60 + 99_999)
+        assert rl.min(pl.LazyFrame({"v": big})).row(0) == (float(2 ** 60),)
+        assert math.copysign(1.0, rl.min(pl.Series("v", [-0.0] * 100_000))) == 1.0
+
+        # nothing to report
+        assert math.isnan(rl.min(pl.Series("v", [nan] * 100_000), **omit))
+        assert math.isnan(rl.max(pl.Series("v", [None] * 100_000, dtype = pl.Float64), **omit))

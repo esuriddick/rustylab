@@ -34,6 +34,57 @@ pub const TTEST_PAR_MIN_COLS: usize = 32;
 // slice on the bucketed path.
 const _: () = assert!(FSUM_BATCH_MIN_ROWS >= FSUM_BUCKET_MIN_ROWS);
 
+/// Bits of the sort key one narrowing pass of `stats::descriptive::order` fixes.
+///
+/// 16 bits is 65 536 `u64` counters - 512 KiB - per column, and divides both 64 and 128, so a
+/// key is pinned in 4 passes (`f64` and the 64-bit integers) or 8 (the 128-bit ones).
+pub const ORDER_DIGIT_BITS: u32 = 16;
+
+/// The digit width a frame too wide for `ORDER_DIGIT_BITS` falls back to: 256 counters -
+/// 2 KiB - per column, at the price of twice the passes.
+pub const ORDER_DIGIT_BITS_WIDE: u32 = 8;
+
+/// The counter budget that chooses between the two digit widths above: 1 Mi `u64`, 8 MiB in
+/// all, the same order of magnitude `FSUM_BATCH_VALUES` allows one streamed batch. Read off
+/// the frame's width alone, so the choice does not depend on how many threads ran.
+pub const ORDER_HIST_MAX_SLOTS: usize = 1 << 20;
+
+/// How many values one narrowing pass may buffer instead of histogramming them, shared evenly
+/// across the columns of a frame: 4 Mi `f64` is 32 MiB. A bucket past its column's share is
+/// narrowed by another histogram pass, which re-reads the query, so this trades a few tens of
+/// MiB for passes. It is not a limit on memory: a pass can hold one 512 KiB table per requested
+/// level that is still being narrowed.
+pub const ORDER_BUFFER_MAX_VALUES: u64 = 1 << 22;
+
+// Both digit widths have to divide both key widths, or a key would never be pinned exactly.
+const _: () = assert!(64 % ORDER_DIGIT_BITS == 0 && 128 % ORDER_DIGIT_BITS == 0);
+const _: () = assert!(64 % ORDER_DIGIT_BITS_WIDE == 0 && 128 % ORDER_DIGIT_BITS_WIDE == 0);
+const _: () = assert!(ORDER_DIGIT_BITS_WIDE < ORDER_DIGIT_BITS);
+const _: () = assert!(ORDER_HIST_MAX_SLOTS >= 1usize << ORDER_DIGIT_BITS);
+
+/// Above this magnitude (2^1019) `order::blend` scales its endpoints down by
+/// `BLEND_SCALE_DOWN` first: the running total holds up to three times the larger endpoint.
+pub const BLEND_HUGE: f64 = 5.617791046444737e306;
+
+/// 2^-4.
+pub const BLEND_SCALE_DOWN: f64 = 0.0625;
+
+/// Below this magnitude (2^-800) `order::blend` scales its endpoints up by `BLEND_SCALE_UP`
+/// first, or the error term of `two_prod` would fall off the subnormal grid.
+pub const BLEND_TINY: f64 = 1.499696813895631e-241;
+
+/// 2^300.
+pub const BLEND_SCALE_UP: f64 = 2.037035976334486e90;
+
+/// From this height on, an eager `DataFrame` has its sorted flags read back from Python
+/// (`order::restore_sorted`). Reading them costs about 1 µs per column, which on a column
+/// shorter than this is a real share of selecting from it.
+pub const ORDER_FLAG_MIN_ROWS: usize = 1 << 16;
+
+/// From this many rows on each side, `order::place_ranks` narrows the two sides of a partition
+/// on separate threads. Below it, a rayon split costs more than it saves.
+pub const ORDER_PAR_MIN_ROWS: usize = 1 << 14;
+
 /// Largest dense `n×n` matrix `crate::optimize` will allocate for one inverse
 /// Hessian: 64 Mi f64, i.e. 512 MiB, which is reached at n = 8_192. Past that
 /// the dense quasi-Newton methods refuse to start and say which method to use

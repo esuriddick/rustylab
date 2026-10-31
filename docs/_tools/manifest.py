@@ -129,7 +129,8 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
         slug="stats/descriptive",
         item_level="###",
         items=tuple(Item(f"rustylab.stats.descriptive.{fn}", "src/stats/descriptive/reductions.rs")
-                    for fn in ("len", "sum", "mean", "var", "std")),
+                    for fn in ("len", "sum", "mean", "var", "std",
+                               "quantile", "median", "min", "max")),
     ),
     Fragment(
         slug="stats/ttest_1samp",

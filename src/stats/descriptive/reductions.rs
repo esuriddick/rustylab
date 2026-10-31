@@ -2,7 +2,8 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3_polars::derive::polars_expr;
+use pyo3::types::PyList;
+use pyo3_polars::{derive::polars_expr, PyDataFrame};
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -12,9 +13,12 @@ use core::f64::NAN;
 use polars::prelude::*;
 use serde::Deserialize;
 use crate::stats::descriptive::moments::{
-    reduce, sample_from, series_moments, Moments, NanPolicy, Order, Sample,
+    policy_keeps, reduce, sample_from, series_moments, Moments, NanPolicy, Order, Sample,
 };
-use crate::utils::{in_pool, one_row_frame};
+use crate::stats::descriptive::order::{
+    order_select, restore_sorted, series_select, QuantileMethod, Request, Select,
+};
+use crate::utils::{in_pool, one_row_frame, polars_value_err};
 
 //-----------------------------------------------------------------------------#
 // ---- DESCRIPTIVE REDUCTIONS
@@ -22,18 +26,9 @@ use crate::utils::{in_pool, one_row_frame};
 
 // RUST
 //-----------------------------------------------------------------------------#
-/// What `nan_policy` makes of one finished column: `Err` when `raise` meets a missing
-/// value, `Ok(false)` when `propagate` does (the caller reports NaN), and `Ok(true)` when
-/// the kept observations are to be used.
+/// What `nan_policy` makes of one finished column, read off its missing count.
 fn policy_admits(m: &Moments, policy: NanPolicy) -> PMFResult<bool> {
-    match policy {
-        NanPolicy::Raise if m.missing > 0 => Err(PMFError::value(format!(
-            "The input contains {} null or nan value(s) and 'nan_policy' is 'raise'.",
-            m.missing
-        ))),
-        NanPolicy::Propagate if m.missing > 0 => Ok(false),
-        _ => Ok(true),
-    }
+    policy_keeps(m.missing, policy)
 }
 
 /// The count `len` reports. There is no NaN integer to propagate, so `propagate` counts
@@ -47,6 +42,95 @@ fn count_of(m: &Moments, policy: NanPolicy) -> PMFResult<u64> {
 fn ddof_from(ddof: i64) -> PMFResult<u64> {
     u64::try_from(ddof)
         .map_err(|_| PMFError::value("Parameter 'ddof' must be a non-negative integer."))
+}
+
+/// `q` as it arrived: one level, or a sequence of them.
+///
+/// The second half of the pair is what decides the output shape - a float answers with a
+/// number and a sequence with a list, even a sequence of one.
+///
+/// `q` is a list of quantile *levels*, broadcast across every column. That is the opposite of
+/// `ttest_1samp`'s `popmean`, which is one value per column, so `param_values` and
+/// `broadcast_param` are deliberately not reused here however alike the two look.
+fn levels_from(q: &Bound<'_, PyAny>) -> PyResult<(Vec<f64>, bool)> {
+    // Scalar first, so the common case never pays for a failed sequence extraction.
+    if let Ok(v) = q.extract::<f64>() {
+        return Ok((vec![v], true));
+    }
+    match q.extract::<Vec<f64>>() {
+        Ok(v) => Ok((v, false)),
+        Err(_) => Err(PMFError::value(
+            "Parameter 'q' must be a float or a sequence of floats.",
+        )
+        .into()),
+    }
+}
+
+/// Every level has to be a probability. A NaN fails the first test, as it should.
+fn check_levels(q: &[f64]) -> PMFResult<()> {
+    if q.is_empty() {
+        return Err(PMFError::value("Parameter 'q' must hold at least one level."));
+    }
+    for &v in q.iter() {
+        if !(v >= 0.0 && v <= 1.0) {
+            return Err(PMFError::value(format!(
+                "Parameter 'q' must lie in [0; 1], got {v}."
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The eager half every selection here shares: resolve `a`, select what each column needs,
+/// then hand the numbers back in the shape the input had.
+///
+/// A single column answers with a float - or a list, when a sequence of levels was asked
+/// for - and a frame with a frame of the same column names: one row for one level, one row
+/// per level otherwise. `nan_policy = 'raise'` meeting a missing value fails the call either
+/// way, and so does a non-numeric column; nothing here is a per-column failure, because a
+/// selection cannot overflow the way a sum can.
+fn eager_select(
+    py: Python<'_>,
+    a: &Bound<'_, PyAny>,
+    request: Request,
+    nan_policy: &str,
+    scalar: bool,
+    caller: &'static str,
+) -> PyResult<Py<PyAny>> {
+    let policy: NanPolicy = NanPolicy::from_name(nan_policy)?;
+    let sel: Select = Select { request, policy, caller };
+    let w: usize = sel.width();
+    let (names, mut sample): (Vec<PlSmallStr>, Sample) = sample_from(a, caller)?;
+    restore_sorted(a, &mut sample)?;
+    let cells: Vec<Vec<f64>> = order_select(py, &sample, &sel)?;
+
+    if sample.is_column() {
+        let v: &Vec<f64> = &cells[0];
+        if scalar {
+            return Ok(v[0].into_pyobject(py)?.into_any().unbind());
+        }
+        return Ok(PyList::new(py, v.iter().copied())?.into_any().unbind());
+    }
+
+    // One level: `sum`'s one-row shape, so a wide frame keeps the transpose path.
+    if w == 1 {
+        let flat: Vec<f64> = cells.iter().map(|v: &Vec<f64>| v[0]).collect();
+        let values: Series = Float64Chunked::from_vec(PlSmallStr::EMPTY, flat).into_series();
+        return one_row_frame(py, &names, values);
+    }
+    // Several levels: the same shape extended downwards, row `i` for level `i`. No label
+    // column - `sum` and `mean` return pure wide frames, and adding one only when `q` is a
+    // sequence would be inconsistent (and could collide with a data column called `q`).
+    let cols: Vec<Column> = names
+        .iter()
+        .zip(cells.into_iter())
+        .map(|(name, v): (&PlSmallStr, Vec<f64>)| {
+            Float64Chunked::from_vec(name.clone(), v).into_column()
+        })
+        .collect();
+    let height: usize = if cols.is_empty() { 0 } else { w };
+    let out: DataFrame = DataFrame::new(height, cols).map_err(polars_value_err)?;
+    Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind())
 }
 
 /// The eager half every float reduction here shares: resolve `a`, fold it with a zero
@@ -494,6 +578,353 @@ pub fn std_py(
     eager_f64(py, a, Order::Second, nan_policy, "std", |m: &Moments| m.std(ddof))
 }
 
+/// # Quantile [quantile]
+/// Computes the quantiles of a sample from its exact order statistics.
+///
+/// Every observation is mapped to an unsigned integer that sorts the way the observation does,
+/// and each pass over the data histograms one digit of that key and keeps the bucket the wanted
+/// rank fell into. A key is pinned in four passes at worst (eight for a 128-bit integer column),
+/// and usually in two, because a bucket small enough to hold is finished in memory.
+///
+/// Peak memory is one streaming batch plus a counter table per column and per level still being
+/// narrowed, however many rows the query returns. It is also what makes the answer exact rather
+/// than approximate - it is the true order statistic of the observations as stored, not a sketch
+/// of it - and reproducible: it does not depend on how many threads ran, how Polars split the
+/// scan, which morsel landed first, or the order of the rows.
+///
+/// ## Mathematical Definition
+/// With the order statistics `x₍₁₎ ≤ … ≤ x₍ₙ₎` and the virtual index `h = q·(n − 1)`, the
+/// default `'linear'` method reads
+///
+/// ![quantile](https://latex.codecogs.com/svg.image?Q%28q%29=x_%7B%28%5Clfloor%20h%5Crfloor%2B1%29%7D%2B%5Cleft%28h-%5Clfloor%20h%5Crfloor%5Cright%29%5Cleft%28x_%7B%28%5Clceil%20h%5Crceil%2B1%29%7D-x_%7B%28%5Clfloor%20h%5Crfloor%2B1%29%7D%5Cright%29)
+///
+/// ## Arguments
+/// * `a` — The sample. A Python list (where a `None` is a missing observation), any other
+///   iterable of numbers, a `pl.Series`, a `pl.DataFrame` or a `pl.LazyFrame`. A frame is
+///   selected from one column at a time, and a LazyFrame is consumed in streaming batches,
+///   never materialised.
+/// * `q` — The quantile level, or a sequence of levels, each in `[0; 1]`. A sequence is
+///   answered in the order it was given, and every level shares the passes over the data.
+/// * `method` — How a level falling between two observations is read: `'linear'`,
+///   `'lower'`, `'higher'`, `'nearest'` or `'midpoint'` (default: 'linear').
+/// * `nan_policy` — What to do with a missing observation: `'propagate'` returns `NaN`,
+///   `'omit'` drops it and `'raise'` fails (default: 'propagate').
+///
+/// ## Returns
+/// For a list, an iterable or a `pl.Series`: a `float` when `q` is a single level, and a
+/// `list` of them when `q` is a sequence. For a frame: a `pl.DataFrame` with the same column
+/// names and one `Float64` column each, of one row for a single level and of one row per level
+/// - in the order the levels were given - for a sequence.
+///
+/// ## Notes
+/// * The quantile of no observation is `NaN`.
+/// * `'linear'` and `'midpoint'` are computed exactly from the two neighbours' exact values
+///   and rounded once, so the answer holds even when the two sides nearly cancel, and two
+///   finite neighbours cannot overflow in between.
+/// * The virtual index `h = q·(n − 1)` is formed in `f64` and floored in `f64`. Rounding the
+///   product is deliberate: `q` is itself only the nearest double to the level asked for, and
+///   `1/3 · 6` rounding back up to `2` is what recovers the rank the caller meant rather than
+///   the one the double happens to fall below. A sample of more than `2**53` observations
+///   therefore cannot name adjacent ranks - a limit  of the definition, not of the engine.
+/// * Integer columns (`Int64`, `UInt64`, `Int128`, `UInt128`) and lists of Python integers are
+///   selected on the integers themselves rather than on their nearest doubles, so the order
+///   statistic picked is the right one past `2**53`: the median of an `Int64` column of
+///   nanosecond timestamps is the true middle value, not the middle of their nearest doubles.
+///   The value *reported* is still a `Float64`, so one past `2**53` is rounded on the way out.
+/// * `'nearest'` resolves an exact half to the even rank.
+/// * An infinity is an observation like any other. Interpolating towards one gives that
+///   infinity, and `'linear'` between `-inf` and `inf` is `NaN`.
+/// * A `pl.Series`, or a column of a `pl.DataFrame` of at least 65 536 rows, that Polars has
+///   flagged as sorted is read directly rather than scanned, so the answer relies on the flag:
+///   `Series.set_sorted` on values that are not sorted gives a wrong one. An expression does
+///   not see the flag and always scans.
+/// * A `pl.LazyFrame` is read once per narrowing pass, so the query has to return the same
+///   rows every time. A non-deterministic source raises `RuntimeError` rather than answering
+///   from rows that no longer agree; `collect()` it first if that is a problem.
+///
+/// ## Examples
+/// ```
+/// >>> import polars as pl
+/// >>> from rustylab.stats import descriptive as rl
+///
+/// >>> a = [1.0, 2.0, 3.0, 4.0]
+/// >>> rl.quantile(a, 0.5)
+/// 2.5
+/// >>> rl.quantile(a, [0.25, 0.75])
+/// [1.75, 3.25]
+/// >>> rl.quantile(a, 0.25, method = "lower")
+/// 1.0
+/// >>> rl.quantile(a, 0.25, method = "higher")
+/// 2.0
+///
+/// >>> rl.quantile([1.0, None, 3.0], 0.5)
+/// nan
+/// >>> rl.quantile([1.0, None, 3.0], 0.5, nan_policy = "omit")
+/// 2.0
+///
+/// >>> rl.quantile(pl.LazyFrame({"x": [1.0, 2.0, 3.0, 4.0]}), 0.5).row(0)
+/// (2.5,)
+/// ```
+///
+/// ## Expression
+/// Takes a single level and returns one `Float64` per group. Like every plugin reduction, it
+/// is handed the column already materialised, under the in-memory and the streaming engine
+/// alike, and selects from it in one pass; for a single column too large to hold, pass the
+/// LazyFrame to the eager form instead, where the narrowing passes are what keep memory
+/// bounded. `nan_policy = 'raise'` fails the query.
+///
+/// ```python
+/// >>> from rustylab import expr
+/// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
+/// >>> df.group_by("g").agg(expr.stats.descriptive.quantile("v", 0.5)).sort("g")["v"].to_list()
+/// [2.0, 12.0]
+/// ```
+///
+/// ## References
+/// * [Quantile](https://en.wikipedia.org/wiki/Quantile)
+/// * [Hyndman & Fan (1996) — Sample Quantiles in Statistical Packages](https://doi.org/10.1080/00031305.1996.10473566)
+/// * [Blum, Floyd, Pratt, Rivest & Tarjan (1973) — Time Bounds for Selection](https://doi.org/10.1016/S0022-0000%2873%2980033-9)
+#[pyfunction(name = "quantile")]
+#[pyo3(signature = (a, q, method = "linear", nan_policy = "propagate"))]
+#[pyo3(text_signature = "(a, q, method='linear', nan_policy='propagate')")]
+pub fn quantile_py(
+    py: Python<'_>,
+    a: &Bound<'_, PyAny>,
+    q: &Bound<'_, PyAny>,
+    method: &str,
+    nan_policy: &str,
+) -> PyResult<Py<PyAny>> {
+    const CALLER: &str = "quantile";
+    let (levels, scalar): (Vec<f64>, bool) = levels_from(q)?;
+    check_levels(&levels)?;
+    let method: QuantileMethod = QuantileMethod::from_name(method)?;
+    eager_select(
+        py,
+        a,
+        Request::Quantile { q: levels, method },
+        nan_policy,
+        scalar,
+        CALLER,
+    )
+}
+
+/// # Median [median]
+/// Computes the median of a sample: its exact `0.5` quantile.
+///
+/// The middle observation when `n` is odd, and the midpoint of the two middle ones when it is
+/// even - interpolated exactly, so it is rounded once. It is `quantile(a, 0.5)` in
+/// full, narrowing passes and all, so a LazyFrame is selected from in bounded memory and the
+/// answer does not depend on how the scan was split.
+///
+/// ## Mathematical Definition
+/// ![median](https://latex.codecogs.com/svg.image?%5Ctilde%7Bx%7D=%5Cbegin%7Bcases%7Dx_%7B%28%28n%2B1%29/2%29%7D&n%5Ctext%7B%20odd%7D%5C%5C%5Cfrac%7B1%7D%7B2%7D%5Cleft%28x_%7B%28n/2%29%7D%2Bx_%7B%28n/2%2B1%29%7D%5Cright%29&n%5Ctext%7B%20even%7D%5Cend%7Bcases%7D)
+///
+/// ## Arguments
+/// * `a` — The sample. A Python list (where a `None` is a missing observation), any other
+///   iterable of numbers, a `pl.Series`, a `pl.DataFrame` or a `pl.LazyFrame`. A frame is
+///   selected from one column at a time, and a LazyFrame is consumed in streaming batches,
+///   never materialised.
+/// * `nan_policy` — What to do with a missing observation: `'propagate'` returns `NaN`,
+///   `'omit'` drops it and `'raise'` fails (default: 'propagate').
+///
+/// ## Returns
+/// A `float` for a list, an iterable or a `pl.Series`; for a frame, a one-row `pl.DataFrame`
+/// with the same column names and one `Float64` per column.
+///
+/// ## Notes
+/// * The median of no observation is `NaN`.
+/// * Every other degenerate case is `quantile`'s, the exact selection past `2**53` and the
+///   LazyFrame being re-read once per pass included.
+///
+/// ## Examples
+/// ```
+/// >>> import polars as pl
+/// >>> from rustylab.stats import descriptive as rl
+///
+/// >>> rl.median([1.0, 3.0, 2.0])
+/// 2.0
+/// >>> rl.median([1.0, 2.0, 3.0, 4.0])
+/// 2.5
+///
+/// >>> rl.median([1.0, None, 3.0], nan_policy = "omit")
+/// 2.0
+///
+/// >>> df = pl.DataFrame({"x": [1.0, 2.0, 3.0], "y": [10, 20, 60]})
+/// >>> rl.median(df).row(0)
+/// (2.0, 20.0)
+/// ```
+///
+/// ## Expression
+/// Returns one `Float64` per group. Like every plugin reduction, it is handed the column
+/// already materialised, under the in-memory and the streaming engine alike; for a single
+/// column too large to hold, pass the LazyFrame to the eager form instead.
+/// `nan_policy = 'raise'` fails the query.
+///
+/// ```python
+/// >>> from rustylab import expr
+/// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
+/// >>> df.group_by("g").agg(expr.stats.descriptive.median("v")).sort("g")["v"].to_list()
+/// [2.0, 12.0]
+/// ```
+///
+/// ## References
+/// * [Median](https://en.wikipedia.org/wiki/Median)
+/// * [Hyndman & Fan (1996) — Sample Quantiles in Statistical Packages](https://doi.org/10.1080/00031305.1996.10473566)
+#[pyfunction(name = "median")]
+#[pyo3(signature = (a, nan_policy = "propagate"))]
+#[pyo3(text_signature = "(a, nan_policy='propagate')")]
+pub fn median_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResult<Py<PyAny>> {
+    const CALLER: &str = "median";
+    eager_select(
+        py,
+        a,
+        Request::Quantile { q: vec![0.5], method: QuantileMethod::Linear },
+        nan_policy,
+        true,
+        CALLER,
+    )
+}
+
+/// # Smallest Observation [min]
+/// Returns the smallest observation in a sample.
+///
+/// The `0.0` quantile, but it needs no narrowing: one pass keeping the smallest sort key
+/// answers it, so a LazyFrame is read exactly once. Selecting on the key rather than on the
+/// value is what makes it exact for a wide integer column, where a running `f64` minimum
+/// would already have rounded every candidate.
+///
+/// ## Arguments
+/// * `a` — The sample. A Python list (where a `None` is a missing observation), any other
+///   iterable of numbers, a `pl.Series`, a `pl.DataFrame` or a `pl.LazyFrame`. A frame is
+///   reduced one column at a time, and a LazyFrame is consumed in streaming batches, never
+///   materialised.
+/// * `nan_policy` — What to do with a missing observation: `'propagate'` returns `NaN`,
+///   `'omit'` drops it and `'raise'` fails (default: 'propagate').
+///
+/// ## Returns
+/// A `float` for a list, an iterable or a `pl.Series`; for a frame, a one-row `pl.DataFrame`
+/// with the same column names and one `Float64` per column.
+///
+/// ## Notes
+/// * The minimum of no observation is `NaN`.
+/// * The comparison is exact for integer columns of up to 128 bits and for lists of Python
+///   integers, but the value is reported as a `Float64`, so one past `2**53` is rounded on the
+///   way out.
+/// * `-0.0` and `0.0` are the same observation, and `0.0` is what is reported.
+/// * A `pl.Series`, or a column of a `pl.DataFrame` of at least 65 536 rows, that Polars has
+///   flagged as sorted is read directly rather than scanned, so the answer relies on the flag:
+///   `Series.set_sorted` on values that are not sorted gives a wrong one. An expression does
+///   not see the flag and always scans.
+/// * Unlike `quantile`, this reads a `pl.LazyFrame` once, so a non-deterministic source is
+///   not an error - it is simply one arbitrary execution of the query.
+///
+/// ## Examples
+/// ```
+/// >>> import polars as pl
+/// >>> from rustylab.stats import descriptive as rl
+///
+/// >>> rl.min([3.0, 1.0, 2.0])
+/// 1.0
+/// >>> rl.min([1.0, None, 3.0], nan_policy = "omit")
+/// 1.0
+///
+/// >>> rl.min(pl.LazyFrame({"x": [3, 1, 2]})).row(0)
+/// (1.0,)
+/// ```
+///
+/// ## Expression
+/// Returns one `Float64` per group. Like every plugin reduction, it is handed the column
+/// already materialised, under the in-memory and the streaming engine alike.
+/// `nan_policy = 'raise'` fails the query.
+///
+/// ```python
+/// >>> from rustylab import expr
+/// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
+/// >>> df.group_by("g").agg(expr.stats.descriptive.min("v")).sort("g")["v"].to_list()
+/// [1.0, 10.0]
+/// ```
+///
+/// ## References
+/// * [Sample maximum and minimum](https://en.wikipedia.org/wiki/Sample_maximum_and_minimum)
+/// * [Order statistic](https://en.wikipedia.org/wiki/Order_statistic)
+#[pyfunction(name = "min")]
+#[pyo3(signature = (a, nan_policy = "propagate"))]
+#[pyo3(text_signature = "(a, nan_policy='propagate')")]
+pub fn min_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResult<Py<PyAny>> {
+    const CALLER: &str = "min";
+    eager_select(py, a, Request::Extreme { max: false }, nan_policy, true, CALLER)
+}
+
+/// # Largest Observation [max]
+/// Returns the largest observation in a sample.
+/// 
+/// The `1.0` quantile, but it needs no narrowing: one pass keeping the largest sort key
+/// answers it, so a LazyFrame is read exactly once. Selecting on the key rather than on the
+/// value is what makes it exact for a wide integer column, where a running `f64` minimum
+/// would already have rounded every candidate.
+///
+/// ## Arguments
+/// * `a` — The sample. A Python list (where a `None` is a missing observation), any other
+///   iterable of numbers, a `pl.Series`, a `pl.DataFrame` or a `pl.LazyFrame`. A frame is
+///   reduced one column at a time, and a LazyFrame is consumed in streaming batches, never
+///   materialised.
+/// * `nan_policy` — What to do with a missing observation: `'propagate'` returns `NaN`,
+///   `'omit'` drops it and `'raise'` fails (default: 'propagate').
+///
+/// ## Returns
+/// A `float` for a list, an iterable or a `pl.Series`; for a frame, a one-row `pl.DataFrame`
+/// with the same column names and one `Float64` per column.
+///
+/// ## Notes
+/// * The maximum of no observation is `NaN`.
+/// * The comparison is exact for integer columns of up to 128 bits and for lists of Python
+///   integers, but the value is reported as a `Float64`, so one past `2**53` is rounded on the
+///   way out.
+/// * `-0.0` and `0.0` are the same observation, and `0.0` is what is reported.
+/// * A `pl.Series`, or a column of a `pl.DataFrame` of at least 65 536 rows, that Polars has
+///   flagged as sorted is read directly rather than scanned, so the answer relies on the flag:
+///   `Series.set_sorted` on values that are not sorted gives a wrong one. An expression does
+///   not see the flag and always scans.
+/// * Unlike `quantile`, this reads a `pl.LazyFrame` once, so a non-deterministic source is
+///   not an error - it is simply one arbitrary execution of the query.
+///
+/// ## Examples
+/// ```
+/// >>> import polars as pl
+/// >>> from rustylab.stats import descriptive as rl
+///
+/// >>> rl.max([3.0, 1.0, 2.0])
+/// 3.0
+/// >>> rl.max([1.0, None, 3.0], nan_policy = "omit")
+/// 3.0
+///
+/// >>> rl.max(pl.LazyFrame({"x": [3, 1, 2]})).row(0)
+/// (3.0,)
+/// ```
+///
+/// ## Expression
+/// Returns one `Float64` per group. Like every plugin reduction, it is handed the column
+/// already materialised, under the in-memory and the streaming engine alike.
+/// `nan_policy = 'raise'` fails the query.
+///
+/// ```python
+/// >>> from rustylab import expr
+/// >>> df = pl.DataFrame({"g": ["x", "x", "y", "y"], "v": [1.0, 3.0, 10.0, 14.0]})
+/// >>> df.group_by("g").agg(expr.stats.descriptive.max("v")).sort("g")["v"].to_list()
+/// [3.0, 14.0]
+/// ```
+///
+/// ## References
+/// * [Sample maximum and minimum](https://en.wikipedia.org/wiki/Sample_maximum_and_minimum)
+/// * [Order statistic](https://en.wikipedia.org/wiki/Order_statistic)
+#[pyfunction(name = "max")]
+#[pyo3(signature = (a, nan_policy = "propagate"))]
+#[pyo3(text_signature = "(a, nan_policy='propagate')")]
+pub fn max_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResult<Py<PyAny>> {
+    const CALLER: &str = "max";
+    eager_select(py, a, Request::Extreme { max: true }, nan_policy, true, CALLER)
+}
+
 //-----------------------------------------------------------------------------#
 // ---- POLARS EXPRESSION PLUGINS
 //-----------------------------------------------------------------------------#
@@ -560,4 +991,63 @@ fn stats_descriptive_var_expr(inputs: &[Series], kwargs: DdofKwargs) -> PolarsRe
 fn stats_descriptive_std_expr(inputs: &[Series], kwargs: DdofKwargs) -> PolarsResult<Series> {
     let ddof: u64 = ddof_from(kwargs.ddof).map_err(to_polars)?;
     expr_f64(&inputs[0], Order::Second, &kwargs.nan_policy, "std", |m: &Moments| m.std(ddof))
+}
+
+/// `quantile` adds the level and the method. A single level only: an expression answers with
+/// one scalar per group, and a list of levels would have to become a `List(Float64)`.
+#[derive(Deserialize)]
+struct QuantileKwargs {
+    q: f64,
+    method: String,
+    nan_policy: String,
+}
+
+/// One plugin call of a selection: the column arrives materialised, so the in-memory route
+/// answers it in one pass. `propagate` meeting a missing value reports NaN; `raise` fails the
+/// query. No cell can be nulled here - a selection cannot overflow.
+fn expr_select(
+    s: &Series,
+    request: Request,
+    nan_policy: &str,
+    caller: &'static str,
+) -> PolarsResult<Series> {
+    let policy: NanPolicy = NanPolicy::from_name(nan_policy).map_err(to_polars)?;
+    let sel: Select = Select { request, policy, caller };
+    let v: Vec<f64> = in_pool(|| series_select(s, &sel))?.map_err(to_polars)?;
+    Ok(Float64Chunked::from_vec(s.name().clone(), v).into_series())
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_descriptive_quantile_expr(
+    inputs: &[Series],
+    kwargs: QuantileKwargs,
+) -> PolarsResult<Series> {
+    check_levels(&[kwargs.q]).map_err(to_polars)?;
+    let method: QuantileMethod = QuantileMethod::from_name(&kwargs.method).map_err(to_polars)?;
+    expr_select(
+        &inputs[0],
+        Request::Quantile { q: vec![kwargs.q], method },
+        &kwargs.nan_policy,
+        "quantile",
+    )
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_descriptive_median_expr(inputs: &[Series], kwargs: PolicyKwargs) -> PolarsResult<Series> {
+    expr_select(
+        &inputs[0],
+        Request::Quantile { q: vec![0.5], method: QuantileMethod::Linear },
+        &kwargs.nan_policy,
+        "median",
+    )
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_descriptive_min_expr(inputs: &[Series], kwargs: PolicyKwargs) -> PolarsResult<Series> {
+    expr_select(&inputs[0], Request::Extreme { max: false }, &kwargs.nan_policy, "min")
+}
+
+#[polars_expr(output_type = Float64)]
+fn stats_descriptive_max_expr(inputs: &[Series], kwargs: PolicyKwargs) -> PolarsResult<Series> {
+    expr_select(&inputs[0], Request::Extreme { max: true }, &kwargs.nan_policy, "max")
 }

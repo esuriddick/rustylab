@@ -56,6 +56,22 @@ impl NanPolicy {
     }
 }
 
+/// What `nan_policy` makes of one column's missing count: `Err` when `raise` meets a missing
+/// value, `Ok(false)` when `propagate` does (the caller reports NaN), and `Ok(true)` when the
+/// kept observations are to be used.
+///
+/// `reductions::policy_admits` reads it off a finished `Moments` and `order` off a count, so
+/// the two cannot drift apart on the message or the rule.
+pub fn policy_keeps(missing: u64, policy: NanPolicy) -> PMFResult<bool> {
+    match policy {
+        NanPolicy::Raise if missing > 0 => Err(PMFError::value(format!(
+            "The input contains {missing} null or nan value(s) and 'nan_policy' is 'raise'."
+        ))),
+        NanPolicy::Propagate if missing > 0 => Ok(false),
+        _ => Ok(true),
+    }
+}
+
 /// How far up the power sums a fold goes. Each step costs more per row, so a caller asks
 /// for no more than it reads back: `len` needs only the counts, `sum` and `mean` the first
 /// power, `var`, `std` and `ttest_1samp` the second.
