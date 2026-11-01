@@ -279,6 +279,7 @@ All benchmark notebooks have been exported to Markdown, so users can explore the
 - [special](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_special.md)
 - [stats - Probability Distributions](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_prob_dists.md)
 - [stats - Hypothesis Testing](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_hypothesis_testing.md)
+- [stats - Descriptive Statistics](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_descriptive.md)
 
 ## Contributing
 

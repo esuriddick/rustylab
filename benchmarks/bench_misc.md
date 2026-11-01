@@ -32,7 +32,7 @@ print(f"Benchmark execution: {datetime_now_formatted} (Timezone: {timezone_name}
     Username: esuriddick
     Operating System: Linux
     Python version: 3.12
-    Benchmark execution: 13 September 2026 (15:31:21) (Timezone: GMT)
+    Benchmark execution: 31 October 2026 (10:04:25) (Timezone: GMT)
 
 
 
@@ -68,13 +68,13 @@ print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.24 µs.
+    RustyLab µs per call: 0.27 µs.
     RustyLab ms per call: 0.00 ms.
     
-    Python's native function µs per call: 0.15 µs.
+    Python's native function µs per call: 0.17 µs.
     Python's native function ms per call: 0.00 ms.
     
-    RustyLab is 0.60x slower.
+    RustyLab is 0.62x slower.
 
 
 
@@ -132,33 +132,33 @@ for column in df.columns:
     
     ---- Column 'well' ----
     
-    RustyLab µs per call: 1858.47 µs.
-    RustyLab ms per call: 1.86 ms.
+    RustyLab µs per call: 1989.66 µs.
+    RustyLab ms per call: 1.99 ms.
     
-    Python's native function µs per call: 15057.90 µs.
-    Python's native function ms per call: 15.06 ms.
+    Python's native function µs per call: 14453.60 µs.
+    Python's native function ms per call: 14.45 ms.
     
-    RustyLab is 8.10x quicker.
+    RustyLab is 7.26x quicker.
     
     ---- Column 'spread' ----
     
-    RustyLab µs per call: 4401.66 µs.
-    RustyLab ms per call: 4.40 ms.
+    RustyLab µs per call: 4730.60 µs.
+    RustyLab ms per call: 4.73 ms.
     
-    Python's native function µs per call: 42569.14 µs.
-    Python's native function ms per call: 42.57 ms.
+    Python's native function µs per call: 42587.91 µs.
+    Python's native function ms per call: 42.59 ms.
     
-    RustyLab is 9.67x quicker.
+    RustyLab is 9.00x quicker.
     
     ---- Column 'cancel' ----
     
-    RustyLab µs per call: 683.51 µs.
-    RustyLab ms per call: 0.68 ms.
+    RustyLab µs per call: 790.76 µs.
+    RustyLab ms per call: 0.79 ms.
     
-    Python's native function µs per call: 7107.69 µs.
-    Python's native function ms per call: 7.11 ms.
+    Python's native function µs per call: 6650.94 µs.
+    Python's native function ms per call: 6.65 ms.
     
-    RustyLab is 10.40x quicker.
+    RustyLab is 8.41x quicker.
 
 
 
@@ -166,7 +166,7 @@ for column in df.columns:
 #-----------------------------------------------------------------------------#
 # ---- RESULTS - OVERVIEW
 #-----------------------------------------------------------------------------#
-ratio = np.mean(benchmark_results)
+ratio = float(np.exp(np.mean(np.log(benchmark_results))))
 if ratio < 1:
     print(f"On average, RustyLab is {ratio:.2f}x slower than alternative module(s).")
 else:
@@ -177,6 +177,6 @@ n_slower = sum(r < 1 for r in benchmark_results)
 print(f"RustyLab was slower in {n_slower} out of {n_total} individual tests ({n_slower/n_total:.1%}).")
 ```
 
-    On average, RustyLab is 7.19x quicker than alternative module(s).
+    On average, RustyLab is 4.30x quicker than alternative module(s).
     RustyLab was slower in 1 out of 4 individual tests (25.0%).
 

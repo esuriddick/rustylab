@@ -32,7 +32,7 @@ print(f"Benchmark execution: {datetime_now_formatted} (Timezone: {timezone_name}
     Username: esuriddick
     Operating System: Linux
     Python version: 3.12
-    Benchmark execution: 13 September 2026 (15:30:24) (Timezone: GMT)
+    Benchmark execution: 31 October 2026 (10:06:09) (Timezone: GMT)
 
 
 
@@ -92,21 +92,21 @@ print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
 
     Number of runs: 100. Rows per call: 1,000,000.
     
-    RustyLab µs per call: 964.40 µs.
-    RustyLab ms per call: 0.96 ms.
+    RustyLab µs per call: 1031.56 µs.
+    RustyLab ms per call: 1.03 ms.
     
-    SciPy function function µs per call: 4414.83 µs.
-    SciPy function function ms per call: 4.41 ms.
+    SciPy function function µs per call: 4873.13 µs.
+    SciPy function function ms per call: 4.87 ms.
     
-    RustyLab is 4.58x quicker.
+    RustyLab is 4.72x quicker.
     
-    RustyLab µs per call: 908.55 µs.
-    RustyLab ms per call: 0.91 ms.
+    RustyLab µs per call: 808.30 µs.
+    RustyLab ms per call: 0.81 ms.
     
-    SciPy function function µs per call: 5049.99 µs.
-    SciPy function function ms per call: 5.05 ms.
+    SciPy function function µs per call: 4765.04 µs.
+    SciPy function function ms per call: 4.77 ms.
     
-    RustyLab is 5.56x quicker.
+    RustyLab is 5.90x quicker.
 
 
 
@@ -114,7 +114,7 @@ print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
 #-----------------------------------------------------------------------------#
 # ---- RESULTS - OVERVIEW
 #-----------------------------------------------------------------------------#
-ratio = np.mean(benchmark_results)
+ratio = float(np.exp(np.mean(np.log(benchmark_results))))
 if ratio < 1:
     print(f"On average, RustyLab is {ratio:.2f}x slower than alternative module(s).")
 else:
@@ -125,6 +125,6 @@ n_slower = sum(r < 1 for r in benchmark_results)
 print(f"RustyLab was slower in {n_slower} out of {n_total} individual tests ({n_slower/n_total:.1%}).")
 ```
 
-    On average, RustyLab is 5.07x quicker than alternative module(s).
+    On average, RustyLab is 5.28x quicker than alternative module(s).
     RustyLab was slower in 0 out of 2 individual tests (0.0%).
 
