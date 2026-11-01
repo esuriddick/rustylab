@@ -9,7 +9,7 @@ use pyo3_polars::{PyDataFrame, PySeries};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2, NEG_INFINITY, INFINITY};
+use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2, NEG_INFINITY, INFINITY, MAX};
 use std::cell::Cell;
 use polars::prelude::*;
 use polars_arrow::array::{Array, StructArray};
@@ -691,7 +691,7 @@ where
 /// for a few tasks per thread - enough for rayon to steal against, coarse enough that
 /// the split cost disappears - and let the thread count come from the machine.
 #[inline]
-fn broadcast_grain(n: usize) -> usize {
+pub fn broadcast_grain(n: usize) -> usize {
     const MIN_GRAIN: usize = 1024;
     const MAX_GRAIN: usize = 1 << 16;
 
@@ -1380,6 +1380,89 @@ pub fn lgamma_dd_uncached(s: f64) -> (f64, f64) {
         r
     } else {
         dd_add(r, dd_neg(dd_ln(prod)))
+    }
+}
+
+//-----------------------------------------------------------------------------#
+// ---- COMPLEX ARITHMETIC
+//-----------------------------------------------------------------------------#
+/// A complex number in the layout NumPy's `complex128` uses: the real part,
+/// then the imaginary one. Only the arithmetic the crate needs, written for
+/// the whole range of `f64`: the modulus is a `hypot`, and division is
+/// Smith's, guarded against overflow in the operands near `f64::MAX`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[repr(C)]
+pub struct Complex64 {
+    pub re: f64,
+    pub im: f64,
+}
+
+impl Complex64 {
+    pub const fn new(re: f64, im: f64) -> Self {
+        Self { re, im }
+    }
+
+    /// `|z|`, without overflow for parts beyond `√f64::MAX`.
+    pub fn norm(self) -> f64 {
+        self.re.hypot(self.im)
+    }
+
+    /// Either part is NaN.
+    pub fn is_nan(self) -> bool {
+        self.re.is_nan() || self.im.is_nan()
+    }
+
+    /// Both parts are finite.
+    pub fn is_finite(self) -> bool {
+        self.re.is_finite() && self.im.is_finite()
+    }
+}
+
+impl std::ops::Add for Complex64 {
+    type Output = Self;
+    fn add(self, rhs: Self) -> Self {
+        Self::new(self.re + rhs.re, self.im + rhs.im)
+    }
+}
+
+impl std::ops::Sub for Complex64 {
+    type Output = Self;
+    fn sub(self, rhs: Self) -> Self {
+        Self::new(self.re - rhs.re, self.im - rhs.im)
+    }
+}
+
+impl std::ops::Mul for Complex64 {
+    type Output = Self;
+    fn mul(self, rhs: Self) -> Self {
+        Self::new(
+            self.re * rhs.re - self.im * rhs.im,
+            self.re * rhs.im + self.im * rhs.re,
+        )
+    }
+}
+
+impl std::ops::Div for Complex64 {
+    type Output = Self;
+    /// Smith's algorithm: the ratio of the divisor's parts is formed first, so
+    /// `c² + d²` is never computed. Its sums still add two terms as large as
+    /// the parts themselves, so an operand within a factor of four of overflow
+    /// is scaled down first. A zero divisor gives NaN parts.
+    fn div(self, rhs: Self) -> Self {
+        const BIG: f64 = MAX / 4.0;
+        let scale = |z: Self| -> f64 { if z.re.abs().max(z.im.abs()) > BIG { 0.25 } else { 1.0 } };
+        let (sn, sd): (f64, f64) = (scale(self), scale(rhs));
+        let (a, b, c, d): (f64, f64, f64, f64) = (self.re * sn, self.im * sn, rhs.re * sd, rhs.im * sd);
+        let k: f64 = sd / sn;
+        if c.abs() >= d.abs() {
+            let r: f64 = d / c;
+            let den: f64 = c + d * r;
+            Self::new((a + b * r) / den * k, (b - a * r) / den * k)
+        } else {
+            let r: f64 = c / d;
+            let den: f64 = c * r + d;
+            Self::new((a * r + b) / den * k, (b * r - a) / den * k)
+        }
     }
 }
 

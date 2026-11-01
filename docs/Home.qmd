@@ -24,6 +24,12 @@ The latest release of the Python client can be installed using `pip`.
 pip install rustylab
 ```
 
+`rustylab` only requires Polars. When NumPy is also installed, `rustylab.optimize` works with NumPy arrays; without it, callbacks and results use plain lists. To install it alongside:
+
+```bash
+pip install "rustylab[numpy]"
+```
+
 ### Usage
 
 You may import the `rustylab` library, one of its modules, or a module's function directly:
@@ -268,7 +274,8 @@ RustyLab includes a growing suite of performance benchmarks designed to compare 
 All benchmark notebooks have been exported to Markdown, so users can explore them in their browser — no local setup required.
 
 - [misc](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_misc.md)
-- [optimize](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_optimize.md)
+- [optimize - Optimization](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_optimize_optimization.md)
+- [optimize - Root Finding](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_optimize_root_finding.md)
 - [special](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_special.md)
 - [stats - Probability Distributions](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_prob_dists.md)
 - [stats - Hypothesis Testing](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_hypothesis_testing.md)

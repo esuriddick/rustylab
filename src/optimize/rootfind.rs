@@ -2,7 +2,6 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::types::PyFloat;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::optimize::pycall::ScalarCtx;
 
@@ -161,6 +160,17 @@ pub fn check_maxiter(maxiter: i64) -> PMFResult<usize> {
     usize::try_from(maxiter).map_err(|_| PMFError::value("maxiter must be >= 0"))
 }
 
+/// The `ValueError` a NaN from `func` becomes. `x` goes through Python's
+/// `repr`, so it reads as the caller would print it.
+pub fn nan_error(x: &Bound<'_, PyAny>) -> PMFError {
+    match x.repr() {
+        Ok(x) => PMFError::value(format!(
+            "The function value at x={x} is NaN; solver cannot continue."
+        )),
+        Err(e) => e.into(),
+    }
+}
+
 /// The tail of every standalone root finder: re-raise the first callback
 /// exception, turn a NaN stop into a `ValueError`, apply `disp`, then shape
 /// the return value as the root alone or as `(root, RootResults)`.
@@ -175,26 +185,25 @@ pub fn finish_py(
     }
 
     // A NaN is an error whatever `disp` and `full_output` say: the run did not
-    // fail to converge, it was given nothing it could converge on. `x` goes
-    // through Python's `repr`, so it reads as the caller would print it.
+    // fail to converge, it was given nothing it could converge on.
     if result.flag == RootFlag::ValueError {
-        let x: String = PyFloat::new(py, result.root).repr()?.to_string();
-        return Err(PMFError::value(format!(
-            "The function value at x={x} is NaN; solver cannot continue."
-        )));
+        return Err(nan_error(&result.root_object(py)));
     }
 
     // `disp` outranks `full_output`: asking for diagnostics does not
-    // suppress the exception.
+    // suppress the exception. A complex root has no place in the message's
+    // `f64`, so it is left out.
     if disp && !result.is_converged() {
         return Err(PMFError::convergence(
-            "Convergence not achieved", Some(result.iterations), Some(result.root)
+            "Convergence not achieved",
+            Some(result.iterations),
+            result.root_imag.is_none().then_some(result.root),
         ));
     }
 
+    let root: Bound<'_, PyAny> = result.root_object(py);
     if full_output {
-        let root: f64 = result.root;
         return Ok((root, result).into_pyobject(py)?.into_any().unbind());
     }
-    Ok(result.root.into_pyobject(py)?.into_any().unbind())
+    Ok(root.unbind())
 }

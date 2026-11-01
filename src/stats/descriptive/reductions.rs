@@ -461,8 +461,8 @@ pub fn mean_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResu
 /// with the same column names and one `Float64` per column.
 ///
 /// ## Notes
-/// * The default `ddof = 0` follows NumPy; Polars, pandas and `scipy.stats.tvar` default
-///   to `1`, the unbiased sample variance.
+/// * The default `ddof = 0` gives the population variance; pass `ddof = 1` for the
+///   unbiased sample variance.
 /// * `n <= ddof` gives `NaN`, the empty sample included.
 /// * A constant sample has a variance of exactly `0`, decided from its min and max rather
 ///   than from the cancelled sums (for integers beyond `2**53`, from the exact sums).

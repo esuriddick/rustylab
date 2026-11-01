@@ -1,6 +1,7 @@
 #-----------------------------------------------------------------------------#
 # ---- INSTALLED MODULES
 #-----------------------------------------------------------------------------#
+import sys
 import math
 import pytest
 from rustylab import optimize as rl
@@ -599,6 +600,140 @@ class Testnewton:
         _, info = rl.newton(lambda x: x**3 - 2, -0.5, fprime=lambda x: 3 * x**2,
                             fprime2=lambda x: 6 * x, maxiter=1, full_output=True, disp=False)
         assert info.root == pytest.approx(-0.5 + 2.125 / 0.75, abs = abs_thresh, rel = rel_thresh)
+
+    def test_24(self):
+        # An array x0 is solved elementwise: callbacks see the whole array, and
+        # each element ends exactly where the scalar run from it does
+        np = pytest.importorskip("numpy")
+        a = np.array([[4.0, 9.0], [16.0, 2.0]])
+        shapes = []
+        def f(x, a):
+            shapes.append(x.shape)
+            return x**2 - a
+        roots = rl.newton(f, np.ones_like(a), fprime=lambda x, a: 2 * x, args=(a,))
+        assert isinstance(roots, np.ndarray) and roots.shape == a.shape
+        assert set(shapes) == {a.shape}
+        assert np.allclose(roots, np.sqrt(a), rtol=rel_thresh, atol=0)
+        x0, args = np.array([3.0, 5.0]), np.array([8.0, 20.0])
+        for kwargs in ({}, {"fprime": f_quadratic_prime},
+                       {"fprime": f_quadratic_prime, "fprime2": f_quadratic_prime2}):
+            roots = rl.newton(f_quadratic, x0, args=(args,), **kwargs)
+            assert roots.tolist() == [rl.newton(f_quadratic, x, args=(c,), **kwargs) for x, c in zip(x0, args)]
+
+    def test_25(self):
+        # full_output on an array gives SciPy's (root, converged, zero_der) named tuple
+        np = pytest.importorskip("numpy")
+        res = rl.newton(lambda x: x**2 - 1, np.array([0.0, 2.0]), fprime=lambda x: 2 * x,
+                        full_output=True, disp=False)
+        assert res._fields == ("root", "converged", "zero_der")
+        assert res.converged.tolist() == [False, True]
+        assert res.zero_der.tolist() == [True, False]
+        assert res.root[1] == pytest.approx(1.0, abs = abs_thresh, rel = rel_thresh)
+
+    def test_26(self):
+        # disp on an array: partial failures warn, total failure raises
+        np = pytest.importorskip("numpy")
+        with pytest.warns(RuntimeWarning, match="^some derivatives were zero$"):
+            rl.newton(lambda x: x**2 - 1, np.array([0.0, 2.0]), fprime=lambda x: 2 * x)
+        with pytest.warns(RuntimeWarning, match="^some failed to converge after 2 iterations$"):
+            rl.newton(f_cubic, np.array([1.0 + 1e-14, 50.0]), fprime=f_cubic_prime, maxiter=2)
+        with pytest.raises(RuntimeError, match="^all failed to converge after 2 iterations$"):
+            rl.newton(f_cubic, np.array([40.0, 50.0]), fprime=f_cubic_prime, maxiter=2)
+
+    def test_27(self):
+        # A complex start searches the complex plane, with every method
+        for kwargs in ({}, {"fprime": lambda z: 2 * z},
+                       {"fprime": lambda z: 2 * z, "fprime2": lambda z: 2}):
+            z = rl.newton(lambda z: z**2 + 1, 0.5 + 0.5j, **kwargs)
+            assert isinstance(z, complex) and abs(z**2 + 1) < 1e-12
+        root, info = rl.newton(lambda z: z**2 + 1, 0.5 - 0.5j, fprime=lambda z: 2 * z, full_output=True)
+        assert info.converged and isinstance(info.root, complex) and info.root == root
+        assert abs(root + 1j) < 1e-12
+        # A complex x1 moves a real x0 into the complex plane
+        z = rl.newton(lambda z: z**2 + 1, 0.5, x1=0.5j)
+        assert isinstance(z, complex) and abs(z**2 + 1) < 1e-12
+
+    def test_28(self):
+        # Complex arrays, and the errors at the edges of the new inputs
+        np = pytest.importorskip("numpy")
+        roots = rl.newton(lambda z: z**2 + 1, np.array([0.5 + 0.5j, 0.5 - 0.5j]), fprime=lambda z: 2 * z)
+        assert roots.dtype == np.complex128 and np.allclose(roots, [1j, -1j])
+        with pytest.raises(TypeError, match="must be real or complex numbers"):
+            rl.newton(f_cubic, "1.5")
+        with pytest.raises(ValueError, match="same shape as x0"):
+            rl.newton(f_cubic, np.array([1.5, 2.0]), x1=np.array([1.0, 2.0, 3.0]))
+        with pytest.raises(ValueError, match="^x1 and x0 must be different$"):
+            rl.newton(f_cubic, np.array([1.5, 2.0]), x1=np.array([1.0, 2.0]))
+        with pytest.raises(ValueError, match="is NaN"):
+            rl.newton(lambda x: np.where(x > 0, x - 1, np.nan), np.array([1.5, -1.0]), fprime=lambda x: 1.0)
+
+    def test_29(self):
+        # What a real array run refuses from its callbacks, and from x0
+        np = pytest.importorskip("numpy")
+        with pytest.raises(ValueError, match="start from a complex x0"):
+            rl.newton(lambda x: x + 1j, np.ones(2), fprime=lambda x: 1.0)
+        x0 = np.arange(1.0, 7.0).reshape(2, 3)
+        with pytest.raises(ValueError, match="must return an array of x0's shape"):
+            rl.newton(lambda x: (x - 1).T, x0, fprime=lambda x: 1.0, disp=False)
+        for bad in (None, [1.5, None]):
+            with pytest.raises(TypeError, match="must be real or complex numbers"):
+                rl.newton(f_cubic, bad)
+
+    def test_30(self):
+        # disp on an array: no element converging raises, whatever stopped them
+        np = pytest.importorskip("numpy")
+        with pytest.raises(RuntimeError, match="^no element converged: all derivatives were zero$"):
+            rl.newton(lambda x: x**2 - 1, np.array([0.0, 0.0]), fprime=lambda x: 2 * x)
+
+    def test_31(self):
+        # Complex division stays exact next to overflow, and RootResults exposes only its fields
+        k = 1e308 * (1 + 1j)
+        root, info = rl.newton(lambda z: k * (z - 2), 3 + 0j, fprime=lambda z: k, full_output=True)
+        assert info.converged and root == 2
+        assert not hasattr(info, "root_object")
+
+    def test_32(self, monkeypatch):
+        # Without NumPy, as with it, an array start is a sequence and nothing else
+        monkeypatch.setitem(sys.modules, "numpy", None)
+        for bad in ("", "1.5", b"12", {2.0: 1}, {2.0, 3.0}, (v for v in [2.0, 3.0])):
+            with pytest.raises(TypeError, match="must be real or complex numbers"):
+                rl.newton(lambda x: [v - 1 for v in x], bad, fprime=lambda x: 1.0)
+        for good in ([2.0, 3.0], (2.0, 3.0), range(2, 4)):
+            assert rl.newton(lambda x: [v - 1 for v in x], good, fprime=lambda x: 1.0) == [1.0, 1.0]
+
+    def test_33(self):
+        # A NaN at one element raises, unless disp=False asks for each outcome
+        np = pytest.importorskip("numpy")
+        f = lambda x: np.where(x > 0, x - 1, np.nan)
+        x0 = np.array([1.5, -1.0])
+        with pytest.raises(ValueError, match="is NaN"):
+            rl.newton(f, x0, fprime=lambda x: 1.0)
+        res = rl.newton(f, x0, fprime=lambda x: 1.0, full_output=True, disp=False)
+        assert res.root.tolist() == [1.0, -1.0]
+        assert res.converged.tolist() == [True, False]
+        assert res.zero_der.tolist() == [False, False]
+        # A scalar start keeps raising: it has no other elements to protect
+        with pytest.raises(ValueError, match="is NaN"):
+            rl.newton(lambda x: math.nan, 1.0, fprime=lambda x: 1.0, disp=False)
+
+    def test_34(self):
+        # Secant values of opposite sign near overflow: their difference is not
+        # finite, which must not read as a zero step
+        np = pytest.importorskip("numpy")
+        assert rl.newton(math.sinh, 710.0, x1=-710.0) == pytest.approx(0.0, abs = abs_thresh)
+        assert rl.newton(lambda z: 1.7e308 * z, 1.0 + 0j, x1=-1.0 + 0j) == pytest.approx(0.0, abs = abs_thresh)
+        roots = rl.newton(np.sinh, np.array([710.0, 1.0]), x1=np.array([-710.0, 2.0]))
+        assert np.allclose(roots, 0.0, rtol=0, atol=abs_thresh)
+
+    def test_35(self):
+        # Past the parallel threshold each element still ends where its scalar run does
+        np = pytest.importorskip("numpy")
+        a = np.linspace(2.0, 1000.0, 20_000)
+        x0 = np.full_like(a, 100.0)
+        for kwargs in ({}, {"fprime": f_quadratic_prime},
+                       {"fprime": f_quadratic_prime, "fprime2": f_quadratic_prime2}):
+            roots = rl.newton(f_quadratic, x0, args=(a,), **kwargs)
+            assert roots[::997].tolist() == [rl.newton(f_quadratic, 100.0, args=(c,), **kwargs) for c in a[::997]]
 
 #-----------------------------------------------------------------------------#
 # ---- RIDDER(f, a, b, args = None, xtol = 2e-12, rtol = 4.0 * EPS, maxiter = 100, full_output = False, disp = True)

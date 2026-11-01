@@ -3,7 +3,7 @@
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
 use crate::pyerr::{PMFError, PMFResult};
-use pyo3::types::{PyBool, PyDict};
+use pyo3::types::{PyBool, PyComplex, PyDict, PyFloat};
 use crate::optimize::pycall::{to_array, to_matrix};
 
 //-----------------------------------------------------------------------------#
@@ -77,7 +77,8 @@ impl RootFlag {
 /// snapshot: nothing on the Python side has any business mutating it.
 ///
 /// ## Methods
-/// * `root` — The root that was found.
+/// * `root` — The root that was found: a `float`, or a `complex` for a run
+///   started in the complex plane.
 /// * `iterations` — Number of iterations taken.
 /// * `function_calls` — Number of evaluations of `func`.
 /// * `converged` — Whether the run met its tolerance.
@@ -118,9 +119,13 @@ impl RootFlag {
 )]
 #[derive(Debug, Clone)]
 pub struct RootResults {
-    /// The estimated root — on failure, the last iterate reached.
-    #[pyo3(get)]
+    /// The estimated root — on failure, the last iterate reached. Its real
+    /// part, for a run in the complex plane.
     pub root: f64,
+
+    /// The imaginary part of the root, for a run in the complex plane; `None`
+    /// on the real line, where `root` is all there is.
+    pub root_imag: Option<f64>,
 
     /// Iterations actually performed.
     #[pyo3(get)]
@@ -148,25 +153,34 @@ impl RootResults {
     pub fn success(
         root: f64, iterations: usize, function_calls: usize, method: RootMethod
     ) -> Self {
-        Self { root, iterations, function_calls, flag: RootFlag::Converged, method }
+        Self { root, root_imag: None, iterations, function_calls, flag: RootFlag::Converged, method }
     }
 
     pub fn failure(
         root: f64, iterations: usize, function_calls: usize, method: RootMethod
     ) -> Self {
-        Self { root, iterations, function_calls, flag: RootFlag::ConvergenceError, method }
+        Self { root, root_imag: None, iterations, function_calls, flag: RootFlag::ConvergenceError, method }
     }
 
     /// `func` returned NaN at `root`; the counts include that evaluation.
     pub fn value_error(
         root: f64, iterations: usize, function_calls: usize, method: RootMethod
     ) -> Self {
-        Self { root, iterations, function_calls, flag: RootFlag::ValueError, method }
+        Self { root, root_imag: None, iterations, function_calls, flag: RootFlag::ValueError, method }
     }
 
     /// Rust-side predicate. Named `is_converged` for the collision reason above.
     pub fn is_converged(&self) -> bool {
         self.flag == RootFlag::Converged
+    }
+
+    /// `root` as Python holds it: a `float`, or a `complex` once a run in the
+    /// complex plane has set `root_imag`.
+    pub fn root_object<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
+        match self.root_imag {
+            None => PyFloat::new(py, self.root).into_any(),
+            Some(im) => PyComplex::from_doubles(py, self.root, im).into_any(),
+        }
     }
 
     /// One field as the Python object `info.<key>` would give, or `None` for
@@ -178,7 +192,7 @@ impl RootResults {
             "function_calls" => self.function_calls.into_pyobject(py)?.into_any(),
             "iterations" => self.iterations.into_pyobject(py)?.into_any(),
             "method" => self.method.as_str().into_pyobject(py)?.into_any(),
-            "root" => self.root.into_pyobject(py)?.into_any(),
+            "root" => self.root_object(py),
             _ => return Ok(None),
         };
         Ok(Some(v))
@@ -189,6 +203,13 @@ impl RootResults {
 //-----------------------------------------------------------------------------#
 #[pymethods]
 impl RootResults {
+    /// The root that was found: a `float`, or a `complex` for a run in the
+    /// complex plane.
+    #[getter]
+    fn get_root<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
+        self.root_object(py)
+    }
+
     /// `True` if the algorithm met its tolerance, `False` otherwise.
     #[getter]
     fn converged(&self) -> bool {

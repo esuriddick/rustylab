@@ -230,7 +230,7 @@ impl PyBounds {
         to_bool_array(py, &self.keep_feasible)
     }
 
-    /// `(x - lb, ub - x)`, broadcasting a single-element `x` as NumPy would.
+    /// `(x - lb, ub - x)`, a single-element `x` standing for every variable.
     fn residual<'py>(
         &self, py: Python<'py>, x: Vec<f64>,
     ) -> PMFResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {

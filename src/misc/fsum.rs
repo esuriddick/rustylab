@@ -848,9 +848,8 @@ pub fn fsum_py(py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<Py<PyAny
 ///
 /// ## Description
 /// `Fsum` is the online form of `fsum`: an accumulator you update as values arrive,
-/// shaped like `river`'s running statistics or scikit-learn's `partial_fit` rather than
-/// a one-shot reduction. The state it carries is exact - `update` and `merge` never
-/// round, only `value` does - so the answer is the nearest double to the exact total
+/// rather than a one-shot reduction. The state it carries is exact - `update` and `merge`
+/// never round, only `value` does - so the answer is the nearest double to the exact total
 /// however the input was split.
 ///
 /// It exists for the two things a one-shot sum cannot do:

@@ -85,6 +85,10 @@ pub const ORDER_FLAG_MIN_ROWS: usize = 1 << 16;
 /// on separate threads. Below it, a rayon split costs more than it saves.
 pub const ORDER_PAR_MIN_ROWS: usize = 1 << 14;
 
+/// From this many elements on, an array `newton` advances them on the crate
+/// pool between callbacks. Below it, a rayon split costs more than it saves.
+pub const ROOT_PAR_MIN_ELEMS: usize = 1 << 14;
+
 /// Largest dense `n×n` matrix `crate::optimize` will allocate for one inverse
 /// Hessian: 64 Mi f64, i.e. 512 MiB, which is reached at n = 8_192. Past that
 /// the dense quasi-Newton methods refuse to start and say which method to use
