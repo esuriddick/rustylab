@@ -728,12 +728,91 @@ class Testnewton:
     def test_35(self):
         # Past the parallel threshold each element still ends where its scalar run does
         np = pytest.importorskip("numpy")
-        a = np.linspace(2.0, 1000.0, 20_000)
+        a = np.linspace(2.0, 1000.0, 1 << 17)
         x0 = np.full_like(a, 100.0)
         for kwargs in ({}, {"fprime": f_quadratic_prime},
                        {"fprime": f_quadratic_prime, "fprime2": f_quadratic_prime2}):
             roots = rl.newton(f_quadratic, x0, args=(a,), **kwargs)
             assert roots[::997].tolist() == [rl.newton(f_quadratic, 100.0, args=(c,), **kwargs) for c in a[::997]]
+        def f_parts(x, a):
+            re, im = np.real(x), np.imag(x)
+            return (re * re - im * im - a) + 1j * (2 * re * im)
+        x0 = np.full(a.shape, 100.0 + 1.0j)
+        for kwargs in ({}, {"fprime": f_quadratic_prime},
+                        {"fprime": f_quadratic_prime, "fprime2": f_quadratic_prime2}):
+            roots = rl.newton(f_parts, x0, args=(a,), **kwargs)
+            assert roots[::997].tolist() == [rl.newton(f_parts, 100.0 + 1.0j, args=(float(c),), **kwargs) for c in a[::997]]
+
+    def test_36(self):
+        # An array or slice a callback keeps does not move in later rounds
+        np = pytest.importorskip("numpy")
+        for x0 in (np.linspace(0.5, 3.0, 50), np.linspace(0.5, 3.0, 50) + 0.5j):
+            kept, snapshots = [], []
+            def f(x):
+                kept.extend([x, x[1:]])
+                snapshots.extend([x.copy(), x[1:].copy()])
+                return x**2 + 1
+            rl.newton(f, x0, fprime=lambda x: 2 * x, disp=False)
+            assert len(kept) > 4
+            for now, then in zip(kept, snapshots):
+                assert now.tobytes() == then.tobytes()
+
+    @pytest.mark.filterwarnings("ignore::DeprecationWarning")
+    def test_37(self):
+        # Neither the values, the shape nor the flags of `x` reach the next round
+        np = pytest.importorskip("numpy")
+        for x0 in (np.linspace(0.5, 3.0, 50), np.linspace(0.5, 3.0, 50) + 0.5j):
+            def f(x):
+                assert x.shape == (50,) and x.flags.writeable
+                value = x**2 - 2
+                x *= 3.0
+                x.flags.writeable = False
+                x.shape = (5, 10)
+                return value.ravel()
+            expected = rl.newton(lambda x: x**2 - 2, x0, fprime=lambda x: 2 * x, disp=False)
+            assert rl.newton(f, x0, fprime=lambda x: 2 * x, disp=False).tobytes() == expected.tobytes()
+
+    def test_38(self):
+        # Exact roots at every start: `fprime` is never needed
+        np = pytest.importorskip("numpy")
+        calls = []
+        def fprime(x):
+            calls.append(1)
+            return 2 * x
+        roots = rl.newton(lambda x: x**2 - 4, np.array([2.0, -2.0]), fprime=fprime)
+        assert roots.tolist() == [2.0, -2.0] and not calls
+
+    def test_39(self):
+        # An empty start calls nothing and keeps its shape
+        np = pytest.importorskip("numpy")
+        def f(x):
+            raise AssertionError("called")
+        for x0 in (np.array([]), np.array([], dtype=complex), np.zeros((0, 3))):
+            for kwargs in ({}, {"fprime": f}, {"fprime": f, "fprime2": f}):
+                assert rl.newton(f, x0, **kwargs).shape == x0.shape
+
+    def test_40(self):
+        # A negative rtol tightens the test by exactly |x|, in the complex plane too
+        _, info = rl.newton(lambda z: 8.3e-4 + 0j, 1 + 1j, fprime=lambda z: 1 + 0j,
+                            tol=1e-3, rtol=-1e-4, full_output=True, disp=False, maxiter=20)
+        assert info.converged and info.iterations == 1
+
+    def test_41(self, monkeypatch):
+        # Without NumPy, an array start crosses as lists and ends as its scalar runs do
+        monkeypatch.setitem(sys.modules, "numpy", None)
+        seen = []
+        def f(x):
+            seen.append(type(x))
+            return [v**2 - 2 for v in x]
+        fprime = lambda x: [2 * v for v in x]
+        for start in ([1.0, 3.0, 0.0], [1 + 1j, 3 + 0j, 0j]):
+            res = rl.newton(f, start, fprime=fprime, full_output=True, disp=False)
+            expected = [rl.newton(lambda x: x**2 - 2, v, fprime=lambda x: 2 * x, full_output=True, disp=False) for v in start]
+            assert res.root == [r for r, _ in expected]
+            assert res.converged == [i.converged for _, i in expected]
+            assert res.zero_der == [False, False, True]
+        assert set(seen) == {list}
+        assert rl.newton(f, []) == []
 
 #-----------------------------------------------------------------------------#
 # ---- RIDDER(f, a, b, args = None, xtol = 2e-12, rtol = 4.0 * EPS, maxiter = 100, full_output = False, disp = True)

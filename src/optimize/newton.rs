@@ -10,9 +10,8 @@ use crate::optimize::rootfind::{finish_py, fmt_g, nan_error};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use rayon::prelude::*;
 use std::ops::{Add, Div, Mul, Sub};
-use crate::constants::ROOT_PAR_MIN_ELEMS;
+use crate::constants::{ROOT_PAR_MIN_ELEMS, ROOT_PAR_MIN_ELEMS_COMPLEX};
 use crate::utils::{Complex64, broadcast_grain, in_pool};
 
 // RUST
@@ -27,10 +26,15 @@ pub trait NewtonScalar:
 {
     const ZERO: Self;
     const ONE: Self;
+    /// How many elements an array run needs for threads to pay off.
+    const PAR_MIN_ELEMS: usize;
     /// `k·self`, for a real `k`.
     fn scale(self, k: f64) -> Self;
     /// `|self|`.
     fn modulus(self) -> f64;
+    /// A lower and an upper bound on `|self|`, for when those settle a test
+    /// and the square root in `modulus` can be spared.
+    fn modulus_bounds(self) -> (f64, f64);
     fn is_nan(self) -> bool;
     fn is_finite(self) -> bool;
     /// The secant method's second point when none is given. It steps away
@@ -44,6 +48,7 @@ pub trait NewtonScalar:
 impl NewtonScalar for f64 {
     const ZERO: f64 = 0.0;
     const ONE: f64 = 1.0;
+    const PAR_MIN_ELEMS: usize = ROOT_PAR_MIN_ELEMS;
 
     fn scale(self, k: f64) -> f64 {
         k * self
@@ -51,6 +56,10 @@ impl NewtonScalar for f64 {
 
     fn modulus(self) -> f64 {
         self.abs()
+    }
+
+    fn modulus_bounds(self) -> (f64, f64) {
+        (self.abs(), self.abs())
     }
 
     fn is_nan(self) -> bool {
@@ -74,6 +83,7 @@ impl NewtonScalar for f64 {
 impl NewtonScalar for Complex64 {
     const ZERO: Complex64 = Complex64::new(0.0, 0.0);
     const ONE: Complex64 = Complex64::new(1.0, 0.0);
+    const PAR_MIN_ELEMS: usize = ROOT_PAR_MIN_ELEMS_COMPLEX;
 
     fn scale(self, k: f64) -> Complex64 {
         Complex64::new(k * self.re, k * self.im)
@@ -81,6 +91,11 @@ impl NewtonScalar for Complex64 {
 
     fn modulus(self) -> f64 {
         self.norm()
+    }
+
+    fn modulus_bounds(self) -> (f64, f64) {
+        let (re, im): (f64, f64) = (self.re.abs(), self.im.abs());
+        (re.max(im), re + im)
     }
 
     fn is_nan(self) -> bool {
@@ -123,7 +138,7 @@ fn remaining_error_factor<T: NewtonScalar>(step: T, prev_step: T) -> f64 {
     if size < 1.0 { (size / (T::ONE - ratio).modulus()).max(1.0) } else { 1.0 }
 }
 
-/// Which of the callables an element waits on.
+/// Which of the callables a round evaluates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Which {
     Func,
@@ -141,254 +156,158 @@ pub fn method_for(fprime: bool, fprime2: bool) -> RootMethod {
     }
 }
 
-/// One element's run: what `RootResults` reports, in the run's own numbers,
-/// and whether it stopped on a zero derivative (`zero_der`).
-#[derive(Debug, Clone, Copy)]
-pub struct NewtonRun<T> {
-    pub root: T,
-    pub iterations: usize,
-    pub function_calls: usize,
+/// Why a run ended, and whether it was on a zero derivative (`zero_der`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stop {
     pub flag: RootFlag,
-    pub method: RootMethod,
     pub zero_der: bool,
 }
 
-impl<T: NewtonScalar> NewtonRun<T> {
-    pub fn into_results(self) -> RootResults {
-        let (root, root_imag): (f64, Option<f64>) = self.root.parts();
-        RootResults {
-            root,
-            root_imag,
-            iterations: self.iterations,
-            function_calls: self.function_calls,
-            flag: self.flag,
-            method: self.method,
-        }
-    }
+impl Stop {
+    const CONVERGED: Stop = Stop { flag: RootFlag::Converged, zero_der: false };
+    const FAILED: Stop = Stop { flag: RootFlag::ConvergenceError, zero_der: false };
+    const ZERO_DER: Stop = Stop { flag: RootFlag::ConvergenceError, zero_der: true };
+    const NAN: Stop = Stop { flag: RootFlag::ValueError, zero_der: false };
 }
 
-/// Where an element stands: which value it waits for, and what it already
-/// knows about the current iterate.
+/// The tolerances of a run, which every element of an array start shares.
 #[derive(Debug, Clone, Copy)]
-enum Stage<T> {
-    /// Secant: `f` at the second point, before the first iteration.
-    SecantStart,
-    /// `f` at `x`.
-    Func,
-    /// Newton and Halley: `f'` at `x`, `f(x)` known.
-    Fprime { f_x: T },
-    /// Halley: `f''` at `x`, `f(x)` and `f'(x)` known.
-    Fprime2 { f_x: T, f1: T },
-    Done { flag: RootFlag, zero_der: bool },
-}
-
-/// One root-finding run, as a machine that asks for one value at a time and
-/// is handed it back. Kept apart from how the values are obtained, so that a
-/// scalar start and every element of an array start share the same
-/// iteration, and an array's elements can be evaluated together.
-struct Element<T> {
-    method: RootMethod,
-    x: T,
-    /// Secant only: the previous point and `f` there.
-    x_prev: T,
-    f_prev: T,
-    prev_step: T,
-    iters: usize,
-    funcalls: usize,
+struct Tols {
     tol: f64,
     rtol: f64,
-    maxiter: usize,
-    stage: Stage<T>,
 }
 
-impl<T: NewtonScalar> Element<T> {
-    fn new(method: RootMethod, x0: T, x1: Option<T>, tol: f64, rtol: f64, maxiter: usize) -> Self {
-        let mut elem: Self = Self {
-            method, x: x0, x_prev: x0, f_prev: T::ZERO, prev_step: T::ZERO,
-            iters: 0, funcalls: 0, tol, rtol, maxiter, stage: Stage::Func,
-        };
-        if method == RootMethod::Secant {
-            // Only the secant method needs the second point / f_prev
-            elem.x_prev = x1.filter(|&x1: &T| x1 != x0).unwrap_or_else(|| T::default_x1(x0));
-            elem.stage = Stage::SecantStart;
-        } else {
-            elem.next_iteration();
-        }
-        elem
+/// What `f` at the iterate settles on its own, before any derivative is paid
+/// for: an exact root, or a NaN, with nothing to step from. Neither iteration
+/// took a step, so neither is counted.
+fn stop_on_value<T: NewtonScalar>(f_x: T) -> Option<Stop> {
+    if f_x == T::ZERO {
+        return Some(Stop::CONVERGED);
     }
-
-    /// The callable this element waits on and the point to evaluate it at;
-    /// `None` once it is done.
-    fn wants(&self) -> Option<(Which, T)> {
-        match self.stage {
-            Stage::SecantStart => Some((Which::Func, self.x_prev)),
-            Stage::Func => Some((Which::Func, self.x)),
-            Stage::Fprime { .. } => Some((Which::Fprime, self.x)),
-            Stage::Fprime2 { .. } => Some((Which::Fprime2, self.x)),
-            Stage::Done { .. } => None,
-        }
+    if f_x.is_nan() {
+        return Some(Stop::NAN);
     }
+    None
+}
 
-    /// Hand the element the value `wants` asked for.
-    fn give(&mut self, value: T) {
-        self.funcalls += 1;
-        let stage: Stage<T> = self.stage;
-        match stage {
-            Stage::SecantStart => self.secant_start(value),
-            Stage::Func if self.method == RootMethod::Secant => self.secant_step(value),
-            Stage::Func => {
-                // `x` is an exact root: stop before paying for the derivatives.
-                // This iteration took no step, so it is not counted.
-                if value == T::ZERO {
-                    return self.finish(self.x, self.iters - 1, RootFlag::Converged, false);
-                }
-                // NaN: nothing to step from, so stop here rather than iterate on it
-                if value.is_nan() {
-                    return self.finish(self.x, self.iters - 1, RootFlag::ValueError, false);
-                }
-                self.stage = Stage::Fprime { f_x: value };
-            }
-            Stage::Fprime { f_x } if self.method == RootMethod::Halley => {
-                self.stage = Stage::Fprime2 { f_x, f1: value };
-            }
-            Stage::Fprime { f_x } => self.newton_step(f_x, value),
-            Stage::Fprime2 { f_x, f1 } => self.halley_step(f_x, f1, value),
-            Stage::Done { .. } => unreachable!("a finished element asks for nothing"),
-        }
-    }
-
-    fn finish(&mut self, root: T, iterations: usize, flag: RootFlag, zero_der: bool) {
-        self.x = root;
-        self.iters = iterations;
-        self.stage = Stage::Done { flag, zero_der };
-    }
-
-    /// Iterations Check — `iters` has not been spent yet once it passes
-    /// `maxiter`, so the budget that was actually consumed is `maxiter`.
-    fn next_iteration(&mut self) {
-        self.iters += 1;
-        if self.iters > self.maxiter {
-            return self.finish(self.x, self.maxiter, RootFlag::ConvergenceError, false);
-        }
-        self.stage = Stage::Func;
-    }
-
-    /// Result assessment — on the error the step leaves behind, which near a
-    /// repeated root is a multiple of the step itself — then carry state to
-    /// the next iteration, from `x_new`.
-    fn advance(&mut self, x_new: T, step: T) {
-        // The factor is at least 1, so it only needs forming for a step
-        // already within the bound
-        let bound: f64 = self.tol + self.rtol * self.x.modulus();
+/// Result assessment — on the error the step leaves behind, which near a
+/// repeated root is a multiple of the step itself — then carry state to the
+/// next iteration, from `x_new`.
+fn advance<T: NewtonScalar>(t: Tols, x: &mut T, prev_step: &mut T, x_new: T, step: T) -> Option<Stop> {
+    // The bounds settle most iterations without a square root: nothing here
+    // can pass the exact test if the step's lower bound is at or above the
+    // tolerance's upper one. The factor is at least 1, so it only needs
+    // forming for a step already within the bound.
+    if !(t.rtol >= 0.0 && step.modulus_bounds().0 >= t.tol + t.rtol * x.modulus_bounds().1) {
+        let bound: f64 = t.tol + t.rtol * x.modulus();
         let size: f64 = step.modulus();
-        if size < bound && size * remaining_error_factor(step, self.prev_step) < bound {
-            return self.finish(x_new, self.iters, RootFlag::Converged, false);
-        }
-        self.prev_step = step;
-        self.x = x_new;
-        self.next_iteration();
-    }
-
-    /// Newton–Raphson.
-    fn newton_step(&mut self, f_x: T, f1: T) {
-        // No further increment possible — an infinite derivative included,
-        // whose zero step would otherwise read as convergence
-        let delta: T = f_x / f1;
-        if f1 == T::ZERO || !f1.is_finite() || !delta.is_finite() {
-            return self.finish(self.x, self.iters, RootFlag::ConvergenceError, f1 == T::ZERO);
-        }
-        self.advance(self.x - delta, delta);
-    }
-
-    /// Halley's method.
-    fn halley_step(&mut self, f_x: T, f1: T, f2: T) {
-        // No further increment possible
-        if f1 == T::ZERO || !f1.is_finite() {
-            return self.finish(self.x, self.iters, RootFlag::ConvergenceError, f1 == T::ZERO);
-        }
-
-        // Halley's step is the Newton step divided by `1 - adj`, where
-        // `adj = f·f''/(2·f'²)` is built from ratios: the product `f·f''`
-        // overflows long before the step does. The correction is applied
-        // only while `|adj| < 1`; beyond that it would reverse the step
-        // (`adj > 1`) or blow it up (`adj → 1`), and the plain Newton step is
-        // the safer move. A NaN `f''` falls back the same way.
-        let newton_step: T = f_x / f1;
-        let adj: T = newton_step.scale(0.5) * (f2 / f1);
-        let delta: T = if adj.modulus() < 1.0 { newton_step / (T::ONE - adj) } else { newton_step };
-        if !delta.is_finite() {
-            return self.finish(self.x, self.iters, RootFlag::ConvergenceError, false);
-        }
-        self.advance(self.x - delta, delta);
-    }
-
-    /// Secant method: `f` at the second point, before the first iteration.
-    fn secant_start(&mut self, f_prev: T) {
-        if f_prev.is_nan() {
-            return self.finish(self.x_prev, 0, RootFlag::ValueError, false);
-        }
-        // The second point is an exact root: nothing to iterate on. Caught
-        // here, before `f_x - f_prev` can vanish because `f(x0)` happens to be
-        // zero too.
-        if f_prev == T::ZERO {
-            return self.finish(self.x_prev, 0, RootFlag::Converged, false);
-        }
-        // An infinite `f_prev` turns every step into `x·(f_x / ∞) = 0`, which
-        // the step test would read as convergence at `x0`.
-        if !f_prev.is_finite() {
-            return self.finish(self.x, 0, RootFlag::ConvergenceError, false);
-        }
-        self.f_prev = f_prev;
-        self.next_iteration();
-    }
-
-    /// Secant method: one iteration, from `f` at `x`.
-    fn secant_step(&mut self, f_x: T) {
-        if f_x.is_nan() {
-            return self.finish(self.x, self.iters - 1, RootFlag::ValueError, false);
-        }
-        let denom: T = f_x - self.f_prev;
-
-        // No further increment possible
-        if denom == T::ZERO {
-            return self.finish(self.x, self.iters, RootFlag::ConvergenceError, true);
-        }
-
-        // The ratio of `f` values is formed first, so the step neither
-        // overflows for huge `f` nor underflows for tiny `f`. Values of opposite
-        // sign near `f64::MAX` can still overflow `denom`, whose zero ratio
-        // would read as convergence; halved, they cannot.
-        let ratio: T = if denom.is_finite() {
-            f_x / denom
-        } else {
-            let half: T = f_x.scale(0.5);
-            half / (half - self.f_prev.scale(0.5))
-        };
-        let x_new: T = self.x - (self.x - self.x_prev) * ratio;
-        if !x_new.is_finite() {
-            return self.finish(self.x, self.iters, RootFlag::ConvergenceError, false);
-        }
-        let step: T = x_new - self.x;
-        self.x_prev = self.x;
-        self.f_prev = f_x;
-        self.advance(x_new, step);
-    }
-
-    fn into_run(self) -> NewtonRun<T> {
-        let Stage::Done { flag, zero_der } = self.stage else {
-            unreachable!("an element is read only once it is done");
-        };
-        NewtonRun {
-            root: self.x, iterations: self.iters, function_calls: self.funcalls,
-            flag, method: self.method, zero_der,
+        if size < bound && size * remaining_error_factor(step, *prev_step) < bound {
+            *x = x_new;
+            return Some(Stop::CONVERGED);
         }
     }
+    *prev_step = step;
+    *x = x_new;
+    None
+}
+
+/// Newton–Raphson.
+fn newton_step<T: NewtonScalar>(t: Tols, x: &mut T, prev_step: &mut T, f_x: T, f1: T) -> Option<Stop> {
+    // No further increment possible — an infinite derivative included,
+    // whose zero step would otherwise read as convergence
+    let delta: T = f_x / f1;
+    if f1 == T::ZERO {
+        return Some(Stop::ZERO_DER);
+    }
+    if !f1.is_finite() || !delta.is_finite() {
+        return Some(Stop::FAILED);
+    }
+    advance(t, x, prev_step, *x - delta, delta)
+}
+
+/// Halley's method.
+fn halley_step<T: NewtonScalar>(t: Tols, x: &mut T, prev_step: &mut T, f_x: T, f1: T, f2: T) -> Option<Stop> {
+    // No further increment possible
+    if f1 == T::ZERO {
+        return Some(Stop::ZERO_DER);
+    }
+    if !f1.is_finite() {
+        return Some(Stop::FAILED);
+    }
+
+    // Halley's step is the Newton step divided by `1 - adj`, where
+    // `adj = f·f''/(2·f'²)` is built from ratios: the product `f·f''`
+    // overflows long before the step does. The correction is applied
+    // only while `|adj| < 1`; beyond that it would reverse the step
+    // (`adj > 1`) or blow it up (`adj → 1`), and the plain Newton step is
+    // the safer move. A NaN `f''` falls back the same way.
+    let newton_step: T = f_x / f1;
+    let adj: T = newton_step.scale(0.5) * (f2 / f1);
+    let (adj_low, adj_high): (f64, f64) = adj.modulus_bounds();
+    let correct: bool = adj_high < 1.0 || (adj_low < 1.0 && adj.modulus() < 1.0);
+    let delta: T = if correct { newton_step / (T::ONE - adj) } else { newton_step };
+    if !delta.is_finite() {
+        return Some(Stop::FAILED);
+    }
+    advance(t, x, prev_step, *x - delta, delta)
+}
+
+/// Secant method: `f` at the second point, before the first iteration. `x`
+/// holds that point and `x_prev` the first; they swap here, so that the
+/// iteration starts from the first.
+fn secant_start<T: NewtonScalar>(x: &mut T, x_prev: &mut T, f_prev: &mut T, f_second: T) -> Option<Stop> {
+    // A NaN, or a second point that is an exact root: nothing to iterate on.
+    // Caught here, before `f_x - f_prev` can vanish because `f(x0)` happens to
+    // be zero too.
+    if let Some(stop) = stop_on_value(f_second) {
+        return Some(stop);
+    }
+    // An infinite `f_prev` turns every step into `x·(f_x / ∞) = 0`, which
+    // the step test would read as convergence at `x0`.
+    if !f_second.is_finite() {
+        *x = *x_prev;
+        return Some(Stop::FAILED);
+    }
+    *f_prev = f_second;
+    std::mem::swap(x, x_prev);
+    None
+}
+
+/// Secant method: one iteration, from `f` at `x`, which is not NaN.
+fn secant_step<T: NewtonScalar>(
+    t: Tols, x: &mut T, x_prev: &mut T, f_prev: &mut T, prev_step: &mut T, f_x: T,
+) -> Option<Stop> {
+    let denom: T = f_x - *f_prev;
+
+    // No further increment possible
+    if denom == T::ZERO {
+        return Some(Stop::ZERO_DER);
+    }
+
+    // The ratio of `f` values is formed first, so the step neither
+    // overflows for huge `f` nor underflows for tiny `f`. Values of opposite
+    // sign near `f64::MAX` can still overflow `denom`, whose zero ratio
+    // would read as convergence; halved, they cannot.
+    let ratio: T = if denom.is_finite() {
+        f_x / denom
+    } else {
+        let half: T = f_x.scale(0.5);
+        half / (half - f_prev.scale(0.5))
+    };
+    let x_new: T = *x - (*x - *x_prev) * ratio;
+    if !x_new.is_finite() {
+        return Some(Stop::FAILED);
+    }
+    let step: T = x_new - *x;
+    *x_prev = *x;
+    *f_prev = f_x;
+    advance(t, x, prev_step, x_new, step)
 }
 
 /// Newton–Raphson, Halley's or the secant method from `x0`, whichever the
 /// derivatives on hand allow (`method_for`), over `f64` or `Complex64`. The
-/// iteration lives in `Element`; this drives a single one by calling the
-/// closures directly, with no allocation.
+/// steps are shared with `newton_elementwise`; this drives a single run by
+/// calling the closures directly, with no allocation.
 pub fn newton_full<T, F, FP, FPP, Args>(
     func: F, x0: T, fprime: Option<FP>, args: Args,
     tol: f64, maxiter: usize, fprime2: Option<FPP>,
@@ -400,84 +319,265 @@ where
     FP:  Fn(T, &Args) -> T,
     FPP: Fn(T, &Args) -> T,
 {
+    let t: Tols = Tols { tol, rtol };
     let method: RootMethod = method_for(fprime.is_some(), fprime2.is_some());
-    let mut elem: Element<T> = Element::new(method, x0, x1, tol, rtol, maxiter);
-    while let Some((which, at)) = elem.wants() {
-        let value: T = match which {
-            Which::Func => func(at, &args),
-            Which::Fprime => fprime.as_ref().expect("Newton and Halley are only chosen with `fprime`")(at, &args),
-            Which::Fprime2 => fprime2.as_ref().expect("Halley is only chosen with `fprime2`")(at, &args),
-        };
-        elem.give(value);
-    }
-    elem.into_run().into_results()
-}
+    let report = |root: T, iterations: usize, function_calls: usize, stop: Stop| -> RootResults {
+        let (root, root_imag): (f64, Option<f64>) = root.parts();
+        RootResults { root, root_imag, iterations, function_calls, flag: stop.flag, method }
+    };
+    let mut x: T = x0;
+    let mut prev_step: T = T::ZERO;
+    let mut calls: usize = 0;
 
-/// One step of every element still running: hand it its value, and put the
-/// point it stands at next in `at`. Running elements move in lockstep, so all
-/// of them wait on the same callable, which is returned; `None` once all are
-/// done.
-fn give_all<T: NewtonScalar>(elems: &mut [Element<T>], values: &[T], at: &mut [T]) -> Option<Which> {
-    let mut next: Option<Which> = None;
-    for ((e, &v), p) in elems.iter_mut().zip(values).zip(at.iter_mut()) {
-        if e.wants().is_some() {
-            e.give(v);
+    let Some(fprime) = fprime.as_ref() else {
+        // Only the secant method needs the second point / f_prev
+        let mut x_prev: T = x0;
+        let mut f_prev: T = T::ZERO;
+        x = second_point(x0, x1);
+        let f_second: T = func(x, &args); calls += 1;
+        if let Some(stop) = secant_start(&mut x, &mut x_prev, &mut f_prev, f_second) {
+            return report(x, 0, calls, stop);
         }
-        *p = match e.wants() {
-            Some((which, x)) => { next = Some(which); x }
-            None => e.x,
+        for iters in 1..=maxiter {
+            let f_x: T = func(x, &args); calls += 1;
+            if f_x.is_nan() {
+                return report(x, iters - 1, calls, Stop::NAN);
+            }
+            if let Some(stop) = secant_step(t, &mut x, &mut x_prev, &mut f_prev, &mut prev_step, f_x) {
+                return report(x, iters, calls, stop);
+            }
+        }
+        return report(x, maxiter, calls, Stop::FAILED);
+    };
+
+    for iters in 1..=maxiter {
+        let f_x: T = func(x, &args); calls += 1;
+        if let Some(stop) = stop_on_value(f_x) {
+            return report(x, iters - 1, calls, stop);
+        }
+        let f1: T = fprime(x, &args); calls += 1;
+        let stop: Option<Stop> = match fprime2.as_ref() {
+            Some(fprime2) => {
+                let f2: T = fprime2(x, &args); calls += 1;
+                halley_step(t, &mut x, &mut prev_step, f_x, f1, f2)
+            }
+            None => newton_step(t, &mut x, &mut prev_step, f_x, f1),
         };
+        if let Some(stop) = stop {
+            return report(x, iters, calls, stop);
+        }
     }
-    next
+    report(x, maxiter, calls, Stop::FAILED)
 }
 
-/// `give_all` across the pool. Elements are independent, so no split is
-/// observable in the result.
-fn give_all_par<T: NewtonScalar>(elems: &mut [Element<T>], values: &[T], at: &mut [T]) -> Option<Which> {
-    let grain: usize = broadcast_grain(elems.len());
-    elems.par_chunks_mut(grain)
-        .zip(values.par_chunks(grain))
-        .zip(at.par_chunks_mut(grain))
-        .map(|((e, v), p): ((&mut [Element<T>], &[T]), &mut [T])| give_all(e, v, p))
-        .reduce(|| None, Option::or)
+/// The secant method's second point: `x1` when it is given and differs from
+/// `x0`, otherwise one stepped away from `x0`.
+fn second_point<T: NewtonScalar>(x0: T, x1: Option<T>) -> T {
+    x1.filter(|&x1: &T| x1 != x0).unwrap_or_else(|| T::default_x1(x0))
+}
+
+/// One slice per thing an array run tracks, element `i` of each belonging to
+/// element `i` of the run. State is kept in separate arrays, rather than one
+/// struct per element, since a pass over 1M elements is limited by memory
+/// bandwidth: each pass touches only what its method needs, and lanes it does
+/// not use are empty.
+struct Lanes<'a, T> {
+    x: &'a mut [T],
+    prev_step: &'a mut [T],
+    stop: &'a mut [Option<Stop>],
+    /// Secant only.
+    x_prev: &'a mut [T],
+    f_prev: &'a mut [T],
+    /// The values this round evaluated; `f1` and `f2` are for Newton and Halley.
+    f: &'a [T],
+    f1: &'a [T],
+    f2: &'a [T],
+}
+
+impl<'a, T> Lanes<'a, T> {
+    /// Split every lane at `mid`, an empty one staying empty.
+    fn split_at(self, mid: usize) -> (Self, Self) {
+        fn cut<'s, U>(s: &'s mut [U], mid: usize) -> (&'s mut [U], &'s mut [U]) {
+            s.split_at_mut(mid.min(s.len()))
+        }
+        fn cut_ref<'s, U>(s: &'s [U], mid: usize) -> (&'s [U], &'s [U]) {
+            s.split_at(mid.min(s.len()))
+        }
+        let (x_l, x_r) = cut(self.x, mid);
+        let (prev_step_l, prev_step_r) = cut(self.prev_step, mid);
+        let (stop_l, stop_r) = cut(self.stop, mid);
+        let (x_prev_l, x_prev_r) = cut(self.x_prev, mid);
+        let (f_prev_l, f_prev_r) = cut(self.f_prev, mid);
+        let (f_l, f_r) = cut_ref(self.f, mid);
+        let (f1_l, f1_r) = cut_ref(self.f1, mid);
+        let (f2_l, f2_r) = cut_ref(self.f2, mid);
+        (
+            Lanes { x: x_l, prev_step: prev_step_l, stop: stop_l, x_prev: x_prev_l, f_prev: f_prev_l, f: f_l, f1: f1_l, f2: f2_l },
+            Lanes { x: x_r, prev_step: prev_step_r, stop: stop_r, x_prev: x_prev_r, f_prev: f_prev_r, f: f_r, f1: f1_r, f2: f2_r },
+        )
+    }
+}
+
+/// `pass` over `lanes`, split across the pool down to `grain` elements.
+/// Elements are independent, so no split is observable in the result. Returns
+/// whether any element is still running.
+fn par_pass<T, P>(lanes: Lanes<'_, T>, grain: usize, pass: &P) -> bool
+where
+    T: NewtonScalar,
+    P: Fn(Lanes<'_, T>) -> bool + Sync,
+{
+    let n: usize = lanes.stop.len();
+    if n <= grain {
+        return pass(lanes);
+    }
+    let (left, right) = lanes.split_at(n / 2);
+    let (l, r): (bool, bool) = rayon::join(|| par_pass(left, grain, pass), || par_pass(right, grain, pass));
+    l || r
+}
+
+/// `secant_start` for every element.
+fn pass_secant_start<T: NewtonScalar>(l: Lanes<'_, T>) -> bool {
+    let mut running: bool = false;
+    for (((x, x_prev), f_prev), (stop, &f)) in l.x.iter_mut().zip(l.x_prev.iter_mut()).zip(l.f_prev.iter_mut()).zip(l.stop.iter_mut().zip(l.f)) {
+        *stop = secant_start(x, x_prev, f_prev, f);
+        running |= stop.is_none();
+    }
+    running
+}
+
+/// `secant_step` for every element still running.
+fn pass_secant<T: NewtonScalar>(t: Tols, l: Lanes<'_, T>) -> bool {
+    let mut running: bool = false;
+    for (((x, x_prev), (f_prev, prev_step)), (stop, &f)) in l.x.iter_mut().zip(l.x_prev.iter_mut())
+        .zip(l.f_prev.iter_mut().zip(l.prev_step.iter_mut()))
+        .zip(l.stop.iter_mut().zip(l.f))
+    {
+        if stop.is_none() {
+            *stop = if f.is_nan() { Some(Stop::NAN) } else { secant_step(t, x, x_prev, f_prev, prev_step, f) };
+            running |= stop.is_none();
+        }
+    }
+    running
+}
+
+/// `newton_step` for every element still running.
+fn pass_newton<T: NewtonScalar>(t: Tols, l: Lanes<'_, T>) -> bool {
+    let mut running: bool = false;
+    for ((x, prev_step), (stop, (&f, &f1))) in l.x.iter_mut().zip(l.prev_step.iter_mut())
+        .zip(l.stop.iter_mut().zip(l.f.iter().zip(l.f1)))
+    {
+        if stop.is_none() {
+            *stop = stop_on_value(f).or_else(|| newton_step(t, x, prev_step, f, f1));
+            running |= stop.is_none();
+        }
+    }
+    running
+}
+
+/// `halley_step` for every element still running.
+fn pass_halley<T: NewtonScalar>(t: Tols, l: Lanes<'_, T>) -> bool {
+    let mut running: bool = false;
+    for ((x, prev_step), (stop, ((&f, &f1), &f2))) in l.x.iter_mut().zip(l.prev_step.iter_mut())
+        .zip(l.stop.iter_mut().zip(l.f.iter().zip(l.f1).zip(l.f2)))
+    {
+        if stop.is_none() {
+            *stop = stop_on_value(f).or_else(|| halley_step(t, x, prev_step, f, f1, f2));
+            running |= stop.is_none();
+        }
+    }
+    running
+}
+
+/// What an array run ends with: each element's root, and why it stopped.
+pub struct ElementRuns<T> {
+    pub roots: Vec<T>,
+    pub stops: Vec<Stop>,
 }
 
 /// `newton_full` over many starting points at once, one independent run per
 /// element. `eval(which, at, out)` evaluates one callable at every point in
-/// `at` into `out` (one call covers every element still waiting on it). The
-/// elements that are not waiting are passed at their last point, and their
-/// values are ignored. Each element ends exactly as `newton_full` from its own
-/// start would, function-call count included. Past `ROOT_PAR_MIN_ELEMS` the
-/// work between two calls of `eval` runs on the crate pool, with the GIL
-/// released.
+/// `at` into `out` (one call covers every element still running). The elements
+/// that have stopped are passed at their last point, and their values are
+/// ignored. Each element ends exactly as `newton_full` from its own start
+/// would. A derivative is not evaluated once no running element needs it. Past
+/// `T::PAR_MIN_ELEMS` the work between two calls of `eval` runs on the crate
+/// pool, with the GIL released.
 pub fn newton_elementwise<T, E>(
     py: Python<'_>, mut eval: E, x0: &[T], x1: Option<&[T]>, method: RootMethod,
     tol: f64, maxiter: usize, rtol: f64,
-) -> Vec<NewtonRun<T>>
+) -> ElementRuns<T>
 where
     T: NewtonScalar,
     E: FnMut(Which, &[T], &mut [T]),
 {
-    let mut elems: Vec<Element<T>> = x0.iter().enumerate()
-        .map(|(i, &x): (usize, &T)| Element::new(method, x, x1.map(|x1: &[T]| x1[i]), tol, rtol, maxiter))
-        .collect();
-    let mut at: Vec<T> = elems.iter()
-        .map(|e: &Element<T>| e.wants().map_or(e.x, |(_, x): (Which, T)| x))
-        .collect();
-    let mut values: Vec<T> = vec![T::ZERO; x0.len()];
+    let t: Tols = Tols { tol, rtol };
+    let n: usize = x0.len();
+    let secant: bool = method == RootMethod::Secant;
+    let parallel: bool = n >= T::PAR_MIN_ELEMS;
+    let lane = |used: bool| -> Vec<T> { if used { vec![T::ZERO; n] } else { Vec::new() } };
+
+    let mut x: Vec<T> = x0.to_vec();
+    let mut x_prev: Vec<T> = Vec::new();
+    let mut prev_step: Vec<T> = vec![T::ZERO; n];
+    let mut f_prev: Vec<T> = lane(secant);
+    let mut stop: Vec<Option<Stop>> = vec![None; n];
+    let mut f: Vec<T> = vec![T::ZERO; n];
+    let mut f1: Vec<T> = lane(!secant);
+    let mut f2: Vec<T> = lane(method == RootMethod::Halley);
+
+    // One pass of `pass` over all elements, returning whether any still runs
+    macro_rules! sweep {
+        ($pass:expr) => {{
+            let lanes: Lanes<'_, T> = Lanes {
+                x: &mut x, prev_step: &mut prev_step, stop: &mut stop,
+                x_prev: &mut x_prev, f_prev: &mut f_prev, f: &f, f1: &f1, f2: &f2,
+            };
+            if parallel {
+                py.detach(|| in_pool(|| par_pass(lanes, broadcast_grain(n), &$pass)))
+            } else {
+                $pass(lanes)
+            }
+        }};
+    }
+
+    let mut running: bool = n > 0;
+    if secant && running {
+        x_prev = std::mem::replace(&mut x, x0.iter().enumerate()
+            .map(|(i, &x): (usize, &T)| second_point(x, x1.map(|x1: &[T]| x1[i])))
+            .collect());
+        eval(Which::Func, &x, &mut f);
+        running = sweep!(pass_secant_start::<T>);
+    }
 
     // `f` first, then the derivatives in the order the methods use them
-    let mut next: Option<Which> = elems.iter().find_map(Element::wants).map(|(which, _): (Which, T)| which);
-    let parallel: bool = x0.len() >= ROOT_PAR_MIN_ELEMS;
-    while let Some(which) = next {
-        eval(which, &at, &mut values);
-        next = if parallel {
-            py.detach(|| in_pool(|| give_all_par(&mut elems, &values, &mut at)))
+    let mut iters: usize = 0;
+    while running && iters < maxiter {
+        iters += 1;
+        eval(Which::Func, &x, &mut f);
+        running = if secant {
+            sweep!(|l: Lanes<'_, T>| pass_secant(t, l))
         } else {
-            give_all(&mut elems, &values, &mut at)
+            // When `f` alone settles every running element the derivatives
+            // are not needed, and the pass does not read them
+            let needed: bool = stop.iter().zip(&f)
+                .any(|(s, &v): (&Option<Stop>, &T)| s.is_none() && stop_on_value(v).is_none());
+            if needed {
+                eval(Which::Fprime, &x, &mut f1);
+                if method == RootMethod::Halley {
+                    eval(Which::Fprime2, &x, &mut f2);
+                }
+            }
+            if method == RootMethod::Halley {
+                sweep!(|l: Lanes<'_, T>| pass_halley(t, l))
+            } else {
+                sweep!(|l: Lanes<'_, T>| pass_newton(t, l))
+            }
         };
     }
-    elems.into_iter().map(Element::into_run).collect()
+
+    // Whatever still runs has spent its budget
+    let stops: Vec<Stop> = stop.into_iter().map(|s: Option<Stop>| s.unwrap_or(Stop::FAILED)).collect();
+    ElementRuns { roots: x, stops }
 }
 
 /// Validate what a Python caller passed, and resolve `maxiter` to a count.
@@ -568,7 +668,7 @@ impl<'a, 'py> NewtonCall<'a, 'py> {
         &self, x0: &[T], x1: Option<&[T]>, shape: Vec<usize>,
     ) -> PMFResult<Py<PyAny>> {
         let ctx: ElementCtx<'py> = ElementCtx::new(self.py, self.args, shape)?;
-        let runs: Vec<NewtonRun<T>> = {
+        let runs: ElementRuns<T> = {
             let ctx: &ElementCtx<'py> = &ctx;
             let eval = |which: Which, x: &[T], out: &mut [T]| {
                 let callable: &Bound<'py, PyAny> = match which {
@@ -591,19 +691,20 @@ impl<'a, 'py> NewtonCall<'a, 'py> {
     /// should not cost the others theirs, so it is reported as an element that
     /// did not converge, at the point it stopped.
     fn finish_elementwise<T: NewtonScalar + PyNumber>(
-        &self, ctx: &ElementCtx<'py>, runs: &[NewtonRun<T>],
+        &self, ctx: &ElementCtx<'py>, runs: &ElementRuns<T>,
     ) -> PMFResult<Py<PyAny>> {
         if let Some(err) = ctx.take_err() {
             return Err(err);
         }
+        let stops: &[Stop] = &runs.stops;
         if self.disp {
-            if let Some(run) = runs.iter().find(|r: &&NewtonRun<T>| r.flag == RootFlag::ValueError) {
-                return Err(nan_error(&run.root.to_py(self.py)));
+            if let Some(i) = stops.iter().position(|s: &Stop| s.flag == RootFlag::ValueError) {
+                return Err(nan_error(&runs.roots[i].to_py(self.py)));
             }
-            let share = |k: usize| -> &'static str { if k == runs.len() { "all" } else { "some" } };
-            let zero_der: usize = runs.iter().filter(|r: &&NewtonRun<T>| r.zero_der).count();
-            let failed: usize = runs.iter().filter(|r: &&NewtonRun<T>| r.flag != RootFlag::Converged).count();
-            if failed > 0 && failed == runs.len() {
+            let share = |k: usize| -> &'static str { if k == stops.len() { "all" } else { "some" } };
+            let zero_der: usize = stops.iter().filter(|s: &&Stop| s.zero_der).count();
+            let failed: usize = stops.iter().filter(|s: &&Stop| s.flag != RootFlag::Converged).count();
+            if failed > 0 && failed == stops.len() {
                 return Err(PMFError::runtime(if zero_der > 0 {
                     format!("no element converged: {} derivatives were zero", share(zero_der))
                 } else {
@@ -617,14 +718,14 @@ impl<'a, 'py> NewtonCall<'a, 'py> {
             }
         }
 
-        let roots: Bound<'py, PyAny> = ctx.array(&runs.iter().map(|r: &NewtonRun<T>| r.root).collect::<Vec<T>>())?;
+        let roots: Bound<'py, PyAny> = ctx.array(&runs.roots)?;
         if !self.full_output {
             return Ok(roots.unbind());
         }
 
         // A named tuple of the roots and two flag arrays
-        let converged: Bound<'py, PyAny> = ctx.flags(&runs.iter().map(|r: &NewtonRun<T>| r.flag == RootFlag::Converged).collect::<Vec<bool>>())?;
-        let zero_der: Bound<'py, PyAny> = ctx.flags(&runs.iter().map(|r: &NewtonRun<T>| r.zero_der).collect::<Vec<bool>>())?;
+        let converged: Bound<'py, PyAny> = ctx.flags(&stops.iter().map(|s: &Stop| s.flag == RootFlag::Converged).collect::<Vec<bool>>())?;
+        let zero_der: Bound<'py, PyAny> = ctx.flags(&stops.iter().map(|s: &Stop| s.zero_der).collect::<Vec<bool>>())?;
         let result: Bound<'py, PyAny> = self.py.import("collections")?
             .getattr("namedtuple")?
             .call1(("result", ("root", "converged", "zero_der")))?;

@@ -791,11 +791,16 @@ pub struct ElementCtx<'py> {
     /// Where arrays returned by callbacks are read through: a `bytearray` and
     /// an array of `x0`'s shape over it, made at the first such return.
     landing: RefCell<Option<(Bound<'py, PyByteArray>, Bound<'py, PyAny>)>>,
+    /// The memory the last round's points crossed in, for the next to reuse.
+    outgoing: RefCell<Option<Bound<'py, PyByteArray>>>,
 }
 
 impl<'py> ElementCtx<'py> {
     pub fn new(py: Python<'py>, args: Option<&Bound<'py, PyAny>>, shape: Vec<usize>) -> PyResult<Self> {
-        Ok(Self { base: ScalarCtx::new(py, args)?, np: NumPy::get(py), shape, landing: RefCell::new(None) })
+        Ok(Self {
+            base: ScalarCtx::new(py, args)?, np: NumPy::get(py), shape,
+            landing: RefCell::new(None), outgoing: RefCell::new(None),
+        })
     }
 
     /// The first exception raised by any callback, if one was.
@@ -812,12 +817,35 @@ impl<'py> ElementCtx<'py> {
         }
     }
 
+    /// `x` as `array` gives it, for a callback, over the last round's memory
+    /// when nothing kept it: a fresh block costs more than the copy (see
+    /// `land`), and this runs once per round. What crosses is a new array each
+    /// time, and an array or slice a callback keeps holds that memory, so it
+    /// is left alone: what a callback does to its `x` stays with that `x`.
+    fn points<T: PyNumber>(&self, x: &[T]) -> PyResult<Bound<'py, PyAny>> {
+        let Some(np) = &self.np else { return self.array(x) };
+        let mut outgoing = self.outgoing.borrow_mut();
+        let free: Option<&Bound<'py, PyByteArray>> = outgoing.as_ref()
+            .filter(|buf: &&Bound<'py, PyByteArray>| unsafe { pyo3::ffi::Py_REFCNT(buf.as_ptr()) } == 1);
+        match free {
+            // Private to this run, and nothing runs Python during the copy
+            Some(buf) => unsafe { buf.as_bytes_mut() }.copy_from_slice(as_bytes(x)),
+            None => *outgoing = Some(PyByteArray::new(self.base.py, as_bytes(x))),
+        }
+        let buf: &Bound<'py, PyByteArray> = outgoing.as_ref().expect("filled above");
+        np.frombuffer.call1((buf, T::DTYPE))?.call_method1("reshape", (self.shape.clone(),))
+    }
+
     /// Flags as a boolean array of `x0`'s shape, or a flat list without NumPy.
     pub fn flags(&self, b: &[bool]) -> PyResult<Bound<'py, PyAny>> {
-        let list: Bound<'py, PyAny> = PyList::new(self.base.py, b)?.into_any();
+        let py: Python<'py> = self.base.py;
         match &self.np {
-            Some(np) => np.asarray.call1((list, "bool"))?.call_method1("reshape", (self.shape.clone(),)),
-            None => Ok(list),
+            Some(np) => {
+                let bytes: Vec<u8> = b.iter().map(|&v: &bool| v as u8).collect();
+                np.frombuffer.call1((PyByteArray::new(py, &bytes), "bool"))?
+                    .call_method1("reshape", (self.shape.clone(),))
+            }
+            None => Ok(PyList::new(py, b)?.into_any()),
         }
     }
 
@@ -900,7 +928,7 @@ impl<'py> ElementCtx<'py> {
         if self.base.failed() {
             return out.fill(T::NAN);
         }
-        let res: PyResult<()> = self.array(x)
+        let res: PyResult<()> = self.points(x)
             .and_then(|a: Bound<'py, PyAny>| self.base.call_with(callable, a))
             .and_then(|r: Bound<'py, PyAny>| self.read_into(&r, out));
         if let Err(e) = res {
