@@ -93,6 +93,12 @@ pub const ROOT_PAR_MIN_ELEMS: usize = 1 << 17;
 /// `ROOT_PAR_MIN_ELEMS` for complex starts, whose steps cost several times more.
 pub const ROOT_PAR_MIN_ELEMS_COMPLEX: usize = 1 << 13;
 
+/// From this many bytes on, the arrays an elementwise `newton` or `fixed_point`
+/// hands to its callbacks, and reads back from them, are copied on the crate
+/// pool. Below it, waking the pool costs more than the copy saves: 16 KB copy
+/// in 0.1 µs, while a pool job takes 7–15 µs.
+pub const ROOT_COPY_PAR_MIN_BYTES: usize = 1 << 22;
+
 /// Largest dense `n×n` matrix `crate::optimize` will allocate for one inverse
 /// Hessian: 64 Mi f64, i.e. 512 MiB, which is reached at n = 8_192. Past that
 /// the dense quasi-Newton methods refuse to start and say which method to use

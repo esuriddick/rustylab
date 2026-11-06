@@ -1450,10 +1450,12 @@ impl std::ops::Div for Complex64 {
     /// is scaled down first. A zero divisor gives NaN parts.
     fn div(self, rhs: Self) -> Self {
         const BIG: f64 = MAX / 4.0;
-        let scale = |z: Self| -> f64 { if z.re.abs().max(z.im.abs()) > BIG { 0.25 } else { 1.0 } };
-        let (sn, sd): (f64, f64) = (scale(self), scale(rhs));
+        let big = |z: Self| -> bool { z.re.abs().max(z.im.abs()) > BIG };
+        let (big_n, big_d): (bool, bool) = (big(self), big(rhs));
+        let (sn, sd): (f64, f64) = (if big_n { 0.25 } else { 1.0 }, if big_d { 0.25 } else { 1.0 });
+        // `sd / sn`, picked rather than divided: it is exactly 4, 1/4 or 1
+        let k: f64 = match (big_n, big_d) { (true, false) => 4.0, (false, true) => 0.25, _ => 1.0 };
         let (a, b, c, d): (f64, f64, f64, f64) = (self.re * sn, self.im * sn, rhs.re * sd, rhs.im * sd);
-        let k: f64 = sd / sn;
         if c.abs() >= d.abs() {
             let r: f64 = d / c;
             let den: f64 = c + d * r;

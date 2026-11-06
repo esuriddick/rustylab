@@ -194,14 +194,22 @@ fn stop_on_value<T: NewtonScalar>(f_x: T) -> Option<Stop> {
 /// repeated root is a multiple of the step itself — then carry state to the
 /// next iteration, from `x_new`.
 fn advance<T: NewtonScalar>(t: Tols, x: &mut T, prev_step: &mut T, x_new: T, step: T) -> Option<Stop> {
-    // The bounds settle most iterations without a square root: nothing here
-    // can pass the exact test if the step's lower bound is at or above the
-    // tolerance's upper one. The factor is at least 1, so it only needs
-    // forming for a step already within the bound.
-    if !(t.rtol >= 0.0 && step.modulus_bounds().0 >= t.tol + t.rtol * x.modulus_bounds().1) {
-        let bound: f64 = t.tol + t.rtol * x.modulus();
-        let size: f64 = step.modulus();
-        if size < bound && size * remaining_error_factor(step, *prev_step) < bound {
+    let (step_lo, step_hi): (f64, f64) = step.modulus_bounds();
+    let (x_lo, x_hi): (f64, f64) = x.modulus_bounds();
+    if !(t.rtol >= 0.0 && step_lo >= t.tol + t.rtol * x_hi) {
+        // The other way round, the bounds settle the common last step: surely
+        // within the tolerance, and at most a quarter of the previous step,
+        // where the remaining-error factor is exactly 1. The margin covers the
+        // rounding of the bounds, so this passes only where the exact test does.
+        let surely: bool = t.rtol >= 0.0
+            && step_hi * (1.0 + 8.0 * f64::EPSILON) < t.tol + t.rtol * x_lo
+            && step_hi <= 0.25 * prev_step.modulus_bounds().0;
+        let passes = || -> bool {
+            let bound: f64 = t.tol + t.rtol * x.modulus();
+            let size: f64 = step.modulus();
+            size < bound && size * remaining_error_factor(step, *prev_step) < bound
+        };
+        if surely || passes() {
             *x = x_new;
             return Some(Stop::CONVERGED);
         }
@@ -235,17 +243,22 @@ fn halley_step<T: NewtonScalar>(t: Tols, x: &mut T, prev_step: &mut T, f_x: T, f
         return Some(Stop::FAILED);
     }
 
-    // Halley's step is the Newton step divided by `1 - adj`, where
-    // `adj = f·f''/(2·f'²)` is built from ratios: the product `f·f''`
-    // overflows long before the step does. The correction is applied
-    // only while `|adj| < 1`; beyond that it would reverse the step
-    // (`adj > 1`) or blow it up (`adj → 1`), and the plain Newton step is
-    // the safer move. A NaN `f''` falls back the same way.
+    // Halley's step is `f / (f' - h)`, with `h = (f/f')·f''/2`: the Newton
+    // step's denominator, corrected. Formed so it takes two divisions, and
+    // `h` is built from the Newton step: the product `f·f''` overflows long
+    // before the step does. The correction is applied only while
+    // `|h| < |f'|`, that is `|f·f''/(2·f'²)| < 1`; beyond that it would
+    // reverse the step or blow it up, and the plain Newton step is the safer
+    // move. A NaN `f''` falls back the same way, as does a denominator that
+    // overflows (`|f'|` near `f64::MAX`), whose quotient would read as a zero
+    // step.
     let newton_step: T = f_x / f1;
-    let adj: T = newton_step.scale(0.5) * (f2 / f1);
-    let (adj_low, adj_high): (f64, f64) = adj.modulus_bounds();
-    let correct: bool = adj_high < 1.0 || (adj_low < 1.0 && adj.modulus() < 1.0);
-    let delta: T = if correct { newton_step / (T::ONE - adj) } else { newton_step };
+    let h: T = newton_step.scale(0.5) * f2;
+    let (h_lo, h_hi): (f64, f64) = h.modulus_bounds();
+    let (f1_lo, f1_hi): (f64, f64) = f1.modulus_bounds();
+    let correct: bool = h_hi < f1_lo || (h_lo < f1_hi && h.modulus() < f1.modulus());
+    let den: T = f1 - h;
+    let delta: T = if correct && den.is_finite() { f_x / den } else { newton_step };
     if !delta.is_finite() {
         return Some(Stop::FAILED);
     }

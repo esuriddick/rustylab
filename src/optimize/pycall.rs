@@ -8,12 +8,14 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use rayon::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
+use crate::constants::ROOT_COPY_PAR_MIN_BYTES;
 use crate::optimize::linalg::Mat;
 use crate::optimize::objective::{FdScheme, GradSpec};
 use crate::optimize::results::OptimizeResult;
-use crate::utils::Complex64;
+use crate::utils::{Complex64, in_pool};
 
 //-----------------------------------------------------------------------------#
 // ---- PYTHON ↔ RUST BRIDGE FOR THE MINIMIZERS
@@ -41,6 +43,20 @@ fn as_bytes<T: PyNumber>(x: &[T]) -> &[u8] {
 /// `x` viewed as raw bytes to write into: every bit pattern is a valid `PyNumber`.
 fn as_bytes_mut<T: PyNumber>(x: &mut [T]) -> &mut [u8] {
     unsafe { std::slice::from_raw_parts_mut(x.as_mut_ptr().cast::<u8>(), std::mem::size_of_val(x)) }
+}
+
+/// `dst.copy_from_slice(src)`, on the crate pool for a large block. Both sides
+/// must be private to the run (Rust memory, or a `bytearray` nothing else
+/// holds), so the GIL can be released while they are copied.
+fn copy_bytes(py: Python<'_>, dst: &mut [u8], src: &[u8]) {
+    if dst.len() < ROOT_COPY_PAR_MIN_BYTES {
+        return dst.copy_from_slice(src);
+    }
+    py.detach(|| in_pool(|| {
+        let chunk: usize = dst.len().div_ceil(rayon::current_num_threads() * 2).max(1 << 16);
+        dst.par_chunks_mut(chunk).zip(src.par_chunks(chunk))
+            .for_each(|(d, s): (&mut [u8], &[u8])| d.copy_from_slice(s));
+    }));
 }
 
 /// The NumPy entry points the bridge uses, resolved once per `minimize` call.
@@ -788,6 +804,13 @@ pub struct ElementCtx<'py> {
     base: ScalarCtx<'py>,
     np: Option<NumPy<'py>>,
     shape: Vec<usize>,
+    /// `shape` as a Python tuple, built once: what `reshape` takes, and what a
+    /// returned array's `shape` is compared with.
+    shape_py: Bound<'py, PyTuple>,
+    /// `np.dtype("float64")` and `np.dtype("complex128")`, resolved once, so
+    /// that an array of `T` is recognised by its dtype object alone. `None`
+    /// without NumPy.
+    dtypes: Option<(Bound<'py, PyAny>, Bound<'py, PyAny>)>,
     /// Where arrays returned by callbacks are read through: a `bytearray` and
     /// an array of `x0`'s shape over it, made at the first such return.
     landing: RefCell<Option<(Bound<'py, PyByteArray>, Bound<'py, PyAny>)>>,
@@ -797,10 +820,24 @@ pub struct ElementCtx<'py> {
 
 impl<'py> ElementCtx<'py> {
     pub fn new(py: Python<'py>, args: Option<&Bound<'py, PyAny>>, shape: Vec<usize>) -> PyResult<Self> {
+        let np: Option<NumPy<'py>> = NumPy::get(py);
+        let dtypes: Option<(Bound<'py, PyAny>, Bound<'py, PyAny>)> = match &np {
+            Some(_) => {
+                let dtype: Bound<'py, PyAny> = py.import("numpy")?.getattr("dtype")?;
+                Some((dtype.call1(("float64",))?, dtype.call1(("complex128",))?))
+            }
+            None => None,
+        };
+        let shape_py: Bound<'py, PyTuple> = PyTuple::new(py, &shape)?;
         Ok(Self {
-            base: ScalarCtx::new(py, args)?, np: NumPy::get(py), shape,
+            base: ScalarCtx::new(py, args)?, np, shape, shape_py, dtypes,
             landing: RefCell::new(None), outgoing: RefCell::new(None),
         })
+    }
+
+    /// The dtype object of an array of `T`, when NumPy is present.
+    fn dtype_of<T: PyNumber>(&self) -> Option<&Bound<'py, PyAny>> {
+        self.dtypes.as_ref().map(|(f8, c16): &(Bound<'py, PyAny>, Bound<'py, PyAny>)| if T::COMPLEX { c16 } else { f8 })
     }
 
     /// The first exception raised by any callback, if one was.
@@ -829,11 +866,15 @@ impl<'py> ElementCtx<'py> {
             .filter(|buf: &&Bound<'py, PyByteArray>| unsafe { pyo3::ffi::Py_REFCNT(buf.as_ptr()) } == 1);
         match free {
             // Private to this run, and nothing runs Python during the copy
-            Some(buf) => unsafe { buf.as_bytes_mut() }.copy_from_slice(as_bytes(x)),
+            Some(buf) => copy_bytes(self.base.py, unsafe { buf.as_bytes_mut() }, as_bytes(x)),
             None => *outgoing = Some(PyByteArray::new(self.base.py, as_bytes(x))),
         }
         let buf: &Bound<'py, PyByteArray> = outgoing.as_ref().expect("filled above");
-        np.frombuffer.call1((buf, T::DTYPE))?.call_method1("reshape", (self.shape.clone(),))
+        let dtype: &Bound<'py, PyAny> = self.dtype_of::<T>().expect("resolved with NumPy");
+        let arr: Bound<'py, PyAny> = np.frombuffer.call1((buf, dtype))?;
+
+        // `frombuffer` already gives `(n,)`: x0's own shape when it is 1-D
+        if self.shape.len() == 1 { Ok(arr) } else { arr.call_method1("reshape", (&self.shape_py,)) }
     }
 
     /// Flags as a boolean array of `x0`'s shape, or a flat list without NumPy.
@@ -867,7 +908,7 @@ impl<'py> ElementCtx<'py> {
         np.copyto.call1((view, arr, "unsafe"))?;
 
         // `buf` is private to this run, and nothing runs Python until the copy is done
-        as_bytes_mut(out).copy_from_slice(unsafe { buf.as_bytes() });
+        copy_bytes(self.base.py, as_bytes_mut(out), unsafe { buf.as_bytes() });
         Ok(())
     }
 
@@ -881,21 +922,27 @@ impl<'py> ElementCtx<'py> {
             Some(np) => {
                 let arr: Bound<'py, PyAny> = np.asarray.call1((r,)).map_err(|_| not_numbers())?;
 
-                // Casting to `float64` would only warn as it dropped the imaginary part
-                let kind: String = arr.getattr("dtype")?.getattr("kind")?.extract()?;
-                if kind == "c" && !T::COMPLEX {
-                    return Err(PMFError::value(
-                        "The user-provided function returned complex values for a real x0; \
-                         start from a complex x0 to search the complex plane."
-                    ).into());
+                // An array of `T` itself, known by its dtype object, needs no look
+                // at its kind. Otherwise: casting to `float64` would only warn as
+                // it dropped the imaginary part
+                let dtype: Bound<'py, PyAny> = arr.getattr("dtype")?;
+                if !self.dtype_of::<T>().is_some_and(|d: &Bound<'py, PyAny>| dtype.is(d)) {
+                    let kind: String = dtype.getattr("kind")?.extract()?;
+                    if kind == "c" && !T::COMPLEX {
+                        return Err(PMFError::value(
+                            "The user-provided function returned complex values for a real x0; \
+                             start from a complex x0 to search the complex plane."
+                        ).into());
+                    }
                 }
 
                 // `tobytes` flattens any shape, so a transposed array would
                 // otherwise land on the wrong elements
-                let shape: Vec<usize> = arr.getattr("shape")?.extract()?;
-                if shape == self.shape {
+                let shape_obj: Bound<'py, PyAny> = arr.getattr("shape")?;
+                if shape_obj.eq(&self.shape_py)? {
                     return self.land(np, &arr, out).map_err(|_| not_numbers());
                 }
+                let shape: Vec<usize> = shape_obj.extract()?;
                 if shape.iter().product::<usize>() != 1 {
                     return Err(PMFError::value(format!(
                         "The user-provided function must return an array of x0's shape {:?}, \
