@@ -488,6 +488,17 @@ class Testfixed_point:
         assert rl.fixed_point(lambda x: 0.5 * x, 1e-200) == 0.0
         assert rl.fixed_point(lambda x: 0.5 * x + 1e-200, 0.0) == pytest.approx(2e-200, abs = 0, rel = rel_thresh)
 
+    def test_11(self):
+        # Past the parallel threshold, every element still ends where its scalar run does
+        np = pytest.importorskip("numpy")
+        a = np.linspace(1.0, 50.0, 1 << 17)
+        for method in ("del2", "iteration"):
+            points = rl.fixed_point(lambda x, a: np.sqrt(x + a), np.zeros_like(a), args=(a,), method=method)
+            idx = [0, 1, 4097, len(a) // 2, len(a) - 1]
+            assert [points[i] for i in idx] == [
+                rl.fixed_point(lambda x, c: math.sqrt(x + c), 0.0, args=(float(a[i]),), method=method) for i in idx
+            ]
+
 #-----------------------------------------------------------------------------#
 # ---- NEWTON(func, x0, fprime = None, args = None, tol = 1e-12, maxiter = 100, fprime2 = None, x1 = None, rtol = 4.0 * EPS, full_output = false, disp = True)
 #-----------------------------------------------------------------------------#

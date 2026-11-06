@@ -9,8 +9,10 @@ use crate::optimize::rootfind::{fmt_g, nan_error};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
+use rayon::prelude::*;
 use crate::optimize::newton::NewtonScalar;
 use crate::optimize::results::RootFlag;
+use crate::utils::{broadcast_grain, in_pool};
 
 // RUST
 //-----------------------------------------------------------------------------#
@@ -80,6 +82,57 @@ fn accept<T: NewtonScalar>(p0: &mut T, p: T, xtol: f64) -> Option<RootFlag> {
     done.then_some(RootFlag::Converged)
 }
 
+/// `Iteration`'s move to `g1 = g(x)` for every element still running.
+/// Returns whether any element still runs.
+fn pass_iteration<T: NewtonScalar>(xs: &mut [T], stops: &mut [Option<RootFlag>], g1s: &[T], xtol: f64) -> bool {
+    let mut running: bool = false;
+    for ((x, s), &g1) in xs.iter_mut().zip(stops.iter_mut()).zip(g1s) {
+        if s.is_none() {
+            *s = if g1.is_nan() { Some(RootFlag::ValueError) } else { accept(x, g1, xtol) };
+            running |= s.is_none();
+        }
+    }
+    running
+}
+
+/// `Del2`'s first half: a NaN in `g(x)` stops an element before `g` is
+/// evaluated again, and every stopped element goes into the second round at
+/// its last point. Returns whether any element still runs.
+fn pass_del2_mid<T: NewtonScalar>(xs: &[T], stops: &mut [Option<RootFlag>], g1s: &mut [T]) -> bool {
+    let mut running: bool = false;
+    for ((&x, s), g1) in xs.iter().zip(stops.iter_mut()).zip(g1s.iter_mut()) {
+        if s.is_none() && g1.is_nan() {
+            *s = Some(RootFlag::ValueError);
+        }
+        if s.is_some() {
+            *g1 = x;
+        } else {
+            running = true;
+        }
+    }
+    running
+}
+
+/// `Del2`'s second half: Aitken's move from `x`, `g1 = g(x)` and `g2 = g(g1)`
+/// for every element still running. Returns whether any element still runs.
+fn pass_del2_end<T: NewtonScalar>(
+    xs: &mut [T], stops: &mut [Option<RootFlag>], g1s: &[T], g2s: &[T], xtol: f64,
+) -> bool {
+    let mut running: bool = false;
+    for (((x, s), &g1), &g2) in xs.iter_mut().zip(stops.iter_mut()).zip(g1s).zip(g2s) {
+        if s.is_none() {
+            *s = if g2.is_nan() {
+                *x = g1;
+                Some(RootFlag::ValueError)
+            } else {
+                accept(x, del2(*x, g1, g2), xtol)
+            };
+            running |= s.is_none();
+        }
+    }
+    running
+}
+
 /// Iterate `p ← g(p)` from `x0`, accelerated or not according to `method`,
 /// over `f64` or `Complex64`, until the change between two iterates passes
 /// `converged` or `maxiter` iterations are spent. A NaN from `func` stops the
@@ -130,67 +183,68 @@ pub struct FixedPointRuns<T> {
 /// `out`, one call covering every element: one per iteration for `Iteration`,
 /// two for `Del2`. Elements that have stopped are passed at their last point,
 /// and their values are ignored. Each element ends exactly as
-/// `fixed_point_full` from its own start would.
+/// `fixed_point_full` from its own start would. Past `T::PAR_MIN_ELEMS` the
+/// work between two calls of `eval` runs on the crate pool, with the GIL
+/// released; elements are independent, so no split is observable.
 pub fn fixed_point_elementwise<T, E>(
-    mut eval: E, x0: &[T], xtol: f64, maxiter: usize, method: FixedPointMethod,
+    py: Python<'_>, mut eval: E, x0: &[T], xtol: f64, maxiter: usize, method: FixedPointMethod,
 ) -> FixedPointRuns<T>
 where
     T: NewtonScalar,
     E: FnMut(&[T], &mut [T]),
 {
     let n: usize = x0.len();
+    let parallel: bool = n >= T::PAR_MIN_ELEMS;
     let mut xs: Vec<T> = x0.to_vec();
     let mut g1s: Vec<T> = vec![T::ZERO; n];
     let mut g2s: Vec<T> = if method == FixedPointMethod::Del2 { vec![T::ZERO; n] } else { Vec::new() };
     let mut stops: Vec<Option<RootFlag>> = vec![None; n];
+
+    // `reduce`, not `any`: `any` would stop stepping chunks once one is known
+    // to still run
+    let either = |a: bool, b: bool| -> bool { a || b };
 
     let mut running: bool = n > 0;
     let mut iters: usize = 0;
     while running && iters < maxiter {
         iters += 1;
         eval(&xs, &mut g1s);
-        running = false;
-        match method {
-            FixedPointMethod::Iteration => {
-                for ((x, s), &g1) in xs.iter_mut().zip(stops.iter_mut()).zip(&g1s) {
-                    if s.is_none() {
-                        *s = if g1.is_nan() { Some(RootFlag::ValueError) } else { accept(x, g1, xtol) };
-                        running |= s.is_none();
-                    }
-                }
-            }
+        running = match method {
+            FixedPointMethod::Iteration if parallel => py.detach(|| in_pool(|| {
+                let grain: usize = broadcast_grain(n);
+                xs.par_chunks_mut(grain).zip(stops.par_chunks_mut(grain)).zip(g1s.par_chunks(grain))
+                    .map(|((x, s), g1)| pass_iteration(x, s, g1, xtol))
+                    .reduce(|| false, either)
+            })),
+            FixedPointMethod::Iteration => pass_iteration(&mut xs, &mut stops, &g1s, xtol),
             FixedPointMethod::Del2 => {
-                // A NaN in `g(x)` stops an element before `g` is evaluated
-                // again; every stopped element goes into the second round at
-                // its last point
-                for ((&x, s), g1) in xs.iter().zip(stops.iter_mut()).zip(g1s.iter_mut()) {
-                    if s.is_none() && g1.is_nan() {
-                        *s = Some(RootFlag::ValueError);
-                    }
-                    if s.is_some() {
-                        *g1 = x;
-                    } else {
-                        running = true;
-                    }
-                }
-                if !running {
+                let any_left: bool = if parallel {
+                    py.detach(|| in_pool(|| {
+                        let grain: usize = broadcast_grain(n);
+                        xs.par_chunks(grain).zip(stops.par_chunks_mut(grain)).zip(g1s.par_chunks_mut(grain))
+                            .map(|((x, s), g1)| pass_del2_mid(x, s, g1))
+                            .reduce(|| false, either)
+                    }))
+                } else {
+                    pass_del2_mid(&xs, &mut stops, &mut g1s)
+                };
+                if !any_left {
                     break;
                 }
                 eval(&g1s, &mut g2s);
-                running = false;
-                for (((x, s), &g1), &g2) in xs.iter_mut().zip(stops.iter_mut()).zip(&g1s).zip(&g2s) {
-                    if s.is_none() {
-                        *s = if g2.is_nan() {
-                            *x = g1;
-                            Some(RootFlag::ValueError)
-                        } else {
-                            accept(x, del2(*x, g1, g2), xtol)
-                        };
-                        running |= s.is_none();
-                    }
+                if parallel {
+                    py.detach(|| in_pool(|| {
+                        let grain: usize = broadcast_grain(n);
+                        xs.par_chunks_mut(grain).zip(stops.par_chunks_mut(grain))
+                            .zip(g1s.par_chunks(grain)).zip(g2s.par_chunks(grain))
+                            .map(|(((x, s), g1), g2)| pass_del2_end(x, s, g1, g2, xtol))
+                            .reduce(|| false, either)
+                    }))
+                } else {
+                    pass_del2_end(&mut xs, &mut stops, &g1s, &g2s, xtol)
                 }
             }
-        }
+        };
     }
 
     // Whatever still runs has spent its budget
@@ -259,7 +313,7 @@ impl<'a, 'py> FixedPointCall<'a, 'py> {
         let runs: FixedPointRuns<T> = {
             let ctx: &ElementCtx<'py> = &ctx;
             let eval = |x: &[T], out: &mut [T]| ctx.values_into(self.func, x, out);
-            fixed_point_elementwise(eval, x0, self.xtol, self.maxiter, self.method)
+            fixed_point_elementwise(self.py, eval, x0, self.xtol, self.maxiter, self.method)
         };
         if let Some(err) = ctx.take_err() {
             return Err(err);
