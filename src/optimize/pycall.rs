@@ -584,9 +584,9 @@ impl<'py> ScalarCtx<'py> {
     /// `f(x, *args)` for an `f` that returns its value and derivatives in one
     /// sequence, `(f, f', ...)`: the first `out.len()` of them land in `out`,
     /// and any beyond are ignored. All-NaN once any callback has failed.
-    pub fn several(&self, callable: &Bound<'py, PyAny>, x: f64, out: &mut [f64]) {
+    pub fn several<T: PyNumber>(&self, callable: &Bound<'py, PyAny>, x: T, out: &mut [T]) {
         if self.failed() {
-            return out.fill(f64::NAN);
+            return out.fill(T::NAN);
         }
         let n: usize = out.len();
         let res: PyResult<()> = self.call(callable, x).and_then(|r: Bound<'py, PyAny>| {
@@ -601,13 +601,13 @@ impl<'py> ScalarCtx<'py> {
                 return Err(shape_error());
             }
             for (o, item) in out.iter_mut().zip(items) {
-                *o = item.extract::<f64>().map_err(|_| shape_error())?;
+                *o = T::from_py(&item).map_err(|_| shape_error())?;
             }
             Ok(())
         });
         if let Err(e) = res {
             self.record(e);
-            out.fill(f64::NAN);
+            out.fill(T::NAN);
         }
     }
 }

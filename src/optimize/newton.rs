@@ -585,7 +585,7 @@ where
 /// limits on purpose: `stats::prob_dists::t` takes exactly one Halley step by
 /// passing `tol = 0` and `maxiter = 1`. `maxiter` arrives signed, so that a
 /// negative value gets this message rather than an `OverflowError`.
-pub fn check_inputs(tol: f64, maxiter: i64, x0: f64, x1: Option<f64>, secant: bool) -> PMFResult<usize> {
+pub fn check_inputs<T: PartialEq>(tol: f64, maxiter: i64, x0: T, x1: Option<T>, secant: bool) -> PMFResult<usize> {
     let maxiter: usize = check_tol_maxiter(tol, maxiter)?;
     check_distinct(&[x0], x1.as_ref().map(std::slice::from_ref), secant)?;
     Ok(maxiter)

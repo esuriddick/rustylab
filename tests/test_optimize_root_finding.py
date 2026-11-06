@@ -1093,6 +1093,46 @@ class Testroot_scalar:
         info = rl.root_scalar(lambda x: (calls.append(x), x**3 - 2)[1], x0=1.0, method="newton")
         assert info.function_calls == len(calls)
 
+    def test_14(self):
+        # disp and full_output are accepted in options and ignored
+        base = rl.root_scalar(f_cubic, bracket=[0.0, 3.0])
+        for opts in ({"disp": True}, {"disp": False}, {"full_output": True}):
+            assert summary(rl.root_scalar(f_cubic, bracket=[0.0, 3.0], options=opts)) == summary(base)
+        # disp=True does not make a failed run raise: root_scalar reports it
+        info = rl.root_scalar(f_cubic, bracket=[0.0, 3.0], method="bisect", maxiter=3, options={"disp": True})
+        assert not info.converged
+        info = rl.root_scalar(f_cubic, x0=0.5, fprime=f_cubic_prime, maxiter=2, options={"disp": True})
+        assert not info.converged
+
+    def test_15(self):
+        # A complex start searches the complex plane, as newton does, with every method that takes x0
+        g, gp, gpp = (lambda z: z**2 + 1), (lambda z: 2 * z), (lambda z: 2.0)
+        runs = [
+            rl.root_scalar(g, x0=1 + 1j, fprime=gp),
+            rl.root_scalar(g, x0=1 + 1j, method="newton"),        # derivative by forward difference
+            rl.root_scalar(g, x0=1 + 1j, x1=1 + 2j, method="secant"),
+            rl.root_scalar(g, x0=1 + 1j, fprime=gp, fprime2=gpp),
+            rl.root_scalar(lambda z: (z**2 + 1, 2 * z), x0=1 + 1j, fprime=True),
+            rl.root_scalar(lambda z: (z**2 + 1, 2 * z, 2.0), x0=1 + 1j, fprime2=True),
+        ]
+        for info in runs:
+            assert info.converged and isinstance(info.root, complex)
+            assert abs(info.root**2 + 1) < 1e-12
+        # Same run as newton from the same start
+        _, direct = rl.newton(g, 1 + 1j, fprime=gp, full_output=True)
+        assert summary(runs[0]) == summary(direct)
+        # A complex x1 moves a real x0 into the complex plane for secant only
+        info = rl.root_scalar(g, x0=1.0, x1=2j, method="secant")
+        assert info.converged and info.iterations > 0
+        assert isinstance(info.root, complex) and abs(info.root**2 + 1) < 1e-12
+        info = rl.root_scalar(f_cubic, x0=0.5, x1=1j, fprime=f_cubic_prime)
+        assert isinstance(info.root, float)
+        # An array start is newton's
+        with pytest.raises(ValueError, match="single number"):
+            rl.root_scalar(f_cubic, x0=[0.5, 2.0], fprime=f_cubic_prime)
+        # x0 is ignored by the bracketing methods
+        assert rl.root_scalar(f_cubic, bracket=[0.0, 3.0], x0="unused").root == 1.0
+
 #-----------------------------------------------------------------------------#
 # ---- TOMS748(f, a, b, args = None, k = 1, xtol = 2e-12, rtol = 4.0 * EPS, maxiter = 100, full_output = False, disp = True)
 #-----------------------------------------------------------------------------#

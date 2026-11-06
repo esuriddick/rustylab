@@ -4,7 +4,7 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
 use crate::pyerr::{PMFError, PMFResult};
-use crate::optimize::pycall::{opt, ScalarCtx};
+use crate::optimize::pycall::{opt, AnyPoints, Points, PyNumber, ScalarCtx};
 use crate::optimize::rootfind::check_maxiter;
 use crate::optimize::toms748::{check_inputs, warn_if_clamped};
 
@@ -16,10 +16,11 @@ use core::f64::EPSILON;
 use crate::constants::{NEWTON_TOL, ROOT_MAXITER, ROOT_RTOL_MIN, ROOT_XTOL};
 use crate::optimize::bisect::bisect_full;
 use crate::optimize::brentq::{brenth_full, brentq_full};
-use crate::optimize::newton::{check_inputs as check_newton_inputs, newton_full};
+use crate::optimize::newton::{check_inputs as check_newton_inputs, newton_full, NewtonScalar};
 use crate::optimize::results::RootResults;
 use crate::optimize::ridder::ridder_full;
 use crate::optimize::toms748::toms748_full;
+use crate::utils::Complex64;
 
 // RUST
 //-----------------------------------------------------------------------------#
@@ -70,12 +71,16 @@ impl Method {
     }
 
     /// The keys `options` may hold for this method. The Newton family also
-    /// takes `tol`, its own name for `xtol`.
+    /// takes `tol`, its own name for `xtol`. Every method accepts `disp` and
+    /// `full_output`, as SciPy's does, and ignores them: `root_scalar` always
+    /// reports a failed run in its result rather than raising.
     fn known_options(self) -> &'static [&'static str] {
         match self {
-            Method::Toms748 => &["xtol", "rtol", "maxiter", "k"],
-            Method::Newton | Method::Secant | Method::Halley => &["xtol", "tol", "rtol", "maxiter"],
-            _ => &["xtol", "rtol", "maxiter"],
+            Method::Toms748 => &["xtol", "rtol", "maxiter", "k", "disp", "full_output"],
+            Method::Newton | Method::Secant | Method::Halley => {
+                &["xtol", "tol", "rtol", "maxiter", "disp", "full_output"]
+            }
+            _ => &["xtol", "rtol", "maxiter", "disp", "full_output"],
         }
     }
 }
@@ -107,21 +112,21 @@ impl<'py> Deriv<'py> {
 /// `f` when it returns its value and derivatives together. The last call is
 /// cached, so asking for `f`, `f'` and `f''` at the same `x` costs one Python
 /// call between them, and `calls` counts the Python calls actually made.
-struct Memo<'a, 'py> {
+struct Memo<'a, 'py, T> {
     ctx: &'a ScalarCtx<'py>,
     f: &'a Bound<'py, PyAny>,
     /// How many values to read: 2 for `(f, f')`, 3 for `(f, f', f'')`.
     n: usize,
-    x: Cell<Option<f64>>,
-    vals: RefCell<[f64; 3]>,
+    x: Cell<Option<T>>,
+    vals: RefCell<[T; 3]>,
     calls: Cell<usize>,
 }
 
-impl Memo<'_, '_> {
+impl<T: NewtonScalar + PyNumber> Memo<'_, '_, T> {
     /// Item `i` of `f(x)`: the value for `0`, the derivatives after it.
-    fn get(&self, x: f64, i: usize) -> f64 {
+    fn get(&self, x: T, i: usize) -> T {
         // `!=` rather than `==`, so a NaN `x` is never served from the cache
-        if self.x.get().is_none_or(|cached: f64| cached != x) {
+        if self.x.get().is_none_or(|cached: T| cached != x) {
             self.ctx.several(self.f, x, &mut self.vals.borrow_mut()[..self.n]);
             self.x.set(Some(x));
             self.calls.set(self.calls.get() + 1);
@@ -132,15 +137,151 @@ impl Memo<'_, '_> {
 
 /// `f'(x)` by a forward difference, for `newton` with no derivative given.
 /// The step is `√ε` relative to `max(1, |x|)`, taken towards `+∞` from a
-/// non-negative `x` and towards `-∞` otherwise, then rounded to a step that
-/// `x` can actually take. Two evaluations of `f`; in root_scalar the first is
-/// the cached `f(x)` Newton just computed.
-fn forward_difference(f: &dyn Fn(f64) -> f64, x: f64) -> f64 {
-    let f0: f64 = f(x);
-    let sign: f64 = if x >= 0.0 { 1.0 } else { -1.0 };
-    let h: f64 = EPSILON.sqrt() * sign * x.abs().max(1.0);
-    let xh: f64 = x + h;
+/// non-negative `x` (real part, in the complex plane) and towards `-∞`
+/// otherwise, then rounded to a step that `x` can actually take. In the
+/// complex plane the step is real, which suits the holomorphic `f` Newton
+/// needs there. Two evaluations of `f`; in root_scalar the first is the cached
+/// `f(x)` Newton just computed.
+fn forward_difference<T: NewtonScalar>(f: &dyn Fn(T) -> T, x: T) -> T {
+    let f0: T = f(x);
+    let sign: f64 = if x.parts().0 >= 0.0 { 1.0 } else { -1.0 };
+    let h: f64 = EPSILON.sqrt() * sign * x.modulus().max(1.0);
+    let xh: T = x + T::ONE.scale(h);
     (f(xh) - f0) / (xh - x)
+}
+
+/// The callables as the solvers see them, over `f64` or `Complex64`. With
+/// `fprime=True` every one of them reads the same cached call to `f`.
+struct Funcs<'a, 'py, T> {
+    ctx: &'a ScalarCtx<'py>,
+    f: &'a Bound<'py, PyAny>,
+    fprime: &'a Deriv<'py>,
+    fprime2: &'a Deriv<'py>,
+    memo: Option<Memo<'a, 'py, T>>,
+    /// Newton with no `fprime` differentiates by a forward difference from
+    /// `f(x)`, the value Newton has just computed at the same `x`. The last
+    /// value is kept so that it is not paid for twice.
+    reuse_last: bool,
+    last: Cell<Option<(T, T)>>,
+}
+
+impl<'a, 'py, T: NewtonScalar + PyNumber> Funcs<'a, 'py, T> {
+    fn new(
+        ctx: &'a ScalarCtx<'py>, f: &'a Bound<'py, PyAny>,
+        fprime: &'a Deriv<'py>, fprime2: &'a Deriv<'py>, reuse_last: bool,
+    ) -> Self {
+        let memo: Option<Memo<'a, 'py, T>> = match (fprime, fprime2) {
+            (_, Deriv::FromF) => Some(3),
+            (Deriv::FromF, _) => Some(2),
+            _ => None,
+        }.map(|n: usize| Memo {
+            ctx, f, n, x: Cell::new(None), vals: RefCell::new([<T as PyNumber>::NAN; 3]), calls: Cell::new(0),
+        });
+        Self { ctx, f, fprime, fprime2, memo, reuse_last, last: Cell::new(None) }
+    }
+
+    fn value(&self, x: T) -> T {
+        if let Some(m) = &self.memo {
+            return m.get(x, 0);
+        }
+        if self.reuse_last {
+            // `==` is false for NaN, so a NaN `x` is never served from here
+            if let Some((_, fx)) = self.last.get().filter(|&(cx, _): &(T, T)| cx == x) {
+                return fx;
+            }
+            let fx: T = self.ctx.scalar(self.f, x);
+            self.last.set(Some((x, fx)));
+            return fx;
+        }
+        self.ctx.scalar(self.f, x)
+    }
+
+    fn derivative(&self, d: &Deriv<'py>, i: usize, x: T) -> T {
+        match d {
+            Deriv::Callable(c) => self.ctx.scalar(c, x),
+            Deriv::FromF => self.memo.as_ref().expect("a memo exists whenever a derivative comes from f").get(x, i),
+            Deriv::Absent => forward_difference(&|x: T| self.value(x), x),
+        }
+    }
+
+    fn deriv1(&self, x: T) -> T {
+        self.derivative(self.fprime, 1, x)
+    }
+
+    fn deriv2(&self, x: T) -> T {
+        self.derivative(self.fprime2, 2, x)
+    }
+
+    /// With `fprime=True` or `fprime2=True`, `function_calls` counts the
+    /// Python calls to `f`, each of which returns the derivatives too.
+    fn count_calls(&self, mut result: RootResults) -> RootResults {
+        if let Some(m) = &self.memo {
+            result.function_calls = m.calls.get();
+        }
+        result
+    }
+}
+
+/// A starting point for the Newton family, real or complex.
+enum Start {
+    Real(f64, Option<f64>),
+    Complex(Complex64, Option<Complex64>),
+}
+
+/// The one number in `p`; an array start is `newton`'s to solve.
+fn single<T: Copy>(p: Points<T>, name: &str) -> PMFResult<T> {
+    match p.shape {
+        None => Ok(p.values[0]),
+        Some(_) => Err(PMFError::value(format!(
+            "{name} must be a single number for root_scalar; newton takes an array"
+        ))),
+    }
+}
+
+/// `x0`, and `x1` for the secant method alone, read as `newton` reads them:
+/// the run is in the complex plane as soon as either is complex, and an `x1`
+/// that another method ignores cannot move it there.
+fn parse_start<'py>(
+    py: Python<'py>, x0: &Bound<'py, PyAny>, x1: Option<&Bound<'py, PyAny>>, secant: bool,
+) -> PMFResult<Start> {
+    let x0: AnyPoints = AnyPoints::parse(py, x0)?;
+    let x1: Option<AnyPoints> = match x1 {
+        Some(x1) if secant => Some(AnyPoints::parse(py, x1)?),
+        _ => None,
+    };
+    Ok(match (x0, x1) {
+        (AnyPoints::Real(x0), None) => Start::Real(single(x0, "x0")?, None),
+        (AnyPoints::Real(x0), Some(AnyPoints::Real(x1))) => {
+            Start::Real(single(x0, "x0")?, Some(single(x1, "x1")?))
+        }
+        (x0, x1) => Start::Complex(
+            single(x0.into_complex(), "x0")?,
+            x1.map(|x1: AnyPoints| single(x1.into_complex(), "x1")).transpose()?,
+        ),
+    })
+}
+
+/// Newton, Halley or secant from `x0`, over `f64` or `Complex64`, with the
+/// method's own defaults for any tolerance left as `None`.
+fn solve_newton_family<T: NewtonScalar + PyNumber>(
+    funcs: &Funcs<'_, '_, T>, meth: Method, x0: T, x1: Option<T>,
+    xtol: Option<f64>, rtol: Option<f64>, maxiter: Option<i64>,
+) -> PMFResult<RootResults> {
+    let (tol, rtol): (f64, f64) = (xtol.unwrap_or(NEWTON_TOL), rtol.unwrap_or(ROOT_RTOL_MIN));
+    let maxiter: usize = check_newton_inputs(
+        tol, maxiter.unwrap_or(ROOT_MAXITER as i64), x0, x1, meth == Method::Secant,
+    )?;
+    let f_rust = |x: T, _: &()| -> T { funcs.value(x) };
+    let fp_rust = |x: T, _: &()| -> T { funcs.deriv1(x) };
+    let fpp_rust = |x: T, _: &()| -> T { funcs.deriv2(x) };
+    // `newton_full` picks its method from the derivatives it is given,
+    // so each method gets exactly the ones it uses.
+    let (fp, fpp, x1) = match meth {
+        Method::Secant => (None, None, x1),
+        Method::Newton => (Some(&fp_rust), None, None),
+        _ => (Some(&fp_rust), Some(&fpp_rust), None),
+    };
+    Ok(newton_full(f_rust, x0, fp, (), tol, maxiter, fpp, x1, rtol))
 }
 
 /// The two ends of `bracket`. Any sequence of at least two numbers will do;
@@ -207,8 +348,13 @@ fn parse_bracket(bracket: Option<&Bound<'_, PyAny>>, method: Method) -> PMFResul
 /// * `fprime2` — Second derivative of `f`: a callable `fprime2(x, *args)`, or
 ///               `True` when `f` returns both derivatives, in which case
 ///               `fprime` comes from `f` as well (default: `None`).
-/// * `x0` — Initial guess, for the Newton family (default: `None`).
-/// * `x1` — Second initial guess, for `'secant'` (default: `None`).
+/// * `x0` — Initial guess, for the Newton family: a real or complex number. A
+///          complex `x0` (or, for `'secant'`, a complex `x1`) runs the
+///          iteration in the complex plane, as in `newton`, and `root` is
+///          then complex. For an array of starting points, use `newton`
+///          (default: `None`).
+/// * `x1` — Second initial guess, for `'secant'`; real or complex
+///          (default: `None`).
 /// * `xtol` — Absolute tolerance (default: `None`, the method's own).
 /// * `rtol` — Relative tolerance (default: `None`, the method's own).
 /// * `maxiter` — Maximum number of iterations (default: `None`, the method's
@@ -216,14 +362,15 @@ fn parse_bracket(bracket: Option<&Bound<'_, PyAny>>, method: Method) -> PMFResul
 /// * `options` — Method-specific settings, as a dict, which take precedence
 ///               over the arguments above: `xtol`, `rtol` and `maxiter` for
 ///               every method, `k` for `'toms748'`, and `tol` (another name
-///               for `xtol`) for the Newton family. Any other key raises
-///               `TypeError` (default: `None`).
+///               for `xtol`) for the Newton family. `disp` and `full_output`
+///               are accepted for every method, as in SciPy, and ignored.
+///               Any other key raises `TypeError` (default: `None`).
 ///
 /// ## Returns
-/// A `RootResults`: `root`, `converged`, `flag`, `iterations`,
-/// `function_calls` and `method`. With `fprime = True` or `fprime2 = True`,
-/// `function_calls` counts calls to `f`, each of which returns the
-/// derivatives too.
+/// A `RootResults`: `root` (a `complex` for a run in the complex plane),
+/// `converged`, `flag`, `iterations`, `function_calls` and `method`. With
+/// `fprime = True` or `fprime2 = True`, `function_calls` counts calls to `f`,
+/// each of which returns the derivatives too.
 ///
 /// ## Examples
 /// ```
@@ -298,8 +445,8 @@ pub fn root_scalar_py<'py>(
     bracket: Option<Bound<'py, PyAny>>,
     fprime: Option<Bound<'py, PyAny>>,
     fprime2: Option<Bound<'py, PyAny>>,
-    x0: Option<f64>,
-    x1: Option<f64>,
+    x0: Option<Bound<'py, PyAny>>,
+    x1: Option<Bound<'py, PyAny>>,
     xtol: Option<f64>,
     rtol: Option<f64>,
     maxiter: Option<i64>,
@@ -352,10 +499,10 @@ pub fn root_scalar_py<'py>(
     }
 
     // What each method needs before it can start
-    let start: Result<(f64, f64), f64> = if meth.is_bracketing() {
+    let start: Result<(f64, f64), Start> = if meth.is_bracketing() {
         Ok(parse_bracket(bracket.as_ref(), meth)?)
     } else {
-        let x0: f64 = x0.ok_or_else(|| {
+        let x0: &Bound<'py, PyAny> = x0.as_ref().ok_or_else(|| {
             PMFError::value(format!("x0 must not be None for {}", meth.name()))
         })?;
         if meth == Method::Halley {
@@ -366,86 +513,48 @@ pub fn root_scalar_py<'py>(
                 return Err(PMFError::value("fprime2 must be specified for halley"));
             }
         }
-        Err(x0)
+        Err(parse_start(py, x0, x1.as_ref(), meth == Method::Secant)?)
     };
 
-    // The callables, as the solvers see them. With `fprime=True` every one
-    // of them reads the same cached call to `f`.
     let ctx: ScalarCtx<'py> = ScalarCtx::new(py, args.as_ref())?;
-    let memo: Option<Memo<'_, 'py>> = match (&fprime, &fprime2) {
-        (_, Deriv::FromF) => Some(3),
-        (Deriv::FromF, _) => Some(2),
-        _ => None,
-    }.map(|n: usize| Memo {
-        ctx: &ctx, f: &f, n, x: Cell::new(None), vals: RefCell::new([f64::NAN; 3]), calls: Cell::new(0),
-    });
-    // Newton with no `fprime` differentiates by a forward difference from
-    // `f(x)`, the value Newton has just computed at the same `x`. The last
-    // value is kept so that it is not paid for twice.
     let reuse_last: bool = meth == Method::Newton && !fprime.is_present();
-    let last: Cell<Option<(f64, f64)>> = Cell::new(None);
-    let value = |x: f64| -> f64 {
-        if let Some(m) = &memo {
-            return m.get(x, 0);
-        }
-        if reuse_last {
-            // `==` is false for NaN, so a NaN `x` is never served from here
-            if let Some((_, fx)) = last.get().filter(|&(cx, _): &(f64, f64)| cx == x) {
-                return fx;
-            }
-            let fx: f64 = ctx.scalar(&f, x);
-            last.set(Some((x, fx)));
-            return fx;
-        }
-        ctx.scalar(&f, x)
-    };
-    let derivative = |d: &Deriv<'py>, i: usize, x: f64| -> f64 {
-        match d {
-            Deriv::Callable(c) => ctx.scalar(c, x),
-            Deriv::FromF => memo.as_ref().expect("a memo exists whenever a derivative comes from f").get(x, i),
-            Deriv::Absent => forward_difference(&value, x),
-        }
-    };
-    let f_rust = |x: f64, _: &()| -> f64 { value(x) };
-    let fp_rust = |x: f64, _: &()| -> f64 { derivative(&fprime, 1, x) };
-    let fpp_rust = |x: f64, _: &()| -> f64 { derivative(&fprime2, 2, x) };
 
-    let solved: PMFResult<RootResults> = match (meth, start) {
-        (Method::Toms748, Ok((a, b))) => {
-            let k: i64 = k.unwrap_or(1);
-            let maxiter: i64 = maxiter.unwrap_or(ROOT_MAXITER as i64);
-            let (k, maxiter) = check_inputs(
-                a, b, k, xtol.unwrap_or(ROOT_XTOL), rtol.unwrap_or(ROOT_RTOL_MIN), maxiter,
-            )?;
-            warn_if_clamped(py, k)?;
-            toms748_full(f_rust, a, b, (), k, xtol.unwrap_or(ROOT_XTOL), rtol.unwrap_or(ROOT_RTOL_MIN), maxiter)
-        }
-        (_, Ok((a, b))) => {
-            let maxiter: usize = match maxiter {
-                Some(m) => check_maxiter(m)?,
-                None => ROOT_MAXITER,
+    let solved: PMFResult<RootResults> = match start {
+        Ok((a, b)) => {
+            let funcs: Funcs<'_, 'py, f64> = Funcs::new(&ctx, &f, &fprime, &fprime2, false);
+            let f_rust = |x: f64, _: &()| -> f64 { funcs.value(x) };
+            let solved: PMFResult<RootResults> = if meth == Method::Toms748 {
+                let k: i64 = k.unwrap_or(1);
+                let maxiter: i64 = maxiter.unwrap_or(ROOT_MAXITER as i64);
+                let (k, maxiter) = check_inputs(
+                    a, b, k, xtol.unwrap_or(ROOT_XTOL), rtol.unwrap_or(ROOT_RTOL_MIN), maxiter,
+                )?;
+                warn_if_clamped(py, k)?;
+                toms748_full(f_rust, a, b, (), k, xtol.unwrap_or(ROOT_XTOL), rtol.unwrap_or(ROOT_RTOL_MIN), maxiter)
+            } else {
+                let maxiter: usize = match maxiter {
+                    Some(m) => check_maxiter(m)?,
+                    None => ROOT_MAXITER,
+                };
+                let (xtol, rtol): (f64, f64) = (xtol.unwrap_or(ROOT_XTOL), rtol.unwrap_or(ROOT_RTOL_MIN));
+                match meth {
+                    Method::Bisect => bisect_full(f_rust, a, b, (), xtol, rtol, maxiter),
+                    Method::Brentq => brentq_full(f_rust, a, b, (), xtol, rtol, maxiter),
+                    Method::Brenth => brenth_full(f_rust, a, b, (), xtol, rtol, maxiter),
+                    _ => ridder_full(f_rust, a, b, (), xtol, rtol, maxiter),
+                }
             };
-            let (xtol, rtol): (f64, f64) = (xtol.unwrap_or(ROOT_XTOL), rtol.unwrap_or(ROOT_RTOL_MIN));
-            match meth {
-                Method::Bisect => bisect_full(f_rust, a, b, (), xtol, rtol, maxiter),
-                Method::Brentq => brentq_full(f_rust, a, b, (), xtol, rtol, maxiter),
-                Method::Brenth => brenth_full(f_rust, a, b, (), xtol, rtol, maxiter),
-                _ => ridder_full(f_rust, a, b, (), xtol, rtol, maxiter),
-            }
+            solved.map(|r: RootResults| funcs.count_calls(r))
         }
-        (_, Err(x0)) => {
-            let (tol, rtol): (f64, f64) = (xtol.unwrap_or(NEWTON_TOL), rtol.unwrap_or(ROOT_RTOL_MIN));
-            let maxiter: usize = check_newton_inputs(
-                tol, maxiter.unwrap_or(ROOT_MAXITER as i64), x0, x1, meth == Method::Secant,
-            )?;
-            // `newton_full` picks its method from the derivatives it is given,
-            // so each method gets exactly the ones it uses.
-            let (fp, fpp, x1) = match meth {
-                Method::Secant => (None, None, x1),
-                Method::Newton => (Some(&fp_rust), None, None),
-                _ => (Some(&fp_rust), Some(&fpp_rust), None),
-            };
-            Ok(newton_full(f_rust, x0, fp, (), tol, maxiter, fpp, x1, rtol))
+        Err(Start::Real(x0, x1)) => {
+            let funcs: Funcs<'_, 'py, f64> = Funcs::new(&ctx, &f, &fprime, &fprime2, reuse_last);
+            solve_newton_family(&funcs, meth, x0, x1, xtol, rtol, maxiter)
+                .map(|r: RootResults| funcs.count_calls(r))
+        }
+        Err(Start::Complex(x0, x1)) => {
+            let funcs: Funcs<'_, 'py, Complex64> = Funcs::new(&ctx, &f, &fprime, &fprime2, reuse_last);
+            solve_newton_family(&funcs, meth, x0, x1, xtol, rtol, maxiter)
+                .map(|r: RootResults| funcs.count_calls(r))
         }
     };
 
@@ -454,9 +563,5 @@ pub fn root_scalar_py<'py>(
     if let Some(err) = ctx.take_err() {
         return Err(err);
     }
-    let mut result: RootResults = solved?;
-    if let Some(m) = &memo {
-        result.function_calls = m.calls.get();
-    }
-    Ok(result)
+    solved
 }
