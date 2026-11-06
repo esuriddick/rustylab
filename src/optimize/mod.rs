@@ -11,6 +11,7 @@ use pyo3::PyTypeInfo;
 // ROOT FINDING
 pub mod bisect;
 pub mod brentq;
+pub mod fixed_point;
 pub mod newton;
 pub mod ridder;
 pub mod root_scalar;
@@ -45,6 +46,7 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(bisect::bisect_py, m)?)?;
     m.add_function(wrap_pyfunction!(brentq::brentq_py, m)?)?;
     m.add_function(wrap_pyfunction!(brentq::brenth_py, m)?)?;
+    m.add_function(wrap_pyfunction!(fixed_point::fixed_point_py, m)?)?;
     m.add_function(wrap_pyfunction!(newton::newton_py, m)?)?;
     m.add_function(wrap_pyfunction!(ridder::ridder_py, m)?)?;
     m.add_function(wrap_pyfunction!(toms748::toms748_py, m)?)?;

@@ -173,6 +173,7 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
             Item("rustylab.optimize.ridder", "src/optimize/ridder.rs"),
             Item("rustylab.optimize.toms748", "src/optimize/toms748.rs"),
             Item("rustylab.optimize.newton", "src/optimize/newton.rs"),
+            Item("rustylab.optimize.fixed_point", "src/optimize/fixed_point.rs"),
             Item("rustylab.optimize.RootResults", "src/optimize/results.rs",
                  signature="()"),
         ),

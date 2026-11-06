@@ -72,7 +72,7 @@ impl Method {
 
     /// The keys `options` may hold for this method. The Newton family also
     /// takes `tol`, its own name for `xtol`. Every method accepts `disp` and
-    /// `full_output`, as SciPy's does, and ignores them: `root_scalar` always
+    /// `full_output` and ignores them: `root_scalar` always
     /// reports a failed run in its result rather than raising.
     fn known_options(self) -> &'static [&'static str] {
         match self {
@@ -363,7 +363,7 @@ fn parse_bracket(bracket: Option<&Bound<'_, PyAny>>, method: Method) -> PMFResul
 ///               over the arguments above: `xtol`, `rtol` and `maxiter` for
 ///               every method, `k` for `'toms748'`, and `tol` (another name
 ///               for `xtol`) for the Newton family. `disp` and `full_output`
-///               are accepted for every method, as in SciPy, and ignored.
+///               are accepted for every method and ignored.
 ///               Any other key raises `TypeError` (default: `None`).
 ///
 /// ## Returns

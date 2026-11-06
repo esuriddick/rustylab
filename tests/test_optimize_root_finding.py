@@ -375,6 +375,120 @@ class Testbrentq:
         assert root == info.root and info.method == "brentq" and info.flag == "converged"
 
 #-----------------------------------------------------------------------------#
+# ---- FIXED_POINT(func, x0, args = None, xtol = 1e-12, maxiter = 500, method = 'del2')
+#-----------------------------------------------------------------------------#
+class Testfixed_point:
+    def test_01(self):
+        # Both methods find the fixed point of cos; del2 in far fewer calls
+        dottie = 0.7390851332151607
+        assert rl.fixed_point(math.cos, 1.0) == pytest.approx(dottie, abs = abs_thresh, rel = rel_thresh)
+        assert rl.fixed_point(math.cos, 1.0, method="iteration") == pytest.approx(dottie, abs = abs_thresh, rel = rel_thresh)
+        calls = {"del2": 0, "iteration": 0}
+        for method in calls:
+            def g(x, method=method):
+                calls[method] += 1
+                return math.cos(x)
+            rl.fixed_point(g, 1.0, method=method)
+        assert calls == {"del2": 10, "iteration": 70}
+
+    def test_02(self):
+        # args as a tuple, a list, or a single value
+        g = lambda x, a: math.sqrt(x + a)
+        for args in ((6.0,), [6.0], 6.0):
+            assert rl.fixed_point(g, 0.0, args=args) == pytest.approx(3.0, abs = abs_thresh, rel = rel_thresh)
+        assert rl.fixed_point(lambda x, a, b: math.sqrt(a * x + b), 1.0, args=(1.0, 2.0)) == pytest.approx(2.0, abs = abs_thresh, rel = rel_thresh)
+
+    def test_03(self):
+        # A repelling fixed point: del2 extrapolates onto it, plain iteration runs away
+        assert rl.fixed_point(lambda x: 2 * x + 1, 0.0) == -1.0
+        with pytest.raises(RuntimeError, match=r"^Failed to converge after 5 iterations, value is 31.0$"):
+            rl.fixed_point(lambda x: 2 * x + 1, 0.0, method="iteration", maxiter=5)
+        # The test is relative: plain iteration never settles on a fixed point at 0
+        with pytest.raises(RuntimeError, match="after 500 iterations"):
+            rl.fixed_point(lambda x: x / 2, 1.0, method="iteration")
+        assert rl.fixed_point(lambda x: x / 2, 1.0) == 0.0
+
+    def test_04(self):
+        # Input validation
+        with pytest.raises(ValueError, match=r"^xtol too small \(0 <= 0\)$"):
+            rl.fixed_point(math.cos, 1.0, xtol=0.0)
+        with pytest.raises(ValueError, match=r"^xtol too small \(-1 <= 0\)$"):
+            rl.fixed_point(math.cos, 1.0, xtol=-1.0)
+        with pytest.raises(ValueError, match=r"^xtol too small \(nan <= 0\)$"):
+            rl.fixed_point(math.cos, 1.0, xtol=math.nan)
+        for maxiter in (0, -3):
+            with pytest.raises(ValueError, match="^maxiter must be greater than 0$"):
+                rl.fixed_point(math.cos, 1.0, maxiter=maxiter)
+        with pytest.raises(ValueError, match=r"^method must be 'del2' or 'iteration', not 'Del2'$"):
+            rl.fixed_point(math.cos, 1.0, method="Del2")
+        with pytest.raises(TypeError):
+            rl.fixed_point(math.cos, 1.0, method=2)
+        with pytest.raises(TypeError):
+            rl.fixed_point(math.cos, "1.0")
+
+    def test_05(self):
+        # NaN raises at the point func was evaluated; a callback's own exception passes through
+        with pytest.raises(ValueError, match=r"^The function value at x=1.0 is NaN; solver cannot continue.$"):
+            rl.fixed_point(lambda x: math.nan, 1.0)
+        with pytest.raises(ValueError, match=r"x=2.0 is NaN"):
+            rl.fixed_point(lambda x: 2.0 if x == 1.0 else math.nan, 1.0)
+        with pytest.raises(ZeroDivisionError):
+            rl.fixed_point(lambda x: 1 / 0, 1.0)
+        with pytest.raises(ValueError, match="must return a scalar value"):
+            rl.fixed_point(lambda x: "x", 1.0)
+        with pytest.raises(TypeError):
+            rl.fixed_point(lambda x, a: x + a, 1.0)  # missing args
+
+    def test_06(self):
+        # A complex start iterates in the complex plane; a real one stays real
+        z = rl.fixed_point(lambda z: 0.5 * (z + 1j / z), 1 + 0j)
+        assert isinstance(z, complex)
+        assert z == pytest.approx((1 + 1j) / math.sqrt(2), abs = abs_thresh, rel = rel_thresh)
+        with pytest.raises(ValueError, match="must return a scalar value"):
+            rl.fixed_point(lambda x: 0.5 * (x + 1j / x), 1.0)
+
+    def test_07(self):
+        # An array x0 is solved elementwise, each element ending where its scalar run does
+        np = pytest.importorskip("numpy")
+        a = np.array([[2.0, 6.0], [12.0, 20.0]])
+        shapes = []
+        def g(x, a):
+            shapes.append(x.shape)
+            return np.sqrt(x + a)
+        for method in ("del2", "iteration"):
+            points = rl.fixed_point(g, np.zeros_like(a), args=(a,), method=method)
+            assert isinstance(points, np.ndarray) and points.shape == a.shape
+            assert np.allclose(points, [[2.0, 3.0], [4.0, 5.0]], rtol=1e-7, atol=0)
+            assert points.tolist() == [
+                [rl.fixed_point(lambda x, c: math.sqrt(x + c), 0.0, args=(c,), method=method) for c in row]
+                for row in a.tolist()
+            ]
+        assert set(shapes) == {a.shape}
+
+    def test_08(self):
+        # An array run raises if any element fails, and on a NaN at any element
+        np = pytest.importorskip("numpy")
+        k = np.array([0.5, 2.0])
+        with pytest.raises(RuntimeError, match=r"^Failed to converge after 50 iterations, value is \["):
+            rl.fixed_point(lambda x: k * x + 1, np.zeros(2), method="iteration", maxiter=50)
+        with pytest.raises(ValueError, match=r"x=1.5 is NaN"):
+            rl.fixed_point(lambda x: np.where(x > 1, np.nan, np.cos(x)), np.array([1.5, 0.5]))
+        assert rl.fixed_point(math.cos, np.array([])).shape == (0,)
+
+    def test_09(self, monkeypatch):
+        # Without NumPy, an array start is a flat sequence and comes back as a list
+        monkeypatch.setitem(sys.modules, "numpy", None)
+        points = rl.fixed_point(lambda x: [math.cos(v) for v in x], [1.0, 0.5])
+        assert isinstance(points, list)
+        assert points == [rl.fixed_point(math.cos, v) for v in (1.0, 0.5)]
+
+    def test_10(self):
+        # Aitken's step neither overflows nor underflows at extreme scales
+        assert rl.fixed_point(lambda x: 0.5 * x + 1e200, 0.0) == pytest.approx(2e200, abs = abs_thresh, rel = rel_thresh)
+        assert rl.fixed_point(lambda x: 0.5 * x, 1e-200) == 0.0
+        assert rl.fixed_point(lambda x: 0.5 * x + 1e-200, 0.0) == pytest.approx(2e-200, abs = 0, rel = rel_thresh)
+
+#-----------------------------------------------------------------------------#
 # ---- NEWTON(func, x0, fprime = None, args = None, tol = 1e-12, maxiter = 100, fprime2 = None, x1 = None, rtol = 4.0 * EPS, full_output = false, disp = True)
 #-----------------------------------------------------------------------------#
 class Testnewton:
