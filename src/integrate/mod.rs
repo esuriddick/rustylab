@@ -17,6 +17,9 @@ pub mod quad_vec;
 // INTEGRATING FUNCTIONS, GIVEN FIXED SAMPLES
 pub mod sampled;
 
+// SOLVING INITIAL VALUE PROBLEMS
+pub mod ode;
+
 // SHARED INFRASTRUCTURE
 pub mod adaptive;
 pub mod arrays;
@@ -49,5 +52,18 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(sampled::cumulative_simpson_py, m)?)?;
     m.add_function(wrap_pyfunction!(sampled::romb_py, m)?)?;
     m.add_function(wrap_pyfunction!(sampled::newton_cotes_py, m)?)?;
+
+    // SOLVING INITIAL VALUE PROBLEMS
+    m.add_function(wrap_pyfunction!(ode::ivp::solve_ivp_py, m)?)?;
+    m.add_class::<ode::ivp::OdeResult>()?;
+    m.add_class::<ode::solver::RK23>()?;
+    m.add_class::<ode::solver::RK45>()?;
+    m.add_class::<ode::solver::DOP853>()?;
+    m.add_class::<ode::solver::RadauSolver>()?;
+    m.add_class::<ode::solver::BdfSolver>()?;
+    m.add_class::<ode::solver::LsodaSolver>()?;
+    m.add_class::<ode::solver::OdeSolver>()?;
+    m.add_class::<ode::solver::DenseOutput>()?;
+    m.add_class::<ode::solver::OdeSolution>()?;
     Ok(())
 }

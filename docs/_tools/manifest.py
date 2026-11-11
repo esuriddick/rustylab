@@ -166,6 +166,23 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
                                "cumulative_simpson", "romb", "newton_cotes")),
     ),
     Fragment(
+        slug="integrate/ode",
+        item_level="###",
+        items=(
+            Item("rustylab.integrate.solve_ivp", "src/integrate/ode/ivp.rs"),
+            Item("rustylab.integrate.OdeResult", "src/integrate/ode/ivp.rs", signature="()"),
+            Item("rustylab.integrate.RK23", "src/integrate/ode/solver.rs"),
+            Item("rustylab.integrate.RK45", "src/integrate/ode/solver.rs"),
+            Item("rustylab.integrate.DOP853", "src/integrate/ode/solver.rs"),
+            Item("rustylab.integrate.Radau", "src/integrate/ode/solver.rs"),
+            Item("rustylab.integrate.BDF", "src/integrate/ode/solver.rs"),
+            Item("rustylab.integrate.LSODA", "src/integrate/ode/solver.rs"),
+            Item("rustylab.integrate.OdeSolver", "src/integrate/ode/solver.rs"),
+            Item("rustylab.integrate.DenseOutput", "src/integrate/ode/solver.rs"),
+            Item("rustylab.integrate.OdeSolution", "src/integrate/ode/solver.rs"),
+        ),
+    ),
+    Fragment(
         slug="misc",
         items=(
             Item("rustylab.misc.fsum", "src/misc/fsum.rs",
@@ -232,6 +249,7 @@ PAGES: tuple[Page, ...] = (
             Section(None, ("integrate/common",)),
             Section("## Integrating Functions, Given Function Object", ("integrate/functions",)),
             Section("## Integrating Functions, Given Fixed Samples", ("integrate/samples",)),
+            Section("## Solving Initial Value Problems", ("integrate/ode",)),
         ),
         index_title="integrate",
     ),

@@ -82,6 +82,29 @@ pub const INTEGRATE_DIRECT_READ_MIN_BYTES: usize = 1 << 16;
 /// than entering the pool.
 pub const GAUSS_PAR_MIN_N: usize = 256;
 
+/// Order above which the ODE solvers' LU factorization runs on the crate pool: it enters the
+/// pool once, and each elimination step with more than this many rows below the pivot updates
+/// them in parallel. The rows are independent, so the result is the same either way.
+pub const ODE_LU_PAR_MIN_N: usize = 192;
+
+/// Fewest rows one task of that parallel elimination step takes. Handing out rows one at a
+/// time makes each step's fork-join and the rows' moves between cores cost more than the
+/// update itself until the order is well above `ODE_LU_PAR_MIN_N`.
+pub const ODE_LU_PAR_MIN_ROWS: usize = 16;
+
+/// Components from which the explicit Runge-Kutta methods form their combinations of stages
+/// on the crate pool; each component is computed exactly as in the serial loop.
+pub const ODE_VEC_PAR_MIN_N: usize = 1 << 15;
+
+/// Components per chunk of those combinations: small enough that a chunk of the result stays
+/// in L1 while every stage streams past it.
+pub const ODE_VEC_CHUNK: usize = 1 << 10;
+
+/// Values (times × components) from which `OdeSolution` and the dense outputs of the ODE
+/// solvers evaluate their interpolants on the crate pool; each value is an independent
+/// polynomial evaluation of a few dozen flops.
+pub const ODE_DENSE_PAR_MIN_ELEMS: usize = 1 << 15;
+
 // Both digit widths have to divide both key widths, or a key would never be pinned exactly.
 const _: () = assert!(64 % ORDER_DIGIT_BITS == 0 && 128 % ORDER_DIGIT_BITS == 0);
 const _: () = assert!(64 % ORDER_DIGIT_BITS_WIDE == 0 && 128 % ORDER_DIGIT_BITS_WIDE == 0);
