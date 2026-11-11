@@ -218,13 +218,54 @@ pyo3::create_exception!(
      * [Python warnings module](https://docs.python.org/3/library/warnings.html)\n"
 );
 
+pyo3::create_exception!(
+    rustylab.integrate,
+    IntegrationWarning,
+    PyUserWarning,
+    "# Integration Warning [IntegrationWarning]\n\
+     Warns that an integration did not reach the requested accuracy.\n\
+     \n\
+     ## Description\n\
+     Raised by `quad`, `dblquad`, `tplquad` and `nquad` when a run returns a result\n\
+     anyway: the subdivision limit was reached, roundoff prevents the requested\n\
+     accuracy, the integrand behaves too badly, the extrapolation did not converge,\n\
+     or the integral is probably divergent. The message says which. A subclass of\n\
+     `UserWarning`, so `warnings.filterwarnings` can single it out, or turn it into\n\
+     an error.\n\
+     \n\
+     ## Returns\n\
+     Nothing; it is a warning category, passed to `warnings.simplefilter` or\n\
+     `warnings.filterwarnings`, or caught with `warnings.catch_warnings`.\n\
+     \n\
+     ## Examples\n\
+     ```\n\
+     >>> import warnings\n\
+     >>> from rustylab.integrate import quad, IntegrationWarning\n\
+     \n\
+     >>> with warnings.catch_warnings(record=True) as caught:\n\
+     ...     warnings.simplefilter('always')\n\
+     ...     y, err = quad(lambda x: abs(x - 0.3), 0, 1, limit=1)\n\
+     >>> issubclass(caught[0].category, IntegrationWarning)\n\
+     True\n\
+     >>> str(caught[0].message).startswith('The maximum number of subdivisions (1)')\n\
+     True\n\
+     ```\n\
+     \n\
+     ## References\n\
+     * [Python warnings module](https://docs.python.org/3/library/warnings.html)\n"
+);
+
 /// Maps to Python warning categories:
-/// - Optimize(...) -> rustylab.optimize.OptimizeWarning (a UserWarning)
-/// - Runtime(...)  -> RuntimeWarning
+/// - Optimize(...)    -> rustylab.optimize.OptimizeWarning (a UserWarning)
+/// - Integration(...) -> rustylab.integrate.IntegrationWarning (a UserWarning)
+/// - Runtime(...)     -> RuntimeWarning
 #[derive(Debug, Clone)]
 pub enum PMFWarning {
     // The run carries on, but probably not as the caller meant
     Optimize(String),
+
+    // An integration returned a result short of the requested accuracy
+    Integration(String),
 
     // Input the method ignores, or a run that ended without success
     Runtime(String),
@@ -234,6 +275,11 @@ impl PMFWarning {
     // Example: PMFWarning::optimize("Initial guess is not within the specified bounds").emit(py)?;
     pub fn optimize(msg: impl Into<String>) -> Self {
         Self::Optimize(msg.into())
+    }
+
+    // Example: PMFWarning::integration("The maximum number of subdivisions (50) was reached.").emit(py)?;
+    pub fn integration(msg: impl Into<String>) -> Self {
+        Self::Integration(msg.into())
     }
 
     // Example: PMFWarning::runtime("Method Powell cannot handle bounds.").emit(py)?;
@@ -247,6 +293,7 @@ impl PMFWarning {
     pub fn emit(self, py: Python<'_>) -> PMFResult<()> {
         let (category, msg) = match self {
             PMFWarning::Optimize(msg) => (OptimizeWarning::type_object(py), msg),
+            PMFWarning::Integration(msg) => (IntegrationWarning::type_object(py), msg),
             PMFWarning::Runtime(msg) => (PyRuntimeWarning::type_object(py), msg),
         };
         let msg: CString = CString::new(msg).map_err(|_| PMFError::value("invalid warning text"))?;

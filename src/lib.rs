@@ -10,6 +10,7 @@ use pyo3_polars::PolarsAllocator;
 //-----------------------------------------------------------------------------#
 mod constants;
 mod pyerr;
+mod integrate;
 mod misc;
 mod optimize;
 mod utils;
@@ -29,6 +30,13 @@ static ALLOC: PolarsAllocator = PolarsAllocator::new();
 fn rustylab(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();
     let sys = py.import("sys")?;
+
+    // Module: integrate
+    let integrate_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "integrate")?; // Create module
+    integrate::register_py(&integrate_mod)?; // Register functions in the module
+    m.add_submodule(&integrate_mod)?; // Attach as attribute
+    let modules: Bound<'_, PyDict> = sys.getattr("modules")?.cast_into()?; // Register as importable module name (1/2)
+    modules.set_item("rustylab.integrate", &integrate_mod)?; // Register as importable module name (2/2)
 
     // Module: misc
     let misc_mod: Bound<'_, PyModule> = PyModule::new(m.py(), "misc")?; // Create module

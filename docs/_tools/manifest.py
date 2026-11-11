@@ -138,6 +138,34 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
         items=(Item("rustylab.stats.ttest_1samp", "src/stats/hypothesis_testing/ttest_1samp.rs"),),
     ),
     Fragment(
+        slug="integrate/common",
+        items=(
+            Item("rustylab.integrate.IntegrationWarning", "src/pyerr.rs",
+                 signature="()"),
+        ),
+    ),
+    Fragment(
+        slug="integrate/functions",
+        item_level="###",
+        items=(
+            Item("rustylab.integrate.quad", "src/integrate/quad.rs"),
+            Item("rustylab.integrate.quad_vec", "src/integrate/quad_vec.rs"),
+            Item("rustylab.integrate.QuadVecResult", "src/integrate/results.rs",
+                 signature="()"),
+            Item("rustylab.integrate.dblquad", "src/integrate/multi.rs"),
+            Item("rustylab.integrate.tplquad", "src/integrate/multi.rs"),
+            Item("rustylab.integrate.nquad", "src/integrate/multi.rs"),
+            Item("rustylab.integrate.fixed_quad", "src/integrate/fixed_quad.rs"),
+        ),
+    ),
+    Fragment(
+        slug="integrate/samples",
+        item_level="###",
+        items=tuple(Item(f"rustylab.integrate.{fn}", "src/integrate/sampled.rs")
+                    for fn in ("trapezoid", "cumulative_trapezoid", "simpson",
+                               "cumulative_simpson", "romb", "newton_cotes")),
+    ),
+    Fragment(
         slug="misc",
         items=(
             Item("rustylab.misc.fsum", "src/misc/fsum.rs",
@@ -197,6 +225,16 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
 # ---- PAGES
 # ---------------------------------------------------------------------------#
 PAGES: tuple[Page, ...] = (
+    Page(
+        "integrate",
+        "# Module integrate",
+        (
+            Section(None, ("integrate/common",)),
+            Section("## Integrating Functions, Given Function Object", ("integrate/functions",)),
+            Section("## Integrating Functions, Given Fixed Samples", ("integrate/samples",)),
+        ),
+        index_title="integrate",
+    ),
     Page("misc", "# Module misc", (Section(None, ("misc",)),),
          index_title="misc", check_against="misc.qmd"),
     Page(

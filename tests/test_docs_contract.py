@@ -30,7 +30,7 @@ def test_manifest_covers_every_exported_callable():
     """Nothing public is documented into the void, and nothing new is forgotten."""
     documented = {item.target for item in ITEMS}
     missing = []
-    for module_name in ("rustylab.misc", "rustylab.optimize", "rustylab.special"):
+    for module_name in ("rustylab.integrate", "rustylab.misc", "rustylab.optimize", "rustylab.special"):
         module = __import__(module_name, fromlist=["*"])
         for name in dir(module):
             if name.startswith("_"):

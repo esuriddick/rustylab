@@ -68,14 +68,16 @@ fn copy_bytes(py: Python<'_>, dst: &mut [u8], src: &[u8]) {
 /// `n` boxed Python floats in each direction. `pyo3`'s zero-copy `PyBuffer`
 /// would be better still, but it is unavailable under this crate's
 /// `abi3-py310` limited API (it needs 3.11+).
-struct NumPy<'py> {
+///
+/// `integrate` reads and writes its arrays through the same handles.
+pub(crate) struct NumPy<'py> {
     frombuffer: Bound<'py, PyAny>,
-    asarray: Bound<'py, PyAny>,
+    pub(crate) asarray: Bound<'py, PyAny>,
     copyto: Bound<'py, PyAny>,
 }
 
 impl<'py> NumPy<'py> {
-    fn get(py: Python<'py>) -> Option<Self> {
+    pub(crate) fn get(py: Python<'py>) -> Option<Self> {
         let np: Bound<'_, PyModule> = py.import("numpy").ok()?;
         Some(Self {
             frombuffer: np.getattr("frombuffer").ok()?,
@@ -107,7 +109,7 @@ impl<'py> NumPy<'py> {
 
     /// `v` as numbers of type `T`, flattened in C order: `np.asarray(v, dtype)`
     /// does the conversion, and `tobytes` hands the result over in one block.
-    fn read<T: PyNumber>(&self, v: &Bound<'py, PyAny>) -> PyResult<Vec<T>> {
+    pub(crate) fn read<T: PyNumber>(&self, v: &Bound<'py, PyAny>) -> PyResult<Vec<T>> {
         let bytes: Bound<'_, PyAny> = self.asarray.call1((v, T::DTYPE))?.call_method0("tobytes")?;
         let bytes: &[u8] = bytes.extract()?;
         let mut out: Vec<T> = vec![T::NAN; bytes.len() / T::SIZE];
@@ -117,7 +119,7 @@ impl<'py> NumPy<'py> {
 
     /// A fresh, writable array of `T` holding `x` in `shape`, built over a
     /// `bytearray` for the same reasons as `array`.
-    fn array_of<T: PyNumber>(
+    pub(crate) fn array_of<T: PyNumber>(
         &self, py: Python<'py>, x: &[T], shape: &[usize],
     ) -> PyResult<Bound<'py, PyAny>> {
         let buf: Bound<'_, PyByteArray> = PyByteArray::new(py, as_bytes(x));

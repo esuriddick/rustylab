@@ -29,9 +29,10 @@ classifiers = [
 dynamic = ["version"]
 
 [project.optional-dependencies]
-# Optional speed-up and array support for `rustylab.optimize`: when NumPy
-# is importable, callbacks receive and results return `numpy.ndarray`s;
-# without it they are plain lists. Install with `pip install "rustylab[numpy]"`.
+# Optional speed-up and array support for `rustylab.optimize` and
+# `rustylab.integrate`: when NumPy is importable, callbacks receive and
+# results return `numpy.ndarray`s; without it they are plain lists.
+# Install with `pip install "rustylab[numpy]"`.
 numpy = ["numpy"]
 
 [project.urls]

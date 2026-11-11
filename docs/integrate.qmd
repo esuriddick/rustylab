@@ -1,0 +1,11 @@
+# Module integrate
+
+{{< include ./_generated/integrate/common.qmd >}}
+
+## Integrating Functions, Given Function Object
+
+{{< include ./_generated/integrate/functions.qmd >}}
+
+## Integrating Functions, Given Fixed Samples
+
+{{< include ./_generated/integrate/samples.qmd >}}

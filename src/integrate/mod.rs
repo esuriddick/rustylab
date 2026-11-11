@@ -1,0 +1,53 @@
+//-----------------------------------------------------------------------------#
+// ---- CRATES (PYTHON)
+//-----------------------------------------------------------------------------#
+use pyo3::prelude::*;
+use pyo3::PyTypeInfo;
+
+//-----------------------------------------------------------------------------#
+// ---- MODULE INTEGRATE - FUNCTIONS
+//-----------------------------------------------------------------------------#
+
+// INTEGRATING FUNCTIONS, GIVEN FUNCTION OBJECT
+pub mod fixed_quad;
+pub mod multi;
+pub mod quad;
+pub mod quad_vec;
+
+// INTEGRATING FUNCTIONS, GIVEN FIXED SAMPLES
+pub mod sampled;
+
+// SHARED INFRASTRUCTURE
+pub mod adaptive;
+pub mod arrays;
+pub mod callback;
+pub mod epsilon;
+pub mod qk;
+pub mod results;
+pub mod rules;
+pub mod weighted;
+
+//-----------------------------------------------------------------------------#
+// ---- PYTHON INTEGRATION
+//-----------------------------------------------------------------------------#
+pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // INTEGRATING FUNCTIONS, GIVEN FUNCTION OBJECT
+    m.add("IntegrationWarning", crate::pyerr::IntegrationWarning::type_object(m.py()))?;
+    m.add_class::<results::QuadVecResult>()?;
+    m.add_class::<results::BoundIntegrand>()?;
+    m.add_function(wrap_pyfunction!(quad::quad_py, m)?)?;
+    m.add_function(wrap_pyfunction!(quad_vec::quad_vec_py, m)?)?;
+    m.add_function(wrap_pyfunction!(multi::dblquad_py, m)?)?;
+    m.add_function(wrap_pyfunction!(multi::tplquad_py, m)?)?;
+    m.add_function(wrap_pyfunction!(multi::nquad_py, m)?)?;
+    m.add_function(wrap_pyfunction!(fixed_quad::fixed_quad_py, m)?)?;
+
+    // INTEGRATING FUNCTIONS, GIVEN FIXED SAMPLES
+    m.add_function(wrap_pyfunction!(sampled::trapezoid_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sampled::cumulative_trapezoid_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sampled::simpson_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sampled::cumulative_simpson_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sampled::romb_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sampled::newton_cotes_py, m)?)?;
+    Ok(())
+}

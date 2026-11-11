@@ -56,6 +56,32 @@ pub const ORDER_HIST_MAX_SLOTS: usize = 1 << 20;
 /// level that is still being narrowed.
 pub const ORDER_BUFFER_MAX_VALUES: u64 = 1 << 22;
 
+/// Most partial results Wynn's epsilon table in `integrate` keeps. Older ones are dropped two
+/// at a time, so the newest keeps its column parity; a table this deep has long since
+/// extracted all the acceleration the sequence offers.
+pub const QUAD_EPSILON_TABLE_LEN: usize = 50;
+
+/// Largest `θ = ω·h` (frequency times half the subinterval) for which `quad`'s `cos`/`sin`
+/// weights use Chebyshev moments. The moments cost `O(θ)` Bessel terms and lose about
+/// `log10(θ)` digits to cancellation; past this, a subinterval goes to the Kronrod rule,
+/// whose error estimate then forces it to be bisected until `θ` is small.
+pub const QAWO_THETA_MAX: f64 = 1e5;
+
+/// Fewest array elements for which the sampled-data integrators of `integrate` split their
+/// lines across the crate pool. Entering the pool costs ~20 us a call (see
+/// `TTEST_PAR_MIN_COLS`), so smaller arrays stay on the calling thread, where a rule's single
+/// pass over them takes about as long.
+pub const INTEGRATE_PAR_MIN_ELEMS: usize = 1 << 16;
+
+/// Bytes from which `integrate` copies a NumPy array straight out of its buffer rather than
+/// through `tobytes`; below it, the extra attribute lookups cost more than the copy saved.
+pub const INTEGRATE_DIRECT_READ_MIN_BYTES: usize = 1 << 16;
+
+/// Order from which `integrate` finds the roots of its Gauss-Legendre rule on the crate pool.
+/// Each root costs a few `O(n)` recurrence passes, so below this the whole rule takes less time
+/// than entering the pool.
+pub const GAUSS_PAR_MIN_N: usize = 256;
+
 // Both digit widths have to divide both key widths, or a key would never be pinned exactly.
 const _: () = assert!(64 % ORDER_DIGIT_BITS == 0 && 128 % ORDER_DIGIT_BITS == 0);
 const _: () = assert!(64 % ORDER_DIGIT_BITS_WIDE == 0 && 128 % ORDER_DIGIT_BITS_WIDE == 0);

@@ -24,7 +24,7 @@ The latest release of the Python client can be installed using `pip`.
 pip install rustylab
 ```
 
-`rustylab` only requires Polars. When NumPy is also installed, `rustylab.optimize` works with NumPy arrays; without it, callbacks and results use plain lists. To install it alongside:
+`rustylab` only requires Polars. When NumPy is also installed, `rustylab.optimize` and `rustylab.integrate` work with NumPy arrays; without it, callbacks and results use plain lists. To install it alongside:
 
 ```bash
 pip install "rustylab[numpy]"
@@ -160,6 +160,7 @@ ValueError: lengths don't match: cannot broadcast arguments of length 3 and 2
 
 The list below presents all the currently implemented modules in `rustylab` library.
 
+- [integrate](./integrate.md)
 - [misc](./misc.md)
 - [optimize](./optimize.md)
 - [special](./special.md)

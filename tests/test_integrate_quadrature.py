@@ -1,0 +1,544 @@
+#-----------------------------------------------------------------------------#
+# ---- INSTALLED MODULES
+#-----------------------------------------------------------------------------#
+import sys
+import math
+import pickle
+import warnings
+import pytest
+import mpmath as mp
+import numpy as np
+from scipy import integrate as sp
+from rustylab import integrate as rl
+
+#-----------------------------------------------------------------------------#
+# ---- CONFIGURATION
+#-----------------------------------------------------------------------------#
+abs_thresh = 1e-15
+rel_thresh = 1e-12
+default_abs_thresh = 1e-12
+default_rel_thresh = 1e-6
+mp.mp.dps = 40
+
+#-----------------------------------------------------------------------------#
+# ---- HELPERS
+#-----------------------------------------------------------------------------#
+def approx(expected, rel = rel_thresh, abs_ = abs_thresh):
+    return pytest.approx(expected, rel = rel, abs = abs_)
+
+def no_warnings():
+    """Fail the test on any warning raised inside the block."""
+    ctx = warnings.catch_warnings()
+    ctx.__enter__()
+    warnings.simplefilter("error")
+    return ctx
+
+def gauss(x):
+    return math.exp(-x * x)
+
+#-----------------------------------------------------------------------------#
+# ---- QUAD(func, a, b, args = None, full_output = 0, epsabs = 1.49e-8, epsrel = 1.49e-8, limit = 50, points = None, weight = None, wvar = None, wopts = None, maxp1 = 50, limlst = 50, complex_func = False)
+#-----------------------------------------------------------------------------#
+class Testquad:
+    def test_01(self):
+        # Smooth integrands on finite ranges, against closed forms
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert rl.quad(lambda x: x**2, 0, 4)[0] == approx(64 / 3)
+            assert rl.quad(math.exp, 0, 1)[0] == approx(math.e - 1)
+            assert rl.quad(math.sin, 0, math.pi)[0] == approx(2.0)
+            assert rl.quad(lambda x: x**30, 0, 1)[0] == approx(1 / 31)
+            assert rl.quad(lambda x: 1 / (1 + x * x), -1, 1)[0] == approx(math.pi / 2)
+
+    def test_02(self):
+        # Both rules of the pair are exact up to degree 19, so one panel settles it;
+        # the Kronrod rule alone stays exact to degree 31
+        y, err, info = rl.quad(lambda x: 3 * x**19 - x**7 + 2, -1, 2, full_output=1)
+        assert y == approx(3 * (2**20 - 1) / 20 - (2**8 - 1) / 8 + 6)
+        assert info["neval"] == 21 and info["last"] == 1
+        y, err = rl.quad(lambda x: 3 * x**31 - x**7 + 2, -1, 2)
+        assert y == approx(3 * (2**32 - 1) / 32 - (2**8 - 1) / 8 + 6)
+
+    def test_03(self):
+        # End-point singularities, accelerated by the epsilon algorithm
+        assert rl.quad(lambda x: 1 / math.sqrt(x), 0, 1)[0] == approx(2.0)
+        assert rl.quad(math.log, 0, 1)[0] == approx(-1.0)
+        assert rl.quad(lambda x: x**-0.9, 0, 1)[0] == approx(10.0, rel=rel_thresh)
+        assert rl.quad(lambda x: math.log(x) / math.sqrt(x), 0, 1)[0] == approx(-4.0)
+
+    def test_04(self):
+        # Infinite ranges, each direction
+        assert rl.quad(lambda x: math.exp(-x), 0, math.inf)[0] == approx(1.0)
+        assert rl.quad(math.exp, -math.inf, 0)[0] == approx(1.0)
+        assert rl.quad(gauss, -math.inf, math.inf)[0] == approx(math.sqrt(math.pi))
+        assert rl.quad(lambda x: 1 / (1 + x * x), 0, math.inf)[0] == approx(math.pi / 2)
+        assert rl.quad(lambda x: 1 / (1 + x * x), -math.inf, math.inf)[0] == approx(math.pi)
+
+    def test_05(self):
+        # Reversed and empty ranges
+        assert rl.quad(math.exp, 1, 0)[0] == approx(1 - math.e)
+        assert rl.quad(lambda x: math.exp(-x), math.inf, 0)[0] == approx(-1.0)
+        y, err, info = rl.quad(math.exp, 1, 1, full_output=1)
+        assert (y, err, info["neval"], info["last"]) == (0.0, 0.0, 0, 0)
+        assert rl.quad(lambda x: 1.0, math.inf, math.inf) == (0.0, 0.0)
+
+    def test_06(self):
+        # Every form of args: a tuple is splatted, anything else is one argument
+        assert rl.quad(lambda x, a: a * x, 0, 1, args=(3,))[0] == approx(1.5)
+        assert rl.quad(lambda x, a: a * x, 0, 1, args=3)[0] == approx(1.5)
+        assert rl.quad(lambda x, a: x * len(a), 0, 1, args=[1, 2])[0] == approx(1.0)
+        assert rl.quad(lambda x, a, b: a * x + b, 0, 1, args=(2, 1))[0] == approx(2.0)
+
+    def test_07(self):
+        # Break points split the range where the integrand has kinks
+        y, err, info = rl.quad(lambda x: abs(x - 0.3), 0, 1, points=[0.3], full_output=1)
+        assert y == approx(0.29)
+        assert info["last"] == 2
+        assert list(info["pts"]) == [0.0, 0.3, 1.0]
+        assert set(info) == {"neval", "last", "iord", "alist", "blist", "rlist", "elist", "pts", "level", "ndin"}
+        # Unsorted, duplicated, at an end or outside: all tolerated
+        f = lambda x: abs(x - 0.3) + abs(x - 0.7)
+        assert rl.quad(f, 0, 1, points=[0.7, 0.3, 0.3, 0.0, 2.0])[0] == approx(0.58)
+        assert rl.quad(lambda x: abs(x - 0.3), 1, 0, points=0.3)[0] == approx(-0.29)
+
+    def test_08(self):
+        # Break points cannot reach infinity, and must be fewer than limit
+        with pytest.raises(ValueError, match="infinite"):
+            rl.quad(gauss, -math.inf, math.inf, points=[0.5])
+        with pytest.raises(ValueError, match="must be less than limit"):
+            rl.quad(lambda x: x, 0, 1, points=list(np.linspace(0.01, 0.99, 60)))
+        assert rl.quad(lambda x: x, 0, 1, points=list(np.linspace(0.01, 0.99, 60)), limit=100)[0] == approx(0.5)
+
+    def test_09(self):
+        # full_output: the infodict, padded to limit, with the subintervals in creation order
+        y, err, info = rl.quad(lambda x: 1 / math.sqrt(x), 0, 1, full_output=1, limit=20)
+        assert set(info) == {"neval", "last", "iord", "alist", "blist", "rlist", "elist"}
+        last = info["last"]
+        assert len(info["alist"]) == 20 and len(info["iord"]) == 20
+        assert info["neval"] == 21 * (2 * last - 1)
+        assert sorted(info["iord"][:last]) == list(range(last))
+        errors = [info["elist"][i] for i in info["iord"][:last]]
+        assert errors == sorted(errors, reverse=True)
+
+    def test_10(self):
+        # Same sequence of subintervals and evaluations as SciPy's quad on the plain paths
+        cases = [
+            (lambda x: x**2, 0, 4, {}),
+            (lambda x: 1 / math.sqrt(x), 0, 1, {}),
+            (math.log, 0, 1, {}),
+            (lambda x: math.exp(-x), 0, math.inf, {}),
+            (gauss, -math.inf, math.inf, {}),
+            (lambda x: abs(x - 0.3), 0, 1, {"points": [0.3]}),
+        ]
+        for f, a, b, kw in cases:
+            mine = rl.quad(f, a, b, full_output=1, **kw)
+            ref = sp.quad(f, a, b, full_output=1, **kw)
+            assert mine[0] == approx(ref[0])
+            assert (mine[2]["neval"], mine[2]["last"]) == (ref[2]["neval"], ref[2]["last"])
+
+    def test_11(self):
+        # 'cos' and 'sin' weights on finite ranges, against closed forms
+        w = 10.0
+        exact = math.cos(2 * w) / w**2 + 2 * math.sin(2 * w) / w - 1 / w**2   # ∫_0^2 x cos(wx)
+        assert rl.quad(lambda x: x, 0, 2, weight="cos", wvar=w)[0] == approx(exact)
+        exact = (1 - math.cos(3)) / 3                                           # ∫_0^1 sin(3x)
+        assert rl.quad(lambda x: 1.0, 0, 1, weight="sin", wvar=3)[0] == approx(exact)
+        # cos is even and sin odd in ω
+        assert rl.quad(lambda x: x, 0, 2, weight="cos", wvar=-w)[0] == approx(rl.quad(lambda x: x, 0, 2, weight="cos", wvar=w)[0])
+        assert rl.quad(lambda x: 1.0, 0, 1, weight="sin", wvar=-3)[0] == approx(-exact)
+        # ω = 0
+        assert rl.quad(lambda x: x, 0, 2, weight="cos", wvar=0)[0] == approx(2.0)
+        assert rl.quad(lambda x: x, 0, 2, weight="sin", wvar=0)[0] == 0.0
+
+    def test_12(self):
+        # High frequencies, against mpmath
+        f = lambda x: 1 / (1 + x * x)
+        exact = mp.quad(lambda x: mp.sin(500 * x) / (1 + x * x), mp.linspace(0, 20, 2001))
+        y, err = rl.quad(f, 0, 20, weight="sin", wvar=500, epsabs=1e-13, epsrel=1e-13)
+        assert y == approx(float(exact))
+        exact = mp.quad(lambda x: mp.exp(x) * mp.cos(50 * x), [0, 3])
+        assert rl.quad(math.exp, 0, 3, weight="cos", wvar=50)[0] == approx(float(exact))
+
+    def test_13(self):
+        # The oscillatory infodict, and reusing its moments through wopts
+        y, err, info = rl.quad(lambda x: x, 0, 2, weight="cos", wvar=10, full_output=1)
+        assert {"nnlog", "momcom", "chebmo"} <= set(info)
+        assert np.shape(info["chebmo"]) == (25, 50)
+        assert info["momcom"] >= 1
+        again = rl.quad(lambda x: x, 0, 2, weight="cos", wvar=10, wopts=(info["momcom"], info["chebmo"]))
+        assert again[0] == y
+        with pytest.raises(ValueError, match="maxp1"):
+            rl.quad(lambda x: x, 0, 2, weight="cos", wvar=10, maxp1=0)
+
+    def test_14(self):
+        # Fourier integrals over an infinite range: ∫_0^∞ e^{-x} cos(2x) = 1/5, ∫_0^∞ e^{-x} sin(2x) = 2/5
+        assert rl.quad(lambda x: math.exp(-x), 0, math.inf, weight="cos", wvar=2)[0] == approx(0.2)
+        assert rl.quad(lambda x: math.exp(-x), 0, math.inf, weight="sin", wvar=2)[0] == approx(0.4)
+        assert rl.quad(lambda x: math.exp(-x), 0, math.inf, weight="sin", wvar=-2)[0] == approx(-0.4)
+        # (-∞, 0]: ∫ e^x sin(2x) = -2/5
+        assert rl.quad(math.exp, -math.inf, 0, weight="sin", wvar=2)[0] == approx(-0.4)
+        # Slowly decaying: ∫_0^∞ cos(x)/√x = √(π/2)
+        f = lambda x: 1 / math.sqrt(x) if x > 0 else 0.0
+        assert rl.quad(f, 0, math.inf, weight="cos", wvar=1, epsabs=1e-12)[0] == approx(math.sqrt(math.pi / 2))
+        # ω = 0 reduces to a plain infinite integral, or to zero
+        assert rl.quad(lambda x: math.exp(-x), 0, math.inf, weight="cos", wvar=0)[0] == approx(1.0)
+        assert rl.quad(lambda x: math.exp(-x), 0, math.inf, weight="sin", wvar=0) == (0.0, 0.0)
+
+    def test_15(self):
+        # The Fourier infodict, and running out of cycles
+        y, err, info = rl.quad(lambda x: math.exp(-x), 0, math.inf, weight="sin", wvar=2, full_output=1)
+        assert set(info) == {"neval", "lst", "rslst", "erlst", "ierlst"}
+        assert sum(info["rslst"][:info["lst"]]) == approx(y)
+        out = rl.quad(lambda x: 1 / (1 + x), 0, math.inf, weight="cos", wvar=1, limlst=3, full_output=1)
+        assert len(out) == 5
+        assert "maximum number of cycles" in out[3]
+        assert set(out[4]) == {1, 2, 3, 4, 5}
+        with pytest.warns(rl.IntegrationWarning, match="cycles"):
+            rl.quad(lambda x: 1 / (1 + x), 0, math.inf, weight="cos", wvar=1, limlst=3)
+
+    def test_16(self):
+        # Invalid Fourier setups
+        with pytest.raises(ValueError, match="-inf to inf"):
+            rl.quad(gauss, -math.inf, math.inf, weight="cos", wvar=1)
+        with pytest.raises(ValueError, match="epsabs > 0"):
+            rl.quad(lambda x: math.exp(-x), 0, math.inf, weight="cos", wvar=2, epsabs=0)
+        with pytest.raises(ValueError, match="limlst"):
+            rl.quad(lambda x: math.exp(-x), 0, math.inf, weight="sin", wvar=2, limlst=2)
+        with pytest.raises(TypeError, match="wvar"):
+            rl.quad(lambda x: 1.0, 0, 1, weight="cos")
+
+    def test_17(self):
+        # Algebraic-logarithmic weights, against closed forms and mpmath
+        assert rl.quad(lambda x: 1.0, 0, 1, weight="alg", wvar=(-0.5, -0.5))[0] == approx(math.pi)
+        assert rl.quad(lambda x: 1.0, 0, 1, weight="alg-loga", wvar=(0.5, 0.0))[0] == approx(-4 / 9)
+        assert rl.quad(lambda x: 1.0, 0, 1, weight="alg-logb", wvar=(0.0, 0.5))[0] == approx(-4 / 9)
+        assert rl.quad(lambda x: 1.0, 0, 1, weight="alg-log", wvar=(0.0, 0.0))[0] == approx(2 - math.pi**2 / 6)
+        exact = mp.quad(lambda x: mp.cos(x) * (x + 1)**0.3 * (2 - x)**-0.7, [-1, 2])
+        assert rl.quad(math.cos, -1, 2, weight="alg", wvar=(0.3, -0.7))[0] == approx(float(exact))
+        exact = mp.quad(lambda x: x * x * x**-0.5 * (3 - x)**1.5 * mp.log(x) * mp.log(3 - x), [0, 3])
+        assert rl.quad(lambda x: x * x, 0, 3, weight="alg-log", wvar=(-0.5, 1.5))[0] == approx(float(exact))
+        # Reversed limits flip the sign of the integral over [min, max]
+        assert rl.quad(lambda x: 1.0, 1, 0, weight="alg", wvar=(1, 0))[0] == approx(-0.5)
+
+    def test_18(self):
+        # Invalid algebraic setups
+        with pytest.raises(ValueError, match="greater than -1"):
+            rl.quad(lambda x: 1.0, 0, 1, weight="alg", wvar=(-1.5, 0))
+        with pytest.raises(ValueError, match="greater than -1"):
+            rl.quad(lambda x: 1.0, 0, 1, weight="alg", wvar=(-1, 0))
+        with pytest.raises(ValueError, match="infinite"):
+            rl.quad(lambda x: 1.0, 0, math.inf, weight="alg", wvar=(0, 0))
+        with pytest.raises(TypeError, match="pair"):
+            rl.quad(lambda x: 1.0, 0, 1, weight="alg", wvar=0.5)
+
+    def test_19(self):
+        # Cauchy principal values: ⨍_{-1}^{2} dx/x = log 2
+        assert rl.quad(lambda x: 1.0, -1, 2, weight="cauchy", wvar=0.0)[0] == approx(math.log(2))
+        assert rl.quad(lambda x: 1.0, 2, -1, weight="cauchy", wvar=0.0)[0] == approx(-math.log(2))
+        exact = mp.quad(lambda x: (mp.exp(x) - mp.exp(0.3)) / (x - 0.3), [-1, 0.3, 2]) + mp.exp(0.3) * mp.log(1.7 / 1.3)
+        assert rl.quad(math.exp, -1, 2, weight="cauchy", wvar=0.3)[0] == approx(float(exact))
+        # A pole outside the range is an ordinary integral
+        exact = mp.quad(lambda x: mp.exp(x) / (x - 3), [-1, 2])
+        assert rl.quad(math.exp, -1, 2, weight="cauchy", wvar=3.0)[0] == approx(float(exact))
+        # A pole at the centre of a subinterval is never cut at
+        assert rl.quad(lambda x: x * x, -1, 1, weight="cauchy", wvar=0.0)[0] == approx(0.0)
+        with pytest.raises(ValueError, match="integration limit"):
+            rl.quad(lambda x: 1.0, -1, 2, weight="cauchy", wvar=2.0)
+        with pytest.raises(ValueError, match="infinite"):
+            rl.quad(lambda x: 1.0, -1, math.inf, weight="cauchy", wvar=0.0)
+
+    def test_20(self):
+        # Unknown weights, and points ignored with a warning when a weight is given
+        with pytest.raises(ValueError, match="Unknown weight 'foo'"):
+            rl.quad(lambda x: 1.0, 0, 1, weight="foo", wvar=1)
+        with pytest.warns(rl.IntegrationWarning, match="points is ignored"):
+            y, _ = rl.quad(lambda x: x, 0, 1, points=[0.5], weight="cos", wvar=1)
+        assert y == approx(math.cos(1) + math.sin(1) - 1)
+
+    def test_21(self):
+        # Complex integrands: each part on its own, with the error as a complex number
+        y, err = rl.quad(lambda x: complex(x, x * x), 0, 1, complex_func=True)
+        assert isinstance(y, complex) and isinstance(err, complex)
+        assert y.real == approx(0.5) and y.imag == approx(1 / 3)
+        y, err, parts = rl.quad(lambda x: complex(x, x * x), 0, 1, complex_func=True, full_output=1)
+        assert set(parts) == {"real", "imag"}
+        assert len(parts["real"]) == 1 and parts["real"][0]["neval"] == 21
+        with pytest.warns(rl.IntegrationWarning):
+            rl.quad(lambda x: complex(math.sin(1 / x) if x else 0.0, 1.0), 0, 1, complex_func=True, limit=3)
+
+    def test_22(self):
+        # Tolerance and limit validation
+        with pytest.raises(ValueError, match="limit must be at least 1"):
+            rl.quad(math.exp, 0, 1, limit=0)
+        with pytest.raises(ValueError, match="epsrel must exceed"):
+            rl.quad(math.exp, 0, 1, epsabs=0, epsrel=1e-30)
+        with pytest.raises(ValueError, match="epsrel must exceed"):
+            rl.quad(math.exp, 0, 1, epsabs=-1, epsrel=-1)
+        with pytest.raises(ValueError, match="NaN"):
+            rl.quad(math.exp, math.nan, 1)
+        assert rl.quad(math.exp, 0, 1, epsabs=0, epsrel=1e-13)[0] == approx(math.e - 1)
+
+    def test_23(self):
+        # A failed run warns, or with full_output returns a message instead
+        f = lambda x: math.sin(1 / x) if x else 0.0
+        with pytest.warns(rl.IntegrationWarning, match=r"maximum number of subdivisions \(5\)"):
+            rl.quad(f, 0, 1, limit=5)
+        out = rl.quad(f, 0, 1, limit=5, full_output=1)
+        assert len(out) == 4 and "maximum number of subdivisions (5)" in out[3]
+        with pytest.warns(rl.IntegrationWarning, match="probably divergent"):
+            rl.quad(lambda x: x**-1.2, 0, 1)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", rl.IntegrationWarning)
+            with pytest.raises(rl.IntegrationWarning):
+                rl.quad(f, 0, 1, limit=5)
+
+    def test_24(self):
+        # An integrand that returns NaN gives NaN and a warning
+        with pytest.warns(rl.IntegrationWarning):
+            y, err = rl.quad(lambda x: math.nan, 0, 1)
+        assert math.isnan(y)
+
+    def test_25(self):
+        # Callback errors are re-raised unchanged, and stop the run at once
+        calls = []
+        def f(x):
+            calls.append(x)
+            if len(calls) > 30:
+                raise ZeroDivisionError("boom")
+            return 1 / math.sqrt(x)
+        with pytest.raises(ZeroDivisionError, match="boom"):
+            rl.quad(f, 0, 1)
+        assert len(calls) == 31
+        with pytest.raises(TypeError):
+            rl.quad(lambda x: "a", 0, 1)
+        with pytest.raises(TypeError):
+            rl.quad(lambda x: np.array([x, x]), 0, 1)
+
+    def test_26(self):
+        # NumPy scalars, integers, and floats subclasses all count as numbers
+        assert rl.quad(lambda x: np.float64(x), 0, 1)[0] == approx(0.5)
+        assert rl.quad(lambda x: 1, 0, 1)[0] == approx(1.0)
+        assert rl.quad(lambda x: True, 0, 2)[0] == approx(2.0)
+
+    def test_27(self, monkeypatch):
+        # Without NumPy, the infodict holds lists
+        monkeypatch.setitem(sys.modules, "numpy", None)
+        y, err, info = rl.quad(lambda x: x, 0, 1, full_output=1)
+        assert y == approx(0.5)
+        assert isinstance(info["alist"], list) and isinstance(info["iord"], list)
+
+#-----------------------------------------------------------------------------#
+# ---- DBLQUAD / TPLQUAD / NQUAD
+#-----------------------------------------------------------------------------#
+class Testdblquad:
+    def test_01(self):
+        # Curved and constant limits, func(y, x)
+        assert rl.dblquad(lambda y, x: x * y, 0, 1, 0, lambda x: x)[0] == approx(1 / 8)
+        assert rl.dblquad(lambda y, x: x * y, 0, 1, 0, 2)[0] == approx(1.0)
+        assert rl.dblquad(lambda y, x: y - x, 0, 1, lambda x: x, 1)[0] == approx(1 / 6)
+        assert rl.dblquad(lambda y, x, a: a * x * y, 0, 1, 0, 1, args=(3,))[0] == approx(0.75)
+
+    def test_02(self):
+        # Infinite limits
+        f = lambda y, x: math.exp(-x * x - y * y)
+        assert rl.dblquad(f, -math.inf, math.inf, -math.inf, math.inf)[0] == approx(math.pi)
+
+    def test_03(self):
+        # Errors from any callback are re-raised; bad limits are refused
+        def g(x):
+            raise KeyError("lower")
+        with pytest.raises(KeyError, match="lower"):
+            rl.dblquad(lambda y, x: 1.0, 0, 1, g, 1)
+        with pytest.raises(TypeError, match="gfun"):
+            rl.dblquad(lambda y, x: 1.0, 0, 1, "a", 1)
+
+class Testtplquad:
+    def test_01(self):
+        # qfun and rfun take (x, y); func takes (z, y, x)
+        f = lambda z, y, x: x * y * z
+        expected = sp.tplquad(f, 0, 1, 0, 1, 0, lambda x, y: x + y)[0]
+        assert rl.tplquad(f, 0, 1, 0, 1, 0, lambda x, y: x + y)[0] == approx(expected)
+        assert rl.tplquad(lambda z, y, x: 1.0, 0, 1, 0, 2, 0, 3)[0] == approx(6.0)
+        assert rl.tplquad(lambda z, y, x: z, 0, 1, 0, 1, 0, lambda x, y: 2 * x)[0] == approx(2 / 3)
+
+class Testnquad:
+    def test_01(self):
+        # Constant ranges, x_0 innermost
+        assert rl.nquad(lambda x, y: x * y, [[0, 1], [0, 2]])[0] == approx(1.0)
+        assert rl.nquad(lambda x, y, z: x + y + z, [[0, 1]] * 3)[0] == approx(1.5)
+        assert rl.nquad(lambda x: x, [(0, 1)])[0] == approx(0.5)
+
+    def test_02(self):
+        # Callable ranges and options receive the outer variables, then args
+        seen = []
+        def r0(y, a):
+            seen.append((y, a))
+            return (0, y)
+        assert rl.nquad(lambda x, y, a: a * x * y, [r0, [0, 1]], args=(2,))[0] == approx(0.25)
+        assert seen and all(a == 2 for _, a in seen)
+        f = lambda x, y: abs(x - 0.3) * y
+        assert rl.nquad(f, [[0, 1], [0, 1]], opts=[{"points": [0.3]}, {}])[0] == approx(0.145)
+        assert rl.nquad(f, [[0, 1], [0, 1]], opts=[lambda y: {"points": [0.3]}, {}])[0] == approx(0.145)
+        assert rl.nquad(lambda x, y: x * y, [[0, 1], [0, 1]], opts={"epsabs": 1e-3})[0] == approx(0.25)
+
+    def test_03(self):
+        # full_output counts calls to func
+        y, err, info = rl.nquad(lambda x, y: x * y, [[0, 1], [0, 2]], full_output=True)
+        assert info == {"neval": 441}
+        assert rl.nquad(lambda x, y, z: x * y * z, [[0, 1]] * 3, full_output=True)[2] == {"neval": 9261}
+
+    def test_04(self):
+        # Invalid ranges and options
+        with pytest.raises(ValueError, match="one entry per range"):
+            rl.nquad(lambda x, y: x * y, [[0, 1], [0, 1]], opts=[{}])
+        with pytest.raises(TypeError, match="Unknown quad option 'foo'"):
+            rl.nquad(lambda x, y: x * y, [[0, 1], [0, 1]], opts={"foo": 1})
+        with pytest.raises(ValueError, match="at least one range"):
+            rl.nquad(lambda: 1.0, [])
+        with pytest.raises(TypeError):
+            rl.nquad(lambda x, y: x * y, [[0, 1]])
+
+    def test_05(self):
+        # A failed inner integration warns
+        f = lambda x, y: math.sin(1 / x) if x else 0.0
+        with pytest.warns(rl.IntegrationWarning):
+            rl.nquad(f, [[0, 1], [0, 1]], opts=[{"limit": 3}, {}])
+
+#-----------------------------------------------------------------------------#
+# ---- FIXED_QUAD(func, a, b, args = None, n = 5)
+#-----------------------------------------------------------------------------#
+class Testfixed_quad:
+    def test_01(self):
+        # Exact for polynomials of degree 2n - 1, and SciPy's value otherwise
+        for n in (1, 2, 5, 10, 30):
+            val, none = rl.fixed_quad(lambda x: x**(2 * n - 1) + 1, 0, 1, n=n)
+            assert none is None
+            assert val == approx(1 / (2 * n) + 1)
+        assert rl.fixed_quad(np.cos, 0, 1)[0] == approx(sp.fixed_quad(np.cos, 0, 1)[0])
+        assert rl.fixed_quad(np.cos, 0, 1, n=1)[0] == approx(math.cos(0.5))
+
+    def test_02(self):
+        # Leading axes are kept; complex values and scalar returns work
+        val, _ = rl.fixed_quad(lambda x: np.vstack([x, x**2]), 0, 1)
+        assert np.allclose(val, [0.5, 1 / 3], rtol=rel_thresh)
+        val, _ = rl.fixed_quad(lambda x: x + 1j * x, 0, 1)
+        assert isinstance(val, complex) and val == approx(0.5 + 0.5j)
+        assert rl.fixed_quad(lambda x: 2.0, 0, 3)[0] == approx(6.0)
+        assert rl.fixed_quad(lambda x, a: a * x, 0, 1, args=(4,))[0] == approx(2.0)
+
+    def test_03(self):
+        # Invalid orders, limits and shapes
+        with pytest.raises(ValueError, match="positive integer"):
+            rl.fixed_quad(np.cos, 0, 1, n=0)
+        with pytest.raises(ValueError, match="finite limits"):
+            rl.fixed_quad(np.cos, 0, math.inf)
+        with pytest.raises(ValueError, match="last axis"):
+            rl.fixed_quad(lambda x: x[:2], 0, 1)
+
+    def test_04(self, monkeypatch):
+        # Without NumPy the nodes arrive as a list
+        monkeypatch.setitem(sys.modules, "numpy", None)
+        val, _ = rl.fixed_quad(lambda x: [t * t for t in x], 0, 1, n=3)
+        assert val == approx(1 / 3)
+
+#-----------------------------------------------------------------------------#
+# ---- QUAD_VEC(f, a, b, epsabs = 1e-200, epsrel = 1e-8, norm = '2', cache_size = 1e8, limit = 10000, workers = 1, points = None, quadrature = None, full_output = False, *, args = None)
+#-----------------------------------------------------------------------------#
+class Testquad_vec:
+    def test_01(self):
+        # Every component at once, in the shape f returns
+        res, err = rl.quad_vec(lambda x: np.array([x, x**2, x**3]), 0, 1)
+        assert np.allclose(res, [1 / 2, 1 / 3, 1 / 4], rtol=rel_thresh)
+        res, err = rl.quad_vec(lambda x: np.array([[x, 1], [x**2, 2]]), 0, 1)
+        assert res.shape == (2, 2) and np.allclose(res, [[0.5, 1], [1 / 3, 2]], rtol=rel_thresh)
+        res, err = rl.quad_vec(lambda x: x**2, 0, 1)
+        assert isinstance(res, float) and res == approx(1 / 3)
+        res, err = rl.quad_vec(lambda x: [x, x**2], 0, 1)
+        assert np.allclose(res, [0.5, 1 / 3], rtol=rel_thresh)
+
+    def test_02(self):
+        # Infinite ranges, reversed ranges, complex values
+        assert rl.quad_vec(lambda x: math.exp(-x * x), -math.inf, math.inf)[0] == approx(math.sqrt(math.pi))
+        assert rl.quad_vec(lambda x: math.exp(-x), 0, math.inf)[0] == approx(1.0)
+        assert rl.quad_vec(lambda x: math.exp(x), -math.inf, 0)[0] == approx(1.0)
+        assert rl.quad_vec(lambda x: x, 1, 0)[0] == approx(-0.5)
+        res, _ = rl.quad_vec(lambda x: x + 1j * x, 0, 1)
+        assert isinstance(res, complex) and res == approx(0.5 + 0.5j)
+
+    def test_03(self):
+        # args (keyword only), norms, rules, break points
+        res, _ = rl.quad_vec(lambda x, n: x**n, 0, 1, args=(np.arange(4),))
+        assert np.allclose(res, [1, 1 / 2, 1 / 3, 1 / 4], rtol=rel_thresh)
+        assert rl.quad_vec(lambda x, a: a * x, 0, 1, args=3)[0] == approx(1.5)
+        res, _ = rl.quad_vec(lambda x: np.array([x, 100 * x]), 0, 1, norm="max")
+        assert np.allclose(res, [0.5, 50], rtol=rel_thresh)
+        for rule in ("gk15", "gk21"):
+            assert rl.quad_vec(np.sin, 0, 1, quadrature=rule)[0] == approx(1 - math.cos(1))
+        # The trapezoid rule on each final subinterval [a, b] (16 panels of
+        # h = (b - a)/16) is off by exactly h²/12·(f'(b) - f'(a)) plus O(h⁴),
+        # so the expected value is the exact integral plus those terms
+        res, err, info = rl.quad_vec(np.sin, 0, 1, quadrature="trapezoid", full_output=True)
+        a, b = info.intervals[:, 0], info.intervals[:, 1]
+        h = (b - a) / 16
+        expected = (1 - math.cos(1)) + math.fsum(h**2 / 12 * (np.cos(b) - np.cos(a)))
+        assert res == approx(expected)
+        # ...and the error estimate covers the true error
+        assert abs(res - (1 - math.cos(1))) <= err
+
+    def test_04(self):
+        # The result object
+        res, err, info = rl.quad_vec(lambda x: np.array([x, x**2]), 0, 1, full_output=True)
+        assert isinstance(info, rl.QuadVecResult)
+        assert info.success and info.status == 0 and info.neval == 63
+        assert info.intervals.shape == (2, 2) and info.integrals.shape == (2, 2) and info.errors.shape == (2,)
+        assert np.allclose(info.integrals.sum(axis=0), res)
+        assert info.keys() == ["errors", "integrals", "intervals", "message", "neval", "status", "success"]
+        assert info["neval"] == 63 and "status" in info and "foo" not in info
+        with pytest.raises(KeyError):
+            info["foo"]
+        assert "neval: 63" in repr(info)
+
+    def test_05(self):
+        # Status codes: limit reached, roundoff, non-finite values
+        assert rl.quad_vec(lambda x: abs(x - 0.33), 0, 1, limit=3, full_output=True)[2].status == 1
+        assert rl.quad_vec(np.sin, 0, 1, epsrel=0, epsabs=0, full_output=True)[2].status == 2
+        res, err, info = rl.quad_vec(lambda x: math.nan, 0, 1, full_output=True)
+        assert info.status == 3 and not info.success and math.isnan(res)
+
+    def test_06(self):
+        # Parallel workers: threads, or any map-like callable (args are bound for it)
+        assert rl.quad_vec(lambda x: x, 0, 1, workers=2)[0] == approx(0.5)
+        assert rl.quad_vec(lambda x, a: a * x, 0, 1, workers=map, args=(3,))[0] == approx(1.5)
+        bound = rl._BoundIntegrand(math.pow, (2,))
+        assert bound(3.0) == 9.0
+        assert pickle.loads(pickle.dumps(bound))(4.0) == 16.0
+
+    def test_07(self):
+        # Invalid input
+        with pytest.raises(ValueError, match="Unknown norm"):
+            rl.quad_vec(lambda x: x, 0, 1, norm="1")
+        with pytest.raises(ValueError, match="Unknown quadrature"):
+            rl.quad_vec(lambda x: x, 0, 1, quadrature="gk7")
+        with pytest.raises(ValueError, match="finite limits"):
+            rl.quad_vec(lambda x: x, 0, math.inf, quadrature="trapezoid")
+        with pytest.raises(ValueError, match="one shape"):
+            rl.quad_vec(lambda x: np.ones(1 if x < 0.5 else 2), 0, 1)
+        with pytest.raises(ValueError, match="workers"):
+            rl.quad_vec(lambda x: x, 0, 1, workers=0)
+        with pytest.raises(ZeroDivisionError):
+            rl.quad_vec(lambda x: 1 / 0, 0, 1)
+
+    def test_08(self, monkeypatch):
+        # Without NumPy: nested lists in, nested lists out
+        monkeypatch.setitem(sys.modules, "numpy", None)
+        res, err = rl.quad_vec(lambda x: [[x, 1.0], [x * x, 2.0]], 0, 1)
+        assert isinstance(res, list)
+        assert np.allclose(res, [[0.5, 1.0], [1 / 3, 2.0]], rtol=rel_thresh)
+
+#-----------------------------------------------------------------------------#
+# ---- INTEGRATIONWARNING
+#-----------------------------------------------------------------------------#
+class TestIntegrationWarning:
+    def test_01(self):
+        assert issubclass(rl.IntegrationWarning, UserWarning)
+        assert rl.IntegrationWarning.__module__ == "rustylab.integrate"
