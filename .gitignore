@@ -1,5 +1,8 @@
 /target
 
+# Claude
+**/.claude/settings.local.json
+
 # Quarto
 **/.quarto/
 **/*.quarto_ipynb
