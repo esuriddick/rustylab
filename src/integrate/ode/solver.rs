@@ -220,7 +220,7 @@ fn times(py: Python<'_>, t: &Bound<'_, PyAny>) -> PMFResult<(Vec<f64>, bool)> {
 /// `(n, m)` for `m` times. Each time's values go straight into its row of an
 /// `(m, n)` buffer, which is then transposed; large requests run both passes
 /// on the crate pool.
-fn evaluate<'py, S, F>(py: Python<'py>, ts: &[f64], single: bool, n: usize, pick: F) -> PyResult<Bound<'py, PyAny>>
+pub(crate) fn evaluate<'py, S, F>(py: Python<'py>, ts: &[f64], single: bool, n: usize, pick: F) -> PyResult<Bound<'py, PyAny>>
 where
     S: Scalar,
     F: Fn(f64, &mut [S]) + Sync,

@@ -183,6 +183,15 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
         ),
     ),
     Fragment(
+        slug="integrate/bvp",
+        item_level="###",
+        items=(
+            Item("rustylab.integrate.solve_bvp", "src/integrate/bvp/python.rs"),
+            Item("rustylab.integrate.BvpResult", "src/integrate/bvp/python.rs", signature="()"),
+            Item("rustylab.integrate.BvpSolution", "src/integrate/bvp/python.rs", signature="()"),
+        ),
+    ),
+    Fragment(
         slug="misc",
         items=(
             Item("rustylab.misc.fsum", "src/misc/fsum.rs",
@@ -250,6 +259,7 @@ PAGES: tuple[Page, ...] = (
             Section("## Integrating Functions, Given Function Object", ("integrate/functions",)),
             Section("## Integrating Functions, Given Fixed Samples", ("integrate/samples",)),
             Section("## Solving Initial Value Problems", ("integrate/ode",)),
+            Section("## Solving Boundary Value Problems", ("integrate/bvp",)),
         ),
         index_title="integrate",
     ),

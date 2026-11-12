@@ -105,6 +105,12 @@ pub const ODE_VEC_CHUNK: usize = 1 << 10;
 /// polynomial evaluation of a few dozen flops.
 pub const ODE_DENSE_PAR_MIN_ELEMS: usize = 1 << 15;
 
+/// Work (intervals × `n² · (n + k)`, the flops of one interval's blocks) from which `solve_bvp`
+/// forms the blocks of its collocation Jacobian on the crate pool. Each interval's blocks are
+/// two small matrix products, independent of every other interval's, so the result is the
+/// same either way.
+pub const BVP_PAR_MIN_WORK: usize = 1 << 16;
+
 // Both digit widths have to divide both key widths, or a key would never be pinned exactly.
 const _: () = assert!(64 % ORDER_DIGIT_BITS == 0 && 128 % ORDER_DIGIT_BITS == 0);
 const _: () = assert!(64 % ORDER_DIGIT_BITS_WIDE == 0 && 128 % ORDER_DIGIT_BITS_WIDE == 0);

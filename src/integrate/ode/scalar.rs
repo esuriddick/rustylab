@@ -10,7 +10,7 @@ use crate::utils::{in_pool, Complex64};
 //-----------------------------------------------------------------------------#
 // ---- REAL AND COMPLEX STATES
 //-----------------------------------------------------------------------------#
-// Every solver but LSODA runs on real or complex states alike, as SciPy's do.
+// Every solver but LSODA runs on real or complex states alike.
 // The solvers are written once over `Scalar`, which `f64` and `Complex64`
 // implement; only the size of a value (`abs`, the modulus) and the way it
 // crosses into Python differ.

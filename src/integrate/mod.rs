@@ -20,6 +20,9 @@ pub mod sampled;
 // SOLVING INITIAL VALUE PROBLEMS
 pub mod ode;
 
+// SOLVING BOUNDARY VALUE PROBLEMS
+pub mod bvp;
+
 // SHARED INFRASTRUCTURE
 pub mod adaptive;
 pub mod arrays;
@@ -65,5 +68,10 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ode::solver::OdeSolver>()?;
     m.add_class::<ode::solver::DenseOutput>()?;
     m.add_class::<ode::solver::OdeSolution>()?;
+
+    // SOLVING BOUNDARY VALUE PROBLEMS
+    m.add_function(wrap_pyfunction!(bvp::python::solve_bvp_py, m)?)?;
+    m.add_class::<bvp::python::BvpResult>()?;
+    m.add_class::<bvp::python::BvpSolution>()?;
     Ok(())
 }
