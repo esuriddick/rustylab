@@ -25,3 +25,16 @@ rayon = "1.12.0"
 opt-level     = 3     # Optimization level (0-3, "s", "z"); 3 = max speed. Default: 3
 lto           = "fat" # Link-time optimization across the whole crate graph. Default: false (thin-local LTO only)
 codegen-units = 1     # Split crate into N units; fewer = better optimization, less parallelism. Default: 16
+
+# Fast-iteration profile for prototyping: `maturin develop --profile proto`
+[profile.proto]
+inherits      = "release"
+lto           = false   # Skip cross-crate LTO, the main cost of the release build
+codegen-units = 256     # Compile in parallel across all available cores
+incremental   = true    # Reuse previous compilation work on rebuilds
+strip         = true    # Same effect as --strip
+
+# Keep dependencies (polars, pyo3, rayon) fully optimized; they are built once and cached
+[profile.proto.package."*"]
+opt-level     = 3
+codegen-units = 16

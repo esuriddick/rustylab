@@ -58,6 +58,8 @@ Order of operations when bumping:
 
 RustyLab is a hybrid package: a compiled core plus the Python expression layer under `python/rustylab/`. `maturin develop --release --strip` compiles the core into the working tree at `python/rustylab/rustylab.abi3.so` and installs the package as editable, so `python/rustylab/` always holds both halves of the build being released.
 
+> **Always build with `--release --strip` here, never `--profile proto`.** The faster prototyping profile described in [CONTRIBUTING.md § Faster builds while prototyping](CONTRIBUTING.md#faster-builds-while-prototyping) writes to the same `rustylab.abi3.so`. If your last build was a prototype one, the rebuild in step 2 below is what replaces it, so do not skip it. Published wheels are unaffected either way: CI builds them with `--release`.
+
 Only the Development environment has `maturin`. The Testing and Benchmarking environments get a plain copy of that directory, so they must be refreshed by hand after every rebuild — which is what the `diff -r` check below verifies.
 
 1. If the Testing environment does not exist yet, create it as described in [CONTRIBUTING.md § Getting set up](CONTRIBUTING.md#getting-set-up):
