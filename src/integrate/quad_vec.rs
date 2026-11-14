@@ -365,9 +365,9 @@ const MESSAGES: [&str; 4] = [
 /// * `norm` — How a component-wise error becomes one number: `'2'`, the
 ///            Euclidean norm, or `'max'`, the largest component (default:
 ///            `'2'`).
-/// * `cache_size` — Accepted for compatibility and ignored: no evaluation is
-///                  ever repeated, since no rule shares nodes between a
-///                  subinterval and its halves (default: `1e8`).
+/// * `cache_size` — Has no effect: no evaluation is ever repeated, since no
+///                  rule shares nodes between a subinterval and its halves
+///                  (default: `1e8`).
 /// * `limit` — Maximum number of subintervals; a soft bound, checked between
 ///             rounds (default: `10000`).
 /// * `workers` — Parallel evaluation: `1` for none, an integer `n > 1` (or

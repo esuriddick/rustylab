@@ -248,9 +248,8 @@ fn run<S: Scalar + WrapCoefs>(py: Python<'_>, inp: Inputs<'_>) -> PMFResult<BvpR
 ///
 /// Values of `fun` or `bc` that are not finite - at the initial guess, at
 /// the points where the residual is checked, or on a refined mesh - raise a
-/// `ValueError`: the residual there can be neither judged nor refined away.
-/// SciPy instead leaves such an interval unrefined and may report success
-/// with a NaN in `rms_residuals`.
+/// `ValueError`: the residual there can be neither judged nor refined away,
+/// so a solve never reports success with a NaN in `rms_residuals`.
 ///
 /// The optional singular term `S·y/(x - a)` covers problems such as those in
 /// spherical coordinates. A smooth solution then needs `S·y(a) = 0`; it is
@@ -465,7 +464,7 @@ pub fn solve_bvp_py<'py>(
 //-----------------------------------------------------------------------------#
 // ---- THE CONTINUOUS SOLUTION
 //-----------------------------------------------------------------------------#
-// A piecewise polynomial in the layout of SciPy's `PPoly`: `c[d, i, :]` is the
+// A piecewise polynomial in power-basis form: `c[d, i, :]` is the
 // coefficient of `(x - x_i)^(order - 1 - d)` on interval `i`, highest power
 // first. A point belongs to the interval that starts at or before it, the last
 // interval taking `b` itself; points outside `[a, b]` are extrapolated from the
@@ -536,8 +535,8 @@ fn eval_at<S: Scalar>(x: &[f64], c: &[S], order: usize, n: usize, nu: usize, ext
 /// ## Description
 /// Calling it evaluates the solution, or a derivative of it, at a point or an
 /// array of points. On each mesh interval `[x_i, x_{i+1}]` the value is
-/// `sum_d c[d, i] * (x - x_i)**(order - 1 - d)`, the layout of SciPy's
-/// `PPoly`. Points outside the mesh are extrapolated from the end intervals,
+/// `sum_d c[d, i] * (x - x_i)**(order - 1 - d)`, highest power first.
+/// Points outside the mesh are extrapolated from the end intervals,
 /// unless `extrapolate` is `False`, when they give NaN.
 ///
 /// ## Methods

@@ -821,13 +821,12 @@ fn newton<S: Scalar, Y: BvpSystem<S> + ?Sized>(
 //
 // An interval over `tol` is split in two, or in three when it is at or over
 // `100·tol`. When Newton stops short of its tolerance, its last iterate is
-// judged the same way, as SciPy does. New nodes take their values from the
-// cubic.
+// judged the same way. New nodes take their values from the cubic.
 //
 // A residual that is not finite - at the points where the cubic is checked,
 // or on a refined mesh - ends the solve with an error. Such an interval can
 // be neither judged nor safely refined: splitting it puts nodes where `fun`
-// fails, and leaving it, as SciPy does, reports success with a NaN in
+// fails, and leaving it unrefined could report success with a NaN in
 // `rms_residuals`.
 
 // RUST
@@ -835,7 +834,7 @@ fn newton<S: Scalar, Y: BvpSystem<S> + ?Sized>(
 /// Residuals at or above this multiple of `tol` split an interval in three.
 const SPLIT3: f64 = 100.0;
 /// The iteration from which boundary residuals still above `bc_tol`, on a
-/// mesh that needs no more nodes, end the solve, as in SciPy.
+/// mesh that needs no more nodes, end the solve.
 const BC_MAX_ITER: usize = 10;
 
 /// The cubic on an interval of width `h` at `s ∈ [0, 1]`, from the end values
@@ -963,7 +962,7 @@ pub struct Outcome<S> {
 }
 
 /// `v` as Python's `{:.2e}` writes it (`1.64e-04`, `0.00e+00`), so the
-/// verbose report reads as SciPy's does.
+/// verbose report follows Python's own number formatting.
 fn sci(v: f64) -> String {
     if v.is_nan() {
         return "nan".into();
@@ -1012,8 +1011,8 @@ pub fn solve<S: Scalar, Y: BvpSystem<S> + ?Sized>(
         let m: usize = x.len();
         let add: Vec<usize> = match outcome {
             Newton::Singular => break 2,
-            // Solved, or stopped short (always at a finite iterate): as SciPy
-            // does, the residual control decides the mesh from the last iterate
+            // Solved, or stopped short (always at a finite iterate): either
+            // way, the residual control decides the mesh from the last iterate
             Newton::Converged | Newton::Failed => {
                 let r: Vec<f64> = rms_residuals(sys, su, &x, &y, &p, &res)?;
                 if r.iter().any(|v: &f64| !v.is_finite()) {
@@ -1029,8 +1028,8 @@ pub fn solve<S: Scalar, Y: BvpSystem<S> + ?Sized>(
                 }).collect();
                 let done: bool = add.iter().all(|&a: &usize| a == 0);
                 if opts.verbose >= 2 {
-                    // As SciPy: the nodes the mesh had, and in brackets the
-                    // nodes that would have gone over `max_nodes`
+                    // The nodes the mesh had, and in brackets the nodes that
+                    // would have gone over `max_nodes`
                     let added: usize = add.iter().sum();
                     let shown: String = if m + added > opts.max_nodes { format!("({added})") } else { added.to_string() };
                     sys.say(&row([niter.to_string(), sci(worst), sci(res.bc_max()), m.to_string(), shown]))?;

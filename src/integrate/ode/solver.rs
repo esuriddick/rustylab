@@ -1161,8 +1161,8 @@ native_solver!(RadauSolver, "Radau", Kind::Radau,
 /// problems.
 ///
 /// ## Description
-/// The numerical differentiation formulas of Shampine and Reichelt (the
-/// method of MATLAB's `ode15s`), kept as backward differences on a
+/// The numerical differentiation formulas of Shampine and Reichelt (1997),
+/// kept as backward differences on a
 /// quasi-constant step: a change of step re-samples the differences on the
 /// new grid. Each step solves for the correction to a predicted value by
 /// simplified Newton; the order is raised or lowered after `order + 1` steps
