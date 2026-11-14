@@ -6,12 +6,14 @@
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use std::sync::Arc;
+use crate::constants::{ODE_FACTOR_PAR_MIN_NNZ, ODE_SOLVE_PAR_MIN_NNZ};
 use crate::pyerr::PMFResult;
 use crate::integrate::ode::common::{initial_step, min_step, Core, Jac, Tol, MAX_FACTOR, MIN_FACTOR, TOO_SMALL};
 use crate::integrate::ode::dense::{Interp, Poly};
-use crate::integrate::ode::scalar::{rms, rms_many, Lu, Mat, Scalar};
+use crate::integrate::ode::scalar::{rms, rms_many, Scalar};
+use crate::integrate::ode::sparse::{Factor, JacMat};
 use crate::integrate::ode::system::System;
-use crate::utils::Complex64;
+use crate::utils::{in_pool, Complex64};
 
 //-----------------------------------------------------------------------------#
 // ---- RADAU IIA OF ORDER 5
@@ -77,13 +79,14 @@ fn mix<S: Scalar>(m: &[[f64; 3]; 3], x: &[Vec<S>; 3]) -> [Vec<S>; 3] {
 /// The factorizations of the complex block: one for a real problem, whose
 /// second block is the conjugate of the first, two for a complex one.
 enum ComplexLu {
-    Real(Lu<Complex64>),
-    Complex(Lu<Complex64>, Lu<Complex64>),
+    Real(Factor<Complex64>),
+    Complex(Factor<Complex64>, Factor<Complex64>),
 }
 
 impl ComplexLu {
-    /// The block `[[α, -β], [β, α]]/h - J` solved for `(r2, r3)`.
-    fn solve<S: Scalar>(&self, r2: &[S], r3: &[S]) -> (Vec<S>, Vec<S>) {
+    /// The block `[[α, -β], [β, α]]/h - J` solved for `(r2, r3)`; with `par`,
+    /// a complex problem's two solves run side by side (already in the pool).
+    fn solve<S: Scalar>(&self, r2: &[S], r3: &[S], par: bool) -> (Vec<S>, Vec<S>) {
         let i: Complex64 = Complex64::new(0.0, 1.0);
         match self {
             ComplexLu::Real(lu) => {
@@ -94,8 +97,12 @@ impl ComplexLu {
             ComplexLu::Complex(plus, minus) => {
                 let mut up: Vec<Complex64> = r2.iter().zip(r3).map(|(a, b): (&S, &S)| a.to_c() + i * b.to_c()).collect();
                 let mut um: Vec<Complex64> = r2.iter().zip(r3).map(|(a, b): (&S, &S)| a.to_c() - i * b.to_c()).collect();
-                plus.solve(&mut up);
-                minus.solve(&mut um);
+                if par {
+                    rayon::join(|| plus.solve(&mut up), || minus.solve(&mut um));
+                } else {
+                    plus.solve(&mut up);
+                    minus.solve(&mut um);
+                }
                 let half: Complex64 = Complex64::new(0.5, 0.0);
                 let w2: Vec<S> = up.iter().zip(&um).map(|(p, m): (&Complex64, &Complex64)| S::from_c((*p + *m) * half)).collect();
                 // (u+ - u-)/(2i) = -i (u+ - u-)/2
@@ -122,10 +129,10 @@ pub struct Radau<S> {
     err_old: Option<f64>,
     newton_tol: f64,
     jac: Jac<S>,
-    j: Mat<S>,
+    j: JacMat<S>,
     current_jac: bool,
     /// The factorizations, and the step size they were made for.
-    lu: Option<(f64, Lu<S>, ComplexLu)>,
+    lu: Option<(f64, Factor<S>, ComplexLu)>,
     nlu: usize,
     /// The last step's collocation polynomial.
     sol: Option<Arc<Poly<S>>>,
@@ -147,23 +154,34 @@ impl<S: Scalar> Radau<S> {
         };
         let rtol: f64 = tol.rtol_min();
         let newton_tol: f64 = (10.0 * f64::EPSILON / rtol).max(0.03f64.min(rtol.sqrt()));
-        let j: Mat<S> = jac.eval(sys, t0, &y0, Some(&f0), &tol.atol)?;
+        let j: JacMat<S> = jac.eval(sys, t0, &y0, Some(&f0), &tol.atol)?;
         Ok(Self {
             t: t0, y: y0, f: f0, t_bound, direction, tol, max_step, h_abs, h_abs_old: None, err_old: None,
             newton_tol, jac, j, current_jac: true, lu: None, nlu: 0, sol: None, started: false,
         })
     }
 
+    /// Factors the real and complex iteration matrices for step `h`. They are
+    /// independent: a large Jacobian has them made side by side on the crate
+    /// pool, each exactly as it would be alone.
     fn factor(&mut self, h: f64) {
-        let real: Lu<S> = Lu::new(self.j.shifted(S::re(GAMMA / h), 1.0));
-        let plus: Lu<Complex64> = Lu::new(self.j.shifted(Complex64::new(ALPHA / h, BETA / h), 1.0));
-        let cplx: ComplexLu = if S::COMPLEX {
-            let minus: Lu<Complex64> = Lu::new(self.j.shifted(Complex64::new(ALPHA / h, -BETA / h), 1.0));
+        let j: &JacMat<S> = &self.j;
+        let real = || -> Factor<S> { Factor::new(j.shifted(S::re(GAMMA / h), 1.0)) };
+        let plus = || -> Factor<Complex64> { Factor::new(j.shifted(Complex64::new(ALPHA / h, BETA / h), 1.0)) };
+        let minus = || -> Factor<Complex64> { Factor::new(j.shifted(Complex64::new(ALPHA / h, -BETA / h), 1.0)) };
+        let par: bool = j.stored() >= ODE_FACTOR_PAR_MIN_NNZ;
+        let (real, cplx): (Factor<S>, ComplexLu) = if S::COMPLEX {
+            let (r, (p, m)) = if par {
+                in_pool(|| rayon::join(real, || rayon::join(plus, minus)))
+            } else {
+                (real(), (plus(), minus()))
+            };
             self.nlu += 3;
-            ComplexLu::Complex(plus, minus)
+            (r, ComplexLu::Complex(p, m))
         } else {
+            let (r, p) = if par { in_pool(|| rayon::join(real, plus)) } else { (real(), plus()) };
             self.nlu += 2;
-            ComplexLu::Real(plus)
+            (r, ComplexLu::Real(p))
         };
         self.lu = Some((h, real, cplx));
     }
@@ -180,6 +198,7 @@ impl<S: Scalar> Radau<S> {
         let mut norm_old: Option<f64> = None;
         let mut rate: Option<f64> = None;
         let scale3: Vec<f64> = scale.to_vec();
+        let par: bool = self.j.stored() >= ODE_SOLVE_PAR_MIN_NNZ;
         for k in 0..NEWTON_MAXITER {
             let mut f: [Vec<S>; 3] = [vec![], vec![], vec![]];
             for i in 0..3 {
@@ -194,8 +213,14 @@ impl<S: Scalar> Radau<S> {
             let r2: Vec<S> = (0..n).map(|j: usize| tf[1][j] - (w[1][j].scale(ALPHA) - w[2][j].scale(BETA)).scale(1.0 / h)).collect();
             let r3: Vec<S> = (0..n).map(|j: usize| tf[2][j] - (w[1][j].scale(BETA) + w[2][j].scale(ALPHA)).scale(1.0 / h)).collect();
             let mut dw0: Vec<S> = r1;
-            real.solve(&mut dw0);
-            let (dw1, dw2): (Vec<S>, Vec<S>) = cplx.solve(&r2, &r3);
+            // The real and complex solves are independent; each is the same
+            // run side by side as one after the other
+            let (dw1, dw2): (Vec<S>, Vec<S>) = if par {
+                in_pool(|| rayon::join(|| real.solve(&mut dw0), || cplx.solve(&r2, &r3, true)).1)
+            } else {
+                real.solve(&mut dw0);
+                cplx.solve(&r2, &r3, false)
+            };
             let dw: [Vec<S>; 3] = [dw0, dw1, dw2];
             let dz: [Vec<S>; 3] = mix(&T, &dw);
             let norm: f64 = rms_many(&dz, &scale3);

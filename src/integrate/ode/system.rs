@@ -10,6 +10,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use crate::integrate::arrays::{read, write, Data, NdArray};
 use crate::integrate::ode::scalar::{Mat, Scalar};
+use crate::integrate::ode::sparse::{Csc, JacMat};
 
 //-----------------------------------------------------------------------------#
 // ---- THE PROBLEM, AS THE SOLVERS SEE IT
@@ -29,8 +30,9 @@ pub trait System<S: Scalar> {
     fn rhs(&mut self, t: f64, y: &[S]) -> PMFResult<Vec<S>>;
     /// `f(t, y_j)` for each state `y_j`; one call when `f` is vectorized.
     fn rhs_cols(&mut self, t: f64, ys: &[Vec<S>]) -> PMFResult<Vec<Vec<S>>>;
-    /// The Jacobian the caller gave as a function, at `(t, y)`.
-    fn jac(&mut self, t: f64, y: &[S]) -> PMFResult<Mat<S>>;
+    /// The Jacobian the caller gave as a function, at `(t, y)`: sparse when
+    /// it returned a sparse matrix.
+    fn jac(&mut self, t: f64, y: &[S]) -> PMFResult<JacMat<S>>;
     /// Count a Jacobian formed by finite differences.
     fn count_jac(&mut self);
 }
@@ -151,13 +153,13 @@ impl<'py, S: Scalar> System<S> for PySystem<'_, 'py> {
         columns(read(self.py, &out, "The value `fun` returns")?, n, k)
     }
 
-    fn jac(&mut self, t: f64, y: &[S]) -> PMFResult<Mat<S>> {
+    fn jac(&mut self, t: f64, y: &[S]) -> PMFResult<JacMat<S>> {
         let jac: Bound<'py, PyAny> = self.jac.clone().expect("a Jacobian function");
         let n: usize = self.p.n;
         let arg: Bound<'py, PyAny> = write(self.py, y, &[n])?;
         self.p.njev += 1;
         let out: Bound<'py, PyAny> = self.call(&jac, t, arg)?;
-        matrix(self.py, &out, n, "The value `jac` returns")
+        jac_matrix(self.py, &out, n, "The value `jac` returns")
     }
 
     fn count_jac(&mut self) {
@@ -177,6 +179,62 @@ pub fn matrix<S: Scalar>(py: Python<'_>, obj: &Bound<'_, PyAny>, n: usize, what:
         )));
     }
     Ok(Mat { n, data: take(arr.data, what)? })
+}
+
+/// Whether `obj` is a sparse matrix or array: anything with `tocoo`.
+pub fn is_sparse(obj: &Bound<'_, PyAny>) -> PMFResult<bool> {
+    Ok(obj.hasattr("tocoo")?)
+}
+
+/// An `n×n` Jacobian from an array-like, kept dense, or from a sparse matrix,
+/// kept sparse: its coordinates are read through `tocoo`, and repeated
+/// entries are summed. Stored zeros stay in the pattern.
+pub fn jac_matrix<S: Scalar>(py: Python<'_>, obj: &Bound<'_, PyAny>, n: usize, what: &str) -> PMFResult<JacMat<S>> {
+    if !is_sparse(obj)? {
+        return Ok(JacMat::Dense(matrix(py, obj, n, what)?));
+    }
+    let (rows, cols, coo): (Vec<usize>, Vec<usize>, Bound<'_, PyAny>) = coordinates(py, obj, n, what)?;
+    let vals: Vec<S> = coo_values(py, &coo, rows.len(), what)?;
+    Ok(JacMat::Sparse(Csc::from_triplets(n, &rows, &cols, &vals)))
+}
+
+/// The stored values of a COO matrix, one per coordinate: a matrix with
+/// fewer would leave entries out silently.
+pub fn coo_values<S: Scalar>(py: Python<'_>, coo: &Bound<'_, PyAny>, count: usize, what: &str) -> PMFResult<Vec<S>> {
+    let vals: Vec<S> = take(read(py, &coo.getattr("data")?, what)?.data, what)?;
+    if vals.len() != count {
+        return Err(PMFError::value(format!("{what} must have as many values as coordinates.")));
+    }
+    Ok(vals)
+}
+
+/// The stored coordinates of a sparse `n×n` matrix, and its COO form. Each
+/// index must be a whole number in `[0, n)`: a negative or NaN one would
+/// otherwise turn into row or column 0.
+pub fn coordinates<'py>(
+    py: Python<'py>, obj: &Bound<'py, PyAny>, n: usize, what: &str,
+) -> PMFResult<(Vec<usize>, Vec<usize>, Bound<'py, PyAny>)> {
+    let shape: Vec<usize> = obj.getattr("shape")?.extract()?;
+    if shape != [n, n] {
+        return Err(PMFError::value(format!(
+            "{what} must have shape ({n}, {n}); it has shape {}.", shape_text(&shape)
+        )));
+    }
+    let coo: Bound<'py, PyAny> = obj.call_method0("tocoo")?;
+    let outside = || PMFError::value(format!("{what} has coordinates outside its shape ({n}, {n})."));
+    let index = |name: &str| -> PMFResult<Vec<usize>> {
+        let v: Vec<f64> = take(read(py, &coo.getattr(name)?, what)?.data, what)?;
+        // A NaN is in no range, so it is refused too
+        if v.iter().any(|&x: &f64| !(0.0..n as f64).contains(&x) || x.fract() != 0.0) {
+            return Err(outside());
+        }
+        Ok(v.into_iter().map(|x: f64| x as usize).collect())
+    };
+    let (rows, cols): (Vec<usize>, Vec<usize>) = (index("row")?, index("col")?);
+    if rows.len() != cols.len() {
+        return Err(PMFError::value(format!("{what} must have as many rows as columns among its coordinates.")));
+    }
+    Ok((rows, cols, coo))
 }
 
 //-----------------------------------------------------------------------------#
@@ -220,12 +278,15 @@ pub struct Groups {
     pub rows: Vec<Vec<usize>>,
     /// The groups of columns, each touching disjoint rows.
     pub groups: Vec<Vec<usize>>,
+    /// Whether the estimate is kept sparse (it is under a sparsity
+    /// pattern); dense and banded estimates are dense matrices.
+    pub sparse: bool,
 }
 
 impl Groups {
     /// Every column on its own.
     pub fn dense(n: usize) -> Self {
-        Self { rows: vec![(0..n).collect(); n], groups: (0..n).map(|j: usize| vec![j]).collect() }
+        Self { rows: vec![(0..n).collect(); n], groups: (0..n).map(|j: usize| vec![j]).collect(), sparse: false }
     }
 
     /// A band of `lower` sub- and `upper` super-diagonals: columns
@@ -234,7 +295,7 @@ impl Groups {
         let width: usize = (lower + upper + 1).min(n.max(1));
         let rows: Vec<Vec<usize>> = (0..n).map(|j: usize| (j.saturating_sub(upper)..(j + lower + 1).min(n)).collect()).collect();
         let groups: Vec<Vec<usize>> = (0..width).map(|g: usize| (g..n).step_by(width).collect()).filter(|g: &Vec<usize>| !g.is_empty()).collect();
-        Self { rows, groups }
+        Self { rows, groups, sparse: false }
     }
 
     /// From a pattern (`pattern[i·n + j]`: whether `J[i, j]` may be nonzero),
@@ -242,6 +303,11 @@ impl Groups {
     /// rows it touches.
     pub fn from_pattern(n: usize, pattern: &[bool]) -> Self {
         let rows: Vec<Vec<usize>> = (0..n).map(|j: usize| (0..n).filter(|&i: &usize| pattern[i * n + j]).collect()).collect();
+        Self::from_rows(n, rows)
+    }
+
+    /// From each column's rows (ascending), grouped as `from_pattern` does.
+    pub fn from_rows(n: usize, rows: Vec<Vec<usize>>) -> Self {
         let words: usize = n.div_ceil(64).max(1);
         let mut taken: Vec<Vec<u64>> = vec![];
         let mut groups: Vec<Vec<usize>> = vec![];
@@ -264,7 +330,7 @@ impl Groups {
                 }
             }
         }
-        Self { rows, groups }
+        Self { rows, groups, sparse: true }
     }
 }
 
@@ -301,10 +367,11 @@ fn column_diff<S: Scalar>(rows: &[usize], f: &[S], fnew: &[S]) -> (f64, f64) {
 /// The forward-difference Jacobian of `f` at `(t, y)`, `f` being `f(t, y)`.
 /// `floor` bounds each increment's scale from below (the solvers pass
 /// `atol`); `factor` carries the per-column factors between calls and is
-/// filled with `FACTOR_START` if empty.
+/// filled with `FACTOR_START` if empty. The estimate is sparse, on
+/// `groups.rows`, when `groups.sparse`.
 pub fn num_jac<S: Scalar>(
     sys: &mut dyn System<S>, t: f64, y: &[S], f: &[S], floor: &[f64], factor: &mut Vec<f64>, groups: &Groups,
-) -> PMFResult<Mat<S>> {
+) -> PMFResult<JacMat<S>> {
     let n: usize = y.len();
     if factor.len() != n {
         *factor = vec![FACTOR_START; n];
@@ -321,13 +388,14 @@ pub fn num_jac<S: Scalar>(
     let mut h: Vec<f64> = (0..n).map(|j: usize| step(j, factor[j])).collect();
     let fnew: Vec<Vec<S>> = perturbed(sys, t, y, &h, &groups.groups)?;
 
-    let mut jac: Mat<S> = Mat::zeros(n);
+    // Each column's values on its rows, `groups.rows[j]`
+    let mut est: Vec<Vec<S>> = groups.rows.iter().map(|r: &Vec<usize>| vec![S::ZERO; r.len()]).collect();
     let mut retry: Vec<usize> = vec![];
     let mut diffs: Vec<(f64, f64)> = vec![(0.0, 0.0); n];
     for (g, cols) in groups.groups.iter().enumerate() {
         for &j in cols {
-            for &i in &groups.rows[j] {
-                jac.set(i, j, (fnew[g][i] - f[i]).scale(1.0 / h[j]));
+            for (v, &i) in est[j].iter_mut().zip(&groups.rows[j]) {
+                *v = (fnew[g][i] - f[i]).scale(1.0 / h[j]);
             }
             diffs[j] = column_diff(&groups.rows[j], f, &fnew[g]);
             if diffs[j].0 < DIFF_REJECT * diffs[j].1 {
@@ -352,8 +420,8 @@ pub fn num_jac<S: Scalar>(
             for &j in cols {
                 let d: (f64, f64) = column_diff(&groups.rows[j], f, &fnew2[g]);
                 if d.0 >= diffs[j].0 {
-                    for &i in &groups.rows[j] {
-                        jac.set(i, j, (fnew2[g][i] - f[i]).scale(1.0 / h2[j]));
+                    for (v, &i) in est[j].iter_mut().zip(&groups.rows[j]) {
+                        *v = (fnew2[g][i] - f[i]).scale(1.0 / h2[j]);
                     }
                     factor[j] = (10.0 * factor[j]).min(FACTOR_MAX);
                     diffs[j] = d;
@@ -372,5 +440,14 @@ pub fn num_jac<S: Scalar>(
             factor[j] = (0.1 * factor[j]).max(FACTOR_MIN);
         }
     }
-    Ok(jac)
+    if groups.sparse {
+        return Ok(JacMat::Sparse(Csc::from_columns(n, &groups.rows, est)));
+    }
+    let mut jac: Mat<S> = Mat::zeros(n);
+    for (j, (rows, vals)) in groups.rows.iter().zip(est).enumerate() {
+        for (&i, v) in rows.iter().zip(vals) {
+            jac.set(i, j, v);
+        }
+    }
+    Ok(JacMat::Dense(jac))
 }

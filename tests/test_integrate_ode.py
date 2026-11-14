@@ -390,6 +390,111 @@ class Testsolve_ivp:
         assert isinstance(res.y, list) and isinstance(res.t, list)
         assert within(res.y[0][1], math.exp(-1), 1e-8, 1e-10, 100)
 
+    @pytest.mark.parametrize("method", ("Radau", "BDF"))
+    def test_31(self, method):
+        # A sparse Jacobian stays sparse, in any format, and gives the dense
+        # one's solution: the heat equation on 60 points
+        n = 60
+        A = sparse.diags([np.ones(n - 1), -2 * np.ones(n), np.ones(n - 1)], [-1, 0, 1], format="csr") * (n + 1) ** 2
+        f = lambda t, y: A @ y + math.sin(t)
+        y0 = np.sin(np.pi * np.linspace(0, 1, n + 2)[1:-1])
+        kw = dict(method=method, rtol=rel_thresh, atol=abs_thresh)
+        dense = rl.solve_ivp(f, (0, 0.1), y0, jac=A.toarray(), **kw)
+        ref = sp.solve_ivp(f, (0, 0.1), y0, jac=A, **kw)
+        for jac in (A, A.tocsc(), sparse.coo_array(A), lambda t, y: A, lambda t, y: A.tocsc()):
+            res = rl.solve_ivp(f, (0, 0.1), y0, jac=jac, **kw)
+            assert res.success and res.nlu == dense.nlu
+            assert np.allclose(res.y[:, -1], dense.y[:, -1], rtol=rel_thresh, atol=abs_thresh)
+            assert within(res.y[:, -1], ref.y[:, -1], rel_thresh, abs_thresh, 100)
+
+    @pytest.mark.parametrize("method", ("Radau", "BDF"))
+    def test_32(self, method):
+        # Stiff oscillators y'' = -w²y: with h·w large the iteration matrix's
+        # diagonal is small next to its off-diagonal, so the sparse LU must
+        # pivot off the diagonal
+        w, k = 1e4, 6
+        J = sparse.block_diag([sparse.csr_array([[0.0, w], [-w, 0.0]])] * k, format="csr")
+        y0 = np.tile([0.0, 1.0], k)
+        t = 1e-3
+        res = rl.solve_ivp(lambda t, y: J @ y, (0, t), y0, method=method, jac=J, rtol=rel_thresh, atol=abs_thresh)
+        dense = rl.solve_ivp(lambda t, y: J @ y, (0, t), y0, method=method, jac=J.toarray(), rtol=rel_thresh, atol=abs_thresh)
+        assert res.success and res.nlu == dense.nlu
+        assert within(res.y[:, -1], np.tile([math.sin(w * t), math.cos(w * t)], k), rel_thresh, abs_thresh, 1000)
+        assert np.allclose(res.y[:, -1], dense.y[:, -1], rtol=rel_thresh, atol=abs_thresh)
+
+    @pytest.mark.parametrize("method", ("Radau", "BDF"))
+    def test_33(self, method):
+        # Complex states with a sparse Jacobian; and a pattern with no
+        # diagonal, which the iteration matrices add
+        n = 30
+        B = sparse.diags([np.ones(n - 1), -np.ones(n - 1)], [-1, 1], format="csr") * 5.0
+        Jc = (B - 50j * sparse.eye(n)).tocsr()
+        g = lambda t, y: B @ y - 50j * y
+        y0 = np.exp(1j * np.arange(n))
+        kw = dict(method=method, rtol=1e-8, atol=1e-10)
+        a = rl.solve_ivp(g, (0, 1), y0, jac=Jc, **kw)
+        b = rl.solve_ivp(g, (0, 1), y0, jac=Jc.toarray(), **kw)
+        assert a.success and np.allclose(a.y[:, -1], b.y[:, -1], rtol=rel_thresh, atol=abs_thresh)
+        a = rl.solve_ivp(lambda t, y: B @ y, (0, 1), np.ones(n), jac=B, **kw)
+        b = rl.solve_ivp(lambda t, y: B @ y, (0, 1), np.ones(n), jac=B.toarray(), **kw)
+        assert a.success and np.allclose(a.y[:, -1], b.y[:, -1], rtol=rel_thresh, atol=abs_thresh)
+
+    @pytest.mark.parametrize("method", ("Radau", "BDF"))
+    def test_34(self, method):
+        # A sparse jac_sparsity is read by its stored nonzeros: an explicit
+        # zero is no entry. On a 2D grid, the sparse estimate agrees with SciPy
+        f8 = lambda t, y: -np.arange(1, 9) * y
+        P = sparse.csr_matrix(np.eye(8)) + sparse.csr_matrix(([0.0], ([0], [7])), shape=(8, 8))
+        a = rl.solve_ivp(f8, (0, 1), np.ones(8), method=method, jac_sparsity=P)
+        b = rl.solve_ivp(f8, (0, 1), np.ones(8), method=method, jac_sparsity=np.eye(8))
+        assert a.nfev == b.nfev and np.array_equal(a.y, b.y)
+        m = 12
+        T = sparse.diags([np.ones(m - 1), -2 * np.ones(m), np.ones(m - 1)], [-1, 0, 1])
+        L = (sparse.kron(sparse.eye(m), T) + sparse.kron(T, sparse.eye(m))).tocsr() * (m + 1) ** 2
+        f = lambda t, y: L @ y - y ** 3
+        y0 = np.random.default_rng(0).random(m * m)
+        res = rl.solve_ivp(f, (0, 0.5), y0, method=method, jac_sparsity=L, rtol=rel_thresh, atol=abs_thresh)
+        ref = sp.solve_ivp(f, (0, 0.5), y0, method=method, jac_sparsity=L, rtol=rel_thresh, atol=abs_thresh)
+        full = rl.solve_ivp(f, (0, 0.5), y0, method=method, rtol=rel_thresh, atol=abs_thresh)
+        assert res.success and res.nfev < full.nfev
+        assert within(res.y[:, -1], ref.y[:, -1], rel_thresh, abs_thresh, 100)
+
+    @pytest.mark.parametrize("method", ("Radau", "BDF"))
+    def test_35(self, method):
+        # A sparse jac or jac_sparsity of the wrong shape is refused
+        f8 = lambda t, y: -np.arange(1, 9) * y
+        for key in ("jac", "jac_sparsity"):
+            with pytest.raises(ValueError, match=r"shape \(8, 8\)"):
+                rl.solve_ivp(f8, (0, 1), np.ones(8), method=method, **{key: sparse.eye(3, format="csr")})
+        with pytest.raises(ValueError, match=r"shape \(8, 8\)"):
+            rl.solve_ivp(f8, (0, 1), np.ones(8), method=method, jac=lambda t, y: sparse.eye(5, format="csr"))
+
+    @pytest.mark.parametrize("method", ("Radau", "BDF"))
+    def test_36(self, method):
+        # A sparse-like `jac` with a negative coordinate, or fewer values than
+        # coordinates, is refused rather than misread
+        class Coo:
+            def __init__(self, row, col, data):
+                self.shape = (2, 2)
+                self.row, self.col, self.data = np.array(row), np.array(col), np.array(data)
+
+            def tocoo(self):
+                return self
+
+        f = lambda t, y: -y
+        with pytest.raises(ValueError, match="outside its shape"):
+            rl.solve_ivp(f, (0, 1), np.ones(2), method=method, jac=Coo([0, -1], [0, 1], [-1.0, -1.0]))
+        with pytest.raises(ValueError, match="as many values as coordinates"):
+            rl.solve_ivp(f, (0, 1), np.ones(2), method=method, jac=Coo([0, 1], [0, 1], [-1.0]))
+        with pytest.raises(ValueError, match="as many values as coordinates"):
+            rl.solve_ivp(f, (0, 1), np.ones(2), method=method, jac_sparsity=Coo([0, 1], [0, 1], [1.0]))
+        # A sparse Jacobian that is mostly full is factored as the dense one is
+        J = -np.eye(6) - 0.1 * np.ones((6, 6))
+        g = lambda t, y: J @ y
+        a = rl.solve_ivp(g, (0, 1), np.ones(6), method=method, jac=sparse.csr_array(J))
+        b = rl.solve_ivp(g, (0, 1), np.ones(6), method=method, jac=J)
+        assert a.nlu == b.nlu and np.array_equal(a.y, b.y)
+
 #-----------------------------------------------------------------------------#
 # ---- ODERESULT
 #-----------------------------------------------------------------------------#

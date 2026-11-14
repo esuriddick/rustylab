@@ -5,7 +5,8 @@ use std::sync::Arc;
 use crate::pyerr::PMFResult;
 use crate::integrate::ode::common::{initial_step, min_step, Core, Jac, Tol, MAX_FACTOR, MIN_FACTOR, TOO_SMALL};
 use crate::integrate::ode::dense::{Backward, Interp};
-use crate::integrate::ode::scalar::{rms, Lu, Mat, Scalar};
+use crate::integrate::ode::scalar::{rms, Scalar};
+use crate::integrate::ode::sparse::{Factor, JacMat};
 use crate::integrate::ode::system::System;
 
 //-----------------------------------------------------------------------------#
@@ -101,9 +102,9 @@ pub struct Bdf<S> {
     h_abs: f64,
     newton_tol: f64,
     jac: Jac<S>,
-    j: Mat<S>,
+    j: JacMat<S>,
     /// `I - c·J` factored, with its `c`.
-    lu: Option<(f64, Lu<S>)>,
+    lu: Option<(f64, Factor<S>)>,
     nlu: usize,
     d: Vec<Vec<S>>,
     order: usize,
@@ -127,7 +128,7 @@ impl<S: Scalar> Bdf<S> {
         };
         let rtol: f64 = tol.rtol_min();
         let newton_tol: f64 = (10.0 * f64::EPSILON / rtol).max(0.03f64.min(rtol.sqrt()));
-        let j: Mat<S> = jac.eval(sys, t0, &y0, Some(&f0), &tol.atol)?;
+        let j: JacMat<S> = jac.eval(sys, t0, &y0, Some(&f0), &tol.atol)?;
         let mut d: Vec<Vec<S>> = vec![vec![S::ZERO; n]; MAX_ORDER + 3];
         d[0] = y0.clone();
         d[1] = f0.iter().map(|v: &S| v.scale(h_abs * direction)).collect();
@@ -239,7 +240,7 @@ impl<S: Scalar> Core<S> for Bdf<S> {
             let c: f64 = h / a;
             let (converged, n_iter, y_new, d) = loop {
                 if self.lu.as_ref().is_none_or(|(lc, _)| *lc != c) {
-                    self.lu = Some((c, Lu::new(self.j.shifted(S::ONE, c))));
+                    self.lu = Some((c, Factor::new(self.j.shifted(S::ONE, c))));
                     self.nlu += 1;
                 }
                 let out = self.newton(sys, t_new, &y_predict, c, &psi, &scale)?;

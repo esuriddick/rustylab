@@ -92,6 +92,16 @@ pub const ODE_LU_PAR_MIN_N: usize = 192;
 /// update itself until the order is well above `ODE_LU_PAR_MIN_N`.
 pub const ODE_LU_PAR_MIN_ROWS: usize = 16;
 
+/// Stored Jacobian entries (`n²` when dense) from which Radau factors its real and complex
+/// iteration matrices side by side on the crate pool. Each factorization is independent and
+/// made exactly as it would be alone; below this, one costs less than the fork-join.
+pub const ODE_FACTOR_PAR_MIN_NNZ: usize = 1 << 12;
+
+/// Stored Jacobian entries from which Radau's Newton iterations solve with the real and the
+/// complex factorizations side by side on the crate pool. A solve costs about as much as its
+/// factors hold, far less than a factorization, so the bar is higher.
+pub const ODE_SOLVE_PAR_MIN_NNZ: usize = 1 << 15;
+
 /// Components from which the explicit Runge-Kutta methods form their combinations of stages
 /// on the crate pool; each component is computed exactly as in the serial loop.
 pub const ODE_VEC_PAR_MIN_N: usize = 1 << 15;

@@ -1116,11 +1116,14 @@ native_solver!(DOP853, "DOP853", Kind::Rk(Method::Dop853),
 ///            (default: `1e-6`).
 /// * `jac` — The Jacobian `d fun / d y`: a function `jac(t, y)` returning an
 ///           `(n, n)` array or sparse matrix, a constant array or sparse
-///           matrix, or `None` for finite differences (default: `None`).
+///           matrix, or `None` for finite differences (default: `None`). A
+///           sparse Jacobian stays sparse, and the iteration matrices are
+///           factored by a sparse LU.
 /// * `jac_sparsity` — Which entries of the Jacobian may be nonzero, an
-///                    `(n, n)` array or sparse matrix; finite differences then
-///                    perturb columns that share no row together (default:
-///                    `None`).
+///                    `(n, n)` array or sparse matrix (whose stored nonzeros
+///                    are the pattern); finite differences then perturb
+///                    columns that share no row together, and the estimate is
+///                    sparse (default: `None`).
 /// * `vectorized` — Whether `fun` takes states of shape `(n, k)`, which makes
 ///                  each finite-difference Jacobian one call (default:
 ///                  `False`).
@@ -1144,6 +1147,7 @@ native_solver!(DOP853, "DOP853", Kind::Rk(Method::Dop853),
 ///
 /// ## References
 /// * [Solving Ordinary Differential Equations II, Sec. IV.8](https://doi.org/10.1007/978-3-642-05221-7)
+/// * [Sparse partial pivoting in time proportional to arithmetic operations](https://doi.org/10.1137/0909058)
 #[pyclass(extends = OdeSolver, name = "Radau", module = "rustylab.integrate")]
 pub struct RadauSolver;
 native_solver!(RadauSolver, "Radau", Kind::Radau,
@@ -1179,11 +1183,14 @@ native_solver!(RadauSolver, "Radau", Kind::Radau,
 ///            (default: `1e-6`).
 /// * `jac` — The Jacobian `d fun / d y`: a function `jac(t, y)` returning an
 ///           `(n, n)` array or sparse matrix, a constant array or sparse
-///           matrix, or `None` for finite differences (default: `None`).
+///           matrix, or `None` for finite differences (default: `None`). A
+///           sparse Jacobian stays sparse, and the iteration matrices are
+///           factored by a sparse LU.
 /// * `jac_sparsity` — Which entries of the Jacobian may be nonzero, an
-///                    `(n, n)` array or sparse matrix; finite differences then
-///                    perturb columns that share no row together (default:
-///                    `None`).
+///                    `(n, n)` array or sparse matrix (whose stored nonzeros
+///                    are the pattern); finite differences then perturb
+///                    columns that share no row together, and the estimate is
+///                    sparse (default: `None`).
 /// * `vectorized` — Whether `fun` takes states of shape `(n, k)`, which makes
 ///                  each finite-difference Jacobian one call (default:
 ///                  `False`).
@@ -1211,6 +1218,7 @@ native_solver!(RadauSolver, "Radau", Kind::Radau,
 /// ## References
 /// * [The MATLAB ODE Suite](https://doi.org/10.1137/S1064827594276424)
 /// * [Solving Ordinary Differential Equations II, Sec. III.5](https://doi.org/10.1007/978-3-642-05221-7)
+/// * [Sparse partial pivoting in time proportional to arithmetic operations](https://doi.org/10.1137/0909058)
 #[pyclass(extends = OdeSolver, name = "BDF", module = "rustylab.integrate")]
 pub struct BdfSolver;
 native_solver!(BdfSolver, "BDF", Kind::Bdf,
@@ -1246,8 +1254,8 @@ native_solver!(BdfSolver, "BDF", Kind::Bdf,
 /// * `atol` — Absolute tolerance, a number or an array of shape `(n,)`
 ///            (default: `1e-6`).
 /// * `jac` — The Jacobian `d fun / d y`: a function `jac(t, y)` returning an
-///           `(n, n)` array, or `None` for finite differences (default:
-///           `None`).
+///           `(n, n)` array (a sparse matrix is converted to a dense one),
+///           or `None` for finite differences (default: `None`).
 /// * `lband` — The Jacobian's lower bandwidth: entries `jac[i, j]` with
 ///             `i - j > lband` are zero, and finite differences use that
 ///             (default: `None`).

@@ -12,7 +12,8 @@ use std::sync::Arc;
 use crate::integrate::arrays::{read, NdArray};
 use crate::integrate::ode::dense::{Constant, Interp, Segment};
 use crate::integrate::ode::scalar::{rms, Mat, Scalar};
-use crate::integrate::ode::system::{matrix, num_jac, take, Groups, Problem, System};
+use crate::integrate::ode::sparse::{JacMat, OrderCache};
+use crate::integrate::ode::system::{coo_values, coordinates, is_sparse, jac_matrix, matrix, num_jac, take, Groups, Problem, System};
 
 //-----------------------------------------------------------------------------#
 // ---- WHAT EVERY SOLVER SHARES
@@ -156,26 +157,36 @@ pub fn warn_extraneous(py: Python<'_>, extra: Option<&Bound<'_, PyDict>>) -> PMF
 //-----------------------------------------------------------------------------#
 // ---- JACOBIANS OF THE IMPLICIT METHODS
 //-----------------------------------------------------------------------------#
-/// How an implicit method gets its Jacobian.
-pub enum Jac<S> {
-    /// By finite differences, with the increments' factors kept between calls.
+/// Where an implicit method's Jacobian comes from.
+enum Source<S> {
+    /// Finite differences, with the increments' factors kept between calls.
     Numeric { factor: Vec<f64>, groups: Groups },
-    /// From the function the caller gave (`Problem::jac`).
+    /// The function the caller gave (`Problem::jac`).
     Callable,
     /// Fixed, as the caller gave it.
-    Constant(Mat<S>),
+    Constant(JacMat<S>),
+}
+
+/// How an implicit method gets its Jacobian. A sparse one - given sparse,
+/// returned sparse by `jac`, or estimated under `jac_sparsity` - stays
+/// sparse, and carries the column ordering its factorizations use, kept
+/// while the pattern holds.
+pub struct Jac<S> {
+    source: Source<S>,
+    order: OrderCache,
 }
 
 impl<S: Scalar> Jac<S> {
     /// `jac` as given: `None`, a function, or a matrix (dense or sparse);
     /// `groups` says which columns finite differences may perturb together.
     pub fn parse(py: Python<'_>, jac: Option<&Bound<'_, PyAny>>, n: usize, groups: Groups) -> PMFResult<(Self, Option<Py<PyAny>>)> {
-        match jac {
-            None => Ok((Jac::Numeric { factor: vec![], groups }, None)),
-            Some(j) if j.is_none() => Ok((Jac::Numeric { factor: vec![], groups }, None)),
-            Some(j) if j.is_callable() => Ok((Jac::Callable, Some(j.clone().unbind()))),
-            Some(j) => Ok((Jac::Constant(matrix(py, j, n, "`jac`")?), None)),
-        }
+        let (source, fun): (Source<S>, Option<Py<PyAny>>) = match jac {
+            None => (Source::Numeric { factor: vec![], groups }, None),
+            Some(j) if j.is_none() => (Source::Numeric { factor: vec![], groups }, None),
+            Some(j) if j.is_callable() => (Source::Callable, Some(j.clone().unbind())),
+            Some(j) => (Source::Constant(jac_matrix(py, j, n, "`jac`")?), None),
+        };
+        Ok((Self { source, order: OrderCache::default() }, fun))
     }
 
     /// The Jacobian at `(t, y)`. Finite differences need `f(t, y)`: pass it
@@ -183,34 +194,52 @@ impl<S: Scalar> Jac<S> {
     /// increments' scale from below.
     pub fn eval(
         &mut self, sys: &mut dyn System<S>, t: f64, y: &[S], f: Option<&[S]>, floor: &[f64],
-    ) -> PMFResult<Mat<S>> {
-        match self {
-            Jac::Numeric { factor, groups } => {
+    ) -> PMFResult<JacMat<S>> {
+        let j: JacMat<S> = match &mut self.source {
+            Source::Numeric { factor, groups } => {
                 let f: Vec<S> = match f {
                     Some(f) => f.to_vec(),
                     None => sys.rhs(t, y)?,
                 };
                 sys.count_jac();
-                num_jac(sys, t, y, &f, floor, factor, groups)
+                num_jac(sys, t, y, &f, floor, factor, groups)?
             }
-            Jac::Callable => sys.jac(t, y),
-            Jac::Constant(m) => Ok(m.clone()),
-        }
+            Source::Callable => sys.jac(t, y)?,
+            Source::Constant(m) => m.clone(),
+        };
+        Ok(self.order.attach(j))
     }
 
     pub fn is_constant(&self) -> bool {
-        matches!(self, Jac::Constant(_))
+        matches!(self.source, Source::Constant(_))
     }
 }
 
 /// The sparsity pattern `jac_sparsity`, as column groups; `None` means dense.
+/// A sparse matrix is read by its stored coordinates (nonzero values), never
+/// as an `n×n` array.
 pub fn sparsity_groups(py: Python<'_>, pattern: Option<&Bound<'_, PyAny>>, n: usize) -> PMFResult<Groups> {
     let Some(p) = pattern.filter(|p: &&Bound<'_, PyAny>| !p.is_none()) else {
         return Ok(Groups::dense(n));
     };
-    let m: Mat<f64> = matrix(py, p, n, "`jac_sparsity`")?;
-    let mask: Vec<bool> = m.data.iter().map(|&v: &f64| v != 0.0).collect();
-    Ok(Groups::from_pattern(n, &mask))
+    if !is_sparse(p)? {
+        let m: Mat<f64> = matrix(py, p, n, "`jac_sparsity`")?;
+        let mask: Vec<bool> = m.data.iter().map(|&v: &f64| v != 0.0).collect();
+        return Ok(Groups::from_pattern(n, &mask));
+    }
+    let (rows, cols, coo): (Vec<usize>, Vec<usize>, Bound<'_, PyAny>) = coordinates(py, p, n, "`jac_sparsity`")?;
+    let vals: Vec<f64> = coo_values(py, &coo, rows.len(), "`jac_sparsity`")?;
+    let mut by_col: Vec<Vec<usize>> = vec![vec![]; n];
+    for ((&i, &j), &v) in rows.iter().zip(&cols).zip(&vals) {
+        if v != 0.0 {
+            by_col[j].push(i);
+        }
+    }
+    for c in by_col.iter_mut() {
+        c.sort_unstable();
+        c.dedup();
+    }
+    Ok(Groups::from_rows(n, by_col))
 }
 
 //-----------------------------------------------------------------------------#

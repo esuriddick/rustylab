@@ -370,7 +370,8 @@ impl<S: Scalar> Core<S> for Lsoda<S> {
             // A Jacobian for BDF, when there is none or it is old
             if self.meth == Meth::Bdf && (self.j.is_none() || self.jac_age >= JAC_AGE) && !self.jac_current {
                 let y_now: Vec<S> = self.y.clone();
-                self.j = Some(self.jac.eval(sys, t, &y_now, None, &self.tol.atol)?);
+                // LSODA factors dense matrices: a sparse Jacobian is expanded
+                self.j = Some(self.jac.eval(sys, t, &y_now, None, &self.tol.atol)?.into_dense());
                 self.jac_current = true;
                 self.jac_age = 0;
                 self.lu = None;

@@ -510,9 +510,11 @@ impl BoundRhs {
 /// * `options` — The method's options: `first_step`, `max_step`, `rtol`
 ///               (default `1e-3`), `atol` (default `1e-6`); `jac` and
 ///               `jac_sparsity` for `'Radau'` and `'BDF'`; `jac`, `lband`,
-///               `uband` and `min_step` for `'LSODA'`. Jacobians are factored
-///               as dense matrices: a sparse `jac` is converted, and a
-///               sparsity pattern reduces the finite differences needed.
+///               `uband` and `min_step` for `'LSODA'`. A sparse `jac` (or a
+///               `jac` returning sparse matrices) and the finite-difference
+///               Jacobian under a `jac_sparsity` stay sparse in `'Radau'` and
+///               `'BDF'`, which then factor them by a sparse LU; `'LSODA'`
+///               factors dense matrices, converting a sparse `jac`.
 ///
 /// ## Returns
 /// An `OdeResult` with fields:
