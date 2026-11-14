@@ -118,6 +118,18 @@ python -c "import pathlib, rustylab; print(pathlib.Path(rustylab.__file__).paren
 
 It should print a path inside this repository. If it prints one inside `site-packages`, you have a copied install instead — rebuild after Python edits too, or restore the link with `uv pip install -e .`.
 
+#### Faster builds while prototyping
+
+`--release` builds with whole-program link-time optimisation and a single codegen unit. That produces the fastest extension, but it is slow to compile. While you are iterating on a change under `src/**`, you can build with the `proto` profile instead, from the same activated Development environment:
+
+```bash
+maturin develop --profile proto
+```
+
+The `proto` profile (defined in `Cargo.toml`) keeps `opt-level = 3` but drops LTO, compiles in parallel and reuses earlier work, so rebuilds are much quicker. It already strips the binary, so `--strip` is not needed. Do not add `--release`: maturin rejects it alongside `--profile`.
+
+> **`proto` is for prototyping, not for release.** Its extension behaves the same but runs somewhat slower, and it overwrites the same `python/rustylab/rustylab.abi3.so` as a release build. Use it to try things out and to run tests while iterating. Before your final test run, before benchmarking and before submitting your changes, rebuild with `maturin develop --release --strip`.
+
 ### Writing the code
 
 Please follow the existing project structure, and create a new module only when there is really no existing home for your function. RustyLab aims to stay conceptually close to the established Python libraries — SciPy, scikit-learn, statsmodels — so that someone who knows those can guess their way around this one.
@@ -299,7 +311,7 @@ pytest
 
 ### Running the benchmarks
 
-Benchmarks are Jupyter notebooks under `benchmarks/`. Numbers are only comparable when they come from the same build, so put the current build into the Benchmarking environment the same way as for the Testing one:
+Benchmarks are Jupyter notebooks under `benchmarks/`. Numbers are only comparable when they come from the same build, and that build must be a release build: never benchmark a `--profile proto` build (see [Faster builds while prototyping](#faster-builds-while-prototyping)). Put the current release build into the Benchmarking environment the same way as for the Testing one:
 
 ```bash
 # Linux / macOS
