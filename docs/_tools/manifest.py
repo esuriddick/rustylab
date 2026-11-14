@@ -156,6 +156,7 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
             Item("rustylab.integrate.tplquad", "src/integrate/multi.rs"),
             Item("rustylab.integrate.nquad", "src/integrate/multi.rs"),
             Item("rustylab.integrate.fixed_quad", "src/integrate/fixed_quad.rs"),
+            Item("rustylab.integrate.lebedev_rule", "src/integrate/lebedev/mod.rs"),
         ),
     ),
     Fragment(

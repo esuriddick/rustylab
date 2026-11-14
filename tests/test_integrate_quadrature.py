@@ -442,6 +442,90 @@ class Testfixed_quad:
         assert val == approx(1 / 3)
 
 #-----------------------------------------------------------------------------#
+# ---- LEBEDEV_RULE(n)
+#-----------------------------------------------------------------------------#
+# The order of every rule, with its number of points
+LEBEDEV_SIZES = {3: 6, 5: 14, 7: 26, 9: 38, 11: 50, 13: 74, 15: 86, 17: 110,
+                 19: 146, 21: 170, 23: 194, 25: 230, 27: 266, 29: 302,
+                 31: 350, 35: 434, 41: 590, 47: 770, 53: 974, 59: 1202,
+                 65: 1454, 71: 1730, 77: 2030, 83: 2354, 89: 2702, 95: 3074,
+                 101: 3470, 107: 3890, 113: 4334, 119: 4802, 125: 5294,
+                 131: 5810}
+
+def sphere_monomial(a, b, c):
+    """The integral of x^a y^b z^c over the unit sphere, rounded from 40 digits."""
+    if a % 2 or b % 2 or c % 2:
+        return 0.0
+    half = lambda k: mp.gamma(mp.mpf(k + 1) / 2)
+    return float(2 * half(a) * half(b) * half(c) / half(a + b + c + 2))
+
+def sorted_rule(x, w):
+    """The points and weights of a rule, by ascending x, then y, then z."""
+    order = np.lexsort(np.round(x, 12)[::-1])
+    return x[:, order], w[order]
+
+class Testlebedev_rule:
+    def test_01(self):
+        # SciPy's points and weights, up to order; on the sphere, summing to 4π
+        for n, size in LEBEDEV_SIZES.items():
+            x, w = rl.lebedev_rule(n)
+            xs, ws = sp.lebedev_rule(n)
+            assert x.shape == (3, size) and w.shape == (size,)
+            assert x.dtype == w.dtype == np.float64
+            assert np.allclose(np.linalg.norm(x, axis=0), 1, rtol=rel_thresh, atol=abs_thresh)
+            assert w.sum() == approx(4 * math.pi)
+            x, w = sorted_rule(x, w)
+            xs, ws = sorted_rule(xs, ws)
+            assert np.allclose(x, xs, rtol=rel_thresh, atol=abs_thresh)
+            assert np.allclose(w, ws, rtol=rel_thresh, atol=abs_thresh)
+
+    def test_02(self):
+        # Exact for monomials of degree up to n; with a Legendre polynomial
+        # P_k(u·x) about a direction u off the symmetry axes, 1 + P_k
+        # integrates to 4π for every 1 <= k <= n, and not for k = n + 1
+        u = np.array([[1, 2, 3], [3, -1, 2], [2, 5, -4]], dtype=float)
+        u /= np.linalg.norm(u, axis=1)[:, None]
+        for n in LEBEDEV_SIZES:
+            x, w = rl.lebedev_rule(n)
+            d = n - 1
+            for a, b, c in ((d, 0, 0), (0, d, 0), (d - 2, 2, 0), (d - 4, 2, 2),
+                            (2, 2, d - 4), (n, 0, 0), (n - 2, 1, 1), (1, 1, 1)):
+                if min(a, b, c) >= 0:
+                    f = x[0]**a * x[1]**b * x[2]**c
+                    assert w @ f == approx(sphere_monomial(a, b, c))
+            t = u @ x
+            legendre = lambda k: np.polynomial.legendre.legval(t, [0] * k + [1])
+            for k in range(1, n + 1):
+                assert (1 + legendre(k)) @ w == approx(np.full(3, 4 * math.pi))
+            assert (1 + legendre(n + 1)) @ w != approx(np.full(3, 4 * math.pi))
+
+    def test_03(self):
+        # A smooth integrand converges to its integral, 4π·sinh(1) for exp(z);
+        # orders 13, 25 and 27, and only those, have negative weights
+        x, w = rl.lebedev_rule(131)
+        assert w @ np.exp(x[2]) == approx(4 * math.pi * math.sinh(1))
+        negative = {n for n in LEBEDEV_SIZES if rl.lebedev_rule(n)[1].min() < 0}
+        assert negative == {13, 25, 27}
+
+    def test_04(self):
+        # Orders without a rule raise as SciPy does, with its message
+        for n in (-1, 0, 1, 2, 4, 33, 37, 133):
+            with pytest.raises(NotImplementedError, match="not available") as ours:
+                rl.lebedev_rule(n)
+            with pytest.raises(NotImplementedError) as theirs:
+                sp.lebedev_rule(n)
+            assert str(ours.value) == str(theirs.value)
+
+    def test_05(self, monkeypatch):
+        # Without NumPy the rule arrives as lists, with the same values
+        x_np, w_np = rl.lebedev_rule(5)
+        monkeypatch.setitem(sys.modules, "numpy", None)
+        x, w = rl.lebedev_rule(5)
+        assert isinstance(x, list) and isinstance(w, list)
+        assert all(r == approx(r_np) for r, r_np in zip(x, x_np.tolist()))
+        assert w == approx(w_np.tolist())
+
+#-----------------------------------------------------------------------------#
 # ---- QUAD_VEC(f, a, b, epsabs = 1e-200, epsrel = 1e-8, norm = '2', cache_size = 1e8, limit = 10000, workers = 1, points = None, quadrature = None, full_output = False, *, args = None)
 #-----------------------------------------------------------------------------#
 class Testquad_vec:
@@ -450,11 +534,11 @@ class Testquad_vec:
         res, err = rl.quad_vec(lambda x: np.array([x, x**2, x**3]), 0, 1)
         assert np.allclose(res, [1 / 2, 1 / 3, 1 / 4], rtol=rel_thresh)
         res, err = rl.quad_vec(lambda x: np.array([[x, 1], [x**2, 2]]), 0, 1)
-        assert res.shape == (2, 2) and np.allclose(res, [[0.5, 1], [1 / 3, 2]], rtol=rel_thresh)
+        assert res.shape == (2, 2) and np.allclose(res, [[0.5, 1], [1 / 3, 2]], rtol=rel_thresh, atol=abs_thresh)
         res, err = rl.quad_vec(lambda x: x**2, 0, 1)
         assert isinstance(res, float) and res == approx(1 / 3)
         res, err = rl.quad_vec(lambda x: [x, x**2], 0, 1)
-        assert np.allclose(res, [0.5, 1 / 3], rtol=rel_thresh)
+        assert np.allclose(res, [0.5, 1 / 3], rtol=rel_thresh, atol=abs_thresh)
 
     def test_02(self):
         # Infinite ranges, reversed ranges, complex values
@@ -468,10 +552,10 @@ class Testquad_vec:
     def test_03(self):
         # args (keyword only), norms, rules, break points
         res, _ = rl.quad_vec(lambda x, n: x**n, 0, 1, args=(np.arange(4),))
-        assert np.allclose(res, [1, 1 / 2, 1 / 3, 1 / 4], rtol=rel_thresh)
+        assert np.allclose(res, [1, 1 / 2, 1 / 3, 1 / 4], rtol=rel_thresh, atol=abs_thresh)
         assert rl.quad_vec(lambda x, a: a * x, 0, 1, args=3)[0] == approx(1.5)
         res, _ = rl.quad_vec(lambda x: np.array([x, 100 * x]), 0, 1, norm="max")
-        assert np.allclose(res, [0.5, 50], rtol=rel_thresh)
+        assert np.allclose(res, [0.5, 50], rtol=rel_thresh, atol=abs_thresh)
         for rule in ("gk15", "gk21"):
             assert rl.quad_vec(np.sin, 0, 1, quadrature=rule)[0] == approx(1 - math.cos(1))
         # The trapezoid rule on each final subinterval [a, b] (16 panels of
@@ -491,7 +575,7 @@ class Testquad_vec:
         assert isinstance(info, rl.QuadVecResult)
         assert info.success and info.status == 0 and info.neval == 63
         assert info.intervals.shape == (2, 2) and info.integrals.shape == (2, 2) and info.errors.shape == (2,)
-        assert np.allclose(info.integrals.sum(axis=0), res)
+        assert np.allclose(info.integrals.sum(axis=0), res, rtol=rel_thresh, atol=abs_thresh)
         assert info.keys() == ["errors", "integrals", "intervals", "message", "neval", "status", "success"]
         assert info["neval"] == 63 and "status" in info and "foo" not in info
         with pytest.raises(KeyError):
@@ -533,7 +617,7 @@ class Testquad_vec:
         monkeypatch.setitem(sys.modules, "numpy", None)
         res, err = rl.quad_vec(lambda x: [[x, 1.0], [x * x, 2.0]], 0, 1)
         assert isinstance(res, list)
-        assert np.allclose(res, [[0.5, 1.0], [1 / 3, 2.0]], rtol=rel_thresh)
+        assert np.allclose(res, [[0.5, 1.0], [1 / 3, 2.0]], rtol=rel_thresh, atol=abs_thresh)
 
 #-----------------------------------------------------------------------------#
 # ---- INTEGRATIONWARNING
