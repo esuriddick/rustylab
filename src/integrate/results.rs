@@ -25,7 +25,9 @@ use crate::pyerr::{PMFError, PMFResult};
 /// An object with these fields:
 /// * `errors` — The error estimate of each final subinterval.
 /// * `integrals` — The integral over each final subinterval, one row per
-///                 subinterval, in the shape the integrand returns.
+///                 subinterval, in the shape the integrand returns; `nan`
+///                 for a subinterval whose integral did not fit in
+///                 `cache_size`.
 /// * `intervals` — The final subintervals, one `[start, end]` row each, in
 ///                 ascending order.
 /// * `message` — The status in words.

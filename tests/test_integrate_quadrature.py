@@ -611,6 +611,9 @@ class Testquad_vec:
             rl.quad_vec(lambda x: x, 0, 1, workers=0)
         with pytest.raises(ZeroDivisionError):
             rl.quad_vec(lambda x: 1 / 0, 0, 1)
+        for size in (-1, math.nan):
+            with pytest.raises(ValueError, match="cache_size"):
+                rl.quad_vec(lambda x: x, 0, 1, cache_size=size)
 
     def test_08(self, monkeypatch):
         # Without NumPy: nested lists in, nested lists out
@@ -618,6 +621,215 @@ class Testquad_vec:
         res, err = rl.quad_vec(lambda x: [[x, 1.0], [x * x, 2.0]], 0, 1)
         assert isinstance(res, list)
         assert np.allclose(res, [[0.5, 1.0], [1 / 3, 2.0]], rtol=rel_thresh, atol=abs_thresh)
+
+    def test_09(self):
+        # cache_size bounds the memory of the subintervals' integrals (8 bytes
+        # per real component): those past it are dropped, smallest error first,
+        # and recomputed only if needed. Dropping changes how the total is
+        # summed, so the result may move by rounding; on this integrand the
+        # subdivision and the error still match an unbounded cache exactly, and
+        # only neval and info.integrals differ
+        f = lambda x: np.array([np.sin(100 * x), np.cos(100 * x), np.sqrt(x)])
+        one = 3 * 8
+        for size, workers in ((0, 1), (2 * one, 1), (5 * one + 1, 1), (0, 2), (2 * one, 2), (math.inf, 1)):
+            # Each worker bisects a subinterval per round: compare like with like
+            ref, ref_err, ref_info = rl.quad_vec(f, 0, 3, workers=workers, full_output=True)
+            assert len(ref_info.errors) > 20 and np.isfinite(ref_info.integrals).all()
+            res, err, info = rl.quad_vec(f, 0, 3, cache_size=size, workers=workers, full_output=True)
+            assert np.allclose(res, ref, rtol=rel_thresh, atol=abs_thresh)
+            assert err == ref_err and np.array_equal(info.intervals, ref_info.intervals)
+            kept = np.isfinite(info.integrals).all(axis=1)
+            assert kept.sum() * one <= size
+            assert np.array_equal(info.integrals[kept], ref_info.integrals[kept])
+            assert (info.neval > ref_info.neval) if size == 0 else (info.neval >= ref_info.neval)
+        # A scalar integrand, with nothing kept
+        res, err, info = rl.quad_vec(lambda x: math.sin(30 * x), 0, 3, cache_size=0, full_output=True)
+        assert res == approx((1 - math.cos(90)) / 30) and np.isnan(info.integrals).all()
+
+    def test_10(self):
+        # The cache counts bytes exactly: 8 per component of a real integral,
+        # 16 of a complex one. Live subintervals only grow in number, so the
+        # last count is the most ever held: a cache of exactly that keeps all
+        f = lambda x: np.array([np.sin(100 * x), np.cos(100 * x), np.sqrt(x)])
+        g = lambda x: np.array([np.exp(100j * x), np.sqrt(x)])
+        for fn, one in ((f, 3 * 8), (g, 2 * 16)):
+            ref, ref_err, ref_info = rl.quad_vec(fn, 0, 3, full_output=True)
+            n = len(ref_info.errors)
+            res, err, info = rl.quad_vec(fn, 0, 3, cache_size=n * one, full_output=True)
+            assert np.isfinite(info.integrals).all() and info.neval == ref_info.neval
+            assert np.array_equal(res, ref) and err == ref_err
+            res, err, info = rl.quad_vec(fn, 0, 3, cache_size=n * one - 1, full_output=True)
+            assert np.isfinite(info.integrals).all(axis=1).sum() == n - 1
+            for size in (7 * one, 8 * one - 1):
+                info = rl.quad_vec(fn, 0, 3, cache_size=size, full_output=True)[2]
+                assert np.isfinite(info.integrals).all(axis=1).sum() == 7
+
+    def test_11(self):
+        # The trapezoid rule's halves take over its nodes as their even ones:
+        # a bisection samples the 16 odd nodes while the cache keeps the
+        # parent's values, all 33 otherwise. Its dropped integrals are rebuilt
+        # from the halves' nodes, at no cost, so neither changes the result
+        f = lambda x: np.array([np.sin(100 * x), np.cos(100 * x), np.sqrt(x)])
+        ref, ref_err, ref_info = rl.quad_vec(f, 0, 3, quadrature="trapezoid", limit=200, full_output=True)
+        n = len(ref_info.errors)
+        assert n == 200 and ref_info.neval == 17 + 16 * (n - 1)
+        for size, neval in ((math.inf, 17 + 16 * (n - 1)), (0, 17 + 33 * (n - 1)), (5 * 3 * 8, 17 + 33 * (n - 1))):
+            res, err, info = rl.quad_vec(f, 0, 3, quadrature="trapezoid", limit=200, cache_size=size, full_output=True)
+            assert info.neval == neval
+            assert np.array_equal(res, ref) and err == ref_err
+            assert np.array_equal(info.intervals, ref_info.intervals)
+        # Adjacent subintervals share their ends exactly
+        assert np.array_equal(ref_info.intervals[1:, 0], ref_info.intervals[:-1, 1])
+
+    def test_12(self):
+        # An integral that is not finite is never dropped. The single starting
+        # subinterval is bisected before any check, and its value at gk21's
+        # centre node, x = 0.5, is inf: dropped and then recomputed, it would
+        # leave inf - inf = nan in the total. The run still stops on it
+        # (status 3), with the same result as an unbounded cache
+        f = lambda x: np.array([math.inf if x == 0.5 else 1 / (x - 0.5), x])
+        one = 2 * 8
+        ref, ref_err, ref_info = rl.quad_vec(f, 0, 1, full_output=True)
+        assert ref_info.status == 3 and np.isfinite(ref).all()
+        for size in (0, one, 2 * one - 1):
+            res, err, info = rl.quad_vec(f, 0, 1, cache_size=size, full_output=True)
+            assert info.status == 3 and np.isfinite(res).all()
+            assert np.allclose(res, ref, rtol=rel_thresh, atol=abs_thresh)
+            assert err == ref_err and np.array_equal(info.intervals, ref_info.intervals)
+
+    def test_13(self):
+        # A run that stops on rounding error (status 2) puts back the
+        # subintervals it could not bisect, with or without their integrals:
+        # the subdivision and the error match an unbounded cache, and only
+        # neval and info.integrals differ
+        f = lambda x: np.array([1 / abs(x - 1 / 3), 1.0])
+        one = 2 * 8
+        for size, workers in ((0, 1), (3 * one, 1), (0, 2)):
+            ref, ref_err, ref_info = rl.quad_vec(f, 0, 1, limit=5000, workers=workers, full_output=True)
+            assert ref_info.status == 2
+            res, err, info = rl.quad_vec(f, 0, 1, limit=5000, workers=workers, cache_size=size, full_output=True)
+            assert info.status == 2
+            assert np.allclose(res, ref, rtol=rel_thresh, atol=abs_thresh)
+            assert err == ref_err and np.array_equal(info.intervals, ref_info.intervals)
+            kept = np.isfinite(info.integrals).all(axis=1)
+            assert kept.sum() * one <= size
+            assert np.array_equal(info.integrals[kept], ref_info.integrals[kept])
+            assert (info.neval > ref_info.neval) if size == 0 else (info.neval >= ref_info.neval)
+
+    def test_14(self):
+        # Infinite limits: the values kept are already scaled by |dx/dt|, and
+        # a recomputed integral is the dropped one exactly. A real integrand
+        # takes 8 bytes a component, a complex one 16
+        cases = (
+            (lambda x: np.array([math.exp(-x * x), 1 / (1 + x * x)]), -math.inf, math.inf, 2 * 8),
+            (lambda x: np.array([math.exp(x), x * math.exp(2 * x)]), -math.inf, 0, 2 * 8),
+            (lambda x: np.array([np.exp((-1 + 3j) * x), x * math.exp(-x)]), 0, math.inf, 2 * 16),
+        )
+        for f, a, b, one in cases:
+            ref, ref_err, ref_info = rl.quad_vec(f, a, b, full_output=True)
+            assert len(ref_info.errors) > 3 and np.isfinite(ref_info.integrals).all()
+            for size in (0, 3 * one, 4 * one - 1):
+                res, err, info = rl.quad_vec(f, a, b, cache_size=size, full_output=True)
+                assert np.allclose(res, ref, rtol=rel_thresh, atol=abs_thresh)
+                assert err == ref_err and np.array_equal(info.intervals, ref_info.intervals)
+                kept = np.isfinite(info.integrals).all(axis=1)
+                assert kept.sum() * one <= size and not kept.all()
+                assert np.array_equal(info.integrals[kept], ref_info.integrals[kept])
+                assert (info.neval > ref_info.neval) if size == 0 else (info.neval >= ref_info.neval)
+
+    def test_15(self):
+        # A budget that tracks the trapezoid rule's node values without
+        # holding them all: the ones dropped are those of the subintervals with
+        # the smallest errors, which are bisected last if at all. Half of them
+        # here, at 17 * 3 * 8 bytes each, already saves every evaluation the
+        # unbounded cache saves; a budget short of one subinterval's node
+        # values keeps none and samples all 33 points of each bisection
+        f = lambda x: np.array([np.sin(100 * x), np.cos(100 * x), np.sqrt(x)])
+        one, nodes = 3 * 8, 17 * 3 * 8
+        ref, ref_err, ref_info = rl.quad_vec(f, 0, 3, quadrature="trapezoid", limit=200, full_output=True)
+        n = len(ref_info.errors)
+        for size, neval in ((n * (one + nodes // 2), 17 + 16 * (n - 1)), (nodes - 1, 17 + 33 * (n - 1))):
+            res, err, info = rl.quad_vec(f, 0, 3, quadrature="trapezoid", limit=200, cache_size=size, full_output=True)
+            assert info.neval == neval
+            assert np.array_equal(res, ref) and err == ref_err
+            assert np.array_equal(info.intervals, ref_info.intervals)
+
+    def test_16(self):
+        # The trapezoid rule with break points, several workers, and a run
+        # that stops on rounding error: neighbouring starting subintervals
+        # share their ends, sampled once, and no budget changes the result
+        f = lambda x: np.array([np.sin(100 * x), np.cos(100 * x), np.sqrt(x)])
+        assert rl.quad_vec(f, 0, 3, quadrature="trapezoid", points=[1.0, 2.0], limit=1, full_output=True)[2].neval == 3 * 17 - 2
+        g = lambda x: np.array([1 / abs(x - 1 / 3), 1.0])
+        for fn, kw in ((f, {"points": [1.0, 2.0], "limit": 200}), (f, {"workers": 3, "limit": 200}),
+                       (f, {"points": [1.0, 2.0], "workers": 4, "limit": 200}), (g, {"limit": 5000})):
+            ref, ref_err, ref_info = rl.quad_vec(fn, 0, 3, quadrature="trapezoid", full_output=True, **kw)
+            for size in (0, 3000):
+                res, err, info = rl.quad_vec(fn, 0, 3, quadrature="trapezoid", cache_size=size, full_output=True, **kw)
+                assert info.status == ref_info.status
+                assert np.array_equal(res, ref) and err == ref_err
+                assert np.array_equal(info.intervals, ref_info.intervals)
+                assert (info.neval > ref_info.neval) if size == 0 else (info.neval >= ref_info.neval)
+        assert ref_info.status == 2
+
+    def test_17(self):
+        # Large integrands are built on the crate pool, small ones on the
+        # calling thread, to the same bits. With the 'max' norm, R copies of a
+        # 3-component integrand have the same error estimates as the original,
+        # so the subdivision is the same, and every component goes through the
+        # same operations: the result must be the original's, tiled. R is
+        # large enough for every round of the copies to take the pool (2^18
+        # node values a round for a Gauss-Kronrod rule, 2^20 for the
+        # trapezoid rule), and leaves a last block of components shorter than
+        # the others. A budget scaled by R drops the same subintervals' values
+        base = lambda x: np.array([np.sin(100 * x), np.cos(100 * x), np.sqrt(x)])
+        cbase = lambda x: np.array([np.exp(100j * x), np.sqrt(x) + 0j, 1j * x])
+        cases = (
+            (base, 0, 3, 3000, {}),
+            (base, 0, 3, 3000, {"workers": 2}),
+            (base, 0, 3, 3000, {"cache_size": 7 * 3 * 8}),
+            (base, 0, 3, 3000, {"cache_size": 0}),
+            (base, 0, 3, 11000, {"quadrature": "trapezoid", "limit": 100}),
+            (base, 0, 3, 11000, {"quadrature": "trapezoid", "limit": 100, "cache_size": 40 * 3 * 8}),
+            (cbase, 0, 3, 3000, {}),
+            (lambda x: np.array([math.exp(-x * x), 1 / (1 + x * x), math.exp(-abs(x)) * math.cos(5 * x)]),
+             -math.inf, math.inf, 3000, {}),
+        )
+        for f, a, b, R, kw in cases:
+            kw = {"cache_size": 1e8, **kw}
+            ref, ref_err, ref_info = rl.quad_vec(f, a, b, norm="max", full_output=True, **kw)
+            assert len(ref_info.errors) > 15
+            kw["cache_size"] *= R
+            tiled = lambda x, f=f: np.tile(f(x), R)
+            res, err, info = rl.quad_vec(tiled, a, b, norm="max", full_output=True, **kw)
+            assert np.array_equal(res, np.tile(ref, R)) and err == ref_err
+            assert info.status == ref_info.status and info.neval == ref_info.neval
+            assert np.array_equal(info.intervals, ref_info.intervals)
+            assert np.array_equal(info.errors, ref_info.errors)
+            assert np.array_equal(info.integrals, np.tile(ref_info.integrals, (1, R)), equal_nan=True)
+
+    def test_18(self):
+        # The pool's size never changes the result, whatever the norm: the
+        # same integrand, large enough for every rule to take the pool, on 1
+        # and on 4 threads, in fresh interpreters
+        import os, subprocess
+        code = (
+            "import pickle, sys, numpy as np\n"
+            "from rustylab import integrate as rl\n"
+            "k = np.linspace(1, 60, 32000)\n"
+            "out = [rl.quad_vec(lambda x: np.sin(k * x) + 1j * np.sqrt(x), 0, 3, norm=n, limit=60, full_output=True,"
+            " cache_size=c, quadrature=q) for n in ('2', 'max') for c, q in ((1e8, None), (2e6, None), (1e8, 'trapezoid'))]\n"
+            "sys.stdout.buffer.write(pickle.dumps([(r, e, i.intervals, i.integrals, i.neval) for r, e, i in out]))\n"
+        )
+        runs = []
+        for threads in ("1", "4"):
+            env = {**os.environ, "RUSTYLAB_MAX_THREADS": threads}
+            runs.append(pickle.loads(subprocess.run([sys.executable, "-c", code], env=env, check=True,
+                                                    capture_output=True).stdout))
+        for (res1, err1, iv1, ig1, n1), (res4, err4, iv4, ig4, n4) in zip(*runs):
+            assert err1 == err4 and n1 == n4
+            assert np.array_equal(res1, res4) and np.array_equal(iv1, iv4)
+            assert np.array_equal(ig1, ig4, equal_nan=True)
 
 #-----------------------------------------------------------------------------#
 # ---- INTEGRATIONWARNING

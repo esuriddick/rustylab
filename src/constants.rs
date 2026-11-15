@@ -126,6 +126,24 @@ pub const QAWO_THETA_MAX: f64 = 1e5;
 /// pass over them takes about as long.
 pub const INTEGRATE_PAR_MIN_ELEMS: usize = 1 << 16;
 
+/// Node values (subintervals × nodes × components) from which a `quad_vec` round with a
+/// Gauss-Kronrod rule builds its subintervals on the crate pool. Below it, the pool's cost per
+/// round outweighs the split; measured on 16 threads, rounds of 2^16-2^17 values ran up to
+/// 1.07× slower on it, rounds of 2^18 broke even or gained 1.05×, and from 2^20 on the gain
+/// was 1.1-1.4×. The split never changes the result, so this tunes speed only.
+pub const QUAD_VEC_PAR_MIN_ELEMS: usize = 1 << 18;
+
+/// `QUAD_VEC_PAR_MIN_ELEMS` for the trapezoid rule, whose rounds gain less from the pool:
+/// measured on 16 threads, 0.85-0.88× up to 2^18 values, 0.99× at 2^19, 1.02× at 2^20 and
+/// 1.15× at 2^21.
+pub const QUAD_VEC_TRAPEZOID_PAR_MIN_ELEMS: usize = 1 << 20;
+
+/// Components per block in which `quad_vec` splits its componentwise sums across the crate
+/// pool. Each component is summed on its own, in the same order, so this tunes speed only,
+/// never results: 2048 complex values are 32 KiB, so a block's 21 node slices and two sums
+/// stay within L2.
+pub const QUAD_VEC_PAR_BLOCK: usize = 1 << 11;
+
 /// Bytes from which `integrate` copies a NumPy array straight out of its buffer rather than
 /// through `tobytes`; below it, the extra attribute lookups cost more than the copy saved.
 pub const INTEGRATE_DIRECT_READ_MIN_BYTES: usize = 1 << 16;
