@@ -9,7 +9,6 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NAN, NEG_INFINITY};
 use polars::prelude::*;
 use polars_arrow::bitmap::Bitmap;
 use rayon::prelude::*;
@@ -159,7 +158,7 @@ impl Moments {
     pub fn mean(&self) -> f64 {
         debug_assert!(self.order >= Order::First);
         if self.n == 0 {
-            return NAN;
+            return f64::NAN;
         }
         // A constant sample's mean is that value exactly. Zero is left to the sums, whose
         // sign does not depend on which of 0.0 and -0.0 the min and max happened to keep.
@@ -235,7 +234,7 @@ impl Moments {
     /// With `nm2` this is n·M2 / (n·(n − ddof)), the denominator held exactly as a pair.
     fn var_pair(&self, ddof: u64) -> (f64, f64) {
         if self.n <= ddof {
-            return (NAN, 0.0);
+            return (f64::NAN, 0.0);
         }
         let dof: f64 = (self.n - ddof) as f64;
         match self.nm2 {
@@ -290,8 +289,8 @@ impl MomentsAcc {
             missing: 0,
             s1: FsumState::default(),
             s2: FsumState::default(),
-            lo: INFINITY,
-            hi: NEG_INFINITY,
+            lo: f64::INFINITY,
+            hi: f64::NEG_INFINITY,
             wide: false,
         }
     }
@@ -616,11 +615,10 @@ impl MomentsAcc {
     /// min/max. Returns true when the value should be folded.
     #[inline(always)]
     fn admit(&mut self, valid: Option<Validity<'_>>, i: usize, v: f64) -> bool {
-        if let Some(m) = valid {
-            if !m.is_set(i) {
+        if let Some(m) = valid
+            && !m.is_set(i) {
                 return false;
             }
-        }
         if v.is_nan() {
             self.missing += 1;
             return false;
@@ -1156,7 +1154,7 @@ fn list_sample<'py>(
     for item in items {
         let obj: Bound<'_, PyAny> = item?;
         // `None` is a missing observation, exactly like a Polars null.
-        let (h, l): (f64, f64) = if obj.is_none() { (NAN, 0.0) } else { number_pair(&obj)? };
+        let (h, l): (f64, f64) = if obj.is_none() { (f64::NAN, 0.0) } else { number_pair(&obj)? };
         match pairs.as_mut() {
             Some(p) => p.push((h, l)),
             None if l != 0.0 => {

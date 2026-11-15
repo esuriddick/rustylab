@@ -9,7 +9,6 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::NAN;
 use polars::prelude::*;
 use serde::Deserialize;
 use crate::stats::descriptive::moments::{
@@ -123,7 +122,7 @@ fn eager_select(
     // sequence would be inconsistent (and could collide with a data column called `q`).
     let cols: Vec<Column> = names
         .iter()
-        .zip(cells.into_iter())
+        .zip(cells)
         .map(|(name, v): (&PlSmallStr, Vec<f64>)| {
             Float64Chunked::from_vec(name.clone(), v).into_column()
         })
@@ -155,7 +154,7 @@ fn eager_f64(
 
     if sample.is_column() {
         let m: Moments = results.into_iter().next().expect("one result per column")?;
-        let v: f64 = if policy_admits(&m, policy)? { f(&m) } else { NAN };
+        let v: f64 = if policy_admits(&m, policy)? { f(&m) } else { f64::NAN };
         return Ok(v.into_pyobject(py)?.into_any().unbind());
     }
 
@@ -163,7 +162,7 @@ fn eager_f64(
     for r in results {
         // `?` on the policy fails the whole frame; an overflow nulls only this cell.
         cells.push(match r {
-            Ok(m) => Some(if policy_admits(&m, policy)? { f(&m) } else { NAN }),
+            Ok(m) => Some(if policy_admits(&m, policy)? { f(&m) } else { f64::NAN }),
             Err(_) => None,
         });
     }
@@ -981,7 +980,7 @@ fn expr_f64(
 ) -> PolarsResult<Series> {
     let policy: NanPolicy = NanPolicy::from_name(nan_policy).map_err(to_polars)?;
     let value: Option<f64> = match in_pool(|| series_moments(s, 0.0, order, caller))? {
-        Ok(m) => Some(if policy_admits(&m, policy).map_err(to_polars)? { f(&m) } else { NAN }),
+        Ok(m) => Some(if policy_admits(&m, policy).map_err(to_polars)? { f(&m) } else { f64::NAN }),
         Err(_) => None,
     };
     Ok(Float64Chunked::from_iter_options(s.name().clone(), core::iter::once(value)).into_series())

@@ -19,7 +19,6 @@ use polars::prelude::*;
 //-----------------------------------------------------------------------------#
 pub fn expit(x: f64) -> PMFResult<f64> {
     // Engine
-    let result: f64;
 
     // Both forms are the same function, and neither cancels: 1 + e^(-|x|) lies in (1; 2],
     // so each keeps full relative precision. The exponent is always <= 0, so it never
@@ -27,12 +26,12 @@ pub fn expit(x: f64) -> PMFResult<f64> {
     // subnormal range, where 1 / (1 + e^(-x)) would already have flushed to 0. The limits
     // come out naturally: x = inf -> 1 / (1 + 0) = 1 and x = -inf -> 0 / (1 + 0) = 0.
     // NaN fails the comparison and propagates through the second branch.
-    if x >= 0.0 {
-        result = 1.0 / (1.0 + (-x).exp());
+    let result: f64 = if x >= 0.0 {
+        1.0 / (1.0 + (-x).exp())
     } else {
         let e: f64 = x.exp();
-        result = e / (1.0 + e);
-    }
+        e / (1.0 + e)
+    };
 
     // Output(s)
     return Ok(result);

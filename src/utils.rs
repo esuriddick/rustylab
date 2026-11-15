@@ -1,3 +1,7 @@
+// The coefficients keep every digit of their published sources, so they can
+// be checked against them; the compiler rounds them.
+#![allow(clippy::excessive_precision)]
+
 //-----------------------------------------------------------------------------#
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
@@ -9,7 +13,7 @@ use pyo3_polars::{PyDataFrame, PySeries};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2, NEG_INFINITY, INFINITY, MAX};
+use core::f64::consts::LN_2;
 use std::cell::Cell;
 use polars::prelude::*;
 use polars_arrow::array::{Array, StructArray};
@@ -1245,7 +1249,7 @@ pub fn neg_ln_dd(a: (f64, f64)) -> (f64, f64) {
 pub fn dd_ln(v: (f64, f64)) -> (f64, f64) {
     // Subnormal input: prescale so the exponent field is meaningful and so that the
     // rescaling below cannot overflow
-    let (v, bias): ((f64, f64), i32) = if v.0 < MIN_POSITIVE {
+    let (v, bias): ((f64, f64), i32) = if v.0 < f64::MIN_POSITIVE {
         ((ldexp(v.0, 54), ldexp(v.1, 54)), -54)
     } else {
         (v, 0)
@@ -1449,7 +1453,7 @@ impl std::ops::Div for Complex64 {
     /// the parts themselves, so an operand within a factor of four of overflow
     /// is scaled down first. A zero divisor gives NaN parts.
     fn div(self, rhs: Self) -> Self {
-        const BIG: f64 = MAX / 4.0;
+        const BIG: f64 = f64::MAX / 4.0;
         let big = |z: Self| -> bool { z.re.abs().max(z.im.abs()) > BIG };
         let (big_n, big_d): (bool, bool) = (big(self), big(rhs));
         let (sn, sd): (f64, f64) = (if big_n { 0.25 } else { 1.0 }, if big_d { 0.25 } else { 1.0 });
@@ -1502,7 +1506,7 @@ pub fn betainc_engine(a: f64, b: f64, x: f64, y: f64, regularized: bool) -> PMFR
         bratio(a, b, x, y, &mut w, &mut w1, &mut ierr, false);
 
         if ierr != 0 && ierr != 11 && ierr != 14 {
-            return Err(PMFError::value(&format!("bratio() error code {}", ierr)));
+            return Err(PMFError::value(format!("bratio() error code {}", ierr)));
         }
 
         w
@@ -1518,7 +1522,7 @@ pub fn betainc_engine(a: f64, b: f64, x: f64, y: f64, regularized: bool) -> PMFR
         Ok(0.0)
     } else {
         let ln_beta: (f64, f64) = lbeta_dd(a, b);
-        if ln_beta.0 < MIN_EXP as f64 * LN_2 {
+        if ln_beta.0 < f64::MIN_EXP as f64 * LN_2 {
             // B(a,b) would underflow; fold ln(result) into the pair and apply the
             // residual after exp, so neither the exponent (magnitude >= 708) nor
             // ln(result) is ever rounded to one f64 before exponentiating.
@@ -1604,7 +1608,7 @@ pub fn log1pmx(t: f64) -> f64 {
             // term_{k+1} = term_k * (-t) * k / (k + 1)
             term *= -t * (k as f64) / (k as f64 + 1.0);
             acc += term;
-            if term.abs() <= EPSILON * acc.abs() {
+            if term.abs() <= f64::EPSILON * acc.abs() {
                 break;
             }
             k += 1;
@@ -1666,7 +1670,7 @@ pub fn log1pmx_wide(t: f64) -> f64 {
         acc += term;
         // Tested against the total, not against `acc`: the correction is a small part of
         // the answer, so stopping on its own magnitude would stop far later than needed.
-        if term.abs() <= EPSILON * (lead + acc).abs() {
+        if term.abs() <= f64::EPSILON * (lead + acc).abs() {
             break;
         }
     }
@@ -1690,7 +1694,7 @@ pub fn igamc_series(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<f64> {
         fac *= -x / n as f64;
         let t: f64 = fac / (s + n as f64);
         sum += t;
-        if t.abs() <= EPSILON * sum.abs() || n > 400 {
+        if t.abs() <= f64::EPSILON * sum.abs() || n > 400 {
             break;
         }
         n += 1;
@@ -1734,6 +1738,7 @@ pub fn igam_use_asymptotic(s: f64, x: f64) -> bool {
 // that alone costs three orders of magnitude (3.4e-11 measured, against 8.8e-14 this way).
 //
 // Both tails are computed directly, so `1 - P` is never formed anywhere in the band.
+#[allow(clippy::needless_range_loop)] // the index walks several arrays in lockstep
 pub fn igam_asymptotic_series(s: f64, x: f64, upper: bool) -> PMFResult<f64> {
     let sigma: f64 = (x - s) / s;
     let l1pmx: f64 = log1pmx_wide(sigma);      // = -η²/2, and <= 0
@@ -1749,7 +1754,7 @@ pub fn igam_asymptotic_series(s: f64, x: f64, upper: bool) -> PMFResult<f64> {
 
     let mut sum:  f64 = 0.0;
     let mut afac: f64 = 1.0;
-    let mut prev: f64 = INFINITY;
+    let mut prev: f64 = f64::INFINITY;
 
     for k in 0..TEMME_D.len() {
         // c_k(η) in ascending powers, stopped as soon as a term falls under the running
@@ -1760,7 +1765,7 @@ pub fn igam_asymptotic_series(s: f64, x: f64, upper: bool) -> PMFResult<f64> {
             ep *= eta;
             let t: f64 = TEMME_D[k][n] * ep;
             ck += t;
-            if t.abs() < EPSILON * ck.abs() {
+            if t.abs() < f64::EPSILON * ck.abs() {
                 break;
             }
         }
@@ -1774,7 +1779,7 @@ pub fn igam_asymptotic_series(s: f64, x: f64, upper: bool) -> PMFResult<f64> {
             break;
         }
         sum += term;
-        if term.abs() < EPSILON * sum.abs() {
+        if term.abs() < f64::EPSILON * sum.abs() {
             break;
         }
         prev = term.abs();
@@ -1813,7 +1818,7 @@ pub fn gammainc_inv_polish(a: f64, x: f64, ln_p: (f64, f64), p: f64, ln_gamma_a:
         fac *= -x / n;
         let t: f64 = fac / (a + n);
         s += t;
-        if t.abs() <= EPSILON * s.abs() || n > 60.0 {
+        if t.abs() <= f64::EPSILON * s.abs() || n > 60.0 {
             break;
         }
         n += 1.0;
@@ -1837,7 +1842,7 @@ pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, 
     // x == 0  =>  P(s, 0) = 0. The prefactor is unused by callers at x = 0
     // (the density there is 0), so a sentinel is returned.
     if x == 0.0 {
-        return Ok((0.0, NEG_INFINITY));
+        return Ok((0.0, f64::NEG_INFINITY));
     }
 
     // Shared, cancellation-free prefactor — computed once, reused by both the
@@ -1889,7 +1894,7 @@ pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, 
             // Geometric tail bound  term*r/(1 - r) < eps*|sum|, rearranged so `1 - r` multiplies
             // instead of divides.
             let comp: f64 = sum + cs;
-            if r < 1.0 && term * r <= EPSILON * comp.abs() * (1.0 - r) {
+            if r < 1.0 && term * r <= f64::EPSILON * comp.abs() * (1.0 - r) {
                 break;
             }
 
@@ -1910,7 +1915,7 @@ pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, 
         // Continued fraction (Lentz's algorithm) for the upper incomplete gamma
         // (x > s + 1), converted to the lower tail by complement.
         let mut b: f64 = x + 1.0 - s;
-        let mut c: f64 = 1.0 / MIN_POSITIVE;
+        let mut c: f64 = 1.0 / f64::MIN_POSITIVE;
         let mut d: f64 = 1.0 / b;
         let mut h: f64 = d;
         let mut fi: f64 = 1.0; // Counter carried as f64
@@ -1924,17 +1929,17 @@ pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, 
             let an: f64 = fi * (s - fi);
             b += 2.0;
             d = an * d + b;
-            if d.abs() < MIN_POSITIVE {
-                d = MIN_POSITIVE;
+            if d.abs() < f64::MIN_POSITIVE {
+                d = f64::MIN_POSITIVE;
             }
             c = b + an / c;
-            if c.abs() < MIN_POSITIVE {
-                c = MIN_POSITIVE;
+            if c.abs() < f64::MIN_POSITIVE {
+                c = f64::MIN_POSITIVE;
             }
             d = 1.0 / d;
             let delta: f64 = d * c;
             h *= delta;
-            if (1.0 - delta).abs() < EPSILON * delta.abs().max(1.0) {
+            if (1.0 - delta).abs() < f64::EPSILON * delta.abs().max(1.0) {
                 break;
             }
             fi += 1.0;
@@ -1987,7 +1992,7 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64,
     // x == 0  =>  Q(s, 0) = 1. The prefactor is unused by callers at x = 0
     // (the density there is 0), so a sentinel is returned.
     if x == 0.0 {
-        return Ok((1.0, NEG_INFINITY));
+        return Ok((1.0, f64::NEG_INFINITY));
     }
 
     // Shared, cancellation-free prefactor — computed once, reused by both the
@@ -2019,7 +2024,7 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64,
         // Continued fraction (Lentz's algorithm) for the upper incomplete gamma
         // — returns Q directly.
         let mut b: f64 = x + 1.0 - s;      // x > s + 1  =>  b > 2, bounded away from 0
-        let mut c: f64 = 1.0 / MIN_POSITIVE;
+        let mut c: f64 = 1.0 / f64::MIN_POSITIVE;
         let mut d: f64 = 1.0 / b;
         let mut h: f64 = d;
         let mut fi: f64 = 1.0; // Counter carried as f64
@@ -2033,17 +2038,17 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64,
             let an: f64 = fi * (s - fi);
             b += 2.0;
             d = an * d + b;
-            if d.abs() < MIN_POSITIVE {
-                d = MIN_POSITIVE;
+            if d.abs() < f64::MIN_POSITIVE {
+                d = f64::MIN_POSITIVE;
             }
             c = b + an / c;
-            if c.abs() < MIN_POSITIVE {
-                c = MIN_POSITIVE;
+            if c.abs() < f64::MIN_POSITIVE {
+                c = f64::MIN_POSITIVE;
             }
             d = 1.0 / d;
             let delta: f64 = d * c;
             h *= delta;
-            if (1.0 - delta).abs() < EPSILON * delta.abs().max(1.0) {
+            if (1.0 - delta).abs() < f64::EPSILON * delta.abs().max(1.0) {
                 break;
             }
             fi += 1.0;
@@ -2091,7 +2096,7 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64,
             // Geometric tail bound  term*r/(1 - r) < eps*|sum|, rearranged so `1 - r` multiplies
             // instead of divides.
             let comp: f64 = sum + cs;
-            if r < 1.0 && term * r <= EPSILON * comp.abs() * (1.0 - r) {
+            if r < 1.0 && term * r <= f64::EPSILON * comp.abs() * (1.0 - r) {
                 break;
             }
 
@@ -2382,7 +2387,7 @@ pub fn norm_ppf_raw(mut q: f64) -> f64 {
 
         // Halley refinement
         let d: f64 = ONE_OVER_SQRT_2PI * (-0.5 * x * x).exp();
-        if d >= MIN_POSITIVE && x.is_finite() {
+        if d >= f64::MIN_POSITIVE && x.is_finite() {
             let g: f64 = if q < 0.0 {
                 0.5 * erfc(-x * ONE_OVER_SQRT_2).unwrap() - p
             } else {
@@ -2658,7 +2663,7 @@ fn norm_sample_a(rng: &mut Rng) -> u8 {
 /// Used only for tail sampling (j == 0).  Guards against ln(0).
 #[inline(always)]
 fn rand_exp(rng: &mut Rng) -> f64 {
-    -(rng.f64().max(MIN_POSITIVE)).ln()
+    -(rng.f64().max(f64::MIN_POSITIVE)).ln()
 }
 
 // ---- CORE ZIGGURAT SAMPLER
@@ -2671,101 +2676,99 @@ fn rand_exp(rng: &mut Rng) -> f64 {
 ///   (4) Concave overhang  – 0 < j < J_INFLECTION: two-sample triangle trick.
 ///   (5) Inflection layer  – j == J_INFLECTION: full-rectangle rejection.
 pub fn ziggurat_normal(rng: &mut Rng) -> f64 {
-    loop {
-        // ── (1) Early exit ────────────────────────────────────────────────
-        // The low 8 bits of a raw u64 select the strip; the full signed
-        // value (scaled by the pre-divided X[i]) gives the x-coordinate.
-        // This covers layers 0-252, giving ~253/256 ≈ 98.8 % acceptance.
-        let u: u64 = rng.u64(..);
-        let i: usize = (u & 0xff) as usize;
-        if i < NORM_BINS {
-            // Both the strip index and the x-sample come from the same draw.
-            return NORM_X[i] * (u as i64) as f64;
-        }
- 
-        // ── Complex path: select layer and overhang type ──────────────────
-        let u1: i64 = rand_i63(rng);
-        // Recycle bit 8 of u1 for sign (it's "squashed" by the integer-to-
-        // float conversion used in sample_x, so it carries no x information).
-        let sign: f64 = if u1 & 0x100 != 0 { 1.0 } else { -1.0 };
-        let j = norm_sample_a(rng) as usize;
- 
-        let x: f64;
- 
-        if j > J_INFLECTION {
-            // ── (2) Convex overhang ───────────────────────────────────────
-            // x is in [actual_x[j], actual_x[j-1]).  The pdf bulges above
-            // the lower-left triangle, so an implicit-accept test on U_diff
-            // is cheap; fine-grained squeeze reduces exp() calls further.
-            let mut u1: i64 = u1;
-            loop {
-                let xc: f64 = sample_x(j, u1);
-                let u2: i64 = rand_i63(rng);
-                let u_diff: i64 = u2 - u1;     // signed; u2, u1 ∈ [0, 2^63)
-                if u_diff > NORM_MIN_IE {
-                    x = xc; break;             // implicit accept
-                }
-                if u_diff >= -NORM_MAX_IE {
-                    // Fine-grained test: y ~ [Y[j-1], Y[j]) using 2^63 - u2
-                    if sample_y(j, POW2_63 - u2 as f64) < (-0.5 * xc * xc).exp() {
-                        x = xc; break;
-                    }
-                }
-                // else: implicit reject (u_diff < -MAX_IE)
-                u1 = rand_i63(rng);
-            }
-        } else if j == 0 {
-            // ── (3) Tail ──────────────────────────────────────────────────
-            // Samples x ∈ [0, ∞) conditioned on x > X_0, then shifts by X_0.
-            x = loop {
-                let e1: f64 = rand_exp(rng);
-                let xc: f64 = e1 / NORM_X_0;
-                if rand_exp(rng) >= 0.5 * xc * xc {
-                    break xc + NORM_X_0;
-                }
-            };
-        } else if j < J_INFLECTION {
-            // ── (4) Concave overhang ──────────────────────────────────────
-            // Two-sample triangle trick: swap so u1 = min(u1, u2),
-            // u_diff = |u2 - u1|, giving x from the lower-left triangle.
-            // Then a squeeze / fine-grained test filters the remainder.
-            let mut u1: i64 = u1;
-            loop {
-                let u2: i64 = rand_i63(rng);
-                let mut u_diff: i64 = u2 - u1;
-                if u_diff < 0 {
-                    u_diff = -u_diff;
-                    u1 -= u_diff;              // u1 = min(orig_u1, u2)
-                }
-                // u_diff = |u2 - orig_u1|, u1 = min; their sum = max.
-                let xc: f64 = sample_x(j, u1);
-                if u_diff > NORM_MIN_IE {
-                    x = xc; break;             // implicit accept
-                }
-                // Fine-grained squeeze; y coordinate = 2^63 - max(u1, u2)
-                let y_arg: f64 = POW2_63 - (u1 + u_diff) as f64;
-                if sample_y(j, y_arg) < (-0.5 * xc * xc).exp() {
-                    x = xc; break;
-                }
-                u1 = rand_i63(rng);
-            }
-        } else {
-            // ── (5) Inflection layer (j == J_INFLECTION) ─────────────────
-            // Must test against the entire rectangle; no implicit-accept
-            // shortcut is available at the inflection point of the pdf.
-            let mut u1: i64 = u1;
-            loop {
-                let xc: f64 = sample_x(j, u1);
-                let u2: i64 = rand_i63(rng);
-                if sample_y(j, u2 as f64) < (-0.5 * xc * xc).exp() {
-                    x = xc; break;
-                }
-                u1 = rand_i63(rng);
-            }
-        }
- 
-        return sign * x;
+    // ── (1) Early exit ────────────────────────────────────────────────
+    // The low 8 bits of a raw u64 select the strip; the full signed
+    // value (scaled by the pre-divided X[i]) gives the x-coordinate.
+    // This covers layers 0-252, giving ~253/256 ≈ 98.8 % acceptance.
+    let u: u64 = rng.u64(..);
+    let i: usize = (u & 0xff) as usize;
+    if i < NORM_BINS {
+        // Both the strip index and the x-sample come from the same draw.
+        return NORM_X[i] * (u as i64) as f64;
     }
+
+    // ── Complex path: select layer and overhang type ──────────────────
+    let u1: i64 = rand_i63(rng);
+    // Recycle bit 8 of u1 for sign (it's "squashed" by the integer-to-
+    // float conversion used in sample_x, so it carries no x information).
+    let sign: f64 = if u1 & 0x100 != 0 { 1.0 } else { -1.0 };
+    let j = norm_sample_a(rng) as usize;
+
+    let x: f64;
+
+    if j > J_INFLECTION {
+        // ── (2) Convex overhang ───────────────────────────────────────
+        // x is in [actual_x[j], actual_x[j-1]).  The pdf bulges above
+        // the lower-left triangle, so an implicit-accept test on U_diff
+        // is cheap; fine-grained squeeze reduces exp() calls further.
+        let mut u1: i64 = u1;
+        loop {
+            let xc: f64 = sample_x(j, u1);
+            let u2: i64 = rand_i63(rng);
+            let u_diff: i64 = u2 - u1;     // signed; u2, u1 ∈ [0, 2^63)
+            if u_diff > NORM_MIN_IE {
+                x = xc; break;             // implicit accept
+            }
+            if u_diff >= -NORM_MAX_IE {
+                // Fine-grained test: y ~ [Y[j-1], Y[j]) using 2^63 - u2
+                if sample_y(j, POW2_63 - u2 as f64) < (-0.5 * xc * xc).exp() {
+                    x = xc; break;
+                }
+            }
+            // else: implicit reject (u_diff < -MAX_IE)
+            u1 = rand_i63(rng);
+        }
+    } else if j == 0 {
+        // ── (3) Tail ──────────────────────────────────────────────────
+        // Samples x ∈ [0, ∞) conditioned on x > X_0, then shifts by X_0.
+        x = loop {
+            let e1: f64 = rand_exp(rng);
+            let xc: f64 = e1 / NORM_X_0;
+            if rand_exp(rng) >= 0.5 * xc * xc {
+                break xc + NORM_X_0;
+            }
+        };
+    } else if j < J_INFLECTION {
+        // ── (4) Concave overhang ──────────────────────────────────────
+        // Two-sample triangle trick: swap so u1 = min(u1, u2),
+        // u_diff = |u2 - u1|, giving x from the lower-left triangle.
+        // Then a squeeze / fine-grained test filters the remainder.
+        let mut u1: i64 = u1;
+        loop {
+            let u2: i64 = rand_i63(rng);
+            let mut u_diff: i64 = u2 - u1;
+            if u_diff < 0 {
+                u_diff = -u_diff;
+                u1 -= u_diff;              // u1 = min(orig_u1, u2)
+            }
+            // u_diff = |u2 - orig_u1|, u1 = min; their sum = max.
+            let xc: f64 = sample_x(j, u1);
+            if u_diff > NORM_MIN_IE {
+                x = xc; break;             // implicit accept
+            }
+            // Fine-grained squeeze; y coordinate = 2^63 - max(u1, u2)
+            let y_arg: f64 = POW2_63 - (u1 + u_diff) as f64;
+            if sample_y(j, y_arg) < (-0.5 * xc * xc).exp() {
+                x = xc; break;
+            }
+            u1 = rand_i63(rng);
+        }
+    } else {
+        // ── (5) Inflection layer (j == J_INFLECTION) ─────────────────
+        // Must test against the entire rectangle; no implicit-accept
+        // shortcut is available at the inflection point of the pdf.
+        let mut u1: i64 = u1;
+        loop {
+            let xc: f64 = sample_x(j, u1);
+            let u2: i64 = rand_i63(rng);
+            if sample_y(j, u2 as f64) < (-0.5 * xc * xc).exp() {
+                x = xc; break;
+            }
+            u1 = rand_i63(rng);
+        }
+    }
+
+    return sign * x;
 }
 
 pub fn marsaglia_tsang_gamma(a: f64, rng: &mut Rng) -> f64 {
@@ -3124,7 +3127,7 @@ pub fn rvs_gamma(a: f64, loc: f64, scale: f64, size: usize, random_state: Option
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
@@ -3432,11 +3435,10 @@ pub(crate) fn number_pair(obj: &Bound<'_, PyAny>) -> PyResult<(f64, f64)> {
         return Ok((obj.extract::<f64>()?, 0.0));
     }
     // A plain int that fits 64 bits - nearly every integer a list holds - needs no type probe.
-    if obj.is_exact_instance_of::<PyInt>() {
-        if let Ok(i) = obj.extract::<i64>() {
+    if obj.is_exact_instance_of::<PyInt>()
+        && let Ok(i) = obj.extract::<i64>() {
             return Ok(i.split());
         }
-    }
     // SAFETY: `obj` is a live object for the whole call. `PyIndex_Check` only reads its type
     // slots and never raises, unlike a failed integer extraction.
     if unsafe { pyo3::ffi::PyIndex_Check(obj.as_ptr()) } == 0 {

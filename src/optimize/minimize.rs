@@ -10,7 +10,6 @@ use crate::optimize::pycall::{objective, opt, JacSpec, PyCallback, PyCtx};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::EPSILON;
 use crate::optimize::bfgs::{minimize_bfgs, BfgsOptions};
 use crate::optimize::cg::{minimize_cg, CgOptions};
 use crate::optimize::lbfgsb::{minimize_lbfgsb, LbfgsbOptions};
@@ -467,6 +466,8 @@ fn powell_options(
     options = None
 ))]
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::type_complexity)]
+#[allow(clippy::field_reassign_with_default)] // options are filled in one field at a time
 pub fn minimize_py<'py>(
     py: Python<'py>,
     fun: Bound<'py, PyAny>,
@@ -592,13 +593,12 @@ pub fn minimize_py<'py>(
 
     if meth == Method::NelderMead {
         let (nm_options, disp) = nelder_mead_options(py, &options, tol)?;
-        if let Some(sim) = &nm_options.initial_simplex {
-            if sim.len() != n + 1 || sim.iter().any(|r| r.len() != n) {
+        if let Some(sim) = &nm_options.initial_simplex
+            && (sim.len() != n + 1 || sim.iter().any(|r| r.len() != n)) {
                 return Err(PMFError::value(
                     "`initial_simplex` should be an array of shape (N+1,N) consistent with `x0`.",
                 ));
             }
-        }
 
         // The objective goes over as a plain closure; the first exception it
         // raises is stored and re-raised here, with its own type intact.
@@ -713,7 +713,7 @@ pub fn minimize_py<'py>(
     // from points the caller said were invalid.
     let mut sf: ScalarFunction<Box<dyn FnMut(&[f64]) -> f64>, Box<dyn FnMut(&[f64], &mut Vec<f64>)>> = ScalarFunction::new(f_closure, grad_spec, n, box_bounds.clone());
     if !jac_given {
-        let default: f64 = if meth == Method::LBfgsB { 1e-8 } else { EPSILON.sqrt() };
+        let default: f64 = if meth == Method::LBfgsB { 1e-8 } else { f64::EPSILON.sqrt() };
         sf = sf.with_abs_step(g.eps.clone().unwrap_or_else(|| vec![default; n]));
     }
 

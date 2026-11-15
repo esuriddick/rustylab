@@ -6,7 +6,6 @@ use crate::pyerr::PMFResult;
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::EPSILON;
 use crate::optimize::linalg::{axpy, dot, norm2, Mat};
 use crate::optimize::linesearch::{line_search_wolfe12, LineSearchError};
 use crate::optimize::objective::ScalarFunction;
@@ -77,9 +76,9 @@ fn approx_hess_prod<F, G>(
             out.extend(g2.iter().zip(g0).zip(eps).map(|((g, g0), e)| (g - g0) / e));
         }
         None => {
-            let mut h: f64 = core::f64::EPSILON.sqrt() * (1.0 + norm2(x)) / norm2(p);
+            let mut h: f64 = f64::EPSILON.sqrt() * (1.0 + norm2(x)) / norm2(p);
             if !h.is_finite() || h == 0.0 {
-                h = core::f64::EPSILON.sqrt();
+                h = f64::EPSILON.sqrt();
             }
             probe.extend(x.iter().zip(p).map(|(xi, pi)| xi + h * pi));
             let g2: &[f64] = sf.grad(probe);
@@ -99,6 +98,7 @@ fn approx_hess_prod<F, G>(
 ///
 /// Returns `Err` only when a dense Hessian would be too large to allocate, with
 /// a message naming a method that does not form one.
+#[allow(clippy::explicit_counter_loop)]
 pub fn minimize_newton_cg<F, G, C>(
     sf: &mut ScalarFunction<F, G>, x0: &[f64], mut hess: Option<HessFn<'_>>,
     mut hessp: Option<HessProdFn<'_>>, opts: &NewtonCgOptions, mut callback: C,
@@ -190,7 +190,7 @@ where
             // of that bound is rounding in `Ap`. An absolute 3ε truncates every step
             // of a well-posed but small-scaled problem instead: on f = 1e-8·x² from
             // x = 1, curv = 8e-24 and the run stops at x0 reporting success.
-            let flat: f64 = 3.0 * EPSILON * norm2(&psupi) * norm2(&ap);
+            let flat: f64 = 3.0 * f64::EPSILON * norm2(&psupi) * norm2(&ap);
             if (0.0..=flat).contains(&curv) {
                 // Flat along this direction: the model says nothing useful.
                 truncated = true;

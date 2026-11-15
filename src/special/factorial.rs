@@ -10,7 +10,6 @@ use crate::utils::{Arg, broadcast1, broadcast1_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::{NAN, INFINITY};
 
 //-----------------------------------------------------------------------------#
 // ---- FACTORIAL FUNCTION
@@ -27,10 +26,10 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'n' must be an integer."));
     }
     if !(n.is_finite()) {
-        return Ok(NAN);
+        return Ok(f64::NAN);
     }
     if n > 170.0 {
-        return Ok(INFINITY);
+        return Ok(f64::INFINITY);
     }
  
     // Engine & Output(s)

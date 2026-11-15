@@ -140,7 +140,6 @@ impl<S: Scalar> Bdf<S> {
 
     /// Simplified Newton for the correction `d`: whether it converged, the
     /// iterations, `y_{n+1}` and `d`.
-    #[allow(clippy::too_many_arguments)]
     fn newton(
         &self, sys: &mut dyn System<S>, t_new: f64, y_predict: &[S], c: f64, psi: &[S], scale: &[f64],
     ) -> PMFResult<(bool, usize, Vec<S>, Vec<S>)> {

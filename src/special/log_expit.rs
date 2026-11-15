@@ -19,7 +19,6 @@ use polars::prelude::*;
 //-----------------------------------------------------------------------------#
 pub fn log_expit(x: f64) -> PMFResult<f64> {
     // Engine
-    let result: f64;
 
     // ln(expit(x)) directly fails at both ends: for large x expit rounds to 1 and the log
     // returns 0, and for x < -745 expit underflows and the log returns -inf. Instead:
@@ -29,11 +28,11 @@ pub fn log_expit(x: f64) -> PMFResult<f64> {
     // x << 0 the result is exactly x instead of underflowing. The limits come out
     // naturally: x = inf -> -ln_1p(0) = -0 and x = -inf -> -inf - 0 = -inf.
     // NaN fails the comparison and propagates through the second branch.
-    if x >= 0.0 {
-        result = -(-x).exp().ln_1p();
+    let result: f64 = if x >= 0.0 {
+        -(-x).exp().ln_1p()
     } else {
-        result = x - x.exp().ln_1p();
-    }
+        x - x.exp().ln_1p()
+    };
 
     // Output(s)
     return Ok(result);

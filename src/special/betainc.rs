@@ -1,3 +1,7 @@
+// The coefficients keep every digit of their published sources, so they can
+// be checked against them; the compiler rounds them.
+#![allow(clippy::excessive_precision)]
+
 //-----------------------------------------------------------------------------#
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
@@ -11,7 +15,7 @@ use crate::utils::{Arg, broadcast3, broadcast3_series};
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
 use serde::Deserialize;
-use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY, consts::LN_2, consts::LOG10_2};
+use core::f64::{consts::LN_2, consts::LOG10_2};
 use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
 use crate::utils::{two_sum, two_prod, betainc_engine, dd_add, dd_div, dd_ln, dd_mul, dd_neg, dd_sub};
 use crate::special::{lbeta::lbeta, lbeta::lbeta_dd, erf::erf, erfc::erfc, digamma::digamma_engine};
@@ -22,7 +26,7 @@ use crate::special::{lbeta::lbeta, lbeta::lbeta_dd, erf::erf, erfc::erfc, digamm
 
 // RUST
 //-----------------------------------------------------------------------------#
-const ML_NEGINF: f64 = NEG_INFINITY;
+const ML_NEGINF: f64 = f64::NEG_INFINITY;
 const M_LN_SQRT_2PI: f64 = LN_SQRT_2PI;
 const M_LOG10_2: f64 = LOG10_2;
 const M_SQRT_PI: f64 = SQRT_PI;
@@ -41,10 +45,10 @@ fn r_log1_exp(x: f64) -> f64 {
 /// https://github.com/certik/fortran-utils/blob/master/src/legacy/amos/d1mach.f90.
 fn d1mach(i: i32) -> f64 {
     match i {
-        1 => MIN_POSITIVE,
-        2 => MAX,
-        3 => 0.5 * EPSILON,
-        4 => EPSILON,
+        1 => f64::MIN_POSITIVE,
+        2 => f64::MAX,
+        3 => 0.5 * f64::EPSILON,
+        4 => f64::EPSILON,
         5 => M_LOG10_2,
         _ => 0.0,
     }
@@ -112,9 +116,7 @@ fn logspace_add(logx: f64, logy: f64) -> f64 {
 
 fn l_end(w: &mut f64, w1: &mut f64, do_swap: bool) {
     if do_swap {
-        let t: f64 = *w;
-        *w = *w1;
-        *w1 = t;
+        std::mem::swap(&mut *w, &mut *w1);
     }
 }
 
@@ -194,7 +196,7 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
             // Underflow or overflow: the residual is worth less than an ulp of a subnormal,
             // and folding it back into the exponent is the only way to keep the leading
             // digits. Mirrors the safeguard in `chi2::pdf`.
-            ans = if e > MIN_POSITIVE && e.is_finite() {
+            ans = if e > f64::MIN_POSITIVE && e.is_finite() {
                 e.mul_add(lo, e) / a // e·(1 + lo) = exp(hi + lo)
             } else {
                 (hi + lo).exp() / a
@@ -314,6 +316,7 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
     return ans;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn l_w_bpser(
     a0: f64,
     b0: f64,
@@ -333,6 +336,7 @@ fn l_w_bpser(
     return l_end(w, w1, do_swap);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn l_w1_bpser(
     a0: f64,
     b0: f64,
@@ -352,6 +356,7 @@ fn l_w1_bpser(
     return l_end(w, w1, do_swap);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn l_bfrac(
     a0: f64,
     b0: f64,
@@ -374,6 +379,7 @@ fn l_bfrac(
 }
 
 // Evaluation of the appropriate algorithm.
+#[allow(clippy::too_many_arguments)]
 fn l140(
     mut a0: f64,
     mut b0: f64,
@@ -399,7 +405,7 @@ fn l140(
     // *w < MIN_POSITIVE means bup() produced a subnormal or underflowed result
     // that cannot be safely transformed to log scale.  Fall back to bpser
     // evaluated directly in log space, which avoids the underflow entirely.
-    if *w < MIN_POSITIVE && log_p {
+    if *w < f64::MIN_POSITIVE && log_p {
         b0 += n as f64;
         l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
         return;
@@ -424,6 +430,7 @@ fn l140(
     l_end_from_w(w, w1, do_swap, log_p);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn l131(
     a: f64,
     b: f64,
@@ -443,7 +450,7 @@ fn l131(
     log_p: bool,
 ) {
     bgrat(b0, a0, y0, x0, w1, 15.0 * eps, &mut ierr1, false);
-    if *w1 == 0.0 || (0.0 < *w1 && *w1 < MIN_POSITIVE) {
+    if *w1 == 0.0 || (0.0 < *w1 && *w1 < f64::MIN_POSITIVE) {
         // w1=0 or very close:
         // "almost surely" from underflow, try more: [2013-03-04]
         // FIXME: it is even better to do this in bgrat *directly* at least for the case
@@ -469,6 +476,8 @@ fn l131(
     l_end_from_w1(w, w1, do_swap, log_p);
 }
 
+#[allow(clippy::too_many_arguments)]
+#[allow(clippy::if_same_then_else)] // separate edge cases, kept as in the reference
 fn bratio_final_else(
     a: f64,
     b: f64,
@@ -543,6 +552,7 @@ fn bratio_final_else(
     return l_end(w, w1, do_swap);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &mut i32, log_p: bool) {
     /* -----------------------------------------------------------------------
     *	      Evaluation of the Incomplete Beta function I_x(a,b)
@@ -579,7 +589,6 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
 
     let mut n: i32 = 0;
     let ierr1: i32 = 0;
-    let z: f64;
     let a0: f64;
     let mut b0: f64;
     let x0: f64;
@@ -618,7 +627,7 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
     }
 
     /* check that  'y == 1 - x' : */
-    z = x + y - 1.0;
+    let z: f64 = x + y - 1.0;
     if z.abs() > eps * 3.0 {
         *ierr = 5;
         return;
@@ -925,11 +934,11 @@ fn bfrac(a: f64, b: f64, x: f64, y: f64, lambda: f64, eps: f64, log_p: bool) -> 
     -----------------------------------------------------------------------*/
 
     if !lambda.is_finite() {
-        return NAN; // TODO: can return 0 or 1 (?)
+        return f64::NAN; // TODO: can return 0 or 1 (?)
     }
     let brc: f64 = brcomp(a, b, x, y, log_p);
     if brc.is_nan() { // e.g. from   L <- 1e308; pnbinom(L, L, mu = 5)
-        return NAN;
+        return f64::NAN;
     }
     if !log_p && brc == 0.0 {
         return 0.0;
@@ -1064,7 +1073,7 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
             );
             let e: f64 = hi.exp();
 
-            return if e > MIN_POSITIVE && e.is_finite() {
+            return if e > f64::MIN_POSITIVE && e.is_finite() {
                 e.mul_add(lo, e) // e·(1 + lo) = exp(hi + lo)
             } else {
                 (hi + lo).exp()
@@ -1115,18 +1124,17 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
                 b0 -= 1.0;
                 c *= b0 / (a0 + b0); 
             }
-            u = c.ln() + u;
+            u += c.ln();
         }
         z -= u;
         b0 -= 1.0;
         let apb: f64 = a0 + b0;
-        let t: f64;
-        if apb > 1.0 {
+        let t: f64 = if apb > 1.0 {
             let u: f64 = a0 + b0 - 1.0;
-            t = (gam1(u) + 1.0) / apb;
+            (gam1(u) + 1.0) / apb
         } else {
-            t = gam1(apb) + 1.0;
-        }
+            gam1(apb) + 1.0
+        };
         return if log_p {
             (a0).ln() + z + (gam1(b0)).ln_1p() - t.ln()
         } else {
@@ -1189,7 +1197,7 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
             let pref: f64 = ONE_OVER_SQRT_2PI * bx0.sqrt();
             let e: f64 = hi.exp();
 
-            if e > MIN_POSITIVE && e.is_finite() {
+            if e > f64::MIN_POSITIVE && e.is_finite() {
                 pref * e.mul_add(lo, e) // e·(1 + lo) = exp(hi + lo)
             } else {
                 pref * (hi + lo).exp()
@@ -1208,7 +1216,6 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
     let t: f64;
     let mut u: f64;
     let mut z: f64;
-    let a0: f64;
     let mut b0: f64;
     let apb: f64;
 
@@ -1223,7 +1230,7 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
         (two_sum(1.0, -y), (y, 0.0))
     };
 
-    a0 = a.min(b);
+    let a0: f64 = a.min(b);
     if a0 < 8.0 {
         let lnx: f64;
         let lny: f64;
@@ -1394,6 +1401,7 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bgrat(a: f64, b: f64, x: f64, y: f64, w: &mut f64, eps: f64, ierr: &mut i32, log_w: bool) {
     /* -----------------------------------------------------------------------
     *     Asymptotic Expansion for I_x(a,b)  when a is larger than b.
@@ -1740,6 +1748,7 @@ fn exparg(l: i32) -> f64 {
     *     Note... only an approximate value for exparg(L) is needed.
     * -------------------------------------------------------------------- */
 
+    #[allow(clippy::approx_constant)] // truncated as in TOMS 708; differs from LN_2
     let lnb: f64 = 0.69314718055995;
     let m: i32 = if l == 0 {
         i1mach(16) as i32
@@ -1765,7 +1774,7 @@ fn esum_dd(mu: i32, z: (f64, f64), give_log: bool) -> f64 {
 
     let e: f64 = esum(mu, z.0, false);
 
-    if e > MIN_POSITIVE && e.is_finite() {
+    if e > f64::MIN_POSITIVE && e.is_finite() {
         e.mul_add(z.1, e) // e·(1 + lo)
     } else {
         esum(mu, z.0 + z.1, false)
@@ -2138,38 +2147,26 @@ fn bcorr(a0: f64, b0: f64) -> f64 {
     const C5: f64 = -0.00165322962780713;
 
     /* System generated locals */
-    let ret_val: f64;
     let mut r1: f64;
 
     /* Local variables */
-    let a: f64;
-    let b: f64;
-    let c: f64;
-    let h: f64;
     let mut t: f64;
     let mut w: f64;
-    let x: f64;
-    let s3: f64;
-    let s5: f64;
-    let x2: f64;
-    let s7: f64;
-    let s9: f64;
-    let s11: f64;
     /* ------------------------ */
-    a = a0.min(b0);
-    b = a0.max(b0);
+    let a: f64 = a0.min(b0);
+    let b: f64 = a0.max(b0);
 
-    h = a / b;
-    c = h / (h + 1.0);
-    x = 1.0 / (h + 1.0);
-    x2 = x * x;
+    let h: f64 = a / b;
+    let c: f64 = h / (h + 1.0);
+    let x: f64 = 1.0 / (h + 1.0);
+    let x2: f64 = x * x;
 
     /*                SET SN = (1 - X^N)/(1 - X) */
-    s3 = x + x2 + 1.0;
-    s5 = x2.mul_add(s3, x + 1.0);
-    s7 = x2.mul_add(s5, x + 1.0);
-    s9 = x2.mul_add(s7, x + 1.0);
-    s11 = x2.mul_add(s9, x + 1.0);
+    let s3: f64 = x + x2 + 1.0;
+    let s5: f64 = x2.mul_add(s3, x + 1.0);
+    let s7: f64 = x2.mul_add(s5, x + 1.0);
+    let s9: f64 = x2.mul_add(s7, x + 1.0);
+    let s11: f64 = x2.mul_add(s9, x + 1.0);
 
     /*                SET W = DEL(B) - DEL(A + B) */
 
@@ -2208,7 +2205,7 @@ fn bcorr(a0: f64, b0: f64) -> f64 {
         let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
         chs_c = c_sum + (c_prod_err + c_sum_err);
     }
-    ret_val = (chs_s + chs_c).mul_add(1.0 / a, w);
+    let ret_val: f64 = (chs_s + chs_c).mul_add(1.0 / a, w);
     return ret_val;
 }
 
@@ -2231,17 +2228,8 @@ fn algdiv(a: f64, b: f64) -> f64 {
     let c: f64;
     let d: f64;
     let h: f64;
-    let t: f64;
-    let u: f64;
-    let v: f64;
     let mut w: f64;
     let x: f64;
-    let x2: f64;
-    let s3: f64;
-    let s5: f64;
-    let s7: f64;
-    let s9: f64;
-    let s11: f64;
 
     /* ------------------------ */
     if a > b {
@@ -2258,16 +2246,16 @@ fn algdiv(a: f64, b: f64) -> f64 {
 
     /* Set s<n> = (1 - x^n)/(1 - x) : */
 
-    x2 = x * x;
-    s3 = x + x2 + 1.0;
-    s5 = x2.mul_add(s3, x + 1.0);
-    s7 = x2.mul_add(s5, x + 1.0);
-    s9 = x2.mul_add(s7, x + 1.0);
-    s11 = x2.mul_add(s9, x + 1.0);
+    let x2: f64 = x * x;
+    let s3: f64 = x + x2 + 1.0;
+    let s5: f64 = x2.mul_add(s3, x + 1.0);
+    let s7: f64 = x2.mul_add(s5, x + 1.0);
+    let s9: f64 = x2.mul_add(s7, x + 1.0);
+    let s11: f64 = x2.mul_add(s9, x + 1.0);
 
     /* w := Del(b) - Del(a + b) */
 
-    t = 1.0 / (b * b);
+    let t: f64 = 1.0 / (b * b);
 
     // Compensated Horner Scheme
     let mut chs_s: f64 = C5 * s11;
@@ -2285,8 +2273,8 @@ fn algdiv(a: f64, b: f64) -> f64 {
 
     /*                    COMBINE THE RESULTS */
 
-    u = d * (a / b).ln_1p();
-    v = a * (b.ln() - 1.0);
+    let u: f64 = d * (a / b).ln_1p();
+    let v: f64 = a * (b.ln() - 1.0);
     if u > v {
         return w - v - u;
     } else {
@@ -2311,7 +2299,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
     }
 
     if !x.is_finite() {
-        return Ok(NAN);
+        return Ok(f64::NAN);
     }
     if !a.is_finite() && !b.is_finite() {
         return Ok(if x < 0.5 { 0.0 } else if x > 0.5 { 1.0 } else { 0.5 });

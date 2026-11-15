@@ -10,7 +10,6 @@ use crate::utils::{Arg, broadcast1, broadcast1_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::NAN;
 use crate::special::lgamma::lgamma;
 
 //-----------------------------------------------------------------------------#
@@ -28,12 +27,13 @@ pub fn lfactorial(n: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'n' must be an integer."));
     }
     if !(n.is_finite()) {
-        return Ok(NAN);
+        return Ok(f64::NAN);
     }
  
     // Engine & Output(s)
     // Correctly-rounded ln(n!) for n ≤ 170, precomputed at 60 decimal digits
     // and rounded once to the nearest f64.
+    #[allow(clippy::approx_constant)] // entry 2 is ln(2!) = ln 2
     const LN_FACT: [f64; 171] = [
     0.0, 0.0, 0.6931471805599453,
     1.791759469228055, 3.1780538303479458, 4.787491742782046,

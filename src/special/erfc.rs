@@ -1,3 +1,7 @@
+// The coefficients keep every digit of their published sources, so they can
+// be checked against them; the compiler rounds them.
+#![allow(clippy::excessive_precision)]
+
 //-----------------------------------------------------------------------------#
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
@@ -10,7 +14,6 @@ use crate::utils::{Arg, broadcast1, broadcast1_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use crate::constants::ONE_OVER_SQRT_PI;
 use crate::utils::{two_sum, two_prod};
 
@@ -29,12 +32,12 @@ fn neg_sqr_exp (y: f64) -> f64 {
 pub fn erfc(x: f64) -> PMFResult<f64> {
     // Input(s)
     if x.is_nan() {
-        return Ok(NAN);
+        return Ok(f64::NAN);
     }
-    if x == INFINITY {
+    if x == f64::INFINITY {
       return Ok(0.0);
     }
-    if x == NEG_INFINITY {
+    if x == f64::NEG_INFINITY {
       return Ok(2.0);
     }
 

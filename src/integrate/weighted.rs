@@ -74,13 +74,13 @@ fn cheb_coeffs(fv: &[f64; CC_POINTS]) -> ([f64; 25], [f64; 13]) {
     }
     // `step` 1 sums over every node, `step` 2 over the even-index ones only
     let fold = |k: usize, step: usize| -> f64 {
-        let half: &[f64; 12] = if k % 2 == 0 { &sym } else { &asym };
+        let half: &[f64; 12] = if k.is_multiple_of(2) { &sym } else { &asym };
         let mut s: f64 = 0.5 * half[0];
         for j in (step..12).step_by(step) {
             s += half[j] * cos[j][k];
         }
         // The middle node: cos(kπ/2) is exactly zero for odd k
-        if k % 2 == 0 {
+        if k.is_multiple_of(2) {
             s += fv[12] * cos[12][k];
         }
         s

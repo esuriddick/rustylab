@@ -1,7 +1,6 @@
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::EPSILON;
 
 //-----------------------------------------------------------------------------#
 // ---- OBJECTIVE WRAPPER
@@ -28,8 +27,8 @@ impl FdScheme {
     /// correctly rounded cube root.
     fn rel_step(self) -> f64 {
         match self {
-            FdScheme::TwoPoint => EPSILON.sqrt(),
-            FdScheme::ThreePoint => EPSILON.powf(1.0 / 3.0),
+            FdScheme::TwoPoint => f64::EPSILON.sqrt(),
+            FdScheme::ThreePoint => f64::EPSILON.powf(1.0 / 3.0),
         }
     }
 }
@@ -250,6 +249,7 @@ fn adjust_to_bounds(x0: &[f64], h: &mut [f64], one_sided: &mut Vec<bool>, scheme
 /// Wright, 2006, §8.1).
 /// All working storage comes from `scratch`, which makes repeated calls
 /// allocation-free.
+#[allow(clippy::too_many_arguments)]
 pub fn approx_fprime_into<F>(
     mut f: F, x0: &[f64], f0: f64, scheme: FdScheme, bounds: &Bounds, eps: AbsStep<'_>,
     scratch: &mut FdScratch, out: &mut Vec<f64>,

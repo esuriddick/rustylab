@@ -1,7 +1,6 @@
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::EPSILON;
 use crate::optimize::linalg::dot;
 use crate::optimize::objective::ScalarFunction;
 
@@ -39,7 +38,7 @@ pub struct LineSearchError;
 /// Allowance for rounding in `f`, relative to `|phi(0)|`, within which the
 /// Moré-Thuente search switches to the approximate Wolfe test: a few ulps,
 /// enough to cover the final rounding of both `phi(0)` and `phi(stp)`.
-const F_NOISE: f64 = 4.0 * EPSILON;
+const F_NOISE: f64 = 4.0 * f64::EPSILON;
 
 /// An extra test a step must pass, beyond the Wolfe conditions. CG needs one:
 /// Polak-Ribière+ directions are not guaranteed to descend, so the step is
@@ -552,6 +551,7 @@ fn zoom<P: Phi>(
 /// Strong-Wolfe step by bracketing then zooming. Returns the step, `phi` and
 /// `phi'` there, and `phi(0)`.
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // `!(a > b)` sends NaN down this branch on purpose
 pub fn scalar_search_wolfe2<P: Phi>(
     p: &mut P, phi0: f64, old_phi0: Option<f64>, derphi0: f64,
     c1: f64, c2: f64, amax: Option<f64>, mut extra: ExtraCondition<'_, P>, maxiter: usize,

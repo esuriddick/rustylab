@@ -9,7 +9,6 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::NAN;
 use polars::prelude::*;
 use polars::series::IsSorted;
 use rayon::prelude::*;
@@ -359,7 +358,7 @@ fn blend(lo: (f64, f64), hi: (f64, f64), w: f64) -> f64 {
         total.update(e);
     }
     // The scale leaves room for three times the larger endpoint, so `finish` cannot overflow.
-    total.finish().unwrap_or(NAN) / scale
+    total.finish().unwrap_or(f64::NAN) / scale
 }
 
 /// The two ranks `method` reads for level `q` out of `n` observations, and the weight between
@@ -557,12 +556,12 @@ where
 fn values_select<X: SortKey>(vals: &mut [X], missing: u64, sel: &Select) -> PMFResult<Vec<f64>> {
     let w: usize = sel.width();
     if !policy_keeps(missing, sel.policy)? {
-        return Ok(vec![NAN; w]);
+        return Ok(vec![f64::NAN; w]);
     }
     let Some(plan) = Plan::new(vals.len() as u64, sel) else {
         // No observation: NaN, as `mean` and `var` answer an empty sample. Never a null - in
         // this module a null cell means an overflow, and a selection cannot overflow.
-        return Ok(vec![NAN; w]);
+        return Ok(vec![f64::NAN; w]);
     };
     let picked: Vec<X> = select_in_memory(vals, &plan.ranks);
     Ok(plan.read(&picked))
@@ -682,7 +681,7 @@ where
 
 /// The number an extreme key reports, NaN when no observation survived.
 fn extreme_value<X: SortKey>(best: Option<X::Key>) -> f64 {
-    best.map_or(NAN, |k: X::Key| {
+    best.map_or(f64::NAN, |k: X::Key| {
         let p: (f64, f64) = X::from_key(k).split();
         p.0 + p.1
     })
@@ -754,11 +753,11 @@ where
     let w: usize = sel.width();
     match policy_keeps(ca.len() as u64 - n, sel.policy) {
         Err(e) => return Some(Err(e)),
-        Ok(false) => return Some(Ok(vec![NAN; w])),
+        Ok(false) => return Some(Ok(vec![f64::NAN; w])),
         Ok(true) => {}
     }
     let Some(plan) = Plan::new(n, sel) else {
-        return Some(Ok(vec![NAN; w]));
+        return Some(Ok(vec![f64::NAN; w]));
     };
     let picked: Option<Vec<T::Native>> = plan
         .ranks
@@ -784,7 +783,7 @@ where
     if let Some(max) = sel.extreme() {
         let (best, missing): (Option<<T::Native as SortKey>::Key>, u64) = extreme_of(ca, max);
         if !policy_keeps(missing, sel.policy)? {
-            return Ok(vec![NAN]);
+            return Ok(vec![f64::NAN]);
         }
         return Ok(vec![extreme_value::<T::Native>(best)]);
     }
@@ -857,14 +856,14 @@ fn pairs_select(pairs: &[(f64, f64)], sel: &Select) -> PMFResult<Vec<f64>> {
 
     if let Some(max) = sel.extreme() {
         if !policy_keeps(missing, sel.policy)? {
-            return Ok(vec![NAN]);
+            return Ok(vec![f64::NAN]);
         }
         let best: Option<&(f64, f64)> = if max {
             vals.iter().max_by_key(|p: &&(f64, f64)| p.sort_key())
         } else {
             vals.iter().min_by_key(|p: &&(f64, f64)| p.sort_key())
         };
-        return Ok(vec![best.map_or(NAN, |p: &(f64, f64)| p.0 + p.1)]);
+        return Ok(vec![best.map_or(f64::NAN, |p: &(f64, f64)| p.0 + p.1)]);
     }
     values_select(&mut vals, missing, sel)
 }
@@ -1172,7 +1171,7 @@ impl<X: SortKey> OrderAcc<X> {
     fn finish(&self, sel: &Select) -> PMFResult<Vec<f64>> {
         let w: usize = sel.width();
         if self.nan {
-            return Ok(vec![NAN; w]);
+            return Ok(vec![f64::NAN; w]);
         }
         if self.extreme.is_some() {
             return Ok(vec![extreme_value::<X>(self.best)]);

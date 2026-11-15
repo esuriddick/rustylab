@@ -25,6 +25,7 @@ use crate::utils::{vec_to_pyseries, splitmix64, cloader_stirlerr, cloader_bd0, b
 
 // RUST
 //-----------------------------------------------------------------------------#
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // `!(a > b)` sends NaN down this branch on purpose
 fn rvs_inverse_transformation(n: u64, p: f64, rng: &mut Rng) -> u64 {
     // Edge Cases
     if n == 0 || p == 0.0 {
@@ -77,6 +78,7 @@ fn rvs_inverse_transformation(n: u64, p: f64, rng: &mut Rng) -> u64 {
     }
 }
 
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // `!(a > b)` sends NaN down this branch on purpose
 fn rvs_btpe_step5(n: u64, r: f64, q: f64, m: f64, x_m: f64, y: i64, v: f64) -> bool {
     let k: f64 = (y as f64 - m).abs();
 
@@ -93,17 +95,13 @@ fn rvs_btpe_step5(n: u64, r: f64, q: f64, m: f64, x_m: f64, y: i64, v: f64) -> b
             };
         } else if m > y as f64 {
             let mut i: f64 = y as f64;
-            while i < m as f64 {
+            while i < m {
                 i += 1.0;
                 f /= a / i - s;
             };
         }
 
-        if v > f {
-            return false;
-        } else {
-            return true;
-        }
+        return !(v > f);
     } else {
         // Step 5.2: Squeezing
         let rho: f64 = (k  / (n as f64 * q * r)) * ((k * (k / 3.0  + 0.625) + 1.0 / 6.0) / (n as f64 * q * r) + 0.5);
@@ -124,17 +122,12 @@ fn rvs_btpe_step5(n: u64, r: f64, q: f64, m: f64, x_m: f64, y: i64, v: f64) -> b
             let z2: f64 = z * z;
             let w2: f64 = w * w;
 
-            if a > x_m * (f1 / x1).ln() + (n  as f64 - m + 0.5) * (z / w).ln()
+            return !(a > x_m * (f1 / x1).ln() + (n  as f64 - m + 0.5) * (z / w).ln()
             + (y as f64 - m) * ((w * r) / (x1 * q)).ln()
             + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / f2) / f2) / f2) / f2) / f1 / 166320.0
             + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / z2) / z2) / z2) / z2) / z / 166320.0
             + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / x2) / x2) / x2) / x2) / x1 / 166320.0
-            + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / w2) / w2) / w2) / w2) / w / 166320.0
-            {
-                return false;
-            } else {
-                return true;
-            }
+            + (13860.0 - (462.0 - (132.0 - (99.0 - 140.0 / w2) / w2) / w2) / w2) / w / 166320.0);
         }
     }
 }
@@ -265,7 +258,7 @@ pub fn rvs(n: u64, p: f64, loc: i64, size: usize, random_state: Option<u64>) -> 
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
@@ -475,7 +468,7 @@ pub fn cdf(k: i64, n: u64, p: f64, loc: i64) -> PMFResult<f64> {
 
         _ if k_shifted < 0 => 0.0,
 
-        _ if k_shifted <= TAIL_SUM_CUTOFF - 1 => {
+        _ if k_shifted < TAIL_SUM_CUTOFF => {
             tail_sum(0, k_shifted, n, p)?
         },
 
@@ -549,7 +542,7 @@ pub fn ppf(q: f64, n: u64, p: f64, loc: i64) -> PMFResult<i64> {
         return Ok(loc + n as i64);
     }
     if p == 0.0 {
-        return Ok(loc as i64)
+        return Ok(loc)
     }
     else if p == 1.0 {
         return Ok(loc + n as i64);

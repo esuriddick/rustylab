@@ -1,7 +1,6 @@
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::EPSILON;
 use crate::optimize::linalg::{axpy, dot, norm2, sub, Mat};
 use crate::optimize::linesearch::{StepOutcome, StepSearch};
 use crate::optimize::objective::{Bounds, ScalarFunction};
@@ -202,6 +201,8 @@ impl<'a> Compact<'a> {
     /// Builds the factorization, or `None` when the memory is empty or the
     /// middle matrix will not factor - in which case the caller falls back to
     /// `B = θI`, which is what the algorithm does on a restart anyway.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)] // `!(a > b)` sends NaN down this branch on purpose
+    #[allow(clippy::needless_range_loop)] // the index walks several arrays in lockstep
     pub fn new(mem: &'a Memory, theta: f64) -> Option<Self> {
         let m: usize = mem.s.len();
         if m == 0 {
@@ -264,6 +265,7 @@ impl<'a> Compact<'a> {
     /// `M·v`, by solving `K·out = v` through `K = A·E·Aᵀ`: forward-substitute
     /// against `A`, flip the sign of the first block, back-substitute against
     /// `Aᵀ`.
+    #[allow(clippy::needless_range_loop)] // the index walks several arrays in lockstep
     pub fn m_prod(&self, v: &[f64]) -> Vec<f64> {
         let m: usize = self.m();
         let mut w: Vec<f64> = v.to_vec();
@@ -484,6 +486,7 @@ pub fn cauchy_point(
 /// zero as well would mean carrying `p` and `c` in double-double for no gain -
 /// measured, it moves the Cauchy point by 2e-14. What this still catches is a
 /// wrong sign, a wrong row of `W` or a dropped term, none of which are subtle.
+#[allow(clippy::too_many_arguments)]
 fn carried_agree(
     compact: Option<&Compact>, d: &[f64], x: &[f64], x_cp: &[f64], free: &[bool], tsum: f64,
     p: &[f64], c: &[f64], dtd: (f64, f64), drift: f64,
@@ -935,7 +938,7 @@ where
         // the update would not keep `H` positive definite.
         let s: Vec<f64> = x.iter().zip(&xold).map(|(xi, x0i)| xi - x0i).collect();
         let yk: Vec<f64> = g.iter().zip(&gold).map(|(gi, g0i)| gi - g0i).collect();
-        if dot(&yk, &s) > EPSILON * -dot(&gold, &s) {
+        if dot(&yk, &s) > f64::EPSILON * -dot(&gold, &s) {
             memory.push(s, yk);
         }
 

@@ -12,7 +12,7 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NEG_INFINITY, EPSILON, NAN, MIN_POSITIVE, consts::{FRAC_PI_2, LN_2}};
+use core::f64::consts::{FRAC_PI_2, LN_2};
 use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
@@ -42,7 +42,7 @@ pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
@@ -73,7 +73,7 @@ pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
                         // G ~ Gamma(df/2, scale = 1)
                         let g: f64 = if half_df < 1.0 {
                             let boosted: f64 = marsaglia_tsang_gamma(half_df + 1.0, &mut rng);
-                            let u: f64 = rng.f64().max(MIN_POSITIVE);
+                            let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
                             boosted * u.powf(1.0 / half_df)
                         } else {
                             marsaglia_tsang_gamma(half_df, &mut rng)
@@ -138,7 +138,7 @@ fn rvs_at(df: f64, loc: f64, scale: f64, base_seed: u64, index: u64) -> PMFResul
     // G ~ Gamma(df/2, scale = 1)
     let g: f64 = if half_df < 1.0 {
         let boosted: f64 = marsaglia_tsang_gamma(half_df + 1.0, &mut rng);
-        let u: f64 = rng.f64().max(MIN_POSITIVE);
+        let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
         boosted * u.powf(1.0 / half_df)
     } else {
         marsaglia_tsang_gamma(half_df, &mut rng)
@@ -174,7 +174,7 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = if scale == INFINITY {
+    let result: f64 = if scale == f64::INFINITY {
         0.0
     } else {
         let t: f64 = (x - loc) / scale;
@@ -188,7 +188,7 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         // (df = 1000, x = 30). `two_prod(t, t)` keeps t² exact, and the pair resolves
         // ln(1 + t²/v) without a separate small-t branch.
         let ln_term: (f64, f64) = {
-            let tt: (f64, f64) = if t.abs() > 1e154 { (INFINITY, 0.0) } else { two_prod(t, t) };
+            let tt: (f64, f64) = if t.abs() > 1e154 { (f64::INFINITY, 0.0) } else { two_prod(t, t) };
 
             // The test is on the *ratio*, not on `t` alone: `dd_div` forms q1 = inf and
             // then inf - inf, so an overflowing t²/v would poison both limbs with NaN
@@ -221,7 +221,7 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         // Safeguard: the true density underflows the smallest representable positive
         // f64, or overflows it. Folding `scale` into the exponent costs a rounding of
         // ln scale, so it is only paid where the alternative is a flat 0 or infinity.
-        if e > MIN_POSITIVE && e.is_finite() {
+        if e > f64::MIN_POSITIVE && e.is_finite() {
             e.mul_add(lo, e) / scale // e·(1 + lo) = exp(hi + lo)
         } else {
             (hi + (lo - scale.ln())).exp()
@@ -303,7 +303,7 @@ pub fn cdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     //   of two halves. The near-1 side is one subtraction from 1 - `tail` is at most ½, so
     //   that costs at most ulp(1)/2, which is all a result of that size can hold.
     let result: f64 = {
-        let z:    f64 = if scale == INFINITY { 0.0 } else { (x - loc) / scale };
+        let z:    f64 = if scale == f64::INFINITY { 0.0 } else { (x - loc) / scale };
         let tail: f64 = upper_tail(z, df)?;
         if z > 0.0 {
             1.0 - tail
@@ -338,7 +338,7 @@ pub fn sf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     //   S(z) = P(T > z) is `upper_tail` itself for z > 0, and its complement for z ≤ 0 -
     //   the mirror of `cdf`. See `upper_tail` for why the tail is never built as ½ - g.
     let result: f64 =  {
-        let z:    f64 = if scale == INFINITY { 0.0 } else { (x - loc) / scale };
+        let z:    f64 = if scale == f64::INFINITY { 0.0 } else { (x - loc) / scale };
         let tail: f64 = upper_tail(z, df)?;
         if z > 0.0 {
             tail
@@ -361,12 +361,12 @@ fn quantile_refinement(x: f64, df: f64, two_tail_p: f64) -> PMFResult<f64> {
     let target: f64 = 0.5 * two_tail_p;
 
     // g(x)   = SF(x) − target
-    let g = |x: f64, _: &()| -> f64 { sf(x, df, 0.0, 1.0).unwrap_or(NAN) - target };
+    let g = |x: f64, _: &()| -> f64 { sf(x, df, 0.0, 1.0).unwrap_or(f64::NAN) - target };
     // g'(x)  = −pdf(x)
-    let gp = |x: f64, _: &()| -> f64 { -pdf(x, df, 0.0, 1.0).unwrap_or(NAN) };
+    let gp = |x: f64, _: &()| -> f64 { -pdf(x, df, 0.0, 1.0).unwrap_or(f64::NAN) };
     // g''(x) = −pdf'(x) = pdf(x)·(ν+1)·x / (ν + x²)
     let gpp = |x: f64, _: &()| -> f64 {
-        pdf(x, df, 0.0, 1.0).unwrap_or(NAN) * (df + 1.0) * x / (df + x * x)
+        pdf(x, df, 0.0, 1.0).unwrap_or(f64::NAN) * (df + 1.0) * x / (df + x * x)
     };
     
     let refined: f64 = newton_full(
@@ -415,16 +415,16 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         result = loc;
     }
     else if q == 0.0 {
-        result = NEG_INFINITY;
+        result = f64::NEG_INFINITY;
     }
     else if q == 1.0 {
-        result = INFINITY;
+        result = f64::INFINITY;
     }
-    else if scale == INFINITY {
+    else if scale == f64::INFINITY {
         if q > 0.5 {
-            result = INFINITY;
+            result = f64::INFINITY;
         } else {
-            result = -INFINITY;
+            result = -f64::INFINITY;
         }
     }
 
@@ -434,7 +434,7 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         let p: f64      = 2.0 * target;                       // two-tail probability in (0, 1)
 
         // df = 1: exact closed form  t = cot(p·π/2) = tan((1 − p)·π/2)
-        if (df - 1.0).abs() < EPSILON {
+        if (df - 1.0).abs() < f64::EPSILON {
             let t1: f64 = if p <= 0.5 {
                 (p * FRAC_PI_2).tan().recip()
             } else {
@@ -444,7 +444,7 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         }
 
         // df = 2: exact closed form  t = sqrt[2 / (p·(2−p)) − 2] = sqrt[2·(1 − p)² / (p·(2 − p))]
-        else if (df - 2.0).abs() < EPSILON {
+        else if (df - 2.0).abs() < f64::EPSILON {
             let t2: f64 = (1.0 - p).abs() * (2.0 / (p * (2.0 - p))).sqrt();
             result = (sign * scale).mul_add(t2, loc);
         }
@@ -461,7 +461,7 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
                 // unrepresentable, so recover x_std from the asymptotic directly — exp() then
                 // yields +∞ exactly when the true quantile overflows f64 (the correct result).
                 let ln_t: f64 = (p.ln() + a.ln() + lbeta(a, 0.5)?) / a;
-                if ln_t < MIN_POSITIVE.ln() {
+                if ln_t < f64::MIN_POSITIVE.ln() {
                     (0.5 * (df.ln() - ln_t)).exp()
                 } else {
                     let t: f64 = betaincinv(a, 0.5, p)?;
@@ -479,7 +479,7 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
             let x_std: f64 = quantile_refinement(x_std, df, p)?;
 
             result = if !x_std.is_finite() {
-                sign * INFINITY                 // true quantile overflows f64; ±∞ is correct
+                sign * f64::INFINITY                 // true quantile overflows f64; ±∞ is correct
             } else {
                 x_std.mul_add(sign * scale, loc)
             };
@@ -516,16 +516,16 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         result = loc;
     }
     else if q == 0.0 {
-        result = INFINITY;
+        result = f64::INFINITY;
     }
     else if q == 1.0 {
-        result = NEG_INFINITY;
+        result = f64::NEG_INFINITY;
     }
-    else if scale == INFINITY {
+    else if scale == f64::INFINITY {
         if q < 0.5 {
-            result = INFINITY;
+            result = f64::INFINITY;
         } else {
-            result = -INFINITY;
+            result = -f64::INFINITY;
         }
     }
 
@@ -538,7 +538,7 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         let p: f64      = 2.0 * target;                       // two-tail probability in (0, 1)
 
         // df = 1: exact closed form  t = cot(p·π/2) = tan((1 − p)·π/2)
-        if (df - 1.0).abs() < EPSILON {
+        if (df - 1.0).abs() < f64::EPSILON {
             let t1: f64 = if p <= 0.5 {
                 (p * FRAC_PI_2).tan().recip()
             } else {
@@ -548,7 +548,7 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         }
 
         // df = 2: exact closed form  t = sqrt[2 / (p·(2−p)) − 2] = sqrt[2·(1 − p)² / (p·(2 − p))]
-        else if (df - 2.0).abs() < EPSILON {
+        else if (df - 2.0).abs() < f64::EPSILON {
             let t2: f64 = (1.0 - p).abs() * (2.0 / (p * (2.0 - p))).sqrt();
             result = (sign * scale).mul_add(t2, loc);
         }
@@ -564,7 +564,7 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
                 // underflow cliff the true root is unrepresentable, so recover x_std from the
                 // asymptotic directly — exp() then yields +∞ exactly when the quantile overflows.
                 let ln_t: f64 = (p.ln() + a.ln() + lbeta(a, 0.5)?) / a;
-                if ln_t < MIN_POSITIVE.ln() {
+                if ln_t < f64::MIN_POSITIVE.ln() {
                     (0.5 * (df.ln() - ln_t)).exp()
                 } else {
                     let t: f64 = betaincinv(a, 0.5, p)?;
@@ -582,7 +582,7 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
             let x_std: f64 = quantile_refinement(x_std, df, p)?;
 
             result = if !x_std.is_finite() {
-                sign * INFINITY                 // true quantile overflows f64; ±∞ is correct
+                sign * f64::INFINITY                 // true quantile overflows f64; ±∞ is correct
             } else {
                 x_std.mul_add(sign * scale, loc)
             };
@@ -632,7 +632,7 @@ pub fn mean(df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = if df > 1.0 {
         loc
     } else {
-        NAN
+        f64::NAN
     };
 
     // Output(s)
@@ -653,9 +653,9 @@ pub fn var(df: f64, _loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = if df > 2.0 {
         (scale * scale) * (df / (df - 2.0))
     } else if df > 1.0 {
-        INFINITY
+        f64::INFINITY
     } else {
-        NAN
+        f64::NAN
     };
 
     // Output(s)
@@ -676,9 +676,9 @@ pub fn std(df: f64, _loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = if df > 2.0 {
         scale * (df / (df - 2.0)).sqrt()
     } else if df > 1.0 {
-        INFINITY
+        f64::INFINITY
     } else {
-        NAN
+        f64::NAN
     };
 
     // Output(s)

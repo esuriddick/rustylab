@@ -321,6 +321,7 @@ fn secant_step<T: NewtonScalar>(
 /// derivatives on hand allow (`method_for`), over `f64` or `Complex64`. The
 /// steps are shared with `newton_elementwise`; this drives a single run by
 /// calling the closures directly, with no allocation.
+#[allow(clippy::too_many_arguments)]
 pub fn newton_full<T, F, FP, FPP, Args>(
     func: F, x0: T, fprime: Option<FP>, args: Args,
     tol: f64, maxiter: usize, fprime2: Option<FPP>,
@@ -410,10 +411,10 @@ struct Lanes<'a, T> {
 impl<'a, T> Lanes<'a, T> {
     /// Split every lane at `mid`, an empty one staying empty.
     fn split_at(self, mid: usize) -> (Self, Self) {
-        fn cut<'s, U>(s: &'s mut [U], mid: usize) -> (&'s mut [U], &'s mut [U]) {
+        fn cut<U>(s: &mut [U], mid: usize) -> (&mut [U], &mut [U]) {
             s.split_at_mut(mid.min(s.len()))
         }
-        fn cut_ref<'s, U>(s: &'s [U], mid: usize) -> (&'s [U], &'s [U]) {
+        fn cut_ref<U>(s: &[U], mid: usize) -> (&[U], &[U]) {
             s.split_at(mid.min(s.len()))
         }
         let (x_l, x_r) = cut(self.x, mid);
@@ -515,6 +516,7 @@ pub struct ElementRuns<T> {
 /// would. A derivative is not evaluated once no running element needs it. Past
 /// `T::PAR_MIN_ELEMS` the work between two calls of `eval` runs on the crate
 /// pool, with the GIL released.
+#[allow(clippy::too_many_arguments)]
 pub fn newton_elementwise<T, E>(
     py: Python<'_>, mut eval: E, x0: &[T], x1: Option<&[T]>, method: RootMethod,
     tol: f64, maxiter: usize, rtol: f64,
@@ -878,6 +880,7 @@ impl<'a, 'py> NewtonCall<'a, 'py> {
     full_output = false,
     disp = true
 ))]
+#[allow(clippy::too_many_arguments)]
 pub fn newton_py<'py>(
     py: Python<'py>,
     func: Bound<'py, PyAny>,

@@ -12,7 +12,6 @@ use crate::optimize::toms748::{check_inputs, warn_if_clamped};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use core::cell::{Cell, RefCell};
-use core::f64::EPSILON;
 use crate::constants::{NEWTON_TOL, ROOT_MAXITER, ROOT_RTOL_MIN, ROOT_XTOL};
 use crate::optimize::bisect::bisect_full;
 use crate::optimize::brentq::{brenth_full, brentq_full};
@@ -145,7 +144,7 @@ impl<T: NewtonScalar + PyNumber> Memo<'_, '_, T> {
 fn forward_difference<T: NewtonScalar>(f: &dyn Fn(T) -> T, x: T) -> T {
     let f0: T = f(x);
     let sign: f64 = if x.parts().0 >= 0.0 { 1.0 } else { -1.0 };
-    let h: f64 = EPSILON.sqrt() * sign * x.modulus().max(1.0);
+    let h: f64 = f64::EPSILON.sqrt() * sign * x.modulus().max(1.0);
     let xh: T = x + T::ONE.scale(h);
     (f(xh) - f0) / (xh - x)
 }

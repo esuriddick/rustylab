@@ -31,7 +31,7 @@ pub fn rvs(low: i64, high: i64, loc: i64, size: usize, random_state: Option<u64>
         return Err(PMFError::value("Parameter 'low' must be ≤ 'high'."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 

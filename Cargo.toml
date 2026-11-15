@@ -38,3 +38,9 @@ strip         = true    # Same effect as --strip
 [profile.proto.package."*"]
 opt-level     = 3
 codegen-units = 16
+
+# Clippy lints whose suggested rewrite would change results, at too many sites to
+# allow one by one. Narrower allows sit next to the code they cover.
+[lints.clippy]
+manual_range_contains = "allow" # `!(a..=b).contains(&x)` is true for NaN, `x < a || x > b` is false
+needless_return       = "allow" # explicit `return` is the house style

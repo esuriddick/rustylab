@@ -10,7 +10,6 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use polars::prelude::*;
 use rayon::prelude::*;
 use crate::constants::{FSUM_BATCH_MIN_ROWS, FSUM_BATCH_VALUES};
@@ -233,14 +232,14 @@ impl FsumState {
     /// Rounds the exact total to the nearest double. The single rounding step.
     pub fn finish(&self) -> PMFResult<f64> {
         if self.nan {
-            return Ok(NAN);
+            return Ok(f64::NAN);
         }
 
         // Resolve infinities
         match (self.pos_inf, self.neg_inf) {
-            (true, true)  => return Ok(NAN),
-            (true, false) => return Ok(INFINITY),
-            (false, true) => return Ok(NEG_INFINITY),
+            (true, true)  => return Ok(f64::NAN),
+            (true, false) => return Ok(f64::INFINITY),
+            (false, true) => return Ok(f64::NEG_INFINITY),
             (false, false) => {}
         }
 

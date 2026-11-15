@@ -12,7 +12,6 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, MIN_POSITIVE};
 use polars::prelude::*;
 use serde::Deserialize;
 use crate::special::{gammainc::gammainc, gammaincc::gammaincc, gammaincinv::gammaincinv, gammainccinv::gammainccinv};
@@ -38,22 +37,21 @@ pub fn rvs(df: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
     }
  
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
  
  
     // Engine
-    let result: Vec<f64>;
  
     // Edge Cases
-    if scale == 0.0 {
-        result = vec![loc; size];
+    let result: Vec<f64> = if scale == 0.0 {
+        vec![loc; size]
     }
     
     // Normal
     else {
-        result = gamma_rvs_func(df / 2.0, loc, scale * 2.0, size, random_state)?
+        gamma_rvs_func(df / 2.0, loc, scale * 2.0, size, random_state)?
     };
     
     // Output(s)
@@ -111,7 +109,7 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Engine
     let a: f64 = df / 2.0; // Shape parameter k/2
 
-    let result: f64 = if scale == INFINITY {
+    let result: f64 = if scale == f64::INFINITY {
         0.0
     } else {
         let z: f64 = (x - loc) / scale;
@@ -125,7 +123,7 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         //   f(z) ∝ z^(k/2 - 1)  ⇒  +∞ for k < 2, 1/2 for k = 2, 0 for k > 2
         else if z == 0.0 {
             if df < 2.0 {
-                INFINITY
+                f64::INFINITY
             } else if df == 2.0 {
                 0.5 / scale
             } else {
@@ -150,7 +148,7 @@ pub fn pdf(x: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
             // Safeguard: true density underflows the smallest representable positive
             // f64, or overflows it. Only there does the residual have to move into the
             // exponent, where it is worth less than an ulp of a subnormal anyway.
-            if e > MIN_POSITIVE && e.is_finite() {
+            if e > f64::MIN_POSITIVE && e.is_finite() {
                 e.mul_add(lo, e) / scale // e·(1 + lo) = exp(hi + lo)
             } else {
                 (hi + (lo - scale.ln())).exp()
@@ -252,8 +250,8 @@ pub fn ppf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     //   F(x) = P(k/2, z/2) = q  ⇒  z/2 = P⁻¹(k/2, q)  ⇒  x = loc + 2·scale·P⁻¹(k/2, q)
     let result: f64 = if q == 0.0 {
         loc            // Lower boundary of the support [loc, +∞)
-    } else if q == 1.0 || scale == INFINITY {
-        INFINITY
+    } else if q == 1.0 || scale == f64::INFINITY {
+        f64::INFINITY
     } else {
         (2.0 * scale).mul_add(gammaincinv(a, q)?, loc)
     };
@@ -288,8 +286,8 @@ pub fn isf(q: f64, df: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     //   gamma, so no (1 − q) is ever formed and deep upper-tail quantiles keep full precision.
     let result: f64 = if q == 1.0 {
         loc            // Lower boundary of the support [loc, +∞): S(loc) = 1
-    } else if q == 0.0 || scale == INFINITY {
-        INFINITY
+    } else if q == 0.0 || scale == f64::INFINITY {
+        f64::INFINITY
     } else {
         (2.0 * scale).mul_add(gammainccinv(a, q)?, loc)
     };

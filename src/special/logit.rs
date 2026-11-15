@@ -24,7 +24,6 @@ pub fn logit(x: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64;
     
     // ln(x / (1 - x)) is accurate away from 0.5: for x > 0.5, 1 - x is exact (Sterbenz),
     // and for x < 0.3 the rounding of 1 - x costs at most ~eps absolute against
@@ -32,12 +31,12 @@ pub fn logit(x: f64) -> PMFResult<f64> {
     // x = 1 -> ln(inf) = inf. Near 0.5 the quotient is ~1 and the logarithm cancels, so
     // there s = 2(x - 0.5) (exact) is used in ln(1 + s) - ln(1 - s), which keeps full
     // relative precision. NaN fails both comparisons and propagates through that branch.
-    if x < 0.3 || x > 0.65 {
-        result = (x / (1.0 - x)).ln();
+    let result: f64 = if x < 0.3 || x > 0.65 {
+        (x / (1.0 - x)).ln()
     } else {
         let s: f64 = 2.0 * (x - 0.5);
-        result = s.ln_1p() - (-s).ln_1p();
-    }
+        s.ln_1p() - (-s).ln_1p()
+    };
 
     // Output(s)
     return Ok(result);

@@ -31,7 +31,7 @@ pub fn rvs(p: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResul
         return Err(PMFError::value("Parameter 'p' must be within the interval [0; 1]."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 

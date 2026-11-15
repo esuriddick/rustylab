@@ -12,7 +12,7 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{NAN, INFINITY, MIN_POSITIVE, consts::LN_2};
+use core::f64::consts::LN_2;
 use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
@@ -36,7 +36,7 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
@@ -118,21 +118,21 @@ pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'scale' must be > 0 and not missing."));
     }
     // Engine
-    let z: f64 = if scale == INFINITY {
+    let z: f64 = if scale == f64::INFINITY {
         0.0
     } else {
         (x - loc) / scale
     };
 
     let result: f64 = if x.is_nan() {
-        NAN
+        f64::NAN
     } else if z < 0.0 {
         0.0
     } else {
         let e: f64 = (-z).exp();
 
         // Safeguard: true density underflows the smallest representable positive f64
-        if e > MIN_POSITIVE {
+        if e > f64::MIN_POSITIVE {
             e / scale
         } else {
             (-z - scale.ln()).exp()
@@ -214,8 +214,8 @@ pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Engine
     let result: f64 = if q == 0.0 {
         loc
-    } else if q == 1.0 || scale == INFINITY {
-        INFINITY
+    } else if q == 1.0 || scale == f64::INFINITY {
+        f64::INFINITY
     } else {
         let t: (f64, f64) = neg_ln_dd(two_sum(1.0, -q));
         let (p, p_err): (f64, f64) = two_prod(t.0, scale);
@@ -244,8 +244,8 @@ pub fn isf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Engine
     let result: f64 = if q == 1.0 {
         loc
-    } else if q == 0.0 || scale == INFINITY {
-        INFINITY
+    } else if q == 0.0 || scale == f64::INFINITY {
+        f64::INFINITY
     } else {
         let t: (f64, f64) = neg_ln_dd((q, 0.0));
         let (p, p_err): (f64, f64) = two_prod(t.0, scale);

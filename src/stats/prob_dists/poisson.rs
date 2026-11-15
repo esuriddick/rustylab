@@ -14,7 +14,7 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
 use rayon::prelude::*;
-use core::f64::{INFINITY, consts::PI};
+use core::f64::consts::PI;
 use fastrand::Rng;
 use serde::Deserialize;
 use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2PI, LN_2PI};
@@ -189,7 +189,7 @@ pub fn rvs(mu: f64, loc: i64, size: usize, random_state: Option<u64>) -> PMFResu
         return Err(PMFError::value("Parameter 'mu' must be within the interval [0; +∞)."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
@@ -331,6 +331,7 @@ pub fn sf(k: i64, mu: f64, loc: i64) -> PMFResult<f64> {
     return Ok(result);
 }
 
+#[allow(clippy::if_same_then_else)] // separate edge cases, kept as in the reference
 pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
     if q < 0.0 || q > 1.0 || !(q.is_finite()) {
@@ -342,7 +343,6 @@ pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64;
 
     // Edge cases
     if mu == 0.0 {
@@ -352,7 +352,7 @@ pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
         return Ok(loc as f64);
     }
     else if q == 1.0 {
-        return Ok(INFINITY);
+        return Ok(f64::INFINITY);
     }
 
     // Normal Approximation Seed + Bracketed Binary Search on F(k)
@@ -400,12 +400,13 @@ pub fn ppf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
             hi = mid;
         }
     }
-    result = lo as f64;
+    let result: f64 = lo as f64;
     
     // Output(s)
     return Ok(result);
 }
 
+#[allow(clippy::if_same_then_else)] // separate edge cases, kept as in the reference
 pub fn isf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
     // Input(s)
     if q < 0.0 || q > 1.0 || !(q.is_finite()) {
@@ -417,7 +418,6 @@ pub fn isf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64;
 
     // Edge cases
     if mu == 0.0 {
@@ -427,7 +427,7 @@ pub fn isf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
         return Ok(loc as f64);
     }
     else if q == 0.0 {
-        return Ok(INFINITY);
+        return Ok(f64::INFINITY);
     }
 
     // Normal Approximation Seed + Bracketed Binary Search on S(k)
@@ -476,7 +476,7 @@ pub fn isf(q: f64, mu: f64, loc: i64) -> PMFResult<f64> {
             hi = mid;
         }
     }
-    result = lo as f64;
+    let result: f64 = lo as f64;
 
     // Output(s)
     return Ok(result);

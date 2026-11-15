@@ -268,6 +268,7 @@ impl Mat {
     /// so a caller that filled just that half need not mirror it first. The
     /// inner products are compensated, so a nearly singular matrix is judged on
     /// the true pivot rather than on accumulated rounding.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)] // `!(a > b)` sends NaN down this branch on purpose
     pub fn cholesky(&self) -> Option<Mat> {
         let n: usize = self.n;
         let mut l: Mat = Mat::try_zeros(n).ok()?;
@@ -299,6 +300,7 @@ impl Mat {
     /// Solves `Lᵀ·out = b` in place, `self` being a lower-triangular factor.
     /// The sum walks down a column, so it cannot borrow a row as a slice; it
     /// is the loop of `residual` written out longhand.
+    #[allow(clippy::needless_range_loop)] // the index walks several arrays in lockstep
     pub fn solve_upper_transposed(&self, b: &mut [f64]) {
         let n: usize = self.n;
         for i in (0..n).rev() {

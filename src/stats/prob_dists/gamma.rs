@@ -12,7 +12,6 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, MIN_POSITIVE};
 use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
@@ -41,7 +40,7 @@ pub fn rvs(a: f64, loc: f64, scale: f64, size: usize, random_state: Option<u64>)
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
@@ -118,7 +117,7 @@ pub fn pdf(x: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = if scale == INFINITY {
+    let result: f64 = if scale == f64::INFINITY {
         0.0
     } else {
         let z: f64 = (x - loc) / scale;
@@ -132,7 +131,7 @@ pub fn pdf(x: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         //   f(z) ∝ z^(a - 1)  ⇒  +∞ for a < 1, 1 for a = 1, 0 for a > 1
         else if z == 0.0 {
             if a < 1.0 {
-                INFINITY
+                f64::INFINITY
             } else if a == 1.0 {
                 1.0 / scale
             } else {
@@ -153,7 +152,7 @@ pub fn pdf(x: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
             // Safeguard: true density underflows the smallest representable positive
             // f64, or overflows it
-            if e > MIN_POSITIVE && e.is_finite() {
+            if e > f64::MIN_POSITIVE && e.is_finite() {
                 e.mul_add(lo, e) / scale // e·(1 + lo) = exp(hi + lo)
             } else {
                 (hi + (lo - scale.ln())).exp()
@@ -251,8 +250,8 @@ pub fn ppf(q: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     //   F(x) = P(a, z) = q  ⇒  z = P⁻¹(a, q)  ⇒  x = loc + scale·P⁻¹(a, q)
     let result: f64 = if q == 0.0 {
         loc            // Lower boundary of the support [loc, +∞)
-    } else if q == 1.0 || scale == INFINITY {
-        INFINITY
+    } else if q == 1.0 || scale == f64::INFINITY {
+        f64::INFINITY
     } else {
         scale.mul_add(gammaincinv(a, q)?, loc)
     };
@@ -285,8 +284,8 @@ pub fn isf(q: f64, a: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     //   gamma, so no (1 − q) is ever formed and deep upper-tail quantiles keep full precision.
     let result: f64 = if q == 1.0 {
         loc            // Lower boundary of the support [loc, +∞): S(loc) = 1
-    } else if q == 0.0 || scale == INFINITY {
-        INFINITY
+    } else if q == 0.0 || scale == f64::INFINITY {
+        f64::INFINITY
     } else {
         scale.mul_add(gammainccinv(a, q)?, loc)
     };

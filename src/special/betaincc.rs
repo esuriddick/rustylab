@@ -11,7 +11,6 @@ use crate::utils::{Arg, broadcast3, broadcast3_series};
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
 use serde::Deserialize;
-use core::f64::NAN;
 use crate::utils::betainc_engine;
 
 //-----------------------------------------------------------------------------#
@@ -35,7 +34,7 @@ pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
     }
 
     if !(a.is_finite() && b.is_finite() && x.is_finite()) {
-        return Ok(NAN);
+        return Ok(f64::NAN);
     }
 
     // Engine

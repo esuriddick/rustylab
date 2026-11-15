@@ -34,6 +34,7 @@ const SIGMA_3: f64 = 0.01;
 /// `callback` is called after each iteration with the current point and value;
 /// returning `true` stops the run with status 99. `allvecs` is filled only when
 /// `opts.return_all` is set.
+#[allow(clippy::type_complexity)]
 pub fn minimize_cg<F, G, C>(
     sf: &mut ScalarFunction<F, G>, x0: &[f64], opts: &CgOptions, mut callback: C,
 ) -> OptimizeResult

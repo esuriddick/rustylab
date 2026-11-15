@@ -1,3 +1,7 @@
+// The coefficients keep every digit of their published sources, so they can
+// be checked against them; the compiler rounds them.
+#![allow(clippy::excessive_precision)]
+
 //-----------------------------------------------------------------------------#
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
@@ -10,7 +14,6 @@ use crate::utils::{Arg, broadcast1, broadcast1_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::{NAN, INFINITY, NEG_INFINITY};
 use crate::constants::EULER_MASCHERONI;
 
 //-----------------------------------------------------------------------------#
@@ -138,15 +141,15 @@ pub fn digamma(x: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'x' must be >= 0.0."));
     }
     if x.is_nan() {
-        return Ok(NAN)
+        return Ok(f64::NAN)
     }
     if x == 0.0 {
         // Answers -inf at +0 and +inf at -0; the sign is the only thing that
         // distinguishes the two sides of the pole.
-        return Ok(if x.is_sign_negative() { INFINITY } else { NEG_INFINITY })
+        return Ok(if x.is_sign_negative() { f64::INFINITY } else { f64::NEG_INFINITY })
     }
     if x.is_infinite() {
-        return Ok(INFINITY)
+        return Ok(f64::INFINITY)
     }
 
     // Engine

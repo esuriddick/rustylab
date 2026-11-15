@@ -11,7 +11,6 @@ use crate::utils::{Arg, broadcast3, broadcast3_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::{EPSILON, NAN, MIN_POSITIVE};
 use crate::constants::LN_MIN_SUBNORMAL;
 use crate::special::{betainc::betainc, betaincc::betaincc, lbeta::lbeta};
  
@@ -177,7 +176,7 @@ pub(crate) fn betaincinv_pq(a: f64, b: f64, p: f64, q: f64) -> PMFResult<f64> {
             // F(MIN_POSITIVE) = -pp < 0 and the bracket is still valid, but the bracket
             // now has a finite log-width, which is what makes the geometric bisection
             // below well defined.
-            let mut xlo: f64 = MIN_POSITIVE;    // F(xlo) <= 0
+            let mut xlo: f64 = f64::MIN_POSITIVE;    // F(xlo) <= 0
             let mut xhi: f64 = 1.0;             // F(xhi) >= 0
             let mut dx_old: f64 = 1.0;
             let mut dx: f64 = 1.0;
@@ -242,7 +241,7 @@ pub(crate) fn betaincinv_pq(a: f64, b: f64, p: f64, q: f64) -> PMFResult<f64> {
                 }
 
                 // Tolerance reached - the normal exit.
-                if dx.abs() <= EPSILON * x.abs() {
+                if dx.abs() <= f64::EPSILON * x.abs() {
                     converged = true;
                     break;
                 }
@@ -292,7 +291,7 @@ pub fn betaincinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
     }
 
     if !(a.is_finite() && b.is_finite() && y.is_finite()) {
-        return Ok(NAN);
+        return Ok(f64::NAN);
     }
 
     // Engine

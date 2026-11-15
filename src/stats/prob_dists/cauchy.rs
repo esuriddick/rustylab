@@ -12,7 +12,7 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NEG_INFINITY, NAN, consts::{PI, FRAC_1_PI}};
+use core::f64::consts::{PI, FRAC_1_PI};
 use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
@@ -71,7 +71,7 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
@@ -167,7 +167,7 @@ pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // settled onto its tail form 1/(π·scale·z²). Squaring the reciprocal instead keeps
     // the intermediate in range and lets the far tail decay into the subnormals rather
     // than snapping to zero.
-    let result: f64 = if scale == INFINITY {
+    let result: f64 = if scale == f64::INFINITY {
         0.0
     } else {
         let z: f64 = (x - loc) / scale;
@@ -205,7 +205,7 @@ pub fn cdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // difference of two halves, and needs no branch either for the sign of `z` or for
     // `z = 0`, where IEEE fixes `atan2(1, ±0) = π/2` and the result is exactly ½.
     let result: f64 = {
-        let z: f64 = if scale == INFINITY {
+        let z: f64 = if scale == f64::INFINITY {
             0.0
         } else {
             (x - loc) / scale
@@ -235,7 +235,7 @@ pub fn sf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // The mirror image of `cdf`: the survival function is the same angle measured from
     // the other end, so the small side is again the one read directly.
     let result: f64 = {
-        let z: f64 = if scale == INFINITY {
+        let z: f64 = if scale == f64::INFINITY {
             0.0
         } else {
             (x - loc) / scale
@@ -269,16 +269,16 @@ pub fn ppf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         result = loc;
     }
     else if q == 0.0 {
-        result = NEG_INFINITY;
+        result = f64::NEG_INFINITY;
     }
     else if q == 1.0 {
-        result = INFINITY;
+        result = f64::INFINITY;
     }
-    else if scale == INFINITY {
+    else if scale == f64::INFINITY {
         if q > 0.5 {
-            result = INFINITY;
+            result = f64::INFINITY;
         } else {
-            result = NEG_INFINITY;
+            result = f64::NEG_INFINITY;
         }
     }
 
@@ -313,16 +313,16 @@ pub fn isf(q: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         loc                 // Median; short-circuits the -0.0 that negating ppf(0.5) would yield
     }
     else if q == 0.0 {
-        INFINITY
+        f64::INFINITY
     }
     else if q == 1.0 {
-        NEG_INFINITY
+        f64::NEG_INFINITY
     }
-    else if scale == INFINITY {
+    else if scale == f64::INFINITY {
         if q < 0.5 {
-            INFINITY
+            f64::INFINITY
         } else {
-            NEG_INFINITY
+            f64::NEG_INFINITY
         }
     }
     else {
@@ -363,7 +363,7 @@ pub fn mean(loc: f64, scale: f64) -> PMFResult<f64> {
     // Engine
     // The tails decay like 1/x², so ∫|x|f(x)dx diverges and the first moment does not
     // exist. NaN is the same answer `t` gives for df ≤ 1 - which is this distribution.
-    let result: f64 = NAN;
+    let result: f64 = f64::NAN;
 
     // Output(s)
     return Ok(result);
@@ -378,7 +378,7 @@ pub fn var(_loc: f64, scale: f64) -> PMFResult<f64> {
     // Engine
     // There is no mean to take a second moment about, so the variance is undefined
     // rather than infinite.
-    let result: f64 = NAN;
+    let result: f64 = f64::NAN;
 
     // Output(s)
     return Ok(result);
@@ -391,7 +391,7 @@ pub fn std(_loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = NAN;
+    let result: f64 = f64::NAN;
 
     // Output(s)
     return Ok(result);

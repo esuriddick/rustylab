@@ -10,7 +10,6 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::NAN;
 use crate::constants::LN_SQRT_2PI;
 use crate::special::{lgamma::lgamma, digamma::digamma_engine};
 use crate::utils::{cloader_stirlerr, lgamma_dd, dd_add, dd_sub, two_prod, two_sum};
@@ -91,7 +90,7 @@ pub fn lbeta_dd(a: f64, b: f64) -> (f64, f64) {
     if corr_err + taylor2 + cancel <= budget {
         result
     } else {
-        (lbeta(a, b).unwrap_or(NAN), 0.0)
+        (lbeta(a, b).unwrap_or(f64::NAN), 0.0)
     }
 }
 
@@ -106,7 +105,7 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
     }
 
     if !(a.is_finite() && b.is_finite()) {
-        return Ok(NAN)
+        return Ok(f64::NAN)
     }
 
     // Engine

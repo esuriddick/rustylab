@@ -35,7 +35,7 @@ pub fn rvs(loc: f64, scale: f64, size: usize, random_state: Option<u64>) -> PMFR
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
@@ -136,6 +136,7 @@ pub fn pdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(result);
 }
 
+#[allow(clippy::manual_clamp)] // `clamp` keeps -0.0; these branches return +0.0
 pub fn cdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
     if !(x.is_finite()) {
@@ -167,6 +168,7 @@ pub fn cdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     return Ok(result);
 }
 
+#[allow(clippy::manual_clamp)] // `clamp` keeps -0.0; these branches return +0.0
 pub fn sf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     // Input(s)
     if !(x.is_finite()) {

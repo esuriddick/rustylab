@@ -6,7 +6,6 @@ use crate::pyerr::PMFResult;
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::EPSILON;
 use crate::optimize::linalg::{dot, norm2, vecnorm, Mat};
 use crate::optimize::linesearch::{line_search_wolfe12, LineSearchError};
 use crate::optimize::objective::ScalarFunction;
@@ -156,7 +155,7 @@ where
         // definiteness - and every later direction its descent - so it is
         // skipped: the same test L-BFGS-B applies to the same pair.
         let rhok_inv: f64 = dot(&yk, &sk);
-        if rhok_inv > EPSILON * -gs_old {
+        if rhok_inv > f64::EPSILON * -gs_old {
             hk.bfgs_update(&sk, &yk, 1.0 / rhok_inv, &mut hy);
         }
     }

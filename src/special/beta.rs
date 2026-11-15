@@ -10,7 +10,6 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::NAN;
 use crate::special::{lbeta::lbeta_dd, factorial::factorial};
 
 //-----------------------------------------------------------------------------#
@@ -30,13 +29,12 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
     }
 
     if !(a.is_finite() && b.is_finite()) {
-        return Ok(NAN)
+        return Ok(f64::NAN)
     }
 
     // Engine
-    let result: f64;
-    if a.fract() == 0.0 && b.fract() == 0.0 && (a + b - 1.0) <= 170.0  {
-        result = (factorial(a - 1.0)? * factorial(b - 1.0)?) / factorial(a + b - 1.0)?;
+    let result: f64 = if a.fract() == 0.0 && b.fract() == 0.0 && (a + b - 1.0) <= 170.0  {
+        (factorial(a - 1.0)? * factorial(b - 1.0)?) / factorial(a + b - 1.0)?
     }
 
     else {
@@ -45,12 +43,12 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
         // residual after exp restores ~1e-16 relative.
         let (hi, lo): (f64, f64) = lbeta_dd(a, b);
         let e: f64 = hi.exp();
-        result = if e > 0.0 && e.is_finite() {
+        if e > 0.0 && e.is_finite() {
             e.mul_add(lo, e) // e·(1 + lo) = exp(hi + lo)
         } else {
             e // Under/overflowed: the residual is worth nothing there
-        };
-    }
+        }
+    };
 
     // Output(s)
     return Ok(result);

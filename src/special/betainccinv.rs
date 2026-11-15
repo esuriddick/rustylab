@@ -10,7 +10,6 @@ use crate::utils::{Arg, broadcast3, broadcast3_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::NAN;
 use crate::special::betaincinv::betaincinv_pq;
 
 //-----------------------------------------------------------------------------#
@@ -35,7 +34,7 @@ pub fn betainccinv(a: f64, b: f64, y: f64) -> PMFResult<f64> {
     }
 
     if !(a.is_finite() && b.is_finite() && y.is_finite()) {
-        return Ok(NAN);
+        return Ok(f64::NAN);
     }
 
     // Engine

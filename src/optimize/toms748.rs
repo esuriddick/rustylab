@@ -106,7 +106,6 @@ fn inverse_cubic_zero(xs: [f64; 4], fs: [f64; 4]) -> f64 {
 /// starting from the end where the quadratic is convex towards the root. If
 /// a step leaves `(a, b)`, the last point inside is kept, or the midpoint if
 /// there is none.
-#[allow(clippy::too_many_arguments)]
 fn newton_quadratic(a: f64, b: f64, fa: f64, fb: f64, d: f64, fd: f64, k: usize) -> f64 {
     // Divided differences: `f[a, b]` and `f[a, b, d]`
     let b1: f64 = (fb - fa) / (b - a);
@@ -222,6 +221,8 @@ where
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // `!(a <= b)` sends NaN down this branch on purpose
 fn solve<F, Args>(
     func: &F, a: f64, b: f64, args: &Args, k: usize, xtol: f64, rtol: f64, maxiter: usize,
 ) -> Result<RootResults, Halt>

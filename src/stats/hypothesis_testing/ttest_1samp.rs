@@ -10,7 +10,6 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, NAN, NEG_INFINITY};
 use polars::prelude::*;
 use rayon::prelude::*;
 use serde::Deserialize;
@@ -73,7 +72,7 @@ impl TTestOutcome {
     /// missing data under `propagate`, fewer than two observations, or a sum poisoned by
     /// an infinity.
     fn nan() -> Self {
-        Self { statistic: NAN, pvalue: NAN, df: NAN, ci_lower: NAN, ci_upper: NAN }
+        Self { statistic: f64::NAN, pvalue: f64::NAN, df: f64::NAN, ci_lower: f64::NAN, ci_upper: f64::NAN }
     }
 }
 
@@ -99,13 +98,12 @@ pub fn ttest_from_stats(
         return Err(PMFError::value("Parameter 'popmean' must be a finite value."));
     }
 
-    if let Some(level) = confidence_level {
-        if level < 0.0 || level > 1.0 || !(level.is_finite()) {
+    if let Some(level) = confidence_level
+        && (level < 0.0 || level > 1.0 || !(level.is_finite())) {
             return Err(PMFError::value(
                 "Parameter 'confidence_level' must be within the interval [0; 1]."
             ));
         }
-    }
 
     match nan_policy {
         NanPolicy::Raise if stats.missing > 0 => {
@@ -170,23 +168,23 @@ pub fn ttest_from_stats(
     // `sem` is exactly zero when every observation was identical: the test degenerates
     // to "is the mean the popmean", which is +/-inf if it is not and NaN if it is.
     let statistic: f64 = if !(sem.is_finite()) || !(diff.is_finite()) {
-        NAN
+        f64::NAN
     } else if let Some((_, t)) = exact {
         t
     } else if sem > 0.0 {
         diff / sem
     } else if diff == 0.0 {
-        NAN
+        f64::NAN
     } else if diff > 0.0 {
-        INFINITY
+        f64::INFINITY
     } else {
-        NEG_INFINITY
+        f64::NEG_INFINITY
     };
 
     // `sf` and `cdf` reject a non-finite `x`, so an infinite statistic is answered from
     // the limit instead of being handed over.
     let pvalue: f64 = if statistic.is_nan() {
-        NAN
+        f64::NAN
     } else if statistic.is_infinite() {
         match alternative {
             Alternative::TwoSided => 0.0
@@ -208,12 +206,12 @@ pub fn ttest_from_stats(
     // NaN, so the degenerate spreads are answered directly: a zero spread collapses
     // the interval onto the mean.
     let (ci_lower, ci_upper): (f64, f64) = match confidence_level {
-        None => (NAN, NAN),
-        Some(_) if !(sem.is_finite()) => (NAN, NAN),
+        None => (f64::NAN, f64::NAN),
+        Some(_) if !(sem.is_finite()) => (f64::NAN, f64::NAN),
         Some(_) if sem == 0.0 => match alternative {
             Alternative::TwoSided => (mean, mean)
-            ,Alternative::Greater => (mean, INFINITY)
-            ,Alternative::Less    => (NEG_INFINITY, mean),
+            ,Alternative::Greater => (mean, f64::INFINITY)
+            ,Alternative::Less    => (f64::NEG_INFINITY, mean),
         },
         Some(level) => match alternative {
             Alternative::TwoSided => {
@@ -231,8 +229,8 @@ pub fn ttest_from_stats(
             // isf(level) == ppf(1 − level): identical for level >= 0.5, where the
             // complement is exact; for tiny levels 1 − level rounds to 1 and ppf would
             // return +inf.
-            Alternative::Greater => (isf(level, df, mean, sem)?, INFINITY),
-            Alternative::Less    => (NEG_INFINITY, ppf(level, df, mean, sem)?),
+            Alternative::Greater => (isf(level, df, mean, sem)?, f64::INFINITY),
+            Alternative::Less    => (f64::NEG_INFINITY, ppf(level, df, mean, sem)?),
         },
     };
 
@@ -252,7 +250,7 @@ fn series_param(s: &Series) -> PolarsResult<Vec<f64>> {
         );
     }
     let ca: Float64Chunked = <f64 as BroadcastIn>::to_ca(s)?;
-    Ok(ca.iter().map(|v: Option<f64>| v.unwrap_or(NAN)).collect())
+    Ok(ca.iter().map(|v: Option<f64>| v.unwrap_or(f64::NAN)).collect())
 }
 
 /// Flattens a frame parameter column by column, so that a 1xk frame and a kx1 frame both
@@ -712,7 +710,7 @@ fn ttest_1samp_expr_outcome(
     let pol: NanPolicy = NanPolicy::from_name(&kwargs.nan_policy)
         .map_err(|e: PMFError| polars_err!(ComputeError: "{}", e))?;
 
-    let popmean: f64 = expr_param(&inputs[1], "popmean")?.unwrap_or(NAN);
+    let popmean: f64 = expr_param(&inputs[1], "popmean")?.unwrap_or(f64::NAN);
     let level: Option<f64> = expr_param(&inputs[2], "confidence_level")?;
 
     // A bad parameter reports NaN for the cell, and a non-finite shift cannot be folded

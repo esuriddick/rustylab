@@ -10,7 +10,6 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::{EPSILON, INFINITY, NAN};
 use crate::constants::LN_MIN_SUBNORMAL;
 use crate::utils::{gammainc_engine, gammaincc_engine, lgamma_dd, norm_ppf_raw,
                    two_sum, dd_ln, gammainc_inv_polish};
@@ -32,7 +31,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
     }
  
     if !(a.is_finite() && y.is_finite()) {
-        return Ok(NAN);
+        return Ok(f64::NAN);
     }
  
     // Engine
@@ -41,7 +40,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
     // Edge cases
     //   Q(a, x) = y  is monotone decreasing:  x = 0 at y = 1,  x -> +inf at y = 0.
     if y == 0.0 {
-        result = INFINITY;
+        result = f64::INFINITY;
     }
     else if y == 1.0 {
         result = 0.0;
@@ -113,7 +112,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
             // lazily: from an accurate seed the first Halley step already lands near the root,
             // so evaluating a probe at 2x just to learn its sign would be wasted.
             let mut xlo: f64 = 0.0;
-            let mut xhi: f64 = INFINITY;
+            let mut xhi: f64 = f64::INFINITY;
             let (mut f, mut df) = eval(x)?;
 
             // Seed overshoots the root, so [0, x] already brackets it.
@@ -136,7 +135,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
             const MAX_ITER: usize = 1000;
             let mut converged: bool = false;
             let mut iters: usize = 0;
-            let f_floor: f64 = 4.0 * EPSILON * if use_lower { 1.0 - y } else { y };
+            let f_floor: f64 = 4.0 * f64::EPSILON * if use_lower { 1.0 - y } else { y };
  
             for i in 0..MAX_ITER {
                 iters = i + 1;
@@ -151,7 +150,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
                         let xnew: f64 = 2.0 * xlo;
                         if !xnew.is_finite() {
                             // The root lies beyond the representable f64 range.
-                            return Ok(INFINITY);
+                            return Ok(f64::INFINITY);
                         }
                         dx = xlo - xnew;
                         x = xnew;
@@ -187,7 +186,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
                         xnew = 2.0 * xlo;
                         if !xnew.is_finite() {
                             // The root lies beyond the representable f64 range.
-                            return Ok(INFINITY);
+                            return Ok(f64::INFINITY);
                         }
                         dx = x - xnew;
                     }
@@ -201,7 +200,7 @@ pub fn gammainccinv(a: f64, y: f64) -> PMFResult<f64> {
                 }
  
                 // Tolerance reached — the normal exit.
-                if dx.abs() <= EPSILON * x.abs() {
+                if dx.abs() <= f64::EPSILON * x.abs() {
                     converged = true;
                     break;
                 }

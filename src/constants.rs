@@ -1,3 +1,7 @@
+// The coefficients keep every digit of their published sources, so they can
+// be checked against them; the compiler rounds them.
+#![allow(clippy::excessive_precision)]
+
 /// Chunk size for rayon in rvs functions of `stats`
 /// **Part of the seeding contract, not a tuning knob.** Each chunk seeds its own RNG
 /// stream from its chunk index (`splitmix64(base_seed + chunk_idx)`), so changing this
@@ -189,7 +193,7 @@ pub const ROOT_MAXITER: usize = 100;
 
 /// ln(2) as a double-double pair: LN_2_HI is the nearest f64, LN_2_LO the remainder,
 /// so LN_2_HI + LN_2_LO carries ln(2) to ~106 bits.
-pub const LN_2_HI: f64 = 0.6931471805599453;
+pub const LN_2_HI: f64 = core::f64::consts::LN_2;
 pub const LN_2_LO: f64 = 2.3190468138462996e-17;
 
 /// The low limb of ln(2π): LN_2PI + LN_2PI_LO carries ln(2π) to ~106 bits, matching
@@ -499,13 +503,13 @@ pub const LN_PI: f64 = 1.1447298858494001741434273513530587116472948129153115715
 
 /// Calculated in WolframAlpha [2 * pi]
 #[allow(dead_code)]
-pub const TWO_PI: f64 = 6.2831853071795864769252867665590057683943387987502116419498891846;
+pub const TWO_PI: f64 = core::f64::consts::TAU;
 
 /// Calculated in WolframAlpha [ln(2pi)]
 pub const LN_2PI: f64 = 1.8378770664093454835606594728112352797227949472755668256343030809;
 
 /// Calculated in WolframAlpha [2 / sqrt(pi)]
-pub const TWO_OVER_SQRT_PI: f64 = 1.1283791670955125738961589031215451716881012586579977136881714434;
+pub const TWO_OVER_SQRT_PI: f64 = core::f64::consts::FRAC_2_SQRT_PI;
 
 /// Calculated in WolframAlpha [ln(2 / sqrt(pi))]
 pub const LN_TWO_OVER_SQRT_PI: f64 = 0.1207822376352452223455184457816472122518527279025994683638684737;
@@ -532,7 +536,7 @@ pub const ONE_OVER_SQRT_PI: f64 = 0.56418958354775628694807945156077258584405062
 pub const TWO_POWER_MINUS_3_OVER_TWO: f64 = 0.3535533905932737622004221810524245196424179688442370182941699344;
 
 /// Calculated in WolframAlpha [1 / sqrt(2)]
-pub const ONE_OVER_SQRT_2: f64 = 0.7071067811865475244008443621048490392848359376884740365883398689;
+pub const ONE_OVER_SQRT_2: f64 = core::f64::consts::FRAC_1_SQRT_2;
 
 /// Calculated in WolframAlpha [1 / sqrt(12)]
 pub const ONE_OVER_SQRT_12: f64 = 0.2886751345948128822545743902509787278238008756350634380093011632;

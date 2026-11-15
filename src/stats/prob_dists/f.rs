@@ -12,7 +12,6 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, MIN_POSITIVE};
 use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
@@ -123,7 +122,7 @@ pub fn rvs(dfn: f64, dfd: f64, loc: f64, scale: f64, size: usize, random_state: 
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
@@ -243,7 +242,7 @@ pub fn pdf(x: f64, dfn: f64, dfd: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     let a: f64 = dfn / 2.0; // Numerator shape
     let b: f64 = dfd / 2.0; // Denominator shape
 
-    let result: f64 = if scale == INFINITY {
+    let result: f64 = if scale == f64::INFINITY {
         0.0
     } else {
         let y: f64 = (x - loc) / scale;
@@ -259,7 +258,7 @@ pub fn pdf(x: f64, dfn: f64, dfd: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         //     (dfn/dfd)/B(1, b) = (2/dfd)·b = 1, exactly, so the density is 1/scale.
         else if y == 0.0 {
             if dfn < 2.0 {
-                INFINITY
+                f64::INFINITY
             } else if dfn == 2.0 {
                 1.0 / scale
             } else {
@@ -298,7 +297,7 @@ pub fn pdf(x: f64, dfn: f64, dfd: f64, loc: f64, scale: f64) -> PMFResult<f64> {
             // Safeguard: the true density underflows the smallest representable positive
             // f64, or overflows it. Folding `scale` into the exponent costs a rounding of
             // `ln scale`, so it is only paid where the alternative is a flat 0 or infinity.
-            if e > MIN_POSITIVE && e.is_finite() {
+            if e > f64::MIN_POSITIVE && e.is_finite() {
                 e.mul_add(lo, e) / scale // e·(1 + lo) = exp(hi + lo)
             } else {
                 (hi + (lo - scale.ln())).exp()
@@ -440,8 +439,8 @@ pub fn ppf(q: f64, dfn: f64, dfd: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     //   why no Newton polish follows - unlike `t::ppf`, there is nothing left to shave.
     let result: f64 = if q == 0.0 {
         loc                       // Lower boundary of the support [loc, +∞)
-    } else if q == 1.0 || scale == INFINITY {
-        INFINITY
+    } else if q == 1.0 || scale == f64::INFINITY {
+        f64::INFINITY
     } else {
         let pstar: f64 = betainc(a, b, 0.5, true)?;   // F at y = dfd/dfn, where u = v = ½
 
@@ -496,8 +495,8 @@ pub fn isf(q: f64, dfn: f64, dfd: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     //   precision.
     let result: f64 = if q == 1.0 {
         loc                       // Lower boundary of the support [loc, +∞): S(loc) = 1
-    } else if q == 0.0 || scale == INFINITY {
-        INFINITY
+    } else if q == 0.0 || scale == f64::INFINITY {
+        f64::INFINITY
     } else {
         let qstar: f64 = betaincc(a, b, 0.5, true)?;  // S at y = dfd/dfn, where u = v = ½
 
@@ -572,7 +571,7 @@ pub fn mean(dfn: f64, dfd: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     let result: f64 = if dfd > 2.0 {
         (dfd / (dfd - 2.0)).mul_add(scale, loc)
     } else {
-        INFINITY
+        f64::INFINITY
     };
 
     // Output(s)
@@ -604,7 +603,7 @@ pub fn var(dfn: f64, dfd: f64, _loc: f64, scale: f64) -> PMFResult<f64> {
         let r: f64 = dfd / (dfd - 2.0);
         (((2.0 * r) * r) * (((dfn + dfd - 2.0) / dfn) / (dfd - 4.0))) * scale * scale
     } else {
-        INFINITY
+        f64::INFINITY
     };
 
     // Output(s)
@@ -633,7 +632,7 @@ pub fn std(dfn: f64, dfd: f64, _loc: f64, scale: f64) -> PMFResult<f64> {
         let r: f64 = dfd / (dfd - 2.0);
         scale * (r * (2.0 * (((dfn + dfd - 2.0) / dfn) / (dfd - 4.0))).sqrt())
     } else {
-        INFINITY
+        f64::INFINITY
     };
 
     // Output(s)

@@ -12,7 +12,6 @@ use crate::utils::{
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{INFINITY, MIN_POSITIVE};
 use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
@@ -41,11 +40,11 @@ use crate::utils::{vec_to_pyseries, splitmix64, marsaglia_tsang_gamma, two_sum, 
 pub fn ln_gamma_std(a: f64, rng: &mut Rng) -> f64 {
     if a == 1.0 {
         // Gamma(1, 1) is Exp(1): G = -ln U, so ln G = ln(-ln U).
-        (-rng.f64().max(MIN_POSITIVE).ln()).ln()
+        (-rng.f64().max(f64::MIN_POSITIVE).ln()).ln()
     } else if a < 1.0 {
         // Boost: G_a = G_{a+1} * U^(1/a)  =>  ln G_a = ln G_{a+1} + (ln U)/a
         let boosted: f64 = marsaglia_tsang_gamma(a + 1.0, rng);
-        let u: f64 = rng.f64().max(MIN_POSITIVE);
+        let u: f64 = rng.f64().max(f64::MIN_POSITIVE);
         boosted.ln() + u.ln() / a
     } else {
         marsaglia_tsang_gamma(a, rng).ln()
@@ -70,7 +69,7 @@ pub fn rvs(a: f64, b: f64, loc: f64, scale: f64, size: usize, random_state: Opti
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
@@ -212,7 +211,7 @@ pub fn pdf(x: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     }
 
     // Engine
-    let result: f64 = if scale == INFINITY {
+    let result: f64 = if scale == f64::INFINITY {
         0.0
     } else {
         // One standardised variable, with the complement recovered from it rather than
@@ -237,7 +236,7 @@ pub fn pdf(x: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         //   f(z) ∝ z^(a - 1)  ⇒  +∞ for a < 1, b/scale for a = 1 (B(1, b) = 1/b), 0 for a > 1
         else if z == 0.0 {
             if a < 1.0 {
-                INFINITY
+                f64::INFINITY
             } else if a == 1.0 {
                 b / scale
             } else {
@@ -249,7 +248,7 @@ pub fn pdf(x: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
         //   f(z) ∝ (1 - z)^(b - 1)  ⇒  +∞ for b < 1, a/scale for b = 1, 0 for b > 1
         else if z == 1.0 {
             if b < 1.0 {
-                INFINITY
+                f64::INFINITY
             } else if b == 1.0 {
                 a / scale
             } else {
@@ -303,7 +302,7 @@ pub fn pdf(x: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
             // Safeguard: the true density underflows the smallest representable positive
             // f64, or overflows it. Folding `scale` into the exponent costs a rounding of
             // `ln scale`, so it is only paid where the alternative is a flat 0 or infinity.
-            if e > MIN_POSITIVE && e.is_finite() {
+            if e > f64::MIN_POSITIVE && e.is_finite() {
                 e.mul_add(lo, e) / scale // e·(1 + lo) = exp(hi + lo)
             } else {
                 (hi + (lo - scale.ln())).exp()
@@ -422,8 +421,8 @@ pub fn ppf(q: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     //   to keep it exact when `scale` is infinite.
     let result: f64 = if q == 0.0 {
         loc            // Lower boundary of the support [loc, loc + scale]
-    } else if scale == INFINITY {
-        INFINITY
+    } else if scale == f64::INFINITY {
+        f64::INFINITY
     } else {
         scale.mul_add(betaincinv(a, b, q)?, loc)
     };
@@ -461,8 +460,8 @@ pub fn isf(q: f64, a: f64, b: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     //   full precision.
     let result: f64 = if q == 1.0 {
         loc            // Lower boundary of the support [loc, loc + scale]: S(loc) = 1
-    } else if scale == INFINITY {
-        INFINITY
+    } else if scale == f64::INFINITY {
+        f64::INFINITY
     } else {
         scale.mul_add(betainccinv(a, b, q)?, loc)
     };
