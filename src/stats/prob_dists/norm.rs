@@ -16,7 +16,8 @@ use polars::prelude::*;
 use serde::Deserialize;
 use rayon::prelude::*;
 use fastrand::Rng;
-use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2, ONE_OVER_SQRT_2PI, LN_SQRT_2PI};
+use core::f64::consts::FRAC_1_SQRT_2;
+use crate::constants::{CHUNK_SIZE, ONE_OVER_SQRT_2PI, LN_SQRT_2PI};
 use crate::utils::{vec_to_pyseries, splitmix64, two_prod, ziggurat_normal, norm_ppf_raw};
 use crate::special::erfc::erfc;
 
@@ -159,7 +160,7 @@ pub fn cdf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
     } else {
         (x - loc) / scale
     };
-    let t: f64 = z * ONE_OVER_SQRT_2;
+    let t: f64 = z * FRAC_1_SQRT_2;
     let result: f64 = if z < 0.0 {
         0.5 * erfc(-t)?
     } else {
@@ -186,7 +187,7 @@ pub fn sf(x: f64, loc: f64, scale: f64) -> PMFResult<f64> {
 
     // Engine
     let z: f64 = (x - loc) / scale;
-    let t: f64 = z * ONE_OVER_SQRT_2;
+    let t: f64 = z * FRAC_1_SQRT_2;
     let result: f64 = if z < 0.0 {
         (-0.5_f64).mul_add(erfc(-t)?, 1.0)
     } else {

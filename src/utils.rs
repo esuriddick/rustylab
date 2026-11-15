@@ -13,7 +13,7 @@ use pyo3_polars::{PyDataFrame, PySeries};
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::consts::LN_2;
+use core::f64::consts::{FRAC_1_SQRT_2, LN_2, TAU};
 use std::cell::Cell;
 use polars::prelude::*;
 use polars_arrow::array::{Array, StructArray};
@@ -24,7 +24,7 @@ use std::sync::OnceLock;
 use fastrand::Rng;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::constants::{
-    ONE_ROW_TRANSPOSE_MIN_COLS, TWO_PI, LN_2PI, LN_2PI_LO, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO, ONE_OVER_SQRT_2PI, LN_1P_J64, LN_1P_J64_OFFSET, ATANH_COEFF_8, TEMME_D
+    ONE_ROW_TRANSPOSE_MIN_COLS, LN_2PI, LN_2PI_LO, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ATANH_TERMS, ATANH_COEFF, LN_2_LO, ONE_OVER_SQRT_2PI, LN_1P_J64, LN_1P_J64_OFFSET, ATANH_COEFF_8, TEMME_D
 };
 use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta_dd, lgamma::lgamma, erfc::erfc};
 
@@ -1187,7 +1187,7 @@ pub fn neg_ln_dd(a: (f64, f64)) -> (f64, f64) {
     let mut e: i32 = frexp(a.0).1;
     let mut m: (f64, f64) = (ldexp(a.0, -e), ldexp(a.1, -e)); // exponent-only, hence exact
 
-    if m.0 < ONE_OVER_SQRT_2 {
+    if m.0 < FRAC_1_SQRT_2 {
         m = (ldexp(m.0, 1), ldexp(m.1, 1));
         e -= 1;
     }
@@ -1207,7 +1207,7 @@ pub fn neg_ln_dd(a: (f64, f64)) -> (f64, f64) {
     }
 
     let ln_m: (f64, f64) = dd_mul((2.0, 0.0), dd_mul(r, acc));
-    let ln_a: (f64, f64) = dd_add(ln_m, dd_mul((e as f64, 0.0), (LN_2_HI, LN_2_LO)));
+    let ln_a: (f64, f64) = dd_add(ln_m, dd_mul((e as f64, 0.0), (LN_2, LN_2_LO)));
 
     // Output(s)
     return dd_neg(ln_a);
@@ -1256,7 +1256,7 @@ pub fn dd_ln(v: (f64, f64)) -> (f64, f64) {
     };
 
     let (m0, mut e): (f64, i32) = frexp(v.0); // v.0 = m0*2^e, m0 in [0.5, 1)
-    if m0 < ONE_OVER_SQRT_2 {
+    if m0 < FRAC_1_SQRT_2 {
         e -= 1;
     }
 
@@ -1281,7 +1281,7 @@ pub fn dd_ln(v: (f64, f64)) -> (f64, f64) {
         dd_mul((2.0, 0.0), dd_mul(w, acc)),
     );
 
-    dd_add(dd_mul(((e + bias) as f64, 0.0), (LN_2_HI, LN_2_LO)), ln_m)
+    dd_add(dd_mul(((e + bias) as f64, 0.0), (LN_2, LN_2_LO)), ln_m)
 }
 
 // -½·(ln 2π - ln s) - 1/(12s) + 1/(360 s³) - ... as a pair.
@@ -1786,7 +1786,7 @@ pub fn igam_asymptotic_series(s: f64, x: f64, upper: bool) -> PMFResult<f64> {
         afac /= s;
     }
 
-    Ok(res + sgn * (s * l1pmx).exp() * sum / (TWO_PI * s).sqrt())
+    Ok(res + sgn * (s * l1pmx).exp() * sum / (TAU * s).sqrt())
 }
 
 // One Newton step on  g(u) = ln P(a, e^u) − ln p  in u = ln x, for x ≤ 1.1, shared by
@@ -2389,9 +2389,9 @@ pub fn norm_ppf_raw(mut q: f64) -> f64 {
         let d: f64 = ONE_OVER_SQRT_2PI * (-0.5 * x * x).exp();
         if d >= f64::MIN_POSITIVE && x.is_finite() {
             let g: f64 = if q < 0.0 {
-                0.5 * erfc(-x * ONE_OVER_SQRT_2).unwrap() - p
+                0.5 * erfc(-x * FRAC_1_SQRT_2).unwrap() - p
             } else {
-                (1.0 - p) - 0.5 * erfc(x * ONE_OVER_SQRT_2).unwrap()
+                (1.0 - p) - 0.5 * erfc(x * FRAC_1_SQRT_2).unwrap()
             };
             let u: f64 = g / d;
             u.mul_add(-1.0 / (0.5f64.mul_add(x * u, 1.0)), x)  // x - u/(1 + x·u/2), Halley since φ'= -xφ

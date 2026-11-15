@@ -15,8 +15,8 @@ use crate::utils::{Arg, broadcast3, broadcast3_series};
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
 use serde::Deserialize;
-use core::f64::{consts::LN_2, consts::LOG10_2};
-use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
+use core::f64::{consts::FRAC_2_SQRT_PI, consts::LN_2, consts::LOG10_2};
+use crate::constants::{LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
 use crate::utils::{two_sum, two_prod, betainc_engine, dd_add, dd_div, dd_ln, dd_mul, dd_neg, dd_sub};
 use crate::special::{lbeta::lbeta, lbeta::lbeta_dd, erf::erf, erfc::erfc, digamma::digamma_engine};
 
@@ -1636,7 +1636,7 @@ fn basym(a: f64, b: f64, lambda: f64, eps: f64, log_p: bool) -> f64 {
     let num_it: usize = 20;
 
     /*            THE ARRAYS A0, B0, C, D HAVE DIMENSION NUM + 1. */
-    const E0: f64 = TWO_OVER_SQRT_PI;           /* e0 == 2/sqrt(pi) */
+    const E0: f64 = FRAC_2_SQRT_PI;             /* e0 == 2/sqrt(pi) */
     const E1: f64 = TWO_POWER_MINUS_3_OVER_TWO; /* e1 == 2^(-3/2)   */
     const LN_E0: f64 = LN_TWO_OVER_SQRT_PI;     /* == ln(e0) */
 

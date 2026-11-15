@@ -2,6 +2,10 @@
 // be checked against them; the compiler rounds them.
 #![allow(clippy::excessive_precision)]
 
+// ---------------------------------------------------------------------------
+// Random variates
+// ---------------------------------------------------------------------------
+
 /// Chunk size for rayon in rvs functions of `stats`
 /// **Part of the seeding contract, not a tuning knob.** Each chunk seeds its own RNG
 /// stream from its chunk index (`splitmix64(base_seed + chunk_idx)`), so changing this
@@ -9,6 +13,10 @@
 /// fixed, and it must not be derived from the thread count, or seeded draws would stop
 /// being reproducible across machines.
 pub const CHUNK_SIZE: usize = 2048;
+
+// ---------------------------------------------------------------------------
+// Streaming sums and frames (`misc::fsum`, `stats::descriptive::moments`, `utils`)
+// ---------------------------------------------------------------------------
 
 /// Values per morsel requested from `LazyFrame.collect_batches`, across all columns: the
 /// row count asked for is this divided by the frame's width, so one batch holds about
@@ -24,19 +32,27 @@ pub const FSUM_BATCH_MIN_ROWS: usize = 1 << 10;
 /// and scanning the two 2048-bucket tables of `ExpBuckets` costs more than the buckets save.
 pub const FSUM_BUCKET_MIN_ROWS: usize = 1 << 10;
 
+// `lazy_reduce` in `stats::descriptive::moments` relies on its batch floor keeping every
+// slice on the bucketed path.
+const _: () = assert!(FSUM_BATCH_MIN_ROWS >= FSUM_BUCKET_MIN_ROWS);
+
 /// Fewest columns for which `utils::one_row_frame` builds its frame as one Series turned on
 /// its side by Polars: that costs two Python calls (~70 us) whatever the width, against
 /// ~2.7 us a column for a frame handed over column by column.
 pub const ONE_ROW_TRANSPOSE_MIN_COLS: usize = 32;
+
+// ---------------------------------------------------------------------------
+// Hypothesis testing (`stats::hypothesis_testing`)
+// ---------------------------------------------------------------------------
 
 /// Fewest columns `ttest_1samp` tests in parallel. Entering the pool costs ~20 us a call,
 /// against a few microseconds a column to finish a test with its confidence interval, so a
 /// narrow frame stays on the calling thread.
 pub const TTEST_PAR_MIN_COLS: usize = 32;
 
-// `lazy_reduce` in `stats::descriptive::moments` relies on its batch floor keeping every
-// slice on the bucketed path.
-const _: () = assert!(FSUM_BATCH_MIN_ROWS >= FSUM_BUCKET_MIN_ROWS);
+// ---------------------------------------------------------------------------
+// Order statistics (`stats::descriptive::order`)
+// ---------------------------------------------------------------------------
 
 /// Bits of the sort key one narrowing pass of `stats::descriptive::order` fixes.
 ///
@@ -53,12 +69,45 @@ pub const ORDER_DIGIT_BITS_WIDE: u32 = 8;
 /// the frame's width alone, so the choice does not depend on how many threads ran.
 pub const ORDER_HIST_MAX_SLOTS: usize = 1 << 20;
 
+// Both digit widths have to divide both key widths, or a key would never be pinned exactly.
+const _: () = assert!(64 % ORDER_DIGIT_BITS == 0 && 128 % ORDER_DIGIT_BITS == 0);
+const _: () = assert!(64 % ORDER_DIGIT_BITS_WIDE == 0 && 128 % ORDER_DIGIT_BITS_WIDE == 0);
+const _: () = assert!(ORDER_DIGIT_BITS_WIDE < ORDER_DIGIT_BITS);
+const _: () = assert!(ORDER_HIST_MAX_SLOTS >= 1usize << ORDER_DIGIT_BITS);
+
 /// How many values one narrowing pass may buffer instead of histogramming them, shared evenly
 /// across the columns of a frame: 4 Mi `f64` is 32 MiB. A bucket past its column's share is
 /// narrowed by another histogram pass, which re-reads the query, so this trades a few tens of
 /// MiB for passes. It is not a limit on memory: a pass can hold one 512 KiB table per requested
 /// level that is still being narrowed.
 pub const ORDER_BUFFER_MAX_VALUES: u64 = 1 << 22;
+
+/// From this height on, an eager `DataFrame` has its sorted flags read back from Python
+/// (`order::restore_sorted`). Reading them costs about 1 µs per column, which on a column
+/// shorter than this is a real share of selecting from it.
+pub const ORDER_FLAG_MIN_ROWS: usize = 1 << 16;
+
+/// From this many rows on each side, `order::place_ranks` narrows the two sides of a partition
+/// on separate threads. Below it, a rayon split costs more than it saves.
+pub const ORDER_PAR_MIN_ROWS: usize = 1 << 14;
+
+/// Above this magnitude (2^1019) `order::blend` scales its endpoints down by
+/// `BLEND_SCALE_DOWN` first: the running total holds up to three times the larger endpoint.
+pub const BLEND_HUGE: f64 = 5.617791046444737e306;
+
+/// 2^-4.
+pub const BLEND_SCALE_DOWN: f64 = 0.0625;
+
+/// Below this magnitude (2^-800) `order::blend` scales its endpoints up by `BLEND_SCALE_UP`
+/// first, or the error term of `two_prod` would fall off the subnormal grid.
+pub const BLEND_TINY: f64 = 1.499696813895631e-241;
+
+/// 2^300.
+pub const BLEND_SCALE_UP: f64 = 2.037035976334486e90;
+
+// ---------------------------------------------------------------------------
+// Quadrature (`integrate`)
+// ---------------------------------------------------------------------------
 
 /// Most partial results Wynn's epsilon table in `integrate` keeps. Older ones are dropped two
 /// at a time, so the newest keeps its column parity; a table this deep has long since
@@ -85,6 +134,10 @@ pub const INTEGRATE_DIRECT_READ_MIN_BYTES: usize = 1 << 16;
 /// Each root costs a few `O(n)` recurrence passes, so below this the whole rule takes less time
 /// than entering the pool.
 pub const GAUSS_PAR_MIN_N: usize = 256;
+
+// ---------------------------------------------------------------------------
+// ODE and BVP solvers (`integrate::ode`, `integrate::bvp`)
+// ---------------------------------------------------------------------------
 
 /// Order above which the ODE solvers' LU factorization runs on the crate pool: it enters the
 /// pool once, and each elimination step with more than this many rows below the pivot updates
@@ -125,34 +178,9 @@ pub const ODE_DENSE_PAR_MIN_ELEMS: usize = 1 << 15;
 /// same either way.
 pub const BVP_PAR_MIN_WORK: usize = 1 << 16;
 
-// Both digit widths have to divide both key widths, or a key would never be pinned exactly.
-const _: () = assert!(64 % ORDER_DIGIT_BITS == 0 && 128 % ORDER_DIGIT_BITS == 0);
-const _: () = assert!(64 % ORDER_DIGIT_BITS_WIDE == 0 && 128 % ORDER_DIGIT_BITS_WIDE == 0);
-const _: () = assert!(ORDER_DIGIT_BITS_WIDE < ORDER_DIGIT_BITS);
-const _: () = assert!(ORDER_HIST_MAX_SLOTS >= 1usize << ORDER_DIGIT_BITS);
-
-/// Above this magnitude (2^1019) `order::blend` scales its endpoints down by
-/// `BLEND_SCALE_DOWN` first: the running total holds up to three times the larger endpoint.
-pub const BLEND_HUGE: f64 = 5.617791046444737e306;
-
-/// 2^-4.
-pub const BLEND_SCALE_DOWN: f64 = 0.0625;
-
-/// Below this magnitude (2^-800) `order::blend` scales its endpoints up by `BLEND_SCALE_UP`
-/// first, or the error term of `two_prod` would fall off the subnormal grid.
-pub const BLEND_TINY: f64 = 1.499696813895631e-241;
-
-/// 2^300.
-pub const BLEND_SCALE_UP: f64 = 2.037035976334486e90;
-
-/// From this height on, an eager `DataFrame` has its sorted flags read back from Python
-/// (`order::restore_sorted`). Reading them costs about 1 µs per column, which on a column
-/// shorter than this is a real share of selecting from it.
-pub const ORDER_FLAG_MIN_ROWS: usize = 1 << 16;
-
-/// From this many rows on each side, `order::place_ranks` narrows the two sides of a partition
-/// on separate threads. Below it, a rayon split costs more than it saves.
-pub const ORDER_PAR_MIN_ROWS: usize = 1 << 14;
+// ---------------------------------------------------------------------------
+// Root finding and optimization (`optimize`)
+// ---------------------------------------------------------------------------
 
 /// From this many elements on, an array `newton` from real starts advances them
 /// on the crate pool between callbacks. Below it, a rayon split costs more than
@@ -191,13 +219,15 @@ pub const NEWTON_TOL: f64 = 1e-12;
 /// Default iteration budget of every scalar root finder.
 pub const ROOT_MAXITER: usize = 100;
 
-/// ln(2) as a double-double pair: LN_2_HI is the nearest f64, LN_2_LO the remainder,
-/// so LN_2_HI + LN_2_LO carries ln(2) to ~106 bits.
-pub const LN_2_HI: f64 = core::f64::consts::LN_2;
+// ---------------------------------------------------------------------------
+// Double-double logarithm (`utils::dd_ln` and friends)
+// ---------------------------------------------------------------------------
+
+/// The low limb of ln(2): `core::f64::consts::LN_2 + LN_2_LO` carries ln(2) to ~106 bits.
 pub const LN_2_LO: f64 = 2.3190468138462996e-17;
 
-/// The low limb of ln(2π): LN_2PI + LN_2PI_LO carries ln(2π) to ~106 bits, matching
-/// the LN_2_HI / LN_2_LO convention above.
+/// The low limb of ln(2π): `LN_2PI + LN_2PI_LO` carries ln(2π) to ~106 bits, the same
+/// convention as `LN_2_LO`.
 pub const LN_2PI_LO: f64 = -7.756588316134483e-17;
 
 /// ln(1 + j/64) as double-double pairs, for j = -19 ..= 27. That is exactly the range the
@@ -296,6 +326,10 @@ pub const ATANH_COEFF: [(f64, f64); 6] = [
 
 /// Number of atanh series terms: |r| ≤ 0.1716, so r² ≤ 0.0295 and 0.0295^20 ≈ 1e-31.
 pub const ATANH_TERMS: usize = 20;
+
+// ---------------------------------------------------------------------------
+// Incomplete gamma, Temme's uniform asymptotic expansion (`utils`)
+// ---------------------------------------------------------------------------
 
 /// Taylor coefficients of Temme's uniform asymptotic expansion (DLMF 8.12.7):
 /// `c_k(eta) = sum_n TEMME_D[k][n] * eta^n`, used by `utils::igam_asymptotic_series`
@@ -492,8 +526,13 @@ pub const TEMME_D: [[f64; 25]; 25] = [
     ],
 ];
 
-/// Caculated in WolframAlpha [2^63]
-pub const  POW2_63: f64 = 9_223_372_036_854_775_808.0;
+// ---------------------------------------------------------------------------
+// Mathematical constants missing from `core::f64::consts`
+// (use that module directly for LN_2, TAU, FRAC_2_SQRT_PI, FRAC_1_SQRT_2, ...)
+// ---------------------------------------------------------------------------
+
+/// Calculated in WolframAlpha [2^63]
+pub const POW2_63: f64 = 9_223_372_036_854_775_808.0;
 
 /// Calculated in WolframAlpha [ln(2^-1074)]
 pub const LN_MIN_SUBNORMAL: f64 = -744.4400719213812623141072984460816341130871443029141429256103301;
@@ -501,15 +540,8 @@ pub const LN_MIN_SUBNORMAL: f64 = -744.44007192138126231410729844608163411308714
 /// Calculated in WolframAlpha [ln(pi)]
 pub const LN_PI: f64 = 1.1447298858494001741434273513530587116472948129153115715136230714;
 
-/// Calculated in WolframAlpha [2 * pi]
-#[allow(dead_code)]
-pub const TWO_PI: f64 = core::f64::consts::TAU;
-
 /// Calculated in WolframAlpha [ln(2pi)]
 pub const LN_2PI: f64 = 1.8378770664093454835606594728112352797227949472755668256343030809;
-
-/// Calculated in WolframAlpha [2 / sqrt(pi)]
-pub const TWO_OVER_SQRT_PI: f64 = core::f64::consts::FRAC_2_SQRT_PI;
 
 /// Calculated in WolframAlpha [ln(2 / sqrt(pi))]
 pub const LN_TWO_OVER_SQRT_PI: f64 = 0.1207822376352452223455184457816472122518527279025994683638684737;
@@ -526,17 +558,14 @@ pub const SQRT_PI: f64 = 1.77245385090551602729816748334114518279754945612238712
 /// Calculated in WolframAlpha [ln(sqrt(2*pi))]
 pub const LN_SQRT_2PI: f64 = 0.9189385332046727417803297364056176398613974736377834128171515404;
 
-// Calculated in WolframAlpha [1 / sqrt(2*pi)]
+/// Calculated in WolframAlpha [1 / sqrt(2*pi)]
 pub const ONE_OVER_SQRT_2PI: f64 = 0.3989422804014326779399460599343818684758586311649346576659258296;
 
-// Calculated in WolframAlpha [1 / sqrt(pi)]
+/// Calculated in WolframAlpha [1 / sqrt(pi)]
 pub const ONE_OVER_SQRT_PI: f64 = 0.5641895835477562869480794515607725858440506293289988568440857217;
 
 /// Calculated in WolframAlpha [2^(-3/2)]
 pub const TWO_POWER_MINUS_3_OVER_TWO: f64 = 0.3535533905932737622004221810524245196424179688442370182941699344;
-
-/// Calculated in WolframAlpha [1 / sqrt(2)]
-pub const ONE_OVER_SQRT_2: f64 = core::f64::consts::FRAC_1_SQRT_2;
 
 /// Calculated in WolframAlpha [1 / sqrt(12)]
 pub const ONE_OVER_SQRT_12: f64 = 0.2886751345948128822545743902509787278238008756350634380093011632;
