@@ -14,6 +14,7 @@ pub mod lebedev;
 pub mod multi;
 pub mod quad;
 pub mod quad_vec;
+pub mod tanhsinh;
 
 // INTEGRATING FUNCTIONS, GIVEN FIXED SAMPLES
 pub mod sampled;
@@ -49,6 +50,8 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(multi::nquad_py, m)?)?;
     m.add_function(wrap_pyfunction!(fixed_quad::fixed_quad_py, m)?)?;
     m.add_function(wrap_pyfunction!(lebedev::lebedev_rule_py, m)?)?;
+    m.add_class::<results::TanhSinhResult>()?;
+    m.add_function(wrap_pyfunction!(tanhsinh::tanhsinh_py, m)?)?;
 
     // INTEGRATING FUNCTIONS, GIVEN FIXED SAMPLES
     m.add_function(wrap_pyfunction!(sampled::trapezoid_py, m)?)?;

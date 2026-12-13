@@ -165,3 +165,118 @@ impl BoundIntegrand {
         PyTuple::new(py, [slf.get_type().into_any(), parts.into_any()])
     }
 }
+
+//-----------------------------------------------------------------------------#
+// ---- RESULT OF tanhsinh
+//-----------------------------------------------------------------------------#
+
+// PYTHON
+//-----------------------------------------------------------------------------#
+/// # Tanh-Sinh Result [TanhSinhResult]
+/// The outcome of one `tanhsinh` call, or its state as `callback` sees it.
+///
+/// ## Description
+/// Read-only. Fields are attributes (`res.integral`) and mapping keys
+/// (`res['integral']`); `keys()` lists them. Each field has the broadcast
+/// shape of the limits and arguments, or is a plain number when all of them
+/// are scalars.
+///
+/// ## Methods
+/// * `keys()` — The field names, alphabetically.
+///
+/// ## Returns
+/// An object with these fields:
+/// * `error` — The estimate of the error (its logarithm with `log=True`);
+///             NaN before three levels were summed.
+/// * `integral` — The estimate of the integral (its logarithm with
+///                `log=True`).
+/// * `maxlevel` — The last level summed.
+/// * `nfev` — Number of points at which the integrand was evaluated.
+/// * `status` — `0` converged, `-2` `maxlevel` reached first, `-3` a
+///              non-finite value was met, `-4` stopped by `callback`, `1`
+///              still running (seen by `callback` only).
+/// * `success` — `True` where `status` is `0`.
+///
+/// ## Examples
+/// ```
+/// >>> import numpy as np
+/// >>> from rustylab.integrate import tanhsinh
+///
+/// >>> res = tanhsinh(np.cos, 0, 1)
+/// >>> res.success, res.status
+/// (True, 0)
+/// >>> res['nfev'] == res.nfev
+/// True
+/// >>> res.keys()
+/// ['error', 'integral', 'maxlevel', 'nfev', 'status', 'success']
+/// ```
+///
+/// ## References
+/// * [Tanh-sinh quadrature](https://en.wikipedia.org/wiki/Tanh-sinh_quadrature)
+#[pyclass(name = "TanhSinhResult", module = "rustylab.integrate", frozen, skip_from_py_object)]
+pub struct TanhSinhResult {
+    /// The estimate of the error.
+    #[pyo3(get)]
+    pub error: Py<PyAny>,
+    /// The estimate of the integral.
+    #[pyo3(get)]
+    pub integral: Py<PyAny>,
+    /// The last level summed.
+    #[pyo3(get)]
+    pub maxlevel: Py<PyAny>,
+    /// Number of points at which the integrand was evaluated.
+    #[pyo3(get)]
+    pub nfev: Py<PyAny>,
+    /// `0` converged, `-2` maxlevel, `-3` non-finite, `-4` callback, `1` running.
+    #[pyo3(get)]
+    pub status: Py<PyAny>,
+    /// `True` where `status` is `0`.
+    #[pyo3(get)]
+    pub success: Py<PyAny>,
+}
+
+/// Field names, alphabetically: the order `keys()` returns and `__repr__`
+/// prints.
+const TANHSINH_KEYS: [&str; 6] = ["error", "integral", "maxlevel", "nfev", "status", "success"];
+
+impl TanhSinhResult {
+    fn field<'py>(&self, py: Python<'py>, key: &str) -> Option<Bound<'py, PyAny>> {
+        let v: &Py<PyAny> = match key {
+            "error" => &self.error,
+            "integral" => &self.integral,
+            "maxlevel" => &self.maxlevel,
+            "nfev" => &self.nfev,
+            "status" => &self.status,
+            "success" => &self.success,
+            _ => return None,
+        };
+        Some(v.bind(py).clone())
+    }
+}
+
+#[pymethods]
+impl TanhSinhResult {
+    fn __getitem__<'py>(&self, py: Python<'py>, key: &str) -> PMFResult<Bound<'py, PyAny>> {
+        self.field(py, key).ok_or_else(|| PMFError::key(key))
+    }
+
+    fn __contains__(&self, key: &str) -> bool {
+        TANHSINH_KEYS.contains(&key)
+    }
+
+    fn keys(&self) -> Vec<&'static str> {
+        TANHSINH_KEYS.to_vec()
+    }
+
+    /// Key-per-line, right-aligned on the longest key, as `QuadVecResult`.
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        let width: usize = TANHSINH_KEYS.iter().map(|k: &&str| k.len()).max().unwrap_or(0);
+        let mut lines: Vec<String> = Vec::with_capacity(TANHSINH_KEYS.len());
+        for k in TANHSINH_KEYS {
+            let v: Bound<'_, PyAny> = self.field(py, k).expect("listed key");
+            let text: String = v.str()?.to_string().replace('\n', &format!("\n{}", " ".repeat(width + 2)));
+            lines.push(format!("{k:>width$}: {text}"));
+        }
+        Ok(lines.join("\n"))
+    }
+}

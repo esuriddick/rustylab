@@ -832,6 +832,166 @@ class Testquad_vec:
             assert np.array_equal(ig1, ig4, equal_nan=True)
 
 #-----------------------------------------------------------------------------#
+# ---- TANHSINH(f, a, b, *, args = None, log = False, maxlevel = None, minlevel = 2, atol = None, rtol = None, callback = None)
+#-----------------------------------------------------------------------------#
+# Points far out on an infinite range overflow `x**2` to `inf`, and a pole on a node
+# divides by zero; both are the integrand's own warnings, met on purpose here
+@pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning",
+                            "ignore:divide by zero encountered:RuntimeWarning")
+class Testtanhsinh:
+    def test_01(self):
+        # Smooth, endpoint-singular and infinite-range integrals, against exact values
+        cases = [
+            (np.exp, 0, 1, math.e - 1),
+            (lambda x: 1 / np.sqrt(x), 0, 1, 2.0),
+            (lambda x: np.log(x), 0, 1, -1.0),
+            (lambda x: np.exp(-x), 0, np.inf, 1.0),
+            (lambda x: 1 / (1 + x**2), -np.inf, 0, math.pi / 2),
+            (lambda x: np.exp(-x**2), -np.inf, np.inf, math.sqrt(math.pi)),
+        ]
+        for f, a, b, want in cases:
+            res = rl.tanhsinh(f, a, b)
+            assert res.success and res.status == 0
+            assert res.integral == approx(want)
+            assert 0 <= res.error <= 1e-10 * abs(want)
+
+    def test_02(self):
+        # Agrees with SciPy, and with mpmath where SciPy is not the reference
+        for f, a, b in [(np.cos, 0, 1), (lambda x: np.sin(x) / x, 1, 10)]:
+            assert rl.tanhsinh(f, a, b).integral == approx(sp.tanhsinh(f, a, b).integral)
+        res = rl.tanhsinh(lambda x: x**-0.5 * np.exp(-x), 0, np.inf)
+        assert res.success and res.integral == approx(math.sqrt(math.pi))
+        want = float(mp.quad(lambda x: mp.log(x) ** 2 / mp.sqrt(x), [0, 1]))
+        assert rl.tanhsinh(lambda x: np.log(x)**2 / np.sqrt(x), 0, 1).integral == approx(want)
+        # Next to a limit other than 0 the points cannot get closer than its ulp: the
+        # part of a singularity left out shows in the error estimate, not as a false success
+        res = rl.tanhsinh(lambda x: 1 / np.sqrt(1 - x), 0, 1)
+        assert not res.success and abs(res.integral - 2) <= res.error
+
+    def test_03(self):
+        # Reversed and equal limits, and NaN limits
+        assert rl.tanhsinh(lambda x: x**2, 1, 0).integral == approx(-1 / 3)
+        assert rl.tanhsinh(lambda x: np.exp(-x), np.inf, 0).integral == approx(-1.0)
+        res = rl.tanhsinh(np.exp, 2, 2)
+        assert (res.integral, res.error, res.nfev, res.status) == (0.0, 0.0, 0, 0)
+        res = rl.tanhsinh(np.exp, np.nan, 1)
+        assert math.isnan(res.integral) and res.status == -3 and res.nfev == 0
+
+    def test_04(self):
+        # Limits and numeric args broadcast; each element stops on its own
+        res = rl.tanhsinh(lambda x, c: x**c, 0, [1, 2], args=(np.array([[1], [2], [3]]),))
+        assert res.integral.shape == (3, 2) and res.success.all()
+        c, b = np.array([[1], [2], [3]]), np.array([1, 2])
+        assert np.allclose(res.integral, b**(c + 1) / (c + 1), rtol=rel_thresh, atol=0)
+        assert res.nfev.dtype.kind == "i" and res.status.shape == (3, 2)
+        # A non-numeric argument is passed as given
+        res = rl.tanhsinh(lambda x, s: x if s == "id" else 0 * x, 0, 1, args=("id",))
+        assert res.integral == approx(0.5)
+        # An element that converges early is not evaluated again
+        res = rl.tanhsinh(lambda x, c: x**c, 0, 1, args=([2, -0.75],))
+        assert res.success.all() and res.maxlevel[0] > res.maxlevel[1] and res.nfev[0] > res.nfev[1]
+
+    def test_05(self):
+        # log=True: logs in and out, negative integrands give complex logs
+        res = rl.tanhsinh(lambda x: -x**2 / 2, -np.inf, np.inf, log=True)
+        assert res.integral == approx(0.5 * math.log(2 * math.pi))
+        assert res.error < math.log(1e-10)
+        res = rl.tanhsinh(lambda x: np.log(x + 0j) - 1000, -1, 0, log=True)
+        assert res.integral.real == approx(math.log(0.5) - 1000) and res.integral.imag == approx(math.pi)
+        res = rl.tanhsinh(lambda x: x, 1, 0, log=True)
+        assert np.exp(res.integral) == approx(-(math.e - 1))
+
+    def test_06(self):
+        # Complex integrands, levels, tolerances and counts
+        res = rl.tanhsinh(lambda x: np.exp(1j * x), 0, math.pi)
+        assert isinstance(res.integral, complex) and res.integral == approx(2j)
+        res = rl.tanhsinh(np.exp, 0, 1, maxlevel=1)
+        assert res.status == -2 and not res.success and math.isnan(res.error) and res.maxlevel == 1
+        assert res.nfev <= 12 * 2**1 + 1
+        loose, tight = rl.tanhsinh(np.cos, 0, 1, rtol=1e-4), rl.tanhsinh(np.cos, 0, 1, rtol=0, atol=1e-14)
+        assert loose.nfev < tight.nfev and loose.success and tight.success
+        # minlevel changes how many calls are made, not the result
+        calls = []
+        def f(x):
+            calls.append(len(x))
+            return np.cos(x)
+        a = rl.tanhsinh(f, 0, 1, minlevel=0, maxlevel=5, rtol=0)
+        b = rl.tanhsinh(f, 0, 1, minlevel=4, maxlevel=5, rtol=0)
+        assert a.integral == b.integral and a.nfev == b.nfev and a.status == b.status == -2
+        assert len(calls) == 8 and calls[6] == sum(calls[:5]) and calls[7] == calls[5]
+
+    def test_07(self):
+        # A non-finite value inside the range ends that element only
+        res = rl.tanhsinh(lambda x: 1 / (x - 0.5), 0, [1, 0.25])
+        assert list(res.status) == [-3, 0] and math.isnan(res.integral[0])
+        assert res.integral[1] == approx(math.log(0.25 / 0.5))
+
+    def test_08(self):
+        # The callback sees the running state, and StopIteration ends the run
+        seen = []
+        def cb(res):
+            seen.append((res.status, res.maxlevel))
+            raise StopIteration
+        res = rl.tanhsinh(lambda x: np.sqrt(x), 0, 1, callback=cb)
+        assert seen == [(1, 2)] and res.status == -4 and res.maxlevel == 2
+        # Once per call to f, the last one seeing the final status
+        seen = []
+        res = rl.tanhsinh(lambda x: np.sqrt(x), 0, 1, callback=lambda r: seen.append(r.status))
+        assert res.success and seen == [1] * (res.maxlevel - 2) + [0]
+        with pytest.raises(ZeroDivisionError):
+            rl.tanhsinh(np.cos, 0, 1, callback=lambda r: 1 / 0)
+
+    def test_09(self):
+        # The result is a read-only mapping
+        res = rl.tanhsinh(np.cos, 0, 1)
+        assert res.keys() == ["error", "integral", "maxlevel", "nfev", "status", "success"]
+        assert res["integral"] == res.integral and "nfev" in res and "x" not in res
+        assert "integral: " in repr(res)
+        with pytest.raises(KeyError):
+            res["x"]
+        with pytest.raises(AttributeError):
+            res.integral = 1
+
+    def test_10(self):
+        # Invalid arguments, errors from f, and shapes f gets wrong
+        for kw, msg in [({"maxlevel": -1}, "maxlevel"), ({"maxlevel": 25}, "maxlevel"),
+                        ({"minlevel": -1}, "minlevel"), ({"atol": -1}, "atol"),
+                        ({"rtol": np.nan}, "rtol"), ({"log": True, "atol": np.inf}, "atol")]:
+            with pytest.raises(ValueError, match=msg):
+                rl.tanhsinh(np.cos, 0, 1, **kw)
+        with pytest.raises(TypeError, match="callable"):
+            rl.tanhsinh(3, 0, 1)
+        with pytest.raises(TypeError, match="real numbers"):
+            rl.tanhsinh(np.cos, 0j, 1)
+        with pytest.raises(ValueError, match="broadcast"):
+            rl.tanhsinh(np.cos, [0, 0], [1, 1, 1])
+        with pytest.raises(ValueError, match="elementwise"):
+            rl.tanhsinh(lambda x: x[:2], 0, 1)
+        with pytest.raises(ZeroDivisionError):
+            rl.tanhsinh(lambda x: 1 / 0, 0, 1)
+
+    def test_11(self, monkeypatch):
+        # Without NumPy the points arrive as a list and the result is plain numbers
+        monkeypatch.setitem(sys.modules, "numpy", None)
+        res = rl.tanhsinh(lambda x: [t * t for t in x], 0, 1)
+        assert res.integral == approx(1 / 3) and res.success is True and isinstance(res.nfev, int)
+        with pytest.raises(TypeError, match="Without NumPy"):
+            rl.tanhsinh(lambda x: x, [0], 1)
+
+    def test_12(self):
+        # Enough integrals to be placed and summed on the crate pool: each is still
+        # summed in order on one thread, so the result is the one a lone call gives
+        rng = np.random.default_rng(0)
+        c, b = rng.uniform(-0.5, 3, 1000), rng.uniform(0.5, 4, 1000)
+        res = rl.tanhsinh(lambda x, c: x**c, 0, b, args=(c,))
+        for i in range(0, 1000, 97):
+            one = rl.tanhsinh(lambda x: x**c[i], 0, b[i])
+            assert res.integral[i] == one.integral and res.nfev[i] == one.nfev
+        # A level large enough to be built on the pool
+        res = rl.tanhsinh(np.cos, 0, 1, maxlevel=12, rtol=0)
+        assert res.status == -2 and res.maxlevel == 12 and res.integral == math.sin(1)
+
+#-----------------------------------------------------------------------------#
 # ---- INTEGRATIONWARNING
 #-----------------------------------------------------------------------------#
 class TestIntegrationWarning:

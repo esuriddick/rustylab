@@ -153,6 +153,27 @@ pub const INTEGRATE_DIRECT_READ_MIN_BYTES: usize = 1 << 16;
 /// than entering the pool.
 pub const GAUSS_PAR_MIN_N: usize = 256;
 
+/// Half-width of the range of `t` that `tanhsinh` sums over: level 0 samples the integers of
+/// `[-6, 6]`. At `t = 6` a node lies `2·exp(-π·sinh 6)`, about 2e-275, from its end of `[-1, 1]`:
+/// still a normal double, so the node keeps its distance to the limit, and its weight, about
+/// 1e-272, is negligible for any integrable singularity milder than `|x - a|^-0.99`.
+pub const TANHSINH_T_MAX: i32 = 6;
+
+/// Last level `tanhsinh` sums by default, after `12·2^10 + 1 = 12289` evaluations.
+pub const TANHSINH_DEFAULT_MAXLEVEL: u32 = 10;
+
+/// Largest `maxlevel` `tanhsinh` takes: its last level alone holds `12·2^23`, about 1e8, points
+/// per integral, so a larger one could not be held in memory, let alone evaluated.
+pub const TANHSINH_MAX_LEVEL: u32 = 24;
+
+/// Points (unfinished integrals × nodes in the call) from which a `tanhsinh` call places its
+/// nodes and sums its terms on the crate pool, one integral per task. Each integral is still
+/// summed in order on one thread, so the split never changes the result.
+pub const TANHSINH_PAR_MIN_POINTS: usize = 1 << 15;
+
+/// Nodes from which `tanhsinh` builds a level of its rule on the crate pool.
+pub const TANHSINH_PAR_MIN_NODES: usize = 1 << 13;
+
 // ---------------------------------------------------------------------------
 // ODE and BVP solvers (`integrate::ode`, `integrate::bvp`)
 // ---------------------------------------------------------------------------
