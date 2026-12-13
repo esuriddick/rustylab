@@ -992,6 +992,158 @@ class Testtanhsinh:
         assert res.status == -2 and res.maxlevel == 12 and res.integral == math.sin(1)
 
 #-----------------------------------------------------------------------------#
+# ---- NSUM(f, a, b, *, step = None, args = None, log = False, maxterms = None, tolerances = None)
+#-----------------------------------------------------------------------------#
+# The integral of a tail places points far out on an infinite range, where `k**2`
+# overflows to `inf`; that is the summand's own warning, met on purpose here
+@pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning",
+                            "ignore:divide by zero encountered:RuntimeWarning")
+class Testnsum:
+    def test_01(self):
+        # Infinite sums, against exact values and mpmath, within the error reported
+        cases = [
+            (lambda k: 1 / k**2, 1, 1, math.pi**2 / 6),
+            (lambda k: 1 / k**3, 1, 1, float(mp.zeta(3))),
+            (lambda k: k**-1.1, 1, 1, float(mp.zeta(1.1))),
+            (lambda k: 1 / (k**2 + 1), 0, 1, float(mp.nsum(lambda k: 1 / (k**2 + 1), [0, mp.inf]))),
+            (lambda x: np.exp(-x), 0, 0.5, 1 / (1 - math.exp(-0.5))),
+            (lambda k: 1 / k**2, 1e6, 1, float(mp.zeta(2, 10**6))),
+        ]
+        for f, a, step, want in cases:
+            res = rl.nsum(f, a, np.inf, step=step)
+            assert res.success and res.status == 0
+            assert abs(res.sum - want) <= res.error <= 1.5e-8 * abs(want)
+
+    def test_02(self):
+        # Agrees with SciPy, and tighter tolerances cost more terms and give more digits
+        for f in [lambda k: 1 / k**2, lambda k: np.exp(-k / 10) / k]:
+            want = sp.nsum(f, 1, np.inf).sum
+            assert rl.nsum(f, 1, np.inf).sum == approx(want, rel = 1e-8)
+        loose = rl.nsum(lambda k: 1 / k**2, 1, np.inf)
+        tight = rl.nsum(lambda k: 1 / k**2, 1, np.inf, tolerances={"rtol": 1e-14})
+        assert tight.success and tight.nfev > loose.nfev
+        assert tight.sum == approx(math.pi**2 / 6, rel = 1e-14) and tight.error <= 1e-14 * tight.sum
+        res = rl.nsum(lambda k: 1 / k**2, 1, np.inf, tolerances={"atol": 1e-4, "rtol": 0})
+        assert res.success and res.nfev < loose.nfev and abs(res.sum - math.pi**2 / 6) <= 1e-4
+
+    def test_03(self):
+        # Short finite sums are added term by term; long ones take their tail from the integral
+        res = rl.nsum(lambda k: k, 1, 10)
+        assert (res.sum, res.nfev, res.status) == (55.0, 10, 0) and res.error < 1e-13
+        res = rl.nsum(lambda x: x, 0, 1, step=0.1)
+        assert res.sum == approx(5.5) and res.nfev == 11
+        res = rl.nsum(lambda k: (0.5j)**k, 0, 50)
+        assert isinstance(res.sum, complex) and res.sum == approx((1 - 0.5j**51) / (1 - 0.5j))
+        res = rl.nsum(lambda k: (-1.0)**k / (k + 1), 0, 999)
+        assert res.sum == approx(float(mp.nsum(lambda k: (-1)**k / (k + 1), [0, 999])))
+        want = float(mp.zeta(2) - mp.zeta(2, 10**7 + 1))
+        res = rl.nsum(lambda k: 1 / k**2, 1, 1e7)
+        assert res.success and res.nfev < 10**4 and abs(res.sum - want) <= res.error
+        # Negative terms work as well as positive ones
+        res = rl.nsum(lambda k: -1 / k**2, 1, np.inf)
+        assert res.success and res.sum == approx(-math.pi**2 / 6, rel = 1e-8)
+
+    def test_04(self):
+        # Too few terms for the tolerance, and a divergent sum
+        res = rl.nsum(lambda k: 1 / k**2, 1, 1000, maxterms=10)
+        assert res.status == -4 and not res.success
+        assert abs(res.sum - float(mp.zeta(2) - mp.zeta(2, 1001))) <= res.error
+        res = rl.nsum(lambda k: 1 / k, 1, np.inf)
+        assert res.status == -2 and not res.success
+
+    def test_05(self):
+        # Inputs broadcast; invalid ones end only their own element
+        res = rl.nsum(lambda k, p: 1 / k**p, 1, np.inf, args=(np.array([[2], [4]]),), step=[1, 2])
+        assert res.sum.shape == (2, 2) and res.success.all() and res.nfev.dtype.kind == "i"
+        # Step 2 from 1 sums the odd terms: (1 - 2^-p)·ζ(p)
+        assert res.sum[:, 0] == approx([float(mp.zeta(2)), float(mp.zeta(4))], rel = 1e-8)
+        odd = [float(mp.zeta(q) * (1 - 2.0**-q)) for q in (2, 4)]
+        assert res.sum[:, 1] == approx(odd, rel = 1e-8)
+        res = rl.nsum(lambda k: 1 / k**2, [1, np.inf, 1, 1, np.nan, 1], [np.inf, np.inf, 0, 5, 5, 5],
+                      step=[1, 1, 1, 0, 1, -1])
+        assert list(res.status) == [0, -1, -1, -1, -1, -1] and list(res.nfev[1:]) == [0] * 5
+        assert np.isnan(res.sum[1:]).all() and np.isnan(res.error[1:]).all()
+        # A non-numeric argument is passed as given
+        res = rl.nsum(lambda k, s: k if s == "id" else 0 * k, 1, 4, args=("id",))
+        assert res.sum == 10.0
+
+    def test_06(self):
+        # log=True: logs in and out, beyond the range of floats
+        want = -1000 - math.log1p(-math.exp(-1))
+        res = rl.nsum(lambda k: -k - 1000, 0, np.inf, log=True)
+        # In logs, an error e on a sum S moves log S by about e/S
+        assert res.success and abs(res.sum - want) <= math.exp(res.error - res.sum)
+        assert res.error < res.sum + math.log(1e-8)
+        res = rl.nsum(lambda k: -2 * np.log(k), 1, np.inf, log=True)
+        assert np.exp(res.sum) == approx(math.pi**2 / 6, rel = 1e-8)
+        # Terms -k, whose logs are complex: the log of the sum is too
+        res = rl.nsum(lambda k: np.log(k + 0j) + np.log(-1 + 0j), 1, 4, log=True)
+        assert res.sum.real == approx(math.log(10)) and res.sum.imag == approx(math.pi)
+
+    def test_07(self):
+        # A non-finite term ends that element only, whether added or integrated
+        res = rl.nsum(lambda k: 1 / (k - 5), 1, [10, 4])
+        assert list(res.status) == [-3, 0] and math.isnan(res.sum[0])
+        assert res.sum[1] == approx(-1 - 1 / 2 - 1 / 3 - 1 / 4)
+        res = rl.nsum(lambda k: np.where(k > 1e3, np.nan, 1 / k**2), 1, np.inf)
+        assert res.status == -3 and math.isnan(res.sum)
+
+    def test_08(self):
+        # The result is a read-only mapping
+        res = rl.nsum(lambda k: 1 / k**2, 1, np.inf)
+        assert res.keys() == ["error", "nfev", "status", "success", "sum"]
+        assert res["sum"] == res.sum and "nfev" in res and "x" not in res
+        assert "sum: " in repr(res)
+        with pytest.raises(KeyError):
+            res["x"]
+        with pytest.raises(AttributeError):
+            res.sum = 1
+
+    def test_09(self):
+        # Invalid arguments, errors from f, and shapes f gets wrong
+        f = lambda k: 1 / k**2
+        for kw, err, msg in [({"maxterms": 2}, ValueError, "maxterms"),
+                             ({"maxterms": 2**24 + 1}, ValueError, "maxterms"),
+                             ({"tolerances": {"atol": -1}}, ValueError, "atol"),
+                             ({"tolerances": {"rtol": np.nan}}, ValueError, "rtol"),
+                             ({"tolerances": {"xtol": 1}}, ValueError, "tolerances"),
+                             ({"tolerances": [1e-8]}, TypeError, "tolerances"),
+                             ({"log": True, "tolerances": {"atol": np.inf}}, ValueError, "atol")]:
+            with pytest.raises(err, match=msg):
+                rl.nsum(f, 1, np.inf, **kw)
+        with pytest.raises(TypeError, match="callable"):
+            rl.nsum(3, 1, np.inf)
+        with pytest.raises(TypeError, match="real numbers"):
+            rl.nsum(f, 1j, np.inf)
+        with pytest.raises(ValueError, match="broadcast"):
+            rl.nsum(f, [1, 1], [5, 5, 5])
+        with pytest.raises(ValueError, match="elementwise"):
+            rl.nsum(lambda k: k[:2], 1, 5)
+        with pytest.raises(ZeroDivisionError):
+            rl.nsum(lambda k: 1 / 0, 1, np.inf)
+
+    def test_10(self, monkeypatch):
+        # Without NumPy the points arrive as a list and the result is plain numbers
+        monkeypatch.setitem(sys.modules, "numpy", None)
+        res = rl.nsum(lambda x: [1 / (t * t) for t in x], 1, math.inf)
+        assert res.sum == approx(math.pi**2 / 6, rel = 1e-8) and res.success is True
+        assert isinstance(res.nfev, int)
+        with pytest.raises(TypeError, match="Without NumPy"):
+            rl.nsum(lambda x: x, [1], 5)
+
+    def test_11(self):
+        # Tails far from 0, or slow to decay: the error reported bounds the actual one
+        cases = [
+            (lambda k: k**-1.1, 1, {"rtol": 1e-12}, float(mp.zeta(1.1))),
+            (lambda k: np.exp(-np.sqrt(k)), 0, {"rtol": 1e-14},
+             float(mp.nsum(lambda k: mp.e**(-mp.sqrt(k)), [0, mp.inf]))),
+            (lambda k: k**-1.5 * np.exp(-k / 1e3), 1, None, float(mp.polylog(1.5, mp.e**(-mp.mpf(1) / 1000)))),
+        ]
+        for f, a, tol, want in cases:
+            res = rl.nsum(f, a, np.inf, tolerances=tol)
+            assert res.success and abs(res.sum - want) <= res.error
+
+#-----------------------------------------------------------------------------#
 # ---- INTEGRATIONWARNING
 #-----------------------------------------------------------------------------#
 class TestIntegrationWarning:

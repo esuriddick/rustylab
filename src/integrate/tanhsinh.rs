@@ -215,20 +215,20 @@ impl Scaled {
 /// A compensated running sum of terms `e^lm·z`, rescaled to the largest `lm`
 /// seen. Terms of `log=False` all have `lm = 0`, and never trigger a rescale.
 #[derive(Debug, Clone, Copy)]
-struct Acc {
+pub(crate) struct Acc {
     m: f64,
     s: Complex64,
     c: Complex64,
 }
 
 impl Acc {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Acc { m: f64::NEG_INFINITY, s: ZERO, c: ZERO }
     }
 
     /// Add a term of scale 0, as every term of `log=False` is: no rescale, and
     /// no `exp`, which the general `add` would take of 0.
-    fn add_linear(&mut self, z: Complex64) {
+    pub(crate) fn add_linear(&mut self, z: Complex64) {
         self.m = 0.0;
         let (re, ere): (f64, f64) = two_sum(self.s.re, z.re);
         let (im, eim): (f64, f64) = two_sum(self.s.im, z.im);
@@ -236,7 +236,8 @@ impl Acc {
         self.c = self.c + Complex64::new(ere, eim);
     }
 
-    fn add(&mut self, lm: f64, z: Complex64) {
+    /// Add the term `e^lm·z`; `lm` must not be `-∞`.
+    pub(crate) fn add(&mut self, lm: f64, z: Complex64) {
         if lm > self.m {
             let r: f64 = if self.m == f64::NEG_INFINITY { 0.0 } else { (self.m - lm).exp() };
             self.s = scale(self.s, r);
@@ -250,8 +251,18 @@ impl Acc {
         self.c = self.c + Complex64::new(ere, eim);
     }
 
+    /// Add another running sum, its compensation included.
+    pub(crate) fn absorb(&mut self, o: &Acc) {
+        if o.m == f64::NEG_INFINITY {
+            return;
+        }
+        self.add(o.m, o.s);
+        let r: f64 = (o.m - self.m).exp();
+        self.c = self.c + scale(o.c, r);
+    }
+
     /// The sum times `2^-k`, the step of level `k`: exact, being a power of two.
-    fn value(&self, k: u32) -> Scaled {
+    pub(crate) fn value(&self, k: u32) -> Scaled {
         Scaled { m: self.m, z: scale(self.s + self.c, (-(k as f64)).exp2()) }
     }
 }
@@ -470,6 +481,12 @@ impl Element {
         }
     }
 
+    /// The latest estimate as `e^m·z`, before the sign of the limits' order:
+    /// what `integral` reports, without a round trip through its logarithm.
+    pub(crate) fn latest(&self) -> Option<Scaled> {
+        self.est.last().copied()
+    }
+
     /// The error estimate, as a value or (`log`) its natural logarithm.
     pub fn error(&self, log: bool) -> f64 {
         if log { self.log10_err * LN_10 } else { 10f64.powf(self.log10_err) }
@@ -516,13 +533,134 @@ impl Block {
 //-----------------------------------------------------------------------------#
 /// An extra argument: numeric ones are broadcast against the limits and
 /// handed to `f` one value per point, anything else is passed as given.
-enum Extra<'py> {
+pub(crate) enum Extra<'py> {
     Each(Bound<'py, PyAny>),
     Whole(Bound<'py, PyAny>),
 }
 
+/// Real inputs and the extra arguments, broadcast together.
+pub(crate) struct Broadcast<'py> {
+    /// Each real input, flat in C order, in the broadcast shape.
+    pub reals: Vec<Vec<f64>>,
+    pub shape: Vec<usize>,
+    pub extras: Vec<Extra<'py>>,
+}
+
+/// Broadcast the real inputs `reals` against each other and against the
+/// numeric entries of `given`. `names` names the real inputs in errors, as a
+/// phrase (`"a and b"`) and as the head of a list (`"a, b"`).
+pub(crate) fn broadcast<'py>(
+    py: Python<'py>, np: Option<&NumPy<'py>>, reals: &[Bound<'py, PyAny>], names: (&str, &str),
+    given: Vec<Bound<'py, PyAny>>,
+) -> PMFResult<Broadcast<'py>> {
+    let (phrase, list): (&str, &str) = names;
+    let Some(np) = np else {
+        let mut out: Vec<Vec<f64>> = Vec::with_capacity(reals.len());
+        for v in reals {
+            if !(v.is_instance_of::<PyFloat>() || v.is_instance_of::<PyInt>()) {
+                return Err(PMFError::type_error(format!("Without NumPy, {phrase} must be real numbers.")));
+            }
+            out.push(vec![v.extract()?]);
+        }
+        return Ok(Broadcast { reals: out, shape: vec![], extras: given.into_iter().map(Extra::Whole).collect() });
+    };
+    let numpy: Bound<'py, PyModule> = py.import("numpy")?;
+    let mut arrs: Vec<Bound<'py, PyAny>> = Vec::with_capacity(reals.len());
+    for v in reals {
+        let refuse = || -> PMFError { PMFError::type_error(format!("{phrase} must be real numbers or arrays of them.")) };
+        let arr: Bound<'py, PyAny> = np.asarray.call1((v,)).map_err(|_| refuse())?;
+        let kind: String = arr.getattr("dtype")?.getattr("kind")?.extract()?;
+        if !matches!(kind.as_str(), "b" | "i" | "u" | "f") {
+            return Err(refuse());
+        }
+        arrs.push(arr);
+    }
+    let mut shapes: Vec<Bound<'py, PyAny>> = Vec::with_capacity(arrs.len() + given.len());
+    for arr in &arrs {
+        shapes.push(arr.getattr("shape")?);
+    }
+    let mut kinds: Vec<Option<Bound<'py, PyAny>>> = Vec::with_capacity(given.len());
+    for g in &given {
+        let arr: Option<Bound<'py, PyAny>> = np.asarray.call1((g,)).ok().filter(|arr: &Bound<'py, PyAny>| {
+            arr.getattr("dtype").and_then(|d| d.getattr("kind")).and_then(|k| k.extract::<String>())
+                .is_ok_and(|k: String| matches!(k.as_str(), "b" | "i" | "u" | "f" | "c"))
+        });
+        if let Some(arr) = &arr {
+            shapes.push(arr.getattr("shape")?);
+        }
+        kinds.push(arr);
+    }
+    let shape_py: Bound<'py, PyAny> = numpy.getattr("broadcast_shapes")?
+        .call1(pyo3::types::PyTuple::new(py, shapes)?)
+        .map_err(|_| PMFError::value(format!("{list} and the numeric entries of args must broadcast together.")))?;
+    let shape: Vec<usize> = shape_py.extract()?;
+    let flat = |arr: &Bound<'py, PyAny>| -> PyResult<Bound<'py, PyAny>> {
+        numpy.getattr("broadcast_to")?.call1((arr, &shape_py))?.call_method1("reshape", (-1,))
+    };
+    let mut out: Vec<Vec<f64>> = Vec::with_capacity(arrs.len());
+    for arr in &arrs {
+        out.push(np.read(&flat(arr)?)?);
+    }
+    let mut extras: Vec<Extra<'py>> = Vec::with_capacity(given.len());
+    for (g, arr) in given.iter().zip(kinds) {
+        extras.push(match arr {
+            Some(arr) => Extra::Each(flat(&arr)?),
+            None => Extra::Whole(g.clone()),
+        });
+    }
+    Ok(Broadcast { reals: out, shape, extras })
+}
+
+/// One call to `f` at the points `xs`, of which the first `counts[0]` belong
+/// to element 0, the next `counts[1]` to element 1, and so on; each numeric
+/// extra argument arrives taken at the element of each point. Returns the
+/// values, one per point, and whether `f` returned complex ones.
+pub(crate) fn evaluate<'py>(
+    py: Python<'py>, cb: &Callback<'py>, slot: &ErrSlot, xs: Vec<f64>, counts: &[usize], extras: &[Extra<'py>],
+) -> PMFResult<(Vec<Complex64>, bool)> {
+    let n: usize = xs.len();
+    if n == 0 {
+        return Ok((vec![], false));
+    }
+    let mut leading: Vec<Bound<'py, PyAny>> = vec![write(py, &xs, &[n])?];
+    drop(xs);
+    if extras.iter().any(|x: &Extra<'py>| matches!(x, Extra::Each(_))) {
+        // The element each point belongs to, as the bytes of an `int64` array
+        let mut bytes: Vec<u8> = Vec::with_capacity(8 * n);
+        for (i, &count) in counts.iter().enumerate() {
+            let i: [u8; 8] = (i as i64).to_ne_bytes();
+            bytes.extend(std::iter::repeat_n(i, count).flatten());
+        }
+        let numpy: Bound<'py, PyModule> = py.import("numpy")?;
+        let int64: Bound<'py, PyAny> = numpy.getattr("dtype")?.call1(("int64",))?;
+        let idx: Bound<'py, PyAny> = numpy.getattr("frombuffer")?.call1((PyByteArray::new(py, &bytes), int64))?;
+        for x in extras {
+            leading.push(match x {
+                Extra::Each(arr) => arr.call_method1("take", (&idx,))?,
+                Extra::Whole(v) => v.clone(),
+            });
+        }
+    } else {
+        leading.extend(extras.iter().map(|x: &Extra<'py>| match x {
+            Extra::Each(v) | Extra::Whole(v) => v.clone(),
+        }));
+    }
+    let returned: Option<Bound<'py, PyAny>> = cb.call(leading);
+    slot.check()?;
+    let out: NdArray = read(py, &returned.expect("no error, so a value"), "The value f returns")?;
+    let size: usize = out.shape.iter().product();
+    if !(out.shape.is_empty() || size == n) {
+        return Err(PMFError::value(format!(
+            "f must be elementwise: it was given {n} points and returned shape {:?}.", out.shape
+        )));
+    }
+    let complex: bool = matches!(out.data, Data::Complex(_));
+    let v: Vec<Complex64> = out.data.into_complex();
+    Ok((if v.len() == n { v } else { vec![v[0]; n] }, complex))
+}
+
 /// A tolerance as `log10`: a value (`log=False`) or a natural logarithm.
-fn tolerance(v: Option<f64>, default_ln: f64, log: bool, name: &str) -> PMFResult<f64> {
+pub(crate) fn tolerance(v: Option<f64>, default_ln: f64, log: bool, name: &str) -> PMFResult<f64> {
     match v {
         None => Ok(default_ln / LN_10),
         Some(x) if log => {
@@ -544,7 +682,7 @@ fn tolerance(v: Option<f64>, default_ln: f64, log: bool, name: &str) -> PMFResul
 
 /// Integers in `shape`: a Python `int` for an empty shape, a NumPy array
 /// otherwise.
-fn ints<'py>(py: Python<'py>, np: Option<&NumPy<'py>>, v: Vec<i64>, shape: &[usize]) -> PyResult<Bound<'py, PyAny>> {
+pub(crate) fn ints<'py>(py: Python<'py>, np: Option<&NumPy<'py>>, v: Vec<i64>, shape: &[usize]) -> PyResult<Bound<'py, PyAny>> {
     if shape.is_empty() {
         return Ok(PyInt::new(py, v[0]).into_any());
     }
@@ -556,7 +694,7 @@ fn ints<'py>(py: Python<'py>, np: Option<&NumPy<'py>>, v: Vec<i64>, shape: &[usi
 }
 
 /// Flags in `shape`, as `ints` lays them out.
-fn flags<'py>(py: Python<'py>, np: Option<&NumPy<'py>>, v: Vec<bool>, shape: &[usize]) -> PyResult<Bound<'py, PyAny>> {
+pub(crate) fn flags<'py>(py: Python<'py>, np: Option<&NumPy<'py>>, v: Vec<bool>, shape: &[usize]) -> PyResult<Bound<'py, PyAny>> {
     if shape.is_empty() {
         return Ok(PyBool::new(py, v[0]).to_owned().into_any());
     }
@@ -737,62 +875,10 @@ pub fn tanhsinh_py<'py>(
     // ---- Limits and extra arguments, broadcast together
     let given: Vec<Bound<'py, PyAny>> = crate::integrate::callback::extra_args(args.as_ref());
     let np: Option<NumPy<'py>> = NumPy::get(py);
-    let (lo, hi, shape, extras): (Vec<f64>, Vec<f64>, Vec<usize>, Vec<Extra<'py>>) = match &np {
-        Some(np) => {
-            let numpy: Bound<'py, PyModule> = py.import("numpy")?;
-            let limit = |v: &Bound<'py, PyAny>| -> PMFResult<Bound<'py, PyAny>> {
-                let arr: Bound<'py, PyAny> = np.asarray.call1((v,))
-                    .map_err(|_| PMFError::type_error("a and b must be real numbers or arrays of them."))?;
-                let kind: String = arr.getattr("dtype")?.getattr("kind")?.extract()?;
-                if !matches!(kind.as_str(), "b" | "i" | "u" | "f") {
-                    return Err(PMFError::type_error("a and b must be real numbers or arrays of them."));
-                }
-                Ok(arr)
-            };
-            let (a, b): (Bound<'py, PyAny>, Bound<'py, PyAny>) = (limit(&a)?, limit(&b)?);
-            let mut shapes: Vec<Bound<'py, PyAny>> = vec![a.getattr("shape")?, b.getattr("shape")?];
-            let mut kinds: Vec<Option<Bound<'py, PyAny>>> = Vec::with_capacity(given.len());
-            for g in &given {
-                let arr: Option<Bound<'py, PyAny>> = np.asarray.call1((g,)).ok().filter(|arr: &Bound<'py, PyAny>| {
-                    arr.getattr("dtype").and_then(|d| d.getattr("kind")).and_then(|k| k.extract::<String>())
-                        .is_ok_and(|k: String| matches!(k.as_str(), "b" | "i" | "u" | "f" | "c"))
-                });
-                if let Some(arr) = &arr {
-                    shapes.push(arr.getattr("shape")?);
-                }
-                kinds.push(arr);
-            }
-            let shape_py: Bound<'py, PyAny> = numpy.getattr("broadcast_shapes")?
-                .call1(pyo3::types::PyTuple::new(py, shapes)?)
-                .map_err(|_| PMFError::value("a, b and the numeric entries of args must broadcast together."))?;
-            let shape: Vec<usize> = shape_py.extract()?;
-            let flat = |arr: &Bound<'py, PyAny>| -> PyResult<Bound<'py, PyAny>> {
-                numpy.getattr("broadcast_to")?.call1((arr, &shape_py))?.call_method1("reshape", (-1,))
-            };
-            let lo: Vec<f64> = np.read(&flat(&a)?)?;
-            let hi: Vec<f64> = np.read(&flat(&b)?)?;
-            let extras: Vec<Extra<'py>> = given.iter().zip(kinds)
-                .map(|(g, arr): (&Bound<'py, PyAny>, Option<Bound<'py, PyAny>>)| -> PyResult<Extra<'py>> {
-                    Ok(match arr {
-                        Some(arr) => Extra::Each(flat(&arr)?),
-                        None => Extra::Whole(g.clone()),
-                    })
-                })
-                .collect::<PyResult<_>>()?;
-            (lo, hi, shape, extras)
-        }
-        None => {
-            let number = |v: &Bound<'py, PyAny>| -> PMFResult<f64> {
-                if v.is_instance_of::<PyFloat>() || v.is_instance_of::<PyInt>() {
-                    return Ok(v.extract()?);
-                }
-                Err(PMFError::type_error("Without NumPy, a and b must be real numbers."))
-            };
-            let extras: Vec<Extra<'py>> = given.into_iter().map(Extra::Whole).collect();
-            (vec![number(&a)?], vec![number(&b)?], vec![], extras)
-        }
-    };
-    let mut elems: Vec<Element> = lo.iter().zip(&hi).map(|(&a, &b): (&f64, &f64)| Element::new(a, b, log)).collect();
+    let Broadcast { reals, shape, extras } = broadcast(py, np.as_ref(), &[a, b], ("a and b", "a, b"), given)?;
+    let mut elems: Vec<Element> = reals[0].iter().zip(&reals[1])
+        .map(|(&a, &b): (&f64, &f64)| Element::new(a, b, log))
+        .collect();
     let stop: Stop = Stop { minlevel, maxlevel, lat, lrt };
 
     // ---- Levels: the first call sums 0..=minlevel, each later call one more.
@@ -804,10 +890,6 @@ pub fn tanhsinh_py<'py>(
     let mut complex: bool = false;
     let mut first: u32 = 0;
     let mut last: u32 = minlevel;
-    let index_dtype: Option<Bound<'py, PyAny>> = match &np {
-        Some(_) => Some(py.import("numpy")?.getattr("dtype")?.call1(("int64",))?),
-        None => None,
-    };
     while elems.iter().any(Element::active) {
         while rule.len() <= last as usize {
             let k: u32 = rule.len() as u32;
@@ -830,46 +912,11 @@ pub fn tanhsinh_py<'py>(
         }
 
         // One call for all of them
-        let values: Vec<Complex64> = if xs.is_empty() {
-            vec![]
-        } else {
-            let mut leading: Vec<Bound<'py, PyAny>> = vec![write(py, &xs, &[xs.len()])?];
-            drop(xs);
-            if extras.iter().any(|x: &Extra<'py>| matches!(x, Extra::Each(_))) {
-                // The element each point belongs to, as the bytes of an `int64` array
-                let mut bytes: Vec<u8> = Vec::with_capacity(8 * n);
-                for (i, b) in blocks.iter().enumerate() {
-                    if let Some(b) = b {
-                        let i: [u8; 8] = (i as i64).to_ne_bytes();
-                        bytes.extend(std::iter::repeat_n(i, b.plan.len()).flatten());
-                    }
-                }
-                let idx: Bound<'py, PyAny> = py.import("numpy")?.getattr("frombuffer")?
-                    .call1((PyByteArray::new(py, &bytes), index_dtype.as_ref().expect("NumPy present")))?;
-                for x in &extras {
-                    leading.push(match x {
-                        Extra::Each(arr) => arr.call_method1("take", (&idx,))?,
-                        Extra::Whole(v) => v.clone(),
-                    });
-                }
-            } else {
-                leading.extend(extras.iter().map(|x: &Extra<'py>| match x {
-                    Extra::Each(v) | Extra::Whole(v) => v.clone(),
-                }));
-            }
-            let returned: Option<Bound<'py, PyAny>> = cb.call(leading);
-            slot.check()?;
-            let out: NdArray = read(py, &returned.expect("no error, so a value"), "The value f returns")?;
-            let size: usize = out.shape.iter().product();
-            if !(out.shape.is_empty() || size == n) {
-                return Err(PMFError::value(format!(
-                    "f must be elementwise: it was given {n} points and returned shape {:?}.", out.shape
-                )));
-            }
-            complex |= matches!(out.data, Data::Complex(_));
-            let v: Vec<Complex64> = out.data.into_complex();
-            if v.len() == n { v } else { vec![v[0]; n] }
-        };
+        let counts: Vec<usize> = blocks.iter()
+            .map(|b: &Option<Block>| b.as_ref().map_or(0, |b: &Block| b.plan.len()))
+            .collect();
+        let (values, cplx): (Vec<Complex64>, bool) = evaluate(py, &cb, &slot, xs, &counts, &extras)?;
+        complex |= cplx;
 
         // Sum them, each element on its own, level by level in the order they were laid out
         let mut jobs: Vec<(&mut Element, &Block, &[Complex64])> = Vec::with_capacity(active);

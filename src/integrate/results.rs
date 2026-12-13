@@ -280,3 +280,112 @@ impl TanhSinhResult {
         Ok(lines.join("\n"))
     }
 }
+
+//-----------------------------------------------------------------------------#
+// ---- RESULT OF nsum
+//-----------------------------------------------------------------------------#
+
+// PYTHON
+//-----------------------------------------------------------------------------#
+/// # Series Sum Result [NsumResult]
+/// The outcome of one `nsum` call.
+///
+/// ## Description
+/// Read-only. Fields are attributes (`res.sum`) and mapping keys
+/// (`res['sum']`); `keys()` lists them. Each field has the broadcast shape of
+/// `a`, `b`, `step` and the arguments, or is a plain number when all of them
+/// are scalars.
+///
+/// ## Methods
+/// * `keys()` — The field names, alphabetically.
+///
+/// ## Returns
+/// An object with these fields:
+/// * `error` — The estimate of the error (its logarithm with `log=True`).
+/// * `nfev` — Number of points at which `f` was evaluated.
+/// * `status` — `0` converged, `-1` invalid `a`, `b` or `step`, `-2` the
+///              integral of the tail did not converge (the sum may diverge),
+///              `-3` a non-finite value was met, `-4` the error estimate
+///              exceeds the tolerances.
+/// * `success` — `True` where `status` is `0`.
+/// * `sum` — The estimate of the sum (its logarithm with `log=True`).
+///
+/// ## Examples
+/// ```
+/// >>> import numpy as np
+/// >>> from rustylab.integrate import nsum
+///
+/// >>> res = nsum(lambda k: k**-2.0, 1, np.inf)
+/// >>> res.success, res.status
+/// (True, 0)
+/// >>> res['nfev'] == res.nfev
+/// True
+/// >>> res.keys()
+/// ['error', 'nfev', 'status', 'success', 'sum']
+/// ```
+///
+/// ## References
+/// * [Series (mathematics)](https://en.wikipedia.org/wiki/Series_(mathematics))
+#[pyclass(name = "NsumResult", module = "rustylab.integrate", frozen, skip_from_py_object)]
+pub struct NsumResult {
+    /// The estimate of the error.
+    #[pyo3(get)]
+    pub error: Py<PyAny>,
+    /// Number of points at which `f` was evaluated.
+    #[pyo3(get)]
+    pub nfev: Py<PyAny>,
+    /// `0` converged, `-1` invalid, `-2` tail not converged, `-3` non-finite, `-4` tolerances.
+    #[pyo3(get)]
+    pub status: Py<PyAny>,
+    /// `True` where `status` is `0`.
+    #[pyo3(get)]
+    pub success: Py<PyAny>,
+    /// The estimate of the sum.
+    #[pyo3(get)]
+    pub sum: Py<PyAny>,
+}
+
+/// Field names, alphabetically: the order `keys()` returns and `__repr__`
+/// prints.
+const NSUM_KEYS: [&str; 5] = ["error", "nfev", "status", "success", "sum"];
+
+impl NsumResult {
+    fn field<'py>(&self, py: Python<'py>, key: &str) -> Option<Bound<'py, PyAny>> {
+        let v: &Py<PyAny> = match key {
+            "error" => &self.error,
+            "nfev" => &self.nfev,
+            "status" => &self.status,
+            "success" => &self.success,
+            "sum" => &self.sum,
+            _ => return None,
+        };
+        Some(v.bind(py).clone())
+    }
+}
+
+#[pymethods]
+impl NsumResult {
+    fn __getitem__<'py>(&self, py: Python<'py>, key: &str) -> PMFResult<Bound<'py, PyAny>> {
+        self.field(py, key).ok_or_else(|| PMFError::key(key))
+    }
+
+    fn __contains__(&self, key: &str) -> bool {
+        NSUM_KEYS.contains(&key)
+    }
+
+    fn keys(&self) -> Vec<&'static str> {
+        NSUM_KEYS.to_vec()
+    }
+
+    /// Key-per-line, right-aligned on the longest key, as `QuadVecResult`.
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        let width: usize = NSUM_KEYS.iter().map(|k: &&str| k.len()).max().unwrap_or(0);
+        let mut lines: Vec<String> = Vec::with_capacity(NSUM_KEYS.len());
+        for k in NSUM_KEYS {
+            let v: Bound<'_, PyAny> = self.field(py, k).expect("listed key");
+            let text: String = v.str()?.to_string().replace('\n', &format!("\n{}", " ".repeat(width + 2)));
+            lines.push(format!("{k:>width$}: {text}"));
+        }
+        Ok(lines.join("\n"))
+    }
+}

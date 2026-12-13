@@ -174,6 +174,30 @@ pub const TANHSINH_PAR_MIN_POINTS: usize = 1 << 15;
 /// Nodes from which `tanhsinh` builds a level of its rule on the crate pool.
 pub const TANHSINH_PAR_MIN_NODES: usize = 1 << 13;
 
+/// Terms `nsum` adds one by one by default: a sum with more terms adds only its first ones, and
+/// takes the rest from the integral of `f` over them.
+pub const NSUM_DEFAULT_MAXTERMS: usize = 1 << 20;
+
+/// Largest `maxterms` `nsum` takes: a sum of up to `maxterms` terms is evaluated in one call to
+/// `f`, which holds its points, the array `f` returns and their copies at once: under 1 GiB per
+/// sum at this size.
+pub const NSUM_MAX_MAXTERMS: usize = 1 << 24;
+
+/// Level from which `nsum` tests the tanh-sinh integral of a tail for convergence: the first
+/// call sums levels 0 to 2, the fewest the error estimate needs.
+pub const NSUM_MINLEVEL: u32 = 2;
+
+/// Last level `nsum` sums the integral of a tail to, as `tanhsinh` does by default. A tail that
+/// still has not converged is most likely that of a divergent sum.
+pub const NSUM_MAXLEVEL: u32 = TANHSINH_DEFAULT_MAXLEVEL;
+
+/// Terms `nsum` adds per chunk of a compensated sum. Chunks are fixed, and their sums added in
+/// order, so a sum is the same on the crate pool as off it.
+pub const NSUM_CHUNK: usize = 1 << 16;
+
+/// Points per call to `f` from which `nsum` works on the crate pool.
+pub const NSUM_PAR_MIN_POINTS: usize = 1 << 15;
+
 // ---------------------------------------------------------------------------
 // ODE and BVP solvers (`integrate::ode`, `integrate::bvp`)
 // ---------------------------------------------------------------------------

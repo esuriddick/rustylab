@@ -12,6 +12,7 @@ use pyo3::PyTypeInfo;
 pub mod fixed_quad;
 pub mod lebedev;
 pub mod multi;
+pub mod nsum;
 pub mod quad;
 pub mod quad_vec;
 pub mod tanhsinh;
@@ -52,6 +53,8 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(lebedev::lebedev_rule_py, m)?)?;
     m.add_class::<results::TanhSinhResult>()?;
     m.add_function(wrap_pyfunction!(tanhsinh::tanhsinh_py, m)?)?;
+    m.add_class::<results::NsumResult>()?;
+    m.add_function(wrap_pyfunction!(nsum::nsum_py, m)?)?;
 
     // INTEGRATING FUNCTIONS, GIVEN FIXED SAMPLES
     m.add_function(wrap_pyfunction!(sampled::trapezoid_py, m)?)?;

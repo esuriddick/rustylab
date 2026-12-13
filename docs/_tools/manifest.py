@@ -160,6 +160,9 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
             Item("rustylab.integrate.tanhsinh", "src/integrate/tanhsinh.rs"),
             Item("rustylab.integrate.TanhSinhResult", "src/integrate/results.rs",
                  signature="()"),
+            Item("rustylab.integrate.nsum", "src/integrate/nsum.rs"),
+            Item("rustylab.integrate.NsumResult", "src/integrate/results.rs",
+                 signature="()"),
         ),
     ),
     Fragment(
