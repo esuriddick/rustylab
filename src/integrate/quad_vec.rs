@@ -140,7 +140,7 @@ const TRAPEZOID_PANELS: usize = 16;
 
 /// How the integration variable `t` maps to `x`.
 #[derive(Debug, Clone, Copy)]
-enum Map {
+pub(crate) enum Map {
     Finite,
     /// `[a, ∞)`: `x = a + t/(1 - t)`, `t ∈ [0, 1)`.
     Upper(f64),
@@ -152,7 +152,7 @@ enum Map {
 
 impl Map {
     /// `x(t)` and `|dx/dt|`.
-    fn x(self, t: f64) -> (f64, f64) {
+    pub(crate) fn x(self, t: f64) -> (f64, f64) {
         match self {
             Map::Finite => (t, 1.0),
             Map::Upper(a) => (a + t / (1.0 - t), 1.0 / ((1.0 - t) * (1.0 - t))),
@@ -166,7 +166,7 @@ impl Map {
     }
 
     /// `t(x)`, the inverse.
-    fn t(self, x: f64) -> f64 {
+    pub(crate) fn t(self, x: f64) -> f64 {
         match self {
             Map::Finite => x,
             Map::Upper(a) => (x - a) / (1.0 + x - a),
@@ -178,7 +178,7 @@ impl Map {
 
     /// `x` at a subinterval end in `t`; the ends of the mapped range are the
     /// infinite limits.
-    fn end(self, t: f64) -> f64 {
+    pub(crate) fn end(self, t: f64) -> f64 {
         match self {
             Map::Upper(_) if t == 1.0 => f64::INFINITY,
             Map::Lower(_) if t == 1.0 => f64::NEG_INFINITY,
@@ -524,21 +524,23 @@ fn piece(rule: Rule, norm: Norm, lo: f64, hi: f64, g: &[&[Complex64]], par: bool
 
 /// A componentwise sum that carries its rounding error (TwoSum), so it stays
 /// good to a few ulps however many terms it takes and however much they
-/// cancel.
+/// cancel. Shared with `cubature`.
 #[derive(Debug, Clone)]
-struct Compensated {
+pub(crate) struct Compensated {
     s: Vec<Complex64>,
     c: Vec<Complex64>,
 }
 
 impl Compensated {
-    fn new(m: usize) -> Self {
+    pub(crate) fn new(m: usize) -> Self {
         let zero: Complex64 = Complex64::new(0.0, 0.0);
         Compensated { s: vec![zero; m], c: vec![zero; m] }
     }
 
-    /// `self += k·v`, for `k = ±1`, so that the scaling is exact.
-    fn add(&mut self, k: f64, v: impl IntoIterator<Item = Complex64>) {
+    /// `self += k·v`. Each `k·x` is rounded once before it is added, which
+    /// `quad_vec` avoids by passing only `k = ±1`; `cubature` passes weights,
+    /// whose products then carry one rounding per term, as any input does.
+    pub(crate) fn add(&mut self, k: f64, v: impl IntoIterator<Item = Complex64>) {
         for ((sk, ck), x) in self.s.iter_mut().zip(self.c.iter_mut()).zip(v) {
             let x: Complex64 = Complex64::new(k * x.re, k * x.im);
             let t: Complex64 = *sk + x;
@@ -548,7 +550,7 @@ impl Compensated {
         }
     }
 
-    fn value(&self) -> Vec<Complex64> {
+    pub(crate) fn value(&self) -> Vec<Complex64> {
         self.s.iter().zip(&self.c).map(|(&sk, &ck): (&Complex64, &Complex64)| if sk.is_finite() { sk + ck } else { sk }).collect()
     }
 }

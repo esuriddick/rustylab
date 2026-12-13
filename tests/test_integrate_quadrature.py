@@ -1144,6 +1144,273 @@ class Testnsum:
             assert res.success and abs(res.sum - want) <= res.error
 
 #-----------------------------------------------------------------------------#
+# ---- CUBATURE(f, a, b, *, rule = 'gk21', rtol = 1e-8, atol = 0, max_subdivisions = 10000, args = (), workers = 1, points = None)
+#-----------------------------------------------------------------------------#
+def monomial_box(e, lo, hi):
+    """The exact integral of prod(x_i**e_i) over the box [lo, hi]."""
+    return math.prod((h**(k + 1) - l**(k + 1)) / (k + 1) for k, l, h in zip(e, lo, hi))
+
+class Testcubature:
+    def test_01(self):
+        # Smooth integrals in one to three dimensions, with every rule, against exact values
+        cases = [
+            (lambda x: np.cos(x[:, 0]), [0], [1], math.sin(1), ("gk21", "gk15")),
+            (lambda x: np.exp(x.sum(axis=1)), [0, 0], [1, 1], (math.e - 1)**2, ("gk21", "gk15", "genz-malik")),
+            (lambda x: np.sin(x[:, 0]) * np.cos(x[:, 1]), [0, 0], [math.pi, math.pi / 2], 2.0, ("gk21", "genz-malik")),
+            (lambda x: np.exp(-x[:, 0]) * x[:, 1] * x[:, 2]**2, [0, 0, 0], [1, 1, 1],
+             -math.expm1(-1) / 6, ("gk21", "genz-malik")),
+        ]
+        for f, a, b, want, rules in cases:
+            for rule in rules:
+                res = rl.cubature(f, a, b, rule=rule)
+                assert res.success and res.status == "converged"
+                assert res.estimate == approx(want, rel = 1e-9)
+                assert 0 <= res.error <= 1e-8 * abs(want)
+
+    def test_02(self):
+        # Agrees with SciPy
+        cases = [
+            (lambda x: np.exp(-(x**2).sum(axis=-1)), [-1, -2], [2, 1]),
+            (lambda x: np.cos(x).prod(axis=-1), [0, 0, 0], [1, 2, 0.5]),
+            (lambda x: 1 / (1 + (x**2).sum(axis=-1)), [-1, -1], [1, 2]),
+        ]
+        for f, a, b in cases:
+            for rule in ("gk21", "genz-malik"):
+                want = sp.cubature(f, a, b, rule=rule).estimate
+                assert rl.cubature(f, a, b, rule=rule).estimate == approx(want, rel = 1e-9)
+        # A singular derivative on the boundary, against its exact value
+        res = rl.cubature(lambda x: np.sqrt(x.prod(axis=-1)), [0, 0, 0], [1, 2, 3], rule="genz-malik")
+        assert res.success and res.estimate == approx(8 / 27 * math.sqrt(216), rel = 1e-8)
+
+    def test_03(self):
+        # One region of Genz-Malik is exact for degree 7, its embedded rule for degree 5
+        for n in (2, 3, 4):
+            lo, hi = [-0.3, 0.2, 1.0, -2.0][:n], [0.9, 1.7, 1.5, -1.0][:n]
+            for e in np.ndindex(*(8,) * n):
+                if sum(e) > 7:
+                    continue
+                want = monomial_box(e, lo, hi)
+                res = rl.cubature(lambda x: np.prod(x**np.array(e), axis=1), lo, hi, rule="genz-malik", max_subdivisions=0)
+                assert res.estimate == approx(want, rel = 1e-13, abs_ = 1e-14)
+                if sum(e) <= 5:
+                    assert res.error <= 1e-14 * max(1, abs(want))
+        res = rl.cubature(lambda x: x[:, 0]**8, [0, 0], [1, 1], rule="genz-malik", max_subdivisions=0)
+        assert res.estimate != approx(1 / 9) and res.status == "not_converged" and res.subdivisions == 0
+        # A product Gauss-Kronrod rule is exact for degree 31 on each axis
+        res = rl.cubature(lambda x: x[:, 0]**31 * x[:, 1]**20, [0, 0], [1, 1], max_subdivisions=0)
+        assert res.estimate == approx(1 / (32 * 21))
+
+    def test_04(self):
+        # Infinite limits, on one axis or on all
+        cases = [
+            (lambda x: np.exp(-(x**2).sum(axis=1)), [-np.inf, -np.inf], [np.inf, np.inf], math.pi),
+            (lambda x: np.exp(-x.sum(axis=1)), [0, 0], [np.inf, np.inf], 1.0),
+            (lambda x: np.exp(x[:, 0]) * x[:, 1], [-np.inf, 0], [0, 1], 0.5),
+            (lambda x: 1 / (1 + x[:, 0]**2) / (1 + x[:, 1]**2), [-np.inf, 1], [np.inf, np.inf], math.pi**2 / 4),
+        ]
+        for f, a, b, want in cases:
+            for rule in ("gk21", "genz-malik"):
+                res = rl.cubature(f, a, b, rule=rule)
+                assert res.success and res.estimate == approx(want, rel = 1e-8)
+
+    def test_05(self):
+        # Reversed limits change the sign once per axis; equal limits give zero
+        f = lambda x: np.exp(x.sum(axis=1))
+        want = (math.e - 1)**2
+        assert rl.cubature(f, [1, 0], [0, 1]).estimate == approx(-want)
+        assert rl.cubature(f, [1, 1], [0, 0]).estimate == approx(want)
+        assert rl.cubature(lambda x: np.exp(-x.sum(axis=1)), [np.inf, 0], [0, np.inf]).estimate == approx(-1.0)
+        res = rl.cubature(f, [0, 2], [1, 2])
+        assert (res.estimate, res.error, res.status) == (0.0, 0.0, "converged")
+        # The regions keep their corners in increasing order, and their own signs
+        r = rl.cubature(f, [1, 0], [0, 1]).regions
+        assert all((reg.a < reg.b).all() for reg in r)
+        assert math.fsum(reg.estimate for reg in r) == approx(-want)
+
+    def test_06(self):
+        # Array-valued and complex integrands: every component on the same regions
+        c = np.arange(6).reshape(2, 3)
+        res = rl.cubature(lambda x: (x[:, 0] * x[:, 1])[:, None, None]**c, [0, 0], [1, 1])
+        assert res.success and res.estimate.shape == res.error.shape == (2, 3)
+        assert np.allclose(res.estimate, 1 / (c + 1)**2, rtol=rel_thresh, atol=0)
+        res = rl.cubature(lambda x: np.exp(1j * x.sum(axis=1)), [0, 0], [math.pi, math.pi])
+        assert isinstance(res.estimate, complex) and res.estimate == approx(-4.0)
+        # The tolerance holds for every component, the small ones included
+        res = rl.cubature(lambda x: np.stack([1e6 * np.exp(x[:, 0]), 1e-6 * np.cos(x[:, 0])], axis=-1), [0], [3])
+        assert res.success and (res.error <= 1e-8 * np.abs(res.estimate)).all()
+
+    def test_07(self):
+        # args are passed on; points cut the domain, so f never meets them
+        res = rl.cubature(lambda x, p, s: s * x.prod(axis=1)**p, [0, 0], [1, 1], args=(2, 3.0))
+        assert res.estimate == approx(1 / 3)
+        seen = []
+        def f(x):
+            seen.append(x.copy())
+            return (np.abs(x[:, 0] - 0.3) * np.abs(x[:, 1] - 0.6))**-0.25
+        want = (4 / 3)**2 * (0.3**0.75 + 0.7**0.75) * (0.6**0.75 + 0.4**0.75)
+        res = rl.cubature(f, [0, 0], [1, 1], points=[[0.3, 0.6]], rule="genz-malik")
+        x = np.concatenate(seen)
+        assert not (x[:, 0] == 0.3).any() and not (x[:, 1] == 0.6).any()
+        assert res.success and res.estimate == approx(want, rel = 1e-8) and res.nfev == len(x)
+        r = rl.cubature(lambda x: np.ones(len(x)), [0, 0], [1, 1], points=[[0.3, 0.6], [2, 2]], max_subdivisions=0)
+        assert len(r.regions) == 4 and r.estimate == approx(1.0)
+        # A kink on a cut converges far sooner than one inside a region
+        kink = lambda x: np.abs(x[:, 0] - 1 / 3) * np.abs(x[:, 1] - 1 / 3)
+        cut = rl.cubature(kink, [0, 0], [1, 1], points=[[1 / 3, 1 / 3]])
+        whole = rl.cubature(kink, [0, 0], [1, 1])
+        assert cut.success and cut.subdivisions < whole.subdivisions
+        assert cut.estimate == approx((5 / 18)**2)
+
+    def test_08(self):
+        # workers: a thread pool or a map-like callable, one call per region
+        f = lambda x: np.exp(-(x**2).sum(axis=1))
+        serial = rl.cubature(f, [0, 0], [2, 3])
+        for w in (2, -1, map):
+            res = rl.cubature(f, [0, 0], [2, 3], workers=w)
+            assert res.success and res.estimate == approx(serial.estimate, rel = 1e-9)
+        calls = []
+        def mapper(func, chunks):
+            calls.append([c.shape for c in chunks])
+            return list(map(func, chunks))
+        res = rl.cubature(lambda x, s: s * x.sum(axis=1), [0, 0], [1, 1], args=(2.0,), workers=mapper)
+        assert res.estimate == approx(2.0) and calls[0] == [(441, 2)]
+
+    def test_09(self):
+        # Stops short: max_subdivisions, a region too narrow to split, non-finite values
+        res = rl.cubature(lambda x: np.abs(x[:, 0] - 1 / 3), [0, 0], [1, 1], max_subdivisions=3, rtol=0)
+        assert res.status == "not_converged" and not res.success and res.subdivisions == 3
+        res = rl.cubature(lambda x: 1 / np.abs(x[:, 0] - 1 / 3), [0], [1])
+        assert res.status == "not_converged" and res.subdivisions < 200
+        res = rl.cubature(lambda x: np.where(x[:, 0] > 0.9, np.inf, 1.0), [0, 0], [1, 1])
+        assert res.status == "not_converged" and res.subdivisions == 0 and math.isinf(res.estimate)
+
+    def test_10(self):
+        # The result and its regions are read-only mappings
+        res = rl.cubature(lambda x: x.sum(axis=1), [0, 0], [1, 1], rtol=1e-6, atol=1e-9)
+        assert res.keys() == ["atol", "error", "estimate", "nfev", "regions", "rtol", "status", "subdivisions", "success"]
+        assert (res.atol, res.rtol) == (1e-9, 1e-6) and res["estimate"] == res.estimate and "nfev" in res
+        assert "regions: [1 CubatureRegion]" in repr(res)
+        reg = res.regions[0]
+        assert reg.keys() == ["a", "b", "error", "estimate"] and "a" in reg and "x" not in reg
+        assert list(reg.a) == [0, 0] and list(reg.b) == [1, 1] and reg["estimate"] == res.estimate
+        assert repr(reg).startswith("CubatureRegion(a=array([0., 0.]), b=array([1., 1.])")
+        for obj in (res, reg):
+            with pytest.raises(KeyError):
+                obj["x"]
+            with pytest.raises(AttributeError):
+                obj.estimate = 1
+        # Regions tile the domain, and their sums are the result's
+        res = rl.cubature(lambda x: np.exp(-x.sum(axis=1)), [0, 0], [3, 2])
+        assert sum(np.prod(r.b - r.a) for r in res.regions) == approx(6.0)
+        assert math.fsum(r.estimate for r in res.regions) == approx(res.estimate)
+        assert math.fsum(r.error for r in res.regions) == approx(res.error)
+
+    def test_11(self):
+        # Invalid arguments, errors from f, and shapes f gets wrong
+        f = lambda x: x.sum(axis=1)
+        for kw, err, msg in [
+            ({"rule": "simpson"}, ValueError, "Unknown rule"),
+            ({"rtol": -1}, ValueError, "rtol"), ({"atol": np.nan}, ValueError, "atol"),
+            ({"max_subdivisions": -1}, ValueError, "max_subdivisions"),
+            ({"workers": 0}, ValueError, "workers"), ({"workers": "x"}, TypeError, "workers"),
+            ({"points": [[0.5]]}, TypeError, "points"),
+        ]:
+            with pytest.raises(err, match=msg):
+                rl.cubature(f, [0, 0], [1, 1], **kw)
+        with pytest.raises(ValueError, match="two dimensions"):
+            rl.cubature(f, [0], [1], rule="genz-malik")
+        with pytest.raises(ValueError, match="points per region"):
+            rl.cubature(f, [0] * 6, [1] * 6)
+        with pytest.raises(ValueError, match="one limit per dimension"):
+            rl.cubature(f, [0, 0], [1, 1, 1])
+        with pytest.raises(ValueError, match="NaN"):
+            rl.cubature(f, [0, np.nan], [1, 1])
+        with pytest.raises(TypeError, match="real number"):
+            rl.cubature(f, [0j, 0], [1, 1])
+        with pytest.raises(TypeError, match="callable"):
+            rl.cubature(3, [0], [1])
+        with pytest.raises(ValueError, match="one value per point"):
+            rl.cubature(lambda x: x.sum(), [0, 0], [1, 1])
+        with pytest.raises(ValueError, match="one shape"):
+            rl.cubature(lambda x: np.repeat(np.abs(x[:, :1] - 1 / 3), 1 + (len(x) > 441), axis=1), [0, 0], [1, 1])
+        with pytest.raises(ZeroDivisionError):
+            rl.cubature(lambda x: 1 / 0, [0, 0], [1, 1])
+
+    def test_12(self, monkeypatch):
+        # Without NumPy the points arrive as nested lists and the result is plain numbers
+        monkeypatch.setitem(sys.modules, "numpy", None)
+        res = rl.cubature(lambda x: [p[0] * p[1] for p in x], [0, 0], [1, 1], rule="genz-malik")
+        assert res.estimate == approx(0.25) and res.success is True and isinstance(res.error, float)
+        assert res.regions[0].a == [0.0, 0.0]
+
+    def test_13(self):
+        # Enough values per round to build the regions on the crate pool: each component is
+        # still summed in order on one thread, so a call gives the same result every time
+        c = np.linspace(-1, 1, 8193)
+        f = lambda x: np.exp(c * x.sum(axis=1)[:, None])
+        res = rl.cubature(f, [0, 0], [1, 1], rule="genz-malik")
+        want = np.where(c == 0, 1.0, np.expm1(c) / np.where(c == 0, 1, c))**2
+        assert res.success and res.subdivisions > 0
+        assert np.allclose(res.estimate, want, rtol=1e-9, atol=0)
+        again = rl.cubature(f, [0, 0], [1, 1], rule="genz-malik")
+        assert (again.estimate == res.estimate).all() and (again.error == res.error).all()
+
+    def test_14(self):
+        # The error estimate is summed on its own, with compensation: subtracting two plain
+        # sums of 194481 points left ~4e-14 of rounding in it, where the true error is ~3e-16
+        res = rl.cubature(lambda x: np.exp(0.3 * x.sum(axis=1)), [-1] * 4, [1] * 4, rtol=1e-14, max_subdivisions=0)
+        assert res.success and res.error <= 2e-15 * abs(res.estimate)
+        assert res.estimate == approx((2 * math.sinh(0.3) / 0.3)**4, rel = 1e-14)
+
+    def test_15(self):
+        # A region stops splitting before rounding would put a point on its end, here the cut
+        # at a singularity that refinement can never resolve
+        seen = []
+        def f(x):
+            seen.append(x[:, 0].copy())
+            return np.abs(x[:, 0] - 1 / 3)**-0.9
+        res = rl.cubature(f, [0], [1], points=[[1 / 3]])
+        x = np.concatenate(seen)
+        assert res.status == "not_converged" and not (x == 1 / 3).any() and math.isfinite(res.estimate)
+        # Finite limits whose difference overflows
+        res = rl.cubature(lambda x: np.full(len(x), 1e-10), [-1e308], [1e308], max_subdivisions=0)
+        assert res.estimate == approx(2e298)
+
+    def test_16(self):
+        # A tolerance that rounding puts out of reach stops as soon as the error is down to
+        # rounding, not after max_subdivisions splits; one within reach is still met
+        f = lambda x: np.exp(x.sum(axis=1))
+        res = rl.cubature(f, [0, 0], [1, 1], rtol=0)
+        assert res.status == "not_converged" and res.subdivisions < 10
+        assert res.estimate == approx((math.e - 1)**2, rel = 1e-14)
+        res = rl.cubature(f, [0, 0], [1, 1], rule="genz-malik", rtol=0)
+        assert res.status == "not_converged" and res.subdivisions < 10000
+        assert res.estimate == approx((math.e - 1)**2, rel = 1e-13)
+        assert rl.cubature(f, [0, 0], [1, 1], rtol=1e-13).success
+
+    def test_17(self):
+        # A round of more than 2^22 values (points times components) reaches f in several
+        # calls, whole regions to each, and gives what one call would
+        c = np.linspace(0, 1, 1 << 18)
+        sizes = []
+        def f(x):
+            sizes.append(len(x))
+            return np.exp(c * x[:, :1])
+        res = rl.cubature(f, [0, 0], [1, 1], rule="genz-malik", rtol=0, max_subdivisions=1)
+        assert sizes == [17, 17, 17] and res.subdivisions == 1 and res.nfev == 51
+        want = np.where(c == 0, 1.0, np.expm1(c) / np.where(c == 0, 1, c))
+        assert np.allclose(res.estimate, want, rtol=1e-6, atol=0)
+        # Each region is what integrating it on its own gives, to the bit
+        for r in res.regions:
+            one = rl.cubature(f, r.a, r.b, rule="genz-malik", max_subdivisions=0)
+            assert np.array_equal(one.estimate, r.estimate) and np.array_equal(one.error, r.error)
+        # Until f has shown how many components it returns, a call takes one region only
+        sizes.clear()
+        rl.cubature(lambda x: sizes.append(len(x)) or x[:, 0], [0, 0], [1, 1], rule="genz-malik",
+                    points=[[0.5, 0.5]], max_subdivisions=0)
+        assert sizes == [17, 51]
+
+#-----------------------------------------------------------------------------#
 # ---- INTEGRATIONWARNING
 #-----------------------------------------------------------------------------#
 class TestIntegrationWarning:

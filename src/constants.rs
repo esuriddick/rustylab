@@ -198,6 +198,31 @@ pub const NSUM_CHUNK: usize = 1 << 16;
 /// Points per call to `f` from which `nsum` works on the crate pool.
 pub const NSUM_PAR_MIN_POINTS: usize = 1 << 15;
 
+/// Most points `cubature` lets one region's rule take: `21^5`, about 4.1e6, fits, so `gk21` and
+/// `gk15` run in up to 5 dimensions, and `genz-malik` (`2^n + 2n² + 2n + 1` points) in up to 21.
+pub const CUBATURE_MAX_RULE_POINTS: usize = 1 << 22;
+
+/// Most values (points × components) one call to `f` receives from `cubature`: a round that
+/// holds more, as a split region of a product rule does with `2^n` times its rule's points, takes
+/// several calls, whole regions to each, so that its memory stays within some hundreds of MB. A
+/// single region of more values still goes in one call. The `cubature` docstring quotes this
+/// value, so change it there too.
+pub const CUBATURE_MAX_CALL_VALUES: usize = 1 << 22;
+
+/// Coordinates (points × dimensions), or values (points × components), from which a `cubature`
+/// round places its points, or builds its regions, on the crate pool. Each point is placed, and
+/// each component summed, in the same order either way, so the split never changes the result.
+/// Not measured on its own: this is `QUAD_VEC_PAR_MIN_ELEMS`, whose rounds do the same work per
+/// value.
+pub const CUBATURE_PAR_MIN_ELEMS: usize = QUAD_VEC_PAR_MIN_ELEMS;
+
+/// Points per task when a `cubature` round places its points on the crate pool, and components
+/// per task when it builds a region's sums there, so that a round of one large region still shares
+/// out the placing of its points, and its sums once it has more components than a block. Tunes
+/// speed only, never results. Not measured on its own: this is
+/// `QUAD_VEC_PAR_BLOCK`, whose blocks do the same work per component.
+pub const CUBATURE_PAR_BLOCK: usize = QUAD_VEC_PAR_BLOCK;
+
 // ---------------------------------------------------------------------------
 // ODE and BVP solvers (`integrate::ode`, `integrate::bvp`)
 // ---------------------------------------------------------------------------

@@ -163,6 +163,11 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
             Item("rustylab.integrate.nsum", "src/integrate/nsum.rs"),
             Item("rustylab.integrate.NsumResult", "src/integrate/results.rs",
                  signature="()"),
+            Item("rustylab.integrate.cubature", "src/integrate/cubature.rs"),
+            Item("rustylab.integrate.CubatureResult", "src/integrate/results.rs",
+                 signature="()"),
+            Item("rustylab.integrate.CubatureRegion", "src/integrate/results.rs",
+                 signature="()"),
         ),
     ),
     Fragment(

@@ -9,6 +9,7 @@ use pyo3::PyTypeInfo;
 //-----------------------------------------------------------------------------#
 
 // INTEGRATING FUNCTIONS, GIVEN FUNCTION OBJECT
+pub mod cubature;
 pub mod fixed_quad;
 pub mod lebedev;
 pub mod multi;
@@ -55,6 +56,9 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tanhsinh::tanhsinh_py, m)?)?;
     m.add_class::<results::NsumResult>()?;
     m.add_function(wrap_pyfunction!(nsum::nsum_py, m)?)?;
+    m.add_class::<results::CubatureResult>()?;
+    m.add_class::<results::CubatureRegion>()?;
+    m.add_function(wrap_pyfunction!(cubature::cubature_py, m)?)?;
 
     // INTEGRATING FUNCTIONS, GIVEN FIXED SAMPLES
     m.add_function(wrap_pyfunction!(sampled::trapezoid_py, m)?)?;

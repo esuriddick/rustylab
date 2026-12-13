@@ -2,7 +2,7 @@
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyTuple};
+use pyo3::types::{PyBool, PyList, PyTuple};
 use crate::pyerr::{PMFError, PMFResult};
 
 //-----------------------------------------------------------------------------#
@@ -387,5 +387,233 @@ impl NsumResult {
             lines.push(format!("{k:>width$}: {text}"));
         }
         Ok(lines.join("\n"))
+    }
+}
+
+//-----------------------------------------------------------------------------#
+// ---- RESULT OF cubature
+//-----------------------------------------------------------------------------#
+
+// PYTHON
+//-----------------------------------------------------------------------------#
+/// # Cubature Result [CubatureResult]
+/// The outcome of one `cubature` call.
+///
+/// ## Description
+/// Read-only. Fields are attributes (`res.estimate`) and mapping keys
+/// (`res['estimate']`); `keys()` lists them.
+///
+/// ## Methods
+/// * `keys()` — The field names, alphabetically.
+///
+/// ## Returns
+/// An object with these fields:
+/// * `atol` — The absolute tolerance used.
+/// * `error` — The error estimate of each component of the integral.
+/// * `estimate` — The integral: a number, or an array of the shape of one
+///                value of the integrand.
+/// * `nfev` — Number of points at which the integrand was evaluated.
+/// * `regions` — The final regions, as `CubatureRegion`s, in increasing
+///               order of their lower corners.
+/// * `rtol` — The relative tolerance used.
+/// * `status` — `'converged'` or `'not_converged'`.
+/// * `subdivisions` — Number of regions split.
+/// * `success` — `True` if `status` is `'converged'`.
+///
+/// ## Examples
+/// ```
+/// >>> from rustylab.integrate import cubature
+///
+/// >>> res = cubature(lambda x: x.sum(axis=1), [0, 0], [1, 1])
+/// >>> res.success, res.status
+/// (True, 'converged')
+/// >>> res['nfev'] == res.nfev
+/// True
+/// >>> res.keys()
+/// ['atol', 'error', 'estimate', 'nfev', 'regions', 'rtol', 'status', 'subdivisions', 'success']
+/// ```
+///
+/// ## References
+/// * [Cubature](https://en.wikipedia.org/wiki/Numerical_integration#Multidimensional_integrals)
+#[pyclass(name = "CubatureResult", module = "rustylab.integrate", frozen, skip_from_py_object)]
+pub struct CubatureResult {
+    /// The absolute tolerance used.
+    #[pyo3(get)]
+    pub atol: f64,
+    /// The error estimate of each component.
+    #[pyo3(get)]
+    pub error: Py<PyAny>,
+    /// The estimate of the integral.
+    #[pyo3(get)]
+    pub estimate: Py<PyAny>,
+    /// Number of points at which the integrand was evaluated.
+    #[pyo3(get)]
+    pub nfev: usize,
+    /// The final regions.
+    #[pyo3(get)]
+    pub regions: Py<PyList>,
+    /// The relative tolerance used.
+    #[pyo3(get)]
+    pub rtol: f64,
+    /// `'converged'` or `'not_converged'`.
+    #[pyo3(get)]
+    pub status: String,
+    /// Number of regions split.
+    #[pyo3(get)]
+    pub subdivisions: usize,
+}
+
+/// Field names, alphabetically: the order `keys()` returns and `__repr__`
+/// prints.
+const CUBATURE_KEYS: [&str; 9] = ["atol", "error", "estimate", "nfev", "regions", "rtol", "status", "subdivisions", "success"];
+
+impl CubatureResult {
+    fn field<'py>(&self, py: Python<'py>, key: &str) -> PyResult<Option<Bound<'py, PyAny>>> {
+        let v: Bound<'py, PyAny> = match key {
+            "atol" => self.atol.into_pyobject(py)?.into_any(),
+            "error" => self.error.bind(py).clone(),
+            "estimate" => self.estimate.bind(py).clone(),
+            "nfev" => self.nfev.into_pyobject(py)?.into_any(),
+            "regions" => self.regions.bind(py).clone().into_any(),
+            "rtol" => self.rtol.into_pyobject(py)?.into_any(),
+            "status" => self.status.as_str().into_pyobject(py)?.into_any(),
+            "subdivisions" => self.subdivisions.into_pyobject(py)?.into_any(),
+            "success" => PyBool::new(py, self.success()).to_owned().into_any(),
+            _ => return Ok(None),
+        };
+        Ok(Some(v))
+    }
+}
+
+#[pymethods]
+impl CubatureResult {
+    /// `True` if every component met the tolerances.
+    #[getter]
+    fn success(&self) -> bool {
+        self.status == "converged"
+    }
+
+    fn __getitem__<'py>(&self, py: Python<'py>, key: &str) -> PMFResult<Bound<'py, PyAny>> {
+        self.field(py, key)?.ok_or_else(|| PMFError::key(key))
+    }
+
+    fn __contains__(&self, key: &str) -> bool {
+        CUBATURE_KEYS.contains(&key)
+    }
+
+    fn keys(&self) -> Vec<&'static str> {
+        CUBATURE_KEYS.to_vec()
+    }
+
+    /// Key-per-line, right-aligned on the longest key, as `QuadVecResult`;
+    /// `regions` by its count, as there may be thousands.
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        let width: usize = CUBATURE_KEYS.iter().map(|k: &&str| k.len()).max().unwrap_or(0);
+        let mut lines: Vec<String> = Vec::with_capacity(CUBATURE_KEYS.len());
+        for k in CUBATURE_KEYS {
+            let text: String = if k == "regions" {
+                format!("[{} CubatureRegion]", self.regions.bind(py).len())
+            } else {
+                let v: Bound<'_, PyAny> = self.field(py, k)?.expect("listed key");
+                v.str()?.to_string().replace('\n', &format!("\n{}", " ".repeat(width + 2)))
+            };
+            lines.push(format!("{k:>width$}: {text}"));
+        }
+        Ok(lines.join("\n"))
+    }
+}
+
+// PYTHON
+//-----------------------------------------------------------------------------#
+/// # Cubature Region [CubatureRegion]
+/// One final region of a `cubature` call, with its share of the integral.
+///
+/// ## Description
+/// Read-only. Fields are attributes (`r.estimate`) and mapping keys
+/// (`r['estimate']`); `keys()` lists them. The estimates of all the regions
+/// add up to the result's, their errors to its error.
+///
+/// ## Methods
+/// * `keys()` — The field names, alphabetically.
+///
+/// ## Returns
+/// An object with these fields:
+/// * `a` — The lower corner, one coordinate per dimension.
+/// * `b` — The upper corner; `a[i] < b[i]` on every axis whose limits differ,
+///         whatever order they were given in.
+/// * `error` — The error estimate of each component over the region.
+/// * `estimate` — The integral over the region, with the sign the order of
+///                the limits gives the whole.
+///
+/// ## Examples
+/// ```
+/// >>> import numpy as np
+/// >>> from rustylab.integrate import cubature
+///
+/// >>> res = cubature(lambda x: np.ones(len(x)), [0, 0], [1, 1], points=[[0.5, 0.5]])
+/// >>> len(res.regions)
+/// 4
+/// >>> r = res.regions[0]
+/// >>> r.a, r.b, round(r.estimate, 12)
+/// (array([0., 0.]), array([0.5, 0.5]), 0.25)
+/// >>> r.keys()
+/// ['a', 'b', 'error', 'estimate']
+/// ```
+///
+/// ## References
+/// * [Cubature](https://en.wikipedia.org/wiki/Numerical_integration#Multidimensional_integrals)
+#[pyclass(name = "CubatureRegion", module = "rustylab.integrate", frozen, skip_from_py_object)]
+pub struct CubatureRegion {
+    /// The lower corner.
+    #[pyo3(get)]
+    pub a: Py<PyAny>,
+    /// The upper corner.
+    #[pyo3(get)]
+    pub b: Py<PyAny>,
+    /// The error estimate of each component over the region.
+    #[pyo3(get)]
+    pub error: Py<PyAny>,
+    /// The integral over the region.
+    #[pyo3(get)]
+    pub estimate: Py<PyAny>,
+}
+
+/// Field names, alphabetically: the order `keys()` returns and `__repr__`
+/// prints.
+const CUBATURE_REGION_KEYS: [&str; 4] = ["a", "b", "error", "estimate"];
+
+impl CubatureRegion {
+    fn field<'py>(&self, py: Python<'py>, key: &str) -> Option<Bound<'py, PyAny>> {
+        let v: &Py<PyAny> = match key {
+            "a" => &self.a,
+            "b" => &self.b,
+            "error" => &self.error,
+            "estimate" => &self.estimate,
+            _ => return None,
+        };
+        Some(v.bind(py).clone())
+    }
+}
+
+#[pymethods]
+impl CubatureRegion {
+    fn __getitem__<'py>(&self, py: Python<'py>, key: &str) -> PMFResult<Bound<'py, PyAny>> {
+        self.field(py, key).ok_or_else(|| PMFError::key(key))
+    }
+
+    fn __contains__(&self, key: &str) -> bool {
+        CUBATURE_REGION_KEYS.contains(&key)
+    }
+
+    fn keys(&self) -> Vec<&'static str> {
+        CUBATURE_REGION_KEYS.to_vec()
+    }
+
+    /// One line: `CubatureRegion(a=..., b=..., estimate=..., error=...)`.
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        let show = |k: &str| -> PyResult<String> {
+            Ok(self.field(py, k).expect("listed key").repr()?.to_string().split_whitespace().collect::<Vec<&str>>().join(" "))
+        };
+        Ok(format!("CubatureRegion(a={}, b={}, estimate={}, error={})", show("a")?, show("b")?, show("estimate")?, show("error")?))
     }
 }
