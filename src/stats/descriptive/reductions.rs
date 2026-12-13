@@ -12,12 +12,13 @@ use crate::pyerr::{PMFError, PMFResult};
 use polars::prelude::*;
 use serde::Deserialize;
 use crate::stats::descriptive::moments::{
-    policy_keeps, reduce, require_numeric, sample_from, series_moments, Moments, NanPolicy, Order, Sample,
+    expr_work, lazy_rows, policy_keeps, reduce, require_numeric, sample_from, series_moments,
+    Moments, NanPolicy, Order, Sample,
 };
 use crate::stats::descriptive::order::{
     order_select, restore_sorted, series_select, QuantileMethod, Request, Select,
 };
-use crate::utils::{in_pool, one_row_frame, polars_value_err};
+use crate::utils::{one_row_frame, polars_value_err};
 
 //-----------------------------------------------------------------------------#
 // ---- DESCRIPTIVE REDUCTIONS
@@ -238,7 +239,9 @@ pub fn len_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
     // `propagate` counts every row, so for data already in memory the lengths alone answer:
     // no value is read, and neither the GIL nor the pool (~20 us to enter) is worth giving up
     // for that. A LazyFrame runs its whole query whatever the policy: counting its rows
-    // without the columns would report rows that `collect` fails to produce.
+    // without the columns would report rows that `collect` fails to produce. Under `propagate`
+    // it is still streamed in full, but only the batch heights are read (`lazy_rows`); its
+    // dtypes were already checked by `sample_from`.
     let lengths: Option<Vec<u64>> = match &sample {
         _ if policy != NanPolicy::Propagate => None,
         Sample::Column(s) => {
@@ -252,7 +255,10 @@ pub fn len_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
             }
             Some(vec![df.height() as u64; df.width()])
         }
-        Sample::Lazy(_) => None,
+        Sample::Lazy(obj) => {
+            let rows: u64 = lazy_rows(py, obj.bind(py), names.len(), CALLER)?;
+            Some(vec![rows; names.len()])
+        }
     };
 
     let counts: Vec<u64> = match lengths {
@@ -608,10 +614,12 @@ pub fn std_py(
 /// Every observation is mapped to an unsigned integer that sorts the way the observation does,
 /// and each pass over the data histograms one digit of that key and keeps the bucket the wanted
 /// rank fell into. A key is pinned in four passes at worst (eight for a 128-bit integer column),
-/// and usually in two, because a bucket small enough to hold is finished in memory.
+/// usually in two, because a bucket small enough to hold is finished in memory, and in one when
+/// the whole query fits the same allowance (4 Mi values, shared across the columns).
 ///
-/// Peak memory is one streaming batch plus a counter table per column and per level still being
-/// narrowed, however many rows the query returns. It is also what makes the answer exact rather
+/// Peak memory is one streaming batch, a counter table per column and per level still being
+/// narrowed, and at most that allowance of buffered values, however many rows the query
+/// returns. The narrowing is also what makes the answer exact rather
 /// than approximate - it is the true order statistic of the observations as stored, not a sketch
 /// of it - and reproducible: it does not depend on how many threads ran, how Polars split the
 /// scan, which morsel landed first, or the order of the rows.
@@ -662,9 +670,11 @@ pub fn std_py(
 ///   flagged as sorted is read directly rather than scanned, so the answer relies on the flag:
 ///   `Series.set_sorted` on values that are not sorted gives a wrong one. An expression does
 ///   not see the flag and always scans.
-/// * A `pl.LazyFrame` is read once per narrowing pass, so the query has to return the same
-///   rows every time. A non-deterministic source raises `RuntimeError` rather than answering
-///   from rows that no longer agree; `collect()` it first if that is a problem.
+/// * A `pl.LazyFrame` larger than the allowance is read once per narrowing pass, so the query
+///   has to return the same rows every time. A non-deterministic source raises `RuntimeError`
+///   rather than answering from rows that no longer agree; `collect()` it first if that is a
+///   problem. One that fits is read once, and is then simply one execution of the query, as for
+///   `min` and `max`.
 ///
 /// ## Examples
 /// ```
@@ -969,6 +979,7 @@ fn to_polars(e: PMFError) -> PolarsError {
     polars_err!(ComputeError: "{}", e)
 }
 
+
 /// One plugin call of a float reduction: fold the column, null the cell on overflow,
 /// report NaN for `propagate` meeting a missing value, and fail the query for `raise`.
 fn expr_f64(
@@ -979,7 +990,7 @@ fn expr_f64(
     f: impl Fn(&Moments) -> f64,
 ) -> PolarsResult<Series> {
     let policy: NanPolicy = NanPolicy::from_name(nan_policy).map_err(to_polars)?;
-    let value: Option<f64> = match in_pool(|| series_moments(s, 0.0, order, caller))? {
+    let value: Option<f64> = match expr_work(s.len(), || series_moments(s, 0.0, order, caller))? {
         Ok(m) => Some(if policy_admits(&m, policy).map_err(to_polars)? { f(&m) } else { f64::NAN }),
         Err(_) => None,
     };
@@ -995,7 +1006,8 @@ fn stats_descriptive_len_expr(inputs: &[Series], kwargs: PolicyKwargs) -> Polars
         require_numeric(s.name(), s.dtype(), "len")?;
         return Ok(UInt64Chunked::from_vec(s.name().clone(), vec![s.len() as u64]).into_series());
     }
-    let m: Moments = in_pool(|| series_moments(s, 0.0, Order::Count, "len"))?.map_err(to_polars)?;
+    let m: Moments =
+        expr_work(s.len(), || series_moments(s, 0.0, Order::Count, "len"))?.map_err(to_polars)?;
     let count: u64 = count_of(&m, policy).map_err(to_polars)?;
     Ok(UInt64Chunked::from_vec(s.name().clone(), vec![count]).into_series())
 }
@@ -1042,7 +1054,7 @@ fn expr_select(
 ) -> PolarsResult<Series> {
     let policy: NanPolicy = NanPolicy::from_name(nan_policy).map_err(to_polars)?;
     let sel: Select = Select { request, policy, caller };
-    let v: Vec<f64> = in_pool(|| series_select(s, &sel))?.map_err(to_polars)?;
+    let v: Vec<f64> = expr_work(s.len(), || series_select(s, &sel))?.map_err(to_polars)?;
     Ok(Float64Chunked::from_vec(s.name().clone(), v).into_series())
 }
 

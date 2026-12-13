@@ -57,14 +57,14 @@ fn pool() -> &'static ThreadPool {
     })
 }
 
-/// Runs `f` on the crate pool - unless a rayon pool already owns this thread.
+/// Runs `f` on the crate pool - unless a rayon pool of this crate already owns this thread.
 ///
-/// Under the in-memory engine a `#[polars_expr]` body executes on a thread of
-/// Polars' pool, and the right move there is to split into the pool we are
-/// already on: `install`ing a *different* pool would park this worker while the
-/// work migrates, which is how nested pools starve a saturated machine. Under
-/// the streaming engine, and on every eager `#[pyfunction]` path, the caller is
-/// not a rayon thread and the pool is entered normally.
+/// Nested inside work already on the crate pool, `f` runs where it is: `install`ing again
+/// would park this worker while the work migrates. Any other caller enters the pool - and
+/// that includes a `#[polars_expr]` body running on a worker of Polars' pool, because the
+/// Python wheel is a separate binary with its own copy of rayon, which
+/// `rayon::current_thread_index` here cannot see. Plugin calls short enough not to need the
+/// pool skip it before getting here (`moments::expr_work`).
 pub fn in_pool<R, F>(f: F) -> R
 where
     F: FnOnce() -> R + Send,
@@ -3393,6 +3393,24 @@ impl Obs for u128 {
     }
 }
 
+/// The narrow numeric types: every one of their values is exactly a double, so the tail is a
+/// literal zero and each `l != 0.0` branch behind `split` compiles away, as it does for `f64`.
+/// They let a narrow column be read in its own dtype instead of through a cast to `f64`.
+macro_rules! exact_obs {
+    ($($t:ty),*) => {
+        $(
+            impl Obs for $t {
+                #[inline(always)]
+                fn split(self) -> (f64, f64) {
+                    (self as f64, 0.0)
+                }
+            }
+        )*
+    };
+}
+
+exact_obs!(f32, i8, i16, i32, u8, u16, u32);
+
 /// Arrow's validity bitmap for one slice: bit `off + i` of `bytes` is set when row `i` holds a
 /// value and clear when it is null (least-significant bit first). Plain bytes plus an offset,
 /// so it is `Copy + Send + Sync` and can be re-based per rayon chunk without touching the bitmap.
@@ -3419,6 +3437,20 @@ impl<'a> Validity<'a> {
     #[inline(always)]
     pub(crate) fn at(self, start: usize) -> Self {
         Validity { bytes: self.bytes, off: self.off + start }
+    }
+
+    /// How many rows come before the first one that starts a byte of the bitmap.
+    #[inline(always)]
+    pub(crate) fn lead(self) -> usize {
+        (8 - (self.off & 7)) & 7
+    }
+
+    /// The bitmap from row `start` onwards as whole bytes, eight rows each, least-significant
+    /// bit first. Row `start` must start a byte: `start` is `lead()` plus a multiple of eight.
+    #[inline(always)]
+    pub(crate) fn bytes_from(self, start: usize) -> &'a [u8] {
+        debug_assert_eq!((self.off + start) & 7, 0);
+        &self.bytes[(self.off + start) >> 3..]
     }
 }
 

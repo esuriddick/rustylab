@@ -36,6 +36,14 @@ pub const FSUM_BUCKET_MIN_ROWS: usize = 1 << 10;
 // slice on the bucketed path.
 const _: () = assert!(FSUM_BATCH_MIN_ROWS >= FSUM_BUCKET_MIN_ROWS);
 
+/// Up to this many rows an eager column is reduced on the calling thread, without releasing the
+/// GIL or entering the crate pool. Entering the pool costs ~8 us a call, which on a short column
+/// is most of the work. It is `misc::fsum::fsum_grain`'s floor, so no fold or scan below it
+/// splits across threads, and `stats::descriptive::order`'s rayon split needs twice
+/// `ORDER_PAR_MIN_ROWS`: nothing on this path touches rayon, which outside the crate pool would
+/// stand up rayon's global pool instead.
+pub const INLINE_MAX_ROWS: usize = 1 << 14;
+
 /// Fewest columns for which `utils::one_row_frame` builds its frame as one Series turned on
 /// its side by Polars: that costs two Python calls (~70 us) whatever the width, against
 /// ~2.7 us a column for a frame handed over column by column.
@@ -82,6 +90,13 @@ const _: () = assert!(ORDER_HIST_MAX_SLOTS >= 1usize << ORDER_DIGIT_BITS);
 /// level that is still being narrowed.
 pub const ORDER_BUFFER_MAX_VALUES: u64 = 1 << 22;
 
+/// The streamed batch `min` and `max` read a LazyFrame in, in values across all columns: 2 Mi
+/// `f64` is 16 MiB. They keep no histogram and buffer nothing, so the batch is all the memory
+/// they hold, and each batch costs a fixed ~40 us to hand over and fan out across the pool -
+/// twice `FSUM_BATCH_VALUES` halves that. Still half of `ORDER_BUFFER_MAX_VALUES`, so neither
+/// raises the bound on what a selection over a LazyFrame can hold.
+pub const ORDER_EXTREME_BATCH_VALUES: usize = 1 << 21;
+const _: () = assert!(ORDER_EXTREME_BATCH_VALUES as u64 <= ORDER_BUFFER_MAX_VALUES);
 /// From this height on, an eager `DataFrame` has its sorted flags read back from Python
 /// (`order::restore_sorted`). Reading them costs about 1 µs per column, which on a column
 /// shorter than this is a real share of selecting from it.
@@ -90,6 +105,10 @@ pub const ORDER_FLAG_MIN_ROWS: usize = 1 << 16;
 /// From this many rows on each side, `order::place_ranks` narrows the two sides of a partition
 /// on separate threads. Below it, a rayon split costs more than it saves.
 pub const ORDER_PAR_MIN_ROWS: usize = 1 << 14;
+
+// A column short enough to be selected off the pool (`INLINE_MAX_ROWS`) must never reach
+// `order::place_ranks`' rayon split, which needs `ORDER_PAR_MIN_ROWS` rows on each side.
+const _: () = assert!(INLINE_MAX_ROWS < 2 * ORDER_PAR_MIN_ROWS);
 
 /// Above this magnitude (2^1019) `order::blend` scales its endpoints down by
 /// `BLEND_SCALE_DOWN` first: the running total holds up to three times the larger endpoint.

@@ -12,7 +12,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use polars::prelude::*;
 use polars_arrow::bitmap::Bitmap;
 use rayon::prelude::*;
-use crate::constants::{FSUM_BATCH_VALUES, FSUM_BATCH_MIN_ROWS, FSUM_BUCKET_MIN_ROWS};
+use crate::constants::{FSUM_BATCH_VALUES, FSUM_BATCH_MIN_ROWS, FSUM_BUCKET_MIN_ROWS, INLINE_MAX_ROWS};
 use crate::misc::fsum::{fsum_grain, fsum_int_into, ExpBuckets, FsumState, IntHalves};
 use crate::utils::{
     number_pair, polars_value_err, ArrowFrames, BroadcastIn, in_pool, Obs, Validity, two_sum, two_prod, dd_add, dd_div, dd_mul, dd_sub, dd_sqrt,
@@ -766,9 +766,11 @@ impl MomentsAcc {
         }
 
         // An integer beyond 2^53 does not survive a cast to f64, so the 64- and 128-bit dtypes
-        // fold from their own values; every other numeric dtype casts to f64 exactly. A plain
-        // sum of them - `sum` and `mean` - takes `misc::fsum`'s integer path, so the two agree
-        // on every integer column; the shifted and second-order folds split each value instead.
+        // fold from their own values. A plain sum of them - `sum` and `mean` - takes
+        // `misc::fsum`'s integer path, so the two agree on every integer column; the shifted and
+        // second-order folds split each value instead. The narrow dtypes are exactly doubles,
+        // so they fold from their own values too (`Obs`), the same numbers a cast would give
+        // without the copy; only what is left (`Float16`) is cast.
         let plain_sum: bool = self.order == Order::First && self.shift.to_bits() == 0;
         match s.dtype() {
             DataType::Int64 if plain_sum => self.fold_int(s.i64()?),
@@ -779,6 +781,14 @@ impl MomentsAcc {
             DataType::UInt64 => self.fold_ca(&*s.u64()?.rechunk()),
             DataType::Int128 => self.fold_ca(&*s.i128()?.rechunk()),
             DataType::UInt128 => self.fold_ca(&*s.u128()?.rechunk()),
+            DataType::Float64 => self.fold_ca(&*s.f64()?.rechunk()),
+            DataType::Float32 => self.fold_ca(&*s.f32()?.rechunk()),
+            DataType::Int32 => self.fold_ca(&*s.i32()?.rechunk()),
+            DataType::Int16 => self.fold_ca(&*s.i16()?.rechunk()),
+            DataType::Int8 => self.fold_ca(&*s.i8()?.rechunk()),
+            DataType::UInt32 => self.fold_ca(&*s.u32()?.rechunk()),
+            DataType::UInt16 => self.fold_ca(&*s.u16()?.rechunk()),
+            DataType::UInt8 => self.fold_ca(&*s.u8()?.rechunk()),
             _ => self.fold_ca(&<f64 as BroadcastIn>::to_ca(s)?),
         }
     }
@@ -1027,6 +1037,32 @@ pub fn sample_from(a: &Bound<'_, PyAny>, caller: &str) -> PyResult<(Vec<PlSmallS
     Ok((vec![PlSmallStr::from_static("a")], list_sample(PyIterator::from_object(a)?)?))
 }
 
+/// Whether an eager column of `len` rows is reduced on the calling thread (`INLINE_MAX_ROWS`).
+/// The second test is what makes that safe rather than what makes it fast: at or below
+/// `fsum_grain` no fold splits, so nothing on the inline path can reach rayon.
+pub fn inline(len: usize) -> bool {
+    len <= INLINE_MAX_ROWS && len <= fsum_grain(len)
+}
+
+/// Runs one plugin call's work on a column of `len` rows: on the calling thread when
+/// `inline(len)`, on the crate pool otherwise.
+///
+/// Polars calls a plugin once per group, from its own worker threads, and those belong to
+/// the Python wheel's copy of rayon, not this crate's - so `in_pool` cannot tell them from any
+/// other thread and hops into the crate pool, measured at ~4.5 us a call: more than a group of
+/// a thousand rows takes to reduce. A column that short is reduced exactly as the eager
+/// functions reduce one: nothing on that path reaches rayon, and the answer is the one the
+/// pool would give. A longer one - a `select` over a whole column - still splits.
+///
+/// Only for work whose splits are all bounded by `fsum_grain`, as `inline` requires.
+pub fn expr_work<R, F>(len: usize, f: F) -> R
+where
+    F: FnOnce() -> R + Send,
+    R: Send,
+{
+    if inline(len) { f() } else { in_pool(f) }
+}
+
 /// Phase two: fold, one shift per column, up to `order`. Sends each `Sample` variant down
 /// its own route - a single column straight through, a frame column-per-thread, a
 /// LazyFrame batch by batch - and releases the GIL for all three.
@@ -1041,6 +1077,15 @@ pub fn reduce(
     caller: &'static str,
 ) -> PyResult<Vec<PMFResult<Moments>>> {
     match sample {
+        // A short column folds on the calling thread: below `fsum_grain` nothing splits, so the
+        // fold never reaches rayon, and releasing the GIL and entering the pool would cost more
+        // than the fold. The answer is the same exact sum either way.
+        Sample::Column(s) if inline(s.len()) => Ok(vec![
+            series_moments(s, shifts[0], order, caller).map_err(polars_value_err)?
+        ]),
+        Sample::Pairs(p) if inline(p.len()) => Ok(vec![
+            pairs_moments(p, shifts[0], order, caller)
+        ]),
         Sample::Column(s) => Ok(vec![
             py.detach(|| in_pool(|| series_moments(s, shifts[0], order, caller)))
                 .map_err(polars_value_err)?
@@ -1132,6 +1177,44 @@ fn lazy_reduce(
     }
 
     Ok(accs.iter().map(MomentsAcc::finish).collect())
+}
+
+/// The rows of a LazyFrame, for `len` under `propagate`, where every row counts whether it
+/// holds a number, a NaN or a null.
+///
+/// The whole query still runs - so `len` fails wherever `collect` would, which counting the rows
+/// with `pl.len()` would not guarantee - and it is still streamed one batch at a time, sized as
+/// `lazy_reduce` sizes them, so peak memory is one batch. Only the reading of the values is
+/// skipped: the batch heights alone are the answer. Row order cannot change a count, so
+/// `maintain_order` is off.
+pub fn lazy_rows(py: Python<'_>, lf: &Bound<'_, PyAny>, width: usize, caller: &'static str) -> PyResult<u64> {
+    if !lf.hasattr("collect_batches")? {
+        return Err(PMFError::runtime(format!(
+            "{caller} needs LazyFrame.collect_batches to reduce a query without \
+             materialising it; this polars build does not provide it."
+        )).into());
+    }
+    let rows: usize = (FSUM_BATCH_VALUES / width.max(1)).max(FSUM_BATCH_MIN_ROWS);
+    let kwargs: Bound<'_, PyDict> = PyDict::new(py);
+    kwargs.set_item("engine", "streaming")?;
+    kwargs.set_item("maintain_order", false)?;
+    kwargs.set_item("chunk_size", rows)?;
+    let batches: Bound<'_, PyAny> = lf.call_method("collect_batches", (), Some(&kwargs))?;
+    // Read through the Arrow C stream, not batch by batch from Python: see `ArrowFrames`.
+    let mut frames: ArrowFrames = ArrowFrames::new(&batches)?;
+    let mut total: u64 = 0;
+    loop {
+        // Waiting for a batch runs without the GIL; each batch is dropped as soon as it is counted.
+        let height: Option<usize> = py
+            .detach(|| frames.next_frame().map(|f: Option<DataFrame>| f.map(|df: DataFrame| df.height())))
+            .map_err(polars_value_err)?;
+        let Some(h) = height else {
+            break;
+        };
+        total += h as u64;
+        py.check_signals()?;
+    }
+    Ok(total)
 }
 
 /// Turns a Python list or iterable into the sample `reduce` folds, so that a list reduces

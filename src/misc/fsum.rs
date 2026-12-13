@@ -13,6 +13,7 @@ use crate::pyerr::{PMFError, PMFResult};
 use polars::prelude::*;
 use rayon::prelude::*;
 use crate::constants::{FSUM_BATCH_MIN_ROWS, FSUM_BATCH_VALUES};
+use crate::stats::descriptive::moments::expr_work;
 use crate::utils::{
     number_pair, one_row_frame, polars_value_err, ArrowFrames, BroadcastIn, in_pool, ldexp, two_sum,
     Validity,
@@ -1006,7 +1007,7 @@ impl Fsum {
 fn misc_fsum_expr(inputs: &[Series]) -> PolarsResult<Series> {
     let s: &Series = &inputs[0];
     // Overflow nulls the single output cell; only a wrong dtype fails the query.
-    let value: Option<f64> = in_pool(|| fsum_series(s))?.ok();
+    let value: Option<f64> = expr_work(s.len(), || fsum_series(s))?.ok();
     Ok(Float64Chunked::from_iter_options(
         s.name().clone(),
         core::iter::once(value),

@@ -14,7 +14,7 @@ use polars::prelude::*;
 use rayon::prelude::*;
 use serde::Deserialize;
 use crate::stats::descriptive::moments::{
-    reduce, sample_from, series_moments, Moments, NanPolicy, Order, Sample,
+    expr_work, reduce, sample_from, series_moments, Moments, NanPolicy, Order, Sample,
 };
 use crate::constants::TTEST_PAR_MIN_COLS;
 use crate::stats::prob_dists::t::{cdf, isf, ppf, sf};
@@ -664,13 +664,27 @@ pub fn ttest_1samp_py(
 //-----------------------------------------------------------------------------#
 // ---- POLARS EXPRESSION PLUGINS
 //-----------------------------------------------------------------------------#
-/// The two string parameters the Python wrapper serialises into every plugin call.
-/// `popmean` and `confidence_level` travel as input columns instead, so they can be
-/// expressions rather than constants baked into the plan.
+/// The parameters the Python wrapper serialises into every plugin call.
+///
+/// `popmean` and `confidence_level` can be expressions, and then travel as input columns after
+/// the data, in that order. A plain number travels here instead: under `group_by`, Polars
+/// charges a plugin that takes literal input columns *and* returns a struct ~12 us a group -
+/// several times what the test itself costs - against ~2 us for the struct alone. The value
+/// is the one the literal column carried (the wrapper only sends numbers that convert to f64
+/// exactly), so the answer does not depend on the route.
 #[derive(Deserialize)]
 struct TTestKwargs {
     alternative: String,
     nan_policy: String,
+    /// `popmean` as a number. `None`: it is the next input column.
+    #[serde(default)]
+    popmean: Option<f64>,
+    /// `confidence_level` as a number, or `None` for no interval - when `level_is_value`.
+    #[serde(default)]
+    confidence_level: Option<f64>,
+    /// Whether `confidence_level` came as a value here rather than as the next input column.
+    #[serde(default)]
+    level_is_value: bool,
 }
 
 /// The single scalar an expression parameter carries.
@@ -710,8 +724,23 @@ fn ttest_1samp_expr_outcome(
     let pol: NanPolicy = NanPolicy::from_name(&kwargs.nan_policy)
         .map_err(|e: PMFError| polars_err!(ComputeError: "{}", e))?;
 
-    let popmean: f64 = expr_param(&inputs[1], "popmean")?.unwrap_or(f64::NAN);
-    let level: Option<f64> = expr_param(&inputs[2], "confidence_level")?;
+    // Each parameter not sent as a value is the next input column, read in this order.
+    let mut columns = inputs[1..].iter();
+    let mut column = |name: &str| -> PolarsResult<Option<f64>> {
+        match columns.next() {
+            Some(s) => expr_param(s, name),
+            None => polars_bail!(ComputeError: "'{}' was not passed to the plugin", name),
+        }
+    };
+    let popmean: f64 = match kwargs.popmean {
+        Some(v) => v,
+        None => column("popmean")?.unwrap_or(f64::NAN),
+    };
+    let level: Option<f64> = if kwargs.level_is_value {
+        kwargs.confidence_level
+    } else {
+        column("confidence_level")?
+    };
 
     // A bad parameter reports NaN for the cell, and a non-finite shift cannot be folded
     // with in any case.
@@ -719,7 +748,8 @@ fn ttest_1samp_expr_outcome(
         return Ok(TTestOutcome::nan());
     }
 
-    let stats: Moments = in_pool(|| series_moments(&inputs[0], popmean, Order::Second, "ttest_1samp"))?
+    let s: &Series = &inputs[0];
+    let stats: Moments = expr_work(s.len(), || series_moments(s, popmean, Order::Second, "ttest_1samp"))?
         .map_err(|e: PMFError| polars_err!(ComputeError: "{}", e))?;
 
     // The one place this module departs from "a bad parameter reports NaN": `raise` is
