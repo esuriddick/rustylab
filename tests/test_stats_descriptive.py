@@ -86,6 +86,20 @@ class TestDescriptive:
             rl.sum([1.7e308, 1.7e308])
         assert rl.sum(pl.DataFrame({"a": [1.7e308, 1.7e308], "b": [1.0, 2.0]})).row(0) == (None, 3.0)
 
+        # Long enough to be split across chunks, with two exponents: the chunks' overflowed
+        # totals must still read as an overflow when merged, not as NaN
+        long = pl.Series("a", [1.7e308, 8.5e307] * 10_000)
+        with pytest.raises(OverflowError):
+            rl.sum(long)
+        with pytest.raises(OverflowError):
+            rl.mean(long)
+        assert rl.sum(pl.DataFrame({"a": long, "b": [1.0] * 20_000})).row(0) == (None, 20_000.0)
+
+        # One exponent's total passes f64::MAX, a lower one brings the sum back in range
+        back = pl.Series("a", [1.7e308, 1.7e308, -6e307, -6e307, -6e307] + [0.0] * 200)
+        assert rl.sum(back) == math.fsum([-6e307, -6e307, 1.7e308, -6e307, 1.7e308])
+        assert rl.mean(back) == float(sum(map(Fraction, back), Fraction(0)) / 205)
+
     def test_06(self):
         # Caller errors
         with pytest.raises(ValueError):

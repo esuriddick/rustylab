@@ -30,7 +30,13 @@ pub const FSUM_BATCH_MIN_ROWS: usize = 1 << 10;
 
 /// Below this many rows an exact fold goes straight into `FsumState`: allocating, clearing
 /// and scanning the two 2048-bucket tables of `ExpBuckets` costs more than the buckets save.
-pub const FSUM_BUCKET_MIN_ROWS: usize = 1 << 10;
+/// The descriptive reductions and `misc::fsum`'s float path both use it. Below it `fsum`
+/// sums value by value, as `math.fsum` does, so its overflow behaviour changes here too.
+/// The setup costs ~1-2 us a call. Per group on one thread, a variance repays it by 128 rows
+/// (7.8 -> 6.8 us, and 36 -> 14 us at 1,000), a t-test with an inexact shift too
+/// (25 -> 17 us), while a plain sum or an exactly-subtracted shift breaks even near 200-250
+/// rows, ~0.5-1 us behind at 128.
+pub const FSUM_BUCKET_MIN_ROWS: usize = 1 << 7;
 
 // `lazy_reduce` in `stats::descriptive::moments` relies on its batch floor keeping every
 // slice on the bucketed path.

@@ -335,10 +335,11 @@ fn push_first_exp(s1: &mut FsumState, b1: &mut ExpBuckets, v: f64, shift: f64, z
         s1.update(dh);
         return;
     }
-    // dh is finite, so dl is too. A zero adds nothing to a bucket, so only the lo an
-    // unshifted fold knows to be zero is skipped.
+    // dh is finite, so dl is too. A zero adds nothing to a bucket, so a zero lo is skipped:
+    // every row of an unshifted fold has one, and so does every row an exact shift (popmean
+    // near the data) subtracts without rounding, and each would chain on bucket 0's store.
     b1.add(dh);
-    if !zero { b1.add(dl); }
+    if dl != 0.0 { b1.add(dl); }
 }
 
 /// Folds v − shift straight into the two accumulators. Used for short slices and the
@@ -396,10 +397,11 @@ fn push_shifted_exp(
         s2.update(dh * dh);
         return;
     }
-    // dh is finite, so dl is too. A zero adds nothing to a bucket, so only the lo an
-    // unshifted fold knows to be zero is skipped.
+    // dh is finite, so dl is too. A zero adds nothing to a bucket, so a zero lo is skipped:
+    // every row of an unshifted fold has one, and so does every row an exact shift (popmean
+    // near the data) subtracts without rounding, and each would chain on bucket 0's store.
     b1.add(dh);
-    if !zero { b1.add(dl); }
+    if dl != 0.0 { b1.add(dl); }
 
     let (ph, pl): (f64, f64) = two_prod(dh, dh);
     if !ph.is_finite() {

@@ -274,6 +274,8 @@ RustyLab includes a growing suite of performance benchmarks designed to compare 
 
 All benchmark notebooks have been exported to Markdown, so users can explore them in their browser — no local setup required.
 
+- [integrate - Differential Equations](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_integrate_ode.md)
+- [integrate - Quadrature](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_integrate_quadrature.md)
 - [misc](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_misc.md)
 - [optimize - Optimization](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_optimize_optimization.md)
 - [optimize - Root Finding](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_optimize_root_finding.md)

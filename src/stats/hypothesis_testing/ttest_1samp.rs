@@ -11,6 +11,7 @@ use crate::pyerr::{PMFError, PMFResult};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
+use polars_arrow::array::{Array, PrimitiveArray, StructArray};
 use rayon::prelude::*;
 use serde::Deserialize;
 use crate::stats::descriptive::moments::{
@@ -705,12 +706,6 @@ fn expr_param(s: &Series, name: &str) -> PolarsResult<Option<f64>> {
     Ok(ca.get(0))
 }
 
-/// A one-row Float64 column. NaN, not null: the eager frame reports a degenerate test as
-/// NaN and the two forms have to agree.
-fn expr_cell(name: &str, v: f64) -> Series {
-    Float64Chunked::from_vec(PlSmallStr::from(name), vec![v]).into_series()
-}
-
 /// Runs the test once for one plugin call: reads the two parameters off row 0, folds the
 /// data column, and hands the aggregate to `ttest_from_stats`.
 ///
@@ -771,17 +766,40 @@ const TTEST_FIELDS: [&str; 5] = ["statistic", "pvalue", "df", "ci_lower", "ci_up
 /// The output schema: a struct of five Float64 fields. Polars names the column after the
 /// first input whatever is set here; the Python wrapper renames it.
 fn ttest_1samp_output(input_fields: &[Field]) -> PolarsResult<Field> {
-    let fields: Vec<Field> = TTEST_FIELDS.iter()
-        .map(|n| Field::new(PlSmallStr::from_static(n), DataType::Float64))
-        .collect();
-    Ok(Field::new(input_fields[0].name().clone(), DataType::Struct(fields)))
+    Ok(Field::new(input_fields[0].name().clone(), ttest_struct_dtype().0.clone()))
 }
 
-/// The whole test as a one-row struct: one fold of the column per group.
+/// The struct's dtype, in both type systems, built once: `StructChunked::from_series`
+/// rebuilds both, and checks the five field names for duplicates, on every call. Small
+/// (~0.05 us a group, ~1% of a 10-row group's cost), but free once built.
+fn ttest_struct_dtype() -> &'static (DataType, ArrowDataType) {
+    static DTYPE: std::sync::OnceLock<(DataType, ArrowDataType)> = std::sync::OnceLock::new();
+    DTYPE.get_or_init(|| {
+        let fields: Vec<Field> = TTEST_FIELDS.iter()
+            .map(|n| Field::new(PlSmallStr::from_static(n), DataType::Float64))
+            .collect();
+        let dtype: DataType = DataType::Struct(fields);
+        let arrow: ArrowDataType = dtype.to_physical().to_arrow(CompatLevel::newest());
+        (dtype, arrow)
+    })
+}
+
+/// The whole test as a one-row struct: one fold of the column per group. A field holds NaN,
+/// not null, for a degenerate test: the eager frame reports NaN and the two forms have to
+/// agree.
 #[polars_expr(output_type_func = ttest_1samp_output)]
 fn stats_ttest_1samp_expr(inputs: &[Series], kwargs: TTestKwargs) -> PolarsResult<Series> {
     let out: TTestOutcome = ttest_1samp_expr_outcome(inputs, &kwargs)?;
     let vals = [out.statistic, out.pvalue, out.df, out.ci_lower, out.ci_upper];
-    let cols: Vec<Series> = TTEST_FIELDS.iter().zip(vals).map(|(n, v)| expr_cell(n, v)).collect();
-    Ok(StructChunked::from_series(inputs[0].name().clone(), 1, cols.iter())?.into_series())
+    let (dtype, arrow): &(DataType, ArrowDataType) = ttest_struct_dtype();
+    let children: Vec<Box<dyn Array>> = vals.iter()
+        .map(|&v: &f64| PrimitiveArray::<f64>::from_vec(vec![v]).boxed())
+        .collect();
+    let arr: Box<dyn Array> = StructArray::new(arrow.clone(), 1, children, None).boxed();
+    // SAFETY: `arr` is a StructArray of `arrow`, which is `dtype` converted to Arrow, and
+    // its five children are one-row Float64 arrays, as `dtype`'s fields declare.
+    let ca: StructChunked = unsafe {
+        StructChunked::from_chunks_and_dtype(inputs[0].name().clone(), vec![arr], dtype.clone())
+    };
+    Ok(ca.into_series())
 }

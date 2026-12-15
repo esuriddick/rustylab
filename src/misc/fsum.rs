@@ -12,7 +12,7 @@ use crate::pyerr::{PMFError, PMFResult};
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
 use rayon::prelude::*;
-use crate::constants::{FSUM_BATCH_MIN_ROWS, FSUM_BATCH_VALUES};
+use crate::constants::{FSUM_BATCH_MIN_ROWS, FSUM_BATCH_VALUES, FSUM_BUCKET_MIN_ROWS};
 use crate::stats::descriptive::moments::expr_work;
 use crate::utils::{
     number_pair, one_row_frame, polars_value_err, ArrowFrames, BroadcastIn, in_pool, ldexp, two_sum,
@@ -151,25 +151,37 @@ impl FsumState {
     ///
     /// One accumulator per chunk, merged back **in index order**: rayon's `reduce`
     /// combines in an arbitrary order, and while the total is order-independent,
-    /// whether an intermediate leaves the finite range is not. Below the grain this
-    /// is exactly `extend`, so every short input keeps the sequential code path.
+    /// whether an intermediate leaves the finite range is not. Each chunk is folded by
+    /// `extend_chunk`.
     ///
     /// A NaN still wins: whichever chunk sees it sets the flag, `merge` propagates it
-    /// and `finish` answers `NAN` regardless of what the other chunks accumulated -
-    /// the same answer the sequential early-out gives.
+    /// and `finish` answers `NAN` regardless of what the other chunks accumulated.
     pub fn extend_slice(&mut self, vals: &[f64]) {
+        self.extend_split(vals, None);
+    }
+
+    /// `extend_slice` for a slice with nulls: the rows `valid` marks as null are skipped, and
+    /// the split, the grain and the in-index-order merge are `extend_slice`'s, so a column
+    /// with nulls is summed in parallel over the same machine-independent chunks.
+    fn extend_slice_masked(&mut self, vals: &[f64], valid: Validity<'_>) {
+        self.extend_split(vals, Some(valid));
+    }
+
+    /// The body of `extend_slice` and `extend_slice_masked`.
+    fn extend_split(&mut self, vals: &[f64], valid: Option<Validity<'_>>) {
         let grain: usize = fsum_grain(vals.len());
 
         if vals.len() <= grain {
-            self.extend(vals.iter().copied());
+            self.extend_chunk(vals, valid);
             return;
         }
 
         let states: Vec<FsumState> = vals
             .par_chunks(grain)
-            .map(|chunk| {
+            .enumerate()
+            .map(|(c, chunk): (usize, &[f64])| {
                 let mut state: FsumState = FsumState::new();
-                state.extend(chunk.iter().copied());
+                state.extend_chunk(chunk, valid.map(|m: Validity<'_>| m.at(c * grain)));
                 state
             })
             .collect();
@@ -179,35 +191,42 @@ impl FsumState {
         }
     }
 
-    /// `extend_slice` for a slice with nulls: the rows `valid` marks as null are skipped, and
-    /// the split, the grain and the in-index-order merge are `extend_slice`'s, so a column
-    /// with nulls is summed in parallel over the same machine-independent chunks.
-    fn extend_slice_masked(&mut self, vals: &[f64], valid: Validity<'_>) {
-        // A nested fn rather than a closure: the returned iterator borrows both arguments,
-        // and a closure cannot name that lifetime in its return type.
-        fn kept<'a>(chunk: &'a [f64], m: Validity<'a>) -> impl Iterator<Item = f64> + 'a {
-            chunk.iter().enumerate().filter(move |&(i, _)| m.is_set(i)).map(|(_, &x)| x)
-        }
-        let grain: usize = fsum_grain(vals.len());
-
-        if vals.len() <= grain {
-            self.extend(kept(vals, valid));
+    /// Folds one chunk in, skipping the rows `valid` marks as null.
+    ///
+    /// A chunk of `FSUM_BUCKET_MIN_ROWS` rows or more goes through `ExpBuckets`: one integer
+    /// add per value instead of a pass over the partials. The bucket totals depend only on
+    /// which values the chunk holds, never on their order, so neither does whether the chunk
+    /// overflows. A shorter chunk is `extend`, value by value, exactly as `math.fsum` sums.
+    ///
+    /// An infinity or a NaN goes to `update`, which owns their flags; a NaN never reaches a
+    /// bucket, where its exponent bits would read as a finite value.
+    fn extend_chunk(&mut self, vals: &[f64], valid: Option<Validity<'_>>) {
+        if vals.len() < FSUM_BUCKET_MIN_ROWS {
+            match valid {
+                None => self.extend(vals.iter().copied()),
+                Some(m) => self.extend(kept(vals, m)),
+            }
             return;
         }
 
-        let states: Vec<FsumState> = vals
-            .par_chunks(grain)
-            .enumerate()
-            .map(|(c, chunk)| {
-                let mut state: FsumState = FsumState::new();
-                state.extend(kept(chunk, valid.at(c * grain)));
-                state
-            })
-            .collect();
-
-        for state in &states {
-            self.merge(state);
+        let mut buckets: ExpBuckets = ExpBuckets::new();
+        // Two loops, so the unmasked one carries no per-row validity test.
+        match valid {
+            None => {
+                for &x in vals {
+                    if x.is_finite() { buckets.add(x) } else { self.update(x) }
+                }
+            }
+            Some(m) => {
+                for (i, &x) in vals.iter().enumerate() {
+                    if !m.is_set(i) {
+                        continue;
+                    }
+                    if x.is_finite() { buckets.add(x) } else { self.update(x) }
+                }
+            }
         }
+        buckets.drain_into(self);
     }
 
     /// Absorbs another accumulator without rounding: the partials of both sum exactly
@@ -225,6 +244,13 @@ impl FsumState {
         self.pos_inf |= other.pos_inf;
         self.neg_inf |= other.neg_inf;
         self.overflow |= other.overflow;
+        // `update` keeps infinities and NaNs out of the partials, so a non-finite partial
+        // means `other` overflowed. Folding it in would read the infinity, and the NaN its
+        // `two_sum` left beside it, as input, and answer NaN instead of the overflow.
+        if other.partials.iter().any(|p: &f64| !p.is_finite()) {
+            self.overflow = true;
+            return;
+        }
         for &p in &other.partials {
             self.update(p);
         }
@@ -354,6 +380,13 @@ impl FsumState {
     }
 }
 
+/// The values of `chunk` that `m` marks as present, in order. A fn rather than a closure: the
+/// returned iterator borrows both arguments, and a closure cannot name that lifetime in its
+/// return type.
+fn kept<'a>(chunk: &'a [f64], m: Validity<'a>) -> impl Iterator<Item = f64> + 'a {
+    chunk.iter().enumerate().filter(move |&(i, _)| m.is_set(i)).map(|(_, &x)| x)
+}
+
 /// Low 53 bits of a bucket total: the largest piece a double holds exactly.
 const LIMB_MASK: u128 = (1u128 << 53) - 1;
 
@@ -365,9 +398,9 @@ const LIMB_MASK: u128 = (1u128 << 53) - 1;
 /// `drain_into` hands the totals to an `FsumState`, that state holds exactly the same
 /// total as if every value had been passed to `update` one at a time.
 ///
-/// Headroom: an `i128` bucket absorbs 2^74 adds of |m| < 2^53. A slice on a 64-bit machine
-/// holds at most 2^61 doubles, so a caller can add up to 2^13 pieces per element before a
-/// bucket could overflow.
+/// Headroom: `drain_into` adds a carry no larger than the largest bucket, so an `i128` bucket
+/// absorbs 2^73 adds of |m| < 2^53. A slice on a 64-bit machine holds at most 2^61 doubles,
+/// so a caller can add up to 2^12 pieces per element before a bucket could overflow.
 ///
 /// Takes finite values only: ±inf and NaN stay on `FsumState::update`, which owns their flags.
 pub struct ExpBuckets {
@@ -409,12 +442,47 @@ impl ExpBuckets {
 
     /// Moves every bucket total into `st` and clears the buckets. Bucket `e` holds a multiple
     /// of 2^(e−1075), with e >= 1, which `FsumState::update_scaled` writes as exact pieces.
+    ///
+    /// The totals are first carried upward, so each bucket keeps a single signed binary digit,
+    /// and runs of 53 buckets are handed over as one piece each: at most ~40 pieces, largely
+    /// non-overlapping. Handing over one piece per bucket, smallest exponent first, grew the
+    /// partials with almost every exponent - hundreds of them on data spread over many orders
+    /// of magnitude - and checked each bucket for overflow on its own, so a bucket whose total
+    /// passed `f64::MAX` raised even when lower buckets brought the total back in range. Carried
+    /// first, totals cancel exactly here, and a piece passes `f64::MAX` only when the whole
+    /// total does.
     pub fn drain_into(&mut self, st: &mut FsumState) {
-        for (e, slot) in self.buckets.iter_mut().enumerate() {
-            if *slot == 0 {
+        // Truncating division rounds the carry toward zero, so `d` is in {-1, 0, 1} and the
+        // carry halves at every step, dying out within ~128 buckets of the highest total.
+        let mut carry: i128 = 0;
+        let mut limb: i64 = 0; // the digits of buckets lo..lo + 53, digit e at bit e - lo
+        let mut lo: usize = 0;
+        for e in 1..2048 {
+            let b: i128 = self.buckets[e];
+            if b == 0 && carry == 0 {
                 continue;
             }
-            st.update_scaled(core::mem::take(slot), e as i32 - 1075);
+            self.buckets[e] = 0;
+            let acc: i128 = b + carry;
+            carry = acc / 2;
+            let d: i64 = (acc - 2 * carry) as i64;
+            if d != 0 {
+                if limb != 0 && e - lo >= 53 {
+                    st.update_scaled(limb as i128, lo as i32 - 1075);
+                    limb = 0;
+                }
+                // A non-empty run is never 0: its lowest digit is odd at its own bit.
+                if limb == 0 {
+                    lo = e;
+                }
+                limb += d << (e - lo);
+            }
+        }
+        if limb != 0 {
+            st.update_scaled(limb as i128, lo as i32 - 1075);
+        }
+        if carry != 0 {
+            st.update_scaled(carry, 2048 - 1075);
         }
     }
 }
@@ -585,10 +653,12 @@ fn fsum_dataframe(py: Python<'_>, df: DataFrame) -> PyResult<Py<PyAny>> {
 /// `FSUM_BATCH_MIN_ROWS` rows.
 /// 
 /// `maintain_order` stays on. The exact total does not depend on the order the values
-/// arrive in, but *overflow* does: whether an intermediate `two_sum` leaves the finite
-/// range is a property of the running partials, so a column whose total is perfectly
-/// representable can still overflow in one arrangement and not in another. In row order
-/// this path is bit-identical to `fsum(lf.collect())`, including which inputs raise.
+/// arrive in, but *overflow* can: each batch is folded on its own (`extend_chunk`) and the
+/// batches' totals are added in turn, so a total near `f64::MAX` can overflow in one
+/// arrangement of the batches and not in another. In row order the batches, and so the
+/// answer, are the same on every run. The value is always `fsum(lf.collect())`'s; near
+/// `f64::MAX`, whether it raises can differ, because batches split a long column in other
+/// places than `fsum_grain`'s chunks do.
 fn fsum_lazyframe(py: Python<'_>, lf: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
     // Names and dtypes come from a zero-row collect rather than from the first batch:
     // a predicate can filter every row away and the result must still be one row per
@@ -771,7 +841,20 @@ fn extend_state_objects<'py>(
 ///   keeps its leading 106 bits exactly and has the rest rounded once.
 /// * To reproduce `math.fsum` on integer input, convert first: `fsum(map(float, xs))`,
 ///   or `fsum(s.cast(pl.Float64))` for a `pl.Series`.
-/// 
+/// * A total too large for a float raises `OverflowError`, or nulls the cell in a frame or
+///   an expression. A list or other iterable is summed value by value, as `math.fsum`
+///   sums, so as there a representable total can still raise when a running sum on the
+///   way leaves the float range: `fsum([1e308, 1e308, -1e308])` raises and
+///   `fsum([1e308, -1e308, 1e308])` does not. A Polars column of 128 rows or more is
+///   summed by binary exponent instead, as exact integers, so its row order does not
+///   matter and it raises only when its total does:
+///   `fsum(pl.Series([1e308, 1e308, -1e308] + [0.0] * 125))` is `1e308`. A column of
+///   more than 16,384 rows is summed in fixed blocks and the block totals are added in
+///   turn, so near the float limit one of those additions can still raise.
+/// * A zero total is `0.0`, as in `math.fsum`, except that input made only of `-0.0`
+///   gives `-0.0` where it is summed value by value: a list, a column under 128 rows, or
+///   a longer column whose last block has fewer than 128 rows.
+///
 /// ## Examples
 /// ```
 /// >>> import polars as pl
@@ -887,9 +970,12 @@ pub fn fsum_py(py: Python<'_>, iterable: &Bound<'_, PyAny>) -> PyResult<Py<PyAny
 /// 
 /// Splitting the input never changes the value, but it can change whether the sum
 /// overflows: a total that is representable may only be reachable through a partial
-/// sum that is not. `math.fsum` behaves the same way. Long columns are summed in
-/// parallel over fixed-size chunks, so the split is the same on every machine and
-/// every run, and `fsum` on a `pl.LazyFrame` reads its batches in row order.
+/// sum that is not. `update`, and `extend` given a list or an iterable, add value by
+/// value, as `math.fsum` does, so their order matters too. A `pl.Series` of 128 rows or
+/// more is added by binary exponent, so its own row order does not (see `fsum`). Long
+/// columns are summed in parallel over fixed-size chunks, so the split is the same on
+/// every machine and every run, and `fsum` on a `pl.LazyFrame` reads its batches in row
+/// order.
 ///
 /// ## Examples
 /// ```
