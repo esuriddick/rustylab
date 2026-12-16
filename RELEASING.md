@@ -41,11 +41,11 @@ Then review the dependency pins. RustyLab's Python layer is a **Polars plugin**,
 |------|-----|---------|
 | `Cargo.toml` | `pyo3-polars` (drives the pair below) | `0.28.0` |
 | `Cargo.toml` | `polars` crate | `0.55.2` |
-| `Cargo.toml` | `pyo3` (with `abi3-py310`) | `0.29.2` |
-| `pyproject.toml` | `dependencies` upper bound | `polars>=1.43.2,<1.44.0` |
-| `requirements.txt` | `maturin`, `polars`, `polars-runtime-32` | `1.14.1`, `1.43.2`, `1.43.2` |
-| `tests/requirements-testing.txt` | `polars`, `polars-runtime-32` | `1.43.2` |
-| `benchmarks/requirements-benchmarking.txt` | `polars`, `polars-runtime-32` | `1.43.2` |
+| `Cargo.toml` | `pyo3` (with `abi3-py310`) | `0.29.3` |
+| `pyproject.toml` | `dependencies` upper bound | `polars>=1.44.2,<1.45.0` |
+| `requirements.txt` | `maturin`, `polars`, `polars-runtime-32` | `1.16.0`, `1.44.2`, `1.44.2` |
+| `tests/requirements-testing.txt` | `polars`, `polars-runtime-32` | `1.44.2` |
+| `benchmarks/requirements-benchmarking.txt` | `polars`, `polars-runtime-32` | `1.44.2` |
 
 Order of operations when bumping:
 
@@ -209,10 +209,11 @@ maturin develop --release --strip
 
 > Confirm every stub page is committed: `python docs/_tools/make_stubs.py` must print `same` for every page. A `write` means a module or distribution reached `main` without its stub — see [CONTRIBUTING.md § Writing the documentation](CONTRIBUTING.md#writing-the-documentation), and commit the stub before continuing.
 
-3. Render. `quarto render` runs `docs/_tools/gen.py` first through the `pre-render` hook in `_quarto.yml`, so the fragments under `docs/_generated/` are rebuilt automatically. The output is written straight into the `rustylab.wiki` repository:
+3. Generate the fragments, then render. Run `gen.py` first: `quarto render` fails on any page whose fragment does not exist yet. The output is written straight into the `rustylab.wiki` repository:
 
 ```bash
 cd docs
+python _tools/gen.py
 quarto render
 cd ..
 ```
