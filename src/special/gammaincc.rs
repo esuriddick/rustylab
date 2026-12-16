@@ -11,7 +11,6 @@ use crate::utils::{Arg, broadcast1, broadcast2, broadcast2_series};
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
 use serde::Deserialize;
-use core::f64::{NAN};
 use crate::utils::{gammaincc_with_lg, lgamma_dd};
 
 //-----------------------------------------------------------------------------#
@@ -31,7 +30,7 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
     }
 
     if !(s.is_finite() && x.is_finite()) {
-        return Ok(NAN)
+        return Ok(f64::NAN)
     }
 
     // Engine
@@ -44,7 +43,7 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # gammaincc
+/// # Upper Incomplete Gamma [gammaincc]
 /// Calculates the value of the (non-)regularized upper incomplete gamma function, which is a generalization of
 /// the Gamma function.
 ///

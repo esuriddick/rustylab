@@ -1,3 +1,11 @@
+// The coefficients keep every digit of their published sources, so they can
+// be checked against them; the compiler rounds them.
+#![allow(clippy::excessive_precision)]
+
+// ---------------------------------------------------------------------------
+// Random variates
+// ---------------------------------------------------------------------------
+
 /// Chunk size for rayon in rvs functions of `stats`
 /// **Part of the seeding contract, not a tuning knob.** Each chunk seeds its own RNG
 /// stream from its chunk index (`splitmix64(base_seed + chunk_idx)`), so changing this
@@ -6,16 +14,333 @@
 /// being reproducible across machines.
 pub const CHUNK_SIZE: usize = 2048;
 
-/// Rows per morsel requested from `LazyFrame.collect_batches` in `misc::fsum`.
-pub const FSUM_BATCH_ROWS: usize = 1 << 20;
+// ---------------------------------------------------------------------------
+// Streaming sums and frames (`misc::fsum`, `stats::descriptive::moments`, `utils`)
+// ---------------------------------------------------------------------------
 
-/// ln(2) as a double-double pair: LN_2_HI is the nearest f64, LN_2_LO the remainder,
-/// so LN_2_HI + LN_2_LO carries ln(2) to ~106 bits.
-pub const LN_2_HI: f64 = 0.6931471805599453;
+/// Values per morsel requested from `LazyFrame.collect_batches`, across all columns: the
+/// row count asked for is this divided by the frame's width, so one batch holds about
+/// 8 MiB of `f64` - more only for a frame wider than `FSUM_BATCH_VALUES / FSUM_BATCH_MIN_ROWS`
+/// columns (1,024 today), where the row floor takes over.
+pub const FSUM_BATCH_VALUES: usize = 1 << 20;
+
+/// Fewest rows per morsel, whatever the width: below this, the per-batch cost of crossing
+/// from Python into Rust outweighs the fold itself.
+pub const FSUM_BATCH_MIN_ROWS: usize = 1 << 10;
+
+/// Below this many rows an exact fold goes straight into `FsumState`: allocating, clearing
+/// and scanning the two 2048-bucket tables of `ExpBuckets` costs more than the buckets save.
+/// The descriptive reductions and `misc::fsum`'s float path both use it. Below it `fsum`
+/// sums value by value, as `math.fsum` does, so its overflow behaviour changes here too.
+/// The setup costs ~1-2 us a call. Per group on one thread, a variance repays it by 128 rows
+/// (7.8 -> 6.8 us, and 36 -> 14 us at 1,000), a t-test with an inexact shift too
+/// (25 -> 17 us), while a plain sum or an exactly-subtracted shift breaks even near 200-250
+/// rows, ~0.5-1 us behind at 128.
+pub const FSUM_BUCKET_MIN_ROWS: usize = 1 << 7;
+
+// `lazy_reduce` in `stats::descriptive::moments` relies on its batch floor keeping every
+// slice on the bucketed path.
+const _: () = assert!(FSUM_BATCH_MIN_ROWS >= FSUM_BUCKET_MIN_ROWS);
+
+/// Up to this many rows an eager column is reduced on the calling thread, without releasing the
+/// GIL or entering the crate pool. Entering the pool costs ~8 us a call, which on a short column
+/// is most of the work. It is `misc::fsum::fsum_grain`'s floor, so no fold or scan below it
+/// splits across threads, and `stats::descriptive::order`'s rayon split needs twice
+/// `ORDER_PAR_MIN_ROWS`: nothing on this path touches rayon, which outside the crate pool would
+/// stand up rayon's global pool instead.
+pub const INLINE_MAX_ROWS: usize = 1 << 14;
+
+/// Fewest columns for which `utils::one_row_frame` builds its frame as one Series turned on
+/// its side by Polars: that costs two Python calls (~70 us) whatever the width, against
+/// ~2.7 us a column for a frame handed over column by column.
+pub const ONE_ROW_TRANSPOSE_MIN_COLS: usize = 32;
+
+// ---------------------------------------------------------------------------
+// Hypothesis testing (`stats::hypothesis_testing`)
+// ---------------------------------------------------------------------------
+
+/// Fewest columns `ttest_1samp` tests in parallel. Entering the pool costs ~20 us a call,
+/// against a few microseconds a column to finish a test with its confidence interval, so a
+/// narrow frame stays on the calling thread.
+pub const TTEST_PAR_MIN_COLS: usize = 32;
+
+// ---------------------------------------------------------------------------
+// Order statistics (`stats::descriptive::order`)
+// ---------------------------------------------------------------------------
+
+/// Bits of the sort key one narrowing pass of `stats::descriptive::order` fixes.
+///
+/// 16 bits is 65 536 `u64` counters - 512 KiB - per column, and divides both 64 and 128, so a
+/// key is pinned in 4 passes (`f64` and the 64-bit integers) or 8 (the 128-bit ones).
+pub const ORDER_DIGIT_BITS: u32 = 16;
+
+/// The digit width a frame too wide for `ORDER_DIGIT_BITS` falls back to: 256 counters -
+/// 2 KiB - per column, at the price of twice the passes.
+pub const ORDER_DIGIT_BITS_WIDE: u32 = 8;
+
+/// The counter budget that chooses between the two digit widths above: 1 Mi `u64`, 8 MiB in
+/// all, the same order of magnitude `FSUM_BATCH_VALUES` allows one streamed batch. Read off
+/// the frame's width alone, so the choice does not depend on how many threads ran.
+pub const ORDER_HIST_MAX_SLOTS: usize = 1 << 20;
+
+// Both digit widths have to divide both key widths, or a key would never be pinned exactly.
+const _: () = assert!(64 % ORDER_DIGIT_BITS == 0 && 128 % ORDER_DIGIT_BITS == 0);
+const _: () = assert!(64 % ORDER_DIGIT_BITS_WIDE == 0 && 128 % ORDER_DIGIT_BITS_WIDE == 0);
+const _: () = assert!(ORDER_DIGIT_BITS_WIDE < ORDER_DIGIT_BITS);
+const _: () = assert!(ORDER_HIST_MAX_SLOTS >= 1usize << ORDER_DIGIT_BITS);
+
+/// How many values one narrowing pass may buffer instead of histogramming them, shared evenly
+/// across the columns of a frame: 4 Mi `f64` is 32 MiB. A bucket past its column's share is
+/// narrowed by another histogram pass, which re-reads the query, so this trades a few tens of
+/// MiB for passes. It is not a limit on memory: a pass can hold one 512 KiB table per requested
+/// level that is still being narrowed.
+pub const ORDER_BUFFER_MAX_VALUES: u64 = 1 << 22;
+
+/// The streamed batch `min` and `max` read a LazyFrame in, in values across all columns: 2 Mi
+/// `f64` is 16 MiB. They keep no histogram and buffer nothing, so the batch is all the memory
+/// they hold, and each batch costs a fixed ~40 us to hand over and fan out across the pool -
+/// twice `FSUM_BATCH_VALUES` halves that. Still half of `ORDER_BUFFER_MAX_VALUES`, so neither
+/// raises the bound on what a selection over a LazyFrame can hold.
+pub const ORDER_EXTREME_BATCH_VALUES: usize = 1 << 21;
+const _: () = assert!(ORDER_EXTREME_BATCH_VALUES as u64 <= ORDER_BUFFER_MAX_VALUES);
+/// From this height on, an eager `DataFrame` has its sorted flags read back from Python
+/// (`order::restore_sorted`). Reading them costs about 1 µs per column, which on a column
+/// shorter than this is a real share of selecting from it.
+pub const ORDER_FLAG_MIN_ROWS: usize = 1 << 16;
+
+/// From this many rows on each side, `order::place_ranks` narrows the two sides of a partition
+/// on separate threads. Below it, a rayon split costs more than it saves.
+pub const ORDER_PAR_MIN_ROWS: usize = 1 << 14;
+
+// A column short enough to be selected off the pool (`INLINE_MAX_ROWS`) must never reach
+// `order::place_ranks`' rayon split, which needs `ORDER_PAR_MIN_ROWS` rows on each side.
+const _: () = assert!(INLINE_MAX_ROWS < 2 * ORDER_PAR_MIN_ROWS);
+
+/// Above this magnitude (2^1019) `order::blend` scales its endpoints down by
+/// `BLEND_SCALE_DOWN` first: the running total holds up to three times the larger endpoint.
+pub const BLEND_HUGE: f64 = 5.617791046444737e306;
+
+/// 2^-4.
+pub const BLEND_SCALE_DOWN: f64 = 0.0625;
+
+/// Below this magnitude (2^-800) `order::blend` scales its endpoints up by `BLEND_SCALE_UP`
+/// first, or the error term of `two_prod` would fall off the subnormal grid.
+pub const BLEND_TINY: f64 = 1.499696813895631e-241;
+
+/// 2^300.
+pub const BLEND_SCALE_UP: f64 = 2.037035976334486e90;
+
+// ---------------------------------------------------------------------------
+// Quadrature (`integrate`)
+// ---------------------------------------------------------------------------
+
+/// Most partial results Wynn's epsilon table in `integrate` keeps. Older ones are dropped two
+/// at a time, so the newest keeps its column parity; a table this deep has long since
+/// extracted all the acceleration the sequence offers.
+pub const QUAD_EPSILON_TABLE_LEN: usize = 50;
+
+/// Largest `θ = ω·h` (frequency times half the subinterval) for which `quad`'s `cos`/`sin`
+/// weights use Chebyshev moments. The moments cost `O(θ)` Bessel terms and lose about
+/// `log10(θ)` digits to cancellation; past this, a subinterval goes to the Kronrod rule,
+/// whose error estimate then forces it to be bisected until `θ` is small.
+pub const QAWO_THETA_MAX: f64 = 1e5;
+
+/// Fewest array elements for which the sampled-data integrators of `integrate` split their
+/// lines across the crate pool. Entering the pool costs ~20 us a call (see
+/// `TTEST_PAR_MIN_COLS`), so smaller arrays stay on the calling thread, where a rule's single
+/// pass over them takes about as long.
+pub const INTEGRATE_PAR_MIN_ELEMS: usize = 1 << 16;
+
+/// Node values (subintervals × nodes × components) from which a `quad_vec` round with a
+/// Gauss-Kronrod rule builds its subintervals on the crate pool. Below it, the pool's cost per
+/// round outweighs the split; measured on 16 threads, rounds of 2^16-2^17 values ran up to
+/// 1.07× slower on it, rounds of 2^18 broke even or gained 1.05×, and from 2^20 on the gain
+/// was 1.1-1.4×. The split never changes the result, so this tunes speed only.
+pub const QUAD_VEC_PAR_MIN_ELEMS: usize = 1 << 18;
+
+/// `QUAD_VEC_PAR_MIN_ELEMS` for the trapezoid rule, whose rounds gain less from the pool:
+/// measured on 16 threads, 0.85-0.88× up to 2^18 values, 0.99× at 2^19, 1.02× at 2^20 and
+/// 1.15× at 2^21.
+pub const QUAD_VEC_TRAPEZOID_PAR_MIN_ELEMS: usize = 1 << 20;
+
+/// Components per block in which `quad_vec` splits its componentwise sums across the crate
+/// pool. Each component is summed on its own, in the same order, so this tunes speed only,
+/// never results: 2048 complex values are 32 KiB, so a block's 21 node slices and two sums
+/// stay within L2.
+pub const QUAD_VEC_PAR_BLOCK: usize = 1 << 11;
+
+/// Bytes from which `integrate` copies a NumPy array straight out of its buffer rather than
+/// through `tobytes`; below it, the extra attribute lookups cost more than the copy saved.
+pub const INTEGRATE_DIRECT_READ_MIN_BYTES: usize = 1 << 16;
+
+/// Order from which `integrate` finds the roots of its Gauss-Legendre rule on the crate pool.
+/// Each root costs a few `O(n)` recurrence passes, so below this the whole rule takes less time
+/// than entering the pool.
+pub const GAUSS_PAR_MIN_N: usize = 256;
+
+/// Half-width of the range of `t` that `tanhsinh` sums over: level 0 samples the integers of
+/// `[-6, 6]`. At `t = 6` a node lies `2·exp(-π·sinh 6)`, about 2e-275, from its end of `[-1, 1]`:
+/// still a normal double, so the node keeps its distance to the limit, and its weight, about
+/// 1e-272, is negligible for any integrable singularity milder than `|x - a|^-0.99`.
+pub const TANHSINH_T_MAX: i32 = 6;
+
+/// Last level `tanhsinh` sums by default, after `12·2^10 + 1 = 12289` evaluations.
+pub const TANHSINH_DEFAULT_MAXLEVEL: u32 = 10;
+
+/// Largest `maxlevel` `tanhsinh` takes: its last level alone holds `12·2^23`, about 1e8, points
+/// per integral, so a larger one could not be held in memory, let alone evaluated.
+pub const TANHSINH_MAX_LEVEL: u32 = 24;
+
+/// Points (unfinished integrals × nodes in the call) from which a `tanhsinh` call places its
+/// nodes and sums its terms on the crate pool, one integral per task. Each integral is still
+/// summed in order on one thread, so the split never changes the result.
+pub const TANHSINH_PAR_MIN_POINTS: usize = 1 << 15;
+
+/// Nodes from which `tanhsinh` builds a level of its rule on the crate pool.
+pub const TANHSINH_PAR_MIN_NODES: usize = 1 << 13;
+
+/// Terms `nsum` adds one by one by default: a sum with more terms adds only its first ones, and
+/// takes the rest from the integral of `f` over them.
+pub const NSUM_DEFAULT_MAXTERMS: usize = 1 << 20;
+
+/// Largest `maxterms` `nsum` takes: a sum of up to `maxterms` terms is evaluated in one call to
+/// `f`, which holds its points, the array `f` returns and their copies at once: under 1 GiB per
+/// sum at this size.
+pub const NSUM_MAX_MAXTERMS: usize = 1 << 24;
+
+/// Level from which `nsum` tests the tanh-sinh integral of a tail for convergence: the first
+/// call sums levels 0 to 2, the fewest the error estimate needs.
+pub const NSUM_MINLEVEL: u32 = 2;
+
+/// Last level `nsum` sums the integral of a tail to, as `tanhsinh` does by default. A tail that
+/// still has not converged is most likely that of a divergent sum.
+pub const NSUM_MAXLEVEL: u32 = TANHSINH_DEFAULT_MAXLEVEL;
+
+/// Terms `nsum` adds per chunk of a compensated sum. Chunks are fixed, and their sums added in
+/// order, so a sum is the same on the crate pool as off it.
+pub const NSUM_CHUNK: usize = 1 << 16;
+
+/// Points per call to `f` from which `nsum` works on the crate pool.
+pub const NSUM_PAR_MIN_POINTS: usize = 1 << 15;
+
+/// Most points `cubature` lets one region's rule take: `21^5`, about 4.1e6, fits, so `gk21` and
+/// `gk15` run in up to 5 dimensions, and `genz-malik` (`2^n + 2n² + 2n + 1` points) in up to 21.
+pub const CUBATURE_MAX_RULE_POINTS: usize = 1 << 22;
+
+/// Most values (points × components) one call to `f` receives from `cubature`: a round that
+/// holds more, as a split region of a product rule does with `2^n` times its rule's points, takes
+/// several calls, whole regions to each, so that its memory stays within some hundreds of MB. A
+/// single region of more values still goes in one call. The `cubature` docstring quotes this
+/// value, so change it there too.
+pub const CUBATURE_MAX_CALL_VALUES: usize = 1 << 22;
+
+/// Coordinates (points × dimensions), or values (points × components), from which a `cubature`
+/// round places its points, or builds its regions, on the crate pool. Each point is placed, and
+/// each component summed, in the same order either way, so the split never changes the result.
+/// Not measured on its own: this is `QUAD_VEC_PAR_MIN_ELEMS`, whose rounds do the same work per
+/// value.
+pub const CUBATURE_PAR_MIN_ELEMS: usize = QUAD_VEC_PAR_MIN_ELEMS;
+
+/// Points per task when a `cubature` round places its points on the crate pool, and components
+/// per task when it builds a region's sums there, so that a round of one large region still shares
+/// out the placing of its points, and its sums once it has more components than a block. Tunes
+/// speed only, never results. Not measured on its own: this is
+/// `QUAD_VEC_PAR_BLOCK`, whose blocks do the same work per component.
+pub const CUBATURE_PAR_BLOCK: usize = QUAD_VEC_PAR_BLOCK;
+
+// ---------------------------------------------------------------------------
+// ODE and BVP solvers (`integrate::ode`, `integrate::bvp`)
+// ---------------------------------------------------------------------------
+
+/// Order above which the ODE solvers' LU factorization runs on the crate pool: it enters the
+/// pool once, and each elimination step with more than this many rows below the pivot updates
+/// them in parallel. The rows are independent, so the result is the same either way.
+pub const ODE_LU_PAR_MIN_N: usize = 192;
+
+/// Fewest rows one task of that parallel elimination step takes. Handing out rows one at a
+/// time makes each step's fork-join and the rows' moves between cores cost more than the
+/// update itself until the order is well above `ODE_LU_PAR_MIN_N`.
+pub const ODE_LU_PAR_MIN_ROWS: usize = 16;
+
+/// Stored Jacobian entries (`n²` when dense) from which Radau factors its real and complex
+/// iteration matrices side by side on the crate pool. Each factorization is independent and
+/// made exactly as it would be alone; below this, one costs less than the fork-join.
+pub const ODE_FACTOR_PAR_MIN_NNZ: usize = 1 << 12;
+
+/// Stored Jacobian entries from which Radau's Newton iterations solve with the real and the
+/// complex factorizations side by side on the crate pool. A solve costs about as much as its
+/// factors hold, far less than a factorization, so the bar is higher.
+pub const ODE_SOLVE_PAR_MIN_NNZ: usize = 1 << 15;
+
+/// Components from which the explicit Runge-Kutta methods form their combinations of stages
+/// on the crate pool; each component is computed exactly as in the serial loop.
+pub const ODE_VEC_PAR_MIN_N: usize = 1 << 15;
+
+/// Components per chunk of those combinations: small enough that a chunk of the result stays
+/// in L1 while every stage streams past it.
+pub const ODE_VEC_CHUNK: usize = 1 << 10;
+
+/// Values (times × components) from which `OdeSolution` and the dense outputs of the ODE
+/// solvers evaluate their interpolants on the crate pool; each value is an independent
+/// polynomial evaluation of a few dozen flops.
+pub const ODE_DENSE_PAR_MIN_ELEMS: usize = 1 << 15;
+
+/// Work (intervals × `n² · (n + k)`, the flops of one interval's blocks) from which `solve_bvp`
+/// forms the blocks of its collocation Jacobian on the crate pool. Each interval's blocks are
+/// two small matrix products, independent of every other interval's, so the result is the
+/// same either way.
+pub const BVP_PAR_MIN_WORK: usize = 1 << 16;
+
+// ---------------------------------------------------------------------------
+// Root finding and optimization (`optimize`)
+// ---------------------------------------------------------------------------
+
+/// From this many elements on, an array `newton` from real starts advances them
+/// on the crate pool between callbacks. Below it, a rayon split costs more than
+/// it saves: a real step takes only a few nanoseconds.
+pub const ROOT_PAR_MIN_ELEMS: usize = 1 << 17;
+
+/// `ROOT_PAR_MIN_ELEMS` for complex starts, whose steps cost several times more.
+pub const ROOT_PAR_MIN_ELEMS_COMPLEX: usize = 1 << 13;
+
+/// From this many bytes on, the arrays an elementwise `newton` or `fixed_point`
+/// hands to its callbacks, and reads back from them, are copied on the crate
+/// pool. Below it, waking the pool costs more than the copy saves: 16 KB copy
+/// in 0.1 µs, while a pool job takes 7–15 µs.
+pub const ROOT_COPY_PAR_MIN_BYTES: usize = 1 << 22;
+
+/// Largest dense `n×n` matrix `crate::optimize` will allocate for one inverse
+/// Hessian: 64 Mi f64, i.e. 512 MiB, which is reached at n = 8_192. Past that
+/// the dense quasi-Newton methods refuse to start and say which method to use
+/// instead, rather than asking the allocator for a matrix that cannot fit:
+/// a parameter vector of n = 100_000 would need 80 GB.
+pub const OPTIMIZE_MAX_DENSE_ELEMS: usize = 1 << 26;
+
+/// Smallest `rtol` the bracketing root finders accept: `4·ε`. Their stopping
+/// test is `|step| < xtol + rtol·|x|`, and a relative tolerance below a few
+/// ulps asks for a bracket narrower than floating point can represent around
+/// `x`, so the run would only spend its iteration budget.
+pub const ROOT_RTOL_MIN: f64 = 4.0 * f64::EPSILON;
+
+/// Default absolute tolerance of the bracketing root finders.
+pub const ROOT_XTOL: f64 = 2e-12;
+
+/// Default absolute tolerance of `newton`, which also serves the secant and
+/// Halley methods.
+pub const NEWTON_TOL: f64 = 1e-12;
+
+/// Default iteration budget of every scalar root finder.
+pub const ROOT_MAXITER: usize = 100;
+
+// ---------------------------------------------------------------------------
+// Double-double logarithm (`utils::dd_ln` and friends)
+// ---------------------------------------------------------------------------
+
+/// The low limb of ln(2): `core::f64::consts::LN_2 + LN_2_LO` carries ln(2) to ~106 bits.
 pub const LN_2_LO: f64 = 2.3190468138462996e-17;
 
-/// The low limb of ln(2π): LN_2PI + LN_2PI_LO carries ln(2π) to ~106 bits, matching
-/// the LN_2_HI / LN_2_LO convention above.
+/// The low limb of ln(2π): `LN_2PI + LN_2PI_LO` carries ln(2π) to ~106 bits, the same
+/// convention as `LN_2_LO`.
 pub const LN_2PI_LO: f64 = -7.756588316134483e-17;
 
 /// ln(1 + j/64) as double-double pairs, for j = -19 ..= 27. That is exactly the range the
@@ -114,6 +439,10 @@ pub const ATANH_COEFF: [(f64, f64); 6] = [
 
 /// Number of atanh series terms: |r| ≤ 0.1716, so r² ≤ 0.0295 and 0.0295^20 ≈ 1e-31.
 pub const ATANH_TERMS: usize = 20;
+
+// ---------------------------------------------------------------------------
+// Incomplete gamma, Temme's uniform asymptotic expansion (`utils`)
+// ---------------------------------------------------------------------------
 
 /// Taylor coefficients of Temme's uniform asymptotic expansion (DLMF 8.12.7):
 /// `c_k(eta) = sum_n TEMME_D[k][n] * eta^n`, used by `utils::igam_asymptotic_series`
@@ -310,8 +639,13 @@ pub const TEMME_D: [[f64; 25]; 25] = [
     ],
 ];
 
-/// Caculated in WolframAlpha [2^63]
-pub const  POW2_63: f64 = 9_223_372_036_854_775_808.0;
+// ---------------------------------------------------------------------------
+// Mathematical constants missing from `core::f64::consts`
+// (use that module directly for LN_2, TAU, FRAC_2_SQRT_PI, FRAC_1_SQRT_2, ...)
+// ---------------------------------------------------------------------------
+
+/// Calculated in WolframAlpha [2^63]
+pub const POW2_63: f64 = 9_223_372_036_854_775_808.0;
 
 /// Calculated in WolframAlpha [ln(2^-1074)]
 pub const LN_MIN_SUBNORMAL: f64 = -744.4400719213812623141072984460816341130871443029141429256103301;
@@ -319,15 +653,8 @@ pub const LN_MIN_SUBNORMAL: f64 = -744.44007192138126231410729844608163411308714
 /// Calculated in WolframAlpha [ln(pi)]
 pub const LN_PI: f64 = 1.1447298858494001741434273513530587116472948129153115715136230714;
 
-/// Calculated in WolframAlpha [2 * pi]
-#[allow(dead_code)]
-pub const TWO_PI: f64 = 6.2831853071795864769252867665590057683943387987502116419498891846;
-
 /// Calculated in WolframAlpha [ln(2pi)]
 pub const LN_2PI: f64 = 1.8378770664093454835606594728112352797227949472755668256343030809;
-
-/// Calculated in WolframAlpha [2 / sqrt(pi)]
-pub const TWO_OVER_SQRT_PI: f64 = 1.1283791670955125738961589031215451716881012586579977136881714434;
 
 /// Calculated in WolframAlpha [ln(2 / sqrt(pi))]
 pub const LN_TWO_OVER_SQRT_PI: f64 = 0.1207822376352452223455184457816472122518527279025994683638684737;
@@ -344,20 +671,14 @@ pub const SQRT_PI: f64 = 1.77245385090551602729816748334114518279754945612238712
 /// Calculated in WolframAlpha [ln(sqrt(2*pi))]
 pub const LN_SQRT_2PI: f64 = 0.9189385332046727417803297364056176398613974736377834128171515404;
 
-/// Calculated in WolframAlpha [pi / 4]
-pub const PIOV4: f64 = 0.7853981633974483096156608458198757210492923498437764552437361480;
-
-// Calculated in WolframAlpha [1 / sqrt(2*pi)]
+/// Calculated in WolframAlpha [1 / sqrt(2*pi)]
 pub const ONE_OVER_SQRT_2PI: f64 = 0.3989422804014326779399460599343818684758586311649346576659258296;
 
-// Calculated in WolframAlpha [1 / sqrt(pi)]
+/// Calculated in WolframAlpha [1 / sqrt(pi)]
 pub const ONE_OVER_SQRT_PI: f64 = 0.5641895835477562869480794515607725858440506293289988568440857217;
 
 /// Calculated in WolframAlpha [2^(-3/2)]
 pub const TWO_POWER_MINUS_3_OVER_TWO: f64 = 0.3535533905932737622004221810524245196424179688442370182941699344;
-
-/// Calculated in WolframAlpha [1 / sqrt(2)]
-pub const ONE_OVER_SQRT_2: f64 = 0.7071067811865475244008443621048490392848359376884740365883398689;
 
 /// Calculated in WolframAlpha [1 / sqrt(12)]
 pub const ONE_OVER_SQRT_12: f64 = 0.2886751345948128822545743902509787278238008756350634380093011632;

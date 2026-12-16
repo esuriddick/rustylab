@@ -17,90 +17,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestExamples:
-    def test_gamma(self):
-        assert rl.gamma(0.2) == 4.5908437119988035
-        assert rl.gamma(20) == 1.21645100408832e+17
-        assert rl.gamma(30) == 8.841761993739702e+30
-
-    def test_beta(self):
-        assert rl.beta(1, 20) == 0.05
-        assert rl.beta(175, 200) == 7.767746671880183e-114
-        assert rl.beta(5, 3) == 0.009523809523809525
- 
-    def test_lbeta(self):
-        assert rl.lbeta(1, 20) == -2.995732273553991
-        assert rl.lbeta(175, 200) == -260.44472048261986
-        assert rl.lbeta(5, 3) == -4.653960350157524
- 
-    def test_betainc(self):
-        assert rl.betainc(1, 20, 0.1) == 0.8784233454094307
-        assert rl.betainc(1.5, 5, 0.765) == 0.998260535091569
-        assert rl.betainc(20, 1, 0.5) == 9.5367431640625e-07
- 
-    def test_betaincc(self):
-        assert rl.betaincc(1, 20, 0.1) == 0.1215766545905693
-        assert rl.betaincc(1.5, 5, 0.765) == 0.0017394649084310257
-        assert rl.betaincc(20, 1, 0.5) == 0.9999990463256836
- 
-    def test_betaincinv(self):
-        assert rl.betaincinv(2, 3, 0.5) == 0.38572756813238956
-        assert rl.betaincinv(0.5, 0.5, 0.6) == 0.6545084971874733
-        assert rl.betaincinv(20, 1, 1e-06) == 0.5011872336272722
- 
-    def test_betainccinv(self):
-        assert rl.betainccinv(2, 3, 0.5) == 0.38572756813238956
-        assert rl.betainccinv(0.5, 0.5, 0.6) == 0.34549150281252666
-        assert rl.betainccinv(20, 1, 1e-06) == 0.9999999499999762
- 
-    def test_erf(self):
-        assert rl.erf(1) == 0.8427007929497148
-        assert rl.erf(-1) == -0.8427007929497148
-        assert rl.erf(3) == 0.9999779095030014
- 
-    def test_erfc(self):
-        assert rl.erfc(1) == 0.15729920705028516
-        assert rl.erfc(-1) == 1.8427007929497148
-        assert rl.erfc(3) == 2.2090496998585445e-05
- 
-    def test_factorial(self):
-        assert rl.factorial(10) == 3628800.0
-        assert rl.factorial(30) == 2.6525285981219107e+32
-        assert rl.factorial(5) == 120.0
- 
-    def test_lfactorial(self):
-        assert rl.lfactorial(10) == 15.104412573075516
-        assert rl.lfactorial(30) == 74.65823634883016
-        assert rl.lfactorial(5) == 4.787491742782046
- 
-    def test_lgamma(self):
-        assert rl.lgamma(0.2) == 1.5240638224307848
-        assert rl.lgamma(20) == 39.339884187199495
-        assert rl.lgamma(30) == 71.25703896716801
- 
-    def test_gammainc(self):
-        assert rl.gammainc(0.1, 0.5) == 0.9414024458901336
-        assert rl.gammainc(5, 1000) == 1.0
-        assert rl.gammainc(1.5, 2.5) == 0.8282028557032667
- 
-    def test_gammaincc(self):
-        assert rl.gammaincc(0.1, 0.5) == 0.05859755410986649
-        assert rl.gammaincc(5, 1000) == 0.0
-        assert rl.gammaincc(1.5, 2.5) == 0.17179714429673332
- 
-    def test_gammaincinv(self):
-        assert rl.gammaincinv(2, 0.5) == 1.6783469900166608
-        assert rl.gammaincinv(0.5, 0.9) == 1.352771727047709
-        assert rl.gammaincinv(3, 1e-06) == 0.018254282963279293
- 
-    def test_gammainccinv(self):
-        assert rl.gammainccinv(2, 0.5) == 1.6783469900166608
-        assert rl.gammainccinv(0.5, 0.1) == 1.3527717270477086
-        assert rl.gammainccinv(3, 1e-06) == 19.129168188604844
-
 #-----------------------------------------------------------------------------#
 # ---- GAMMA(x)
 #-----------------------------------------------------------------------------#
@@ -188,6 +104,51 @@ class Testlgamma:
         assert (pl.LazyFrame({"a": [1, 2]})
             .select(result = expr.special.lgamma(pl.col("a")))
             .collect())["result"].to_list() == [rl.lgamma(1), rl.lgamma(2)]
+
+#-----------------------------------------------------------------------------#
+# ---- DIGAMMA(x)
+#-----------------------------------------------------------------------------#
+class Testdigamma:
+    def test_01(self):
+        xs = np.array([1e-300, 1e-8, 0.001, 0.1, 0.3, 0.4999, 0.5, 1, 1.5, 2.5, 3, 3.1,
+                       7.5, 16, 32, 1e3, 1e6])
+        outs = np.array([rl.digamma(x) for x in xs])
+        refs = sc.digamma(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        xs = np.array([2.147e9, 2.2e9, 1e10, 1e11, 1e13, 1e15, 1e17, 1e30, 1e300])
+        outs = np.array([rl.digamma(x) for x in xs])
+        refs = sc.digamma(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_03(self):
+        xs = np.random.RandomState(42).uniform(0, 1000, 1000)
+        outs = np.array([rl.digamma(x) for x in xs])
+        refs = sc.digamma(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_04(self):
+        x0 = 1.4616321449683623
+        assert rl.digamma(x0) == pytest.approx(float(mp.digamma(mp.mpf(x0))), abs=abs_thresh)
+        assert rl.digamma(0.0) == -math.inf
+        assert math.isnan(rl.digamma(math.nan))
+        with pytest.raises(Exception):
+            rl.digamma(-0.000001)
+
+    def test_05(self):
+        # Multiple Polars Series
+        assert rl.digamma(pl.Series([2, 4])).to_list() == [rl.digamma(2), rl.digamma(4)]
+
+        # Input Violations
+        assert rl.digamma(pl.Series([1, -1])).to_list()[1] is None
+        assert rl.digamma(pl.Series([1, None])).to_list()[1] is None
+        assert all(x is None for x in rl.digamma(pl.Series([-1, None])).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"a": [1, 2]})
+            .select(result = expr.special.digamma(pl.col("a")))
+            .collect())["result"].to_list() == [rl.digamma(1), rl.digamma(2)]
 
 #-----------------------------------------------------------------------------#
 # ---- GAMMAINC(s, x, regularized)
@@ -645,8 +606,8 @@ class Testgammainccinv:
 #-----------------------------------------------------------------------------#
 class Testbeta:
     def test_01(self):
-        As = np.array([2, 0.5, 1, 0.0001, 1000, 0.1, 1000, 0.000001, 1e6])
-        Bs = np.array([3, 0.5, 1, 0.0001, 1000, 1000, 0.1, 0.000001, 1e6])
+        As = np.array([2, 0.5, 1, 0.0001, 1000, 0.1, 1000, 0.000001, 1e6, 1e-3,  0.5])
+        Bs = np.array([3, 0.5, 1, 0.0001, 1000, 1000, 0.1, 0.000001, 1e6, 1e12, 1e17])
         outs = np.array([rl.beta(a, b) for (a, b) in zip(As, Bs)])
         refs = sc.beta(As, Bs)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -706,8 +667,8 @@ class Testbeta:
 #-----------------------------------------------------------------------------#
 class Testlbeta:
     def test_01(self):
-        As = np.array([2, 0.5, 1, 0.0001, 1000, 0.1, 1000, 0.000001, 1e6])
-        Bs = np.array([3, 0.5, 1, 0.0001, 1000, 1000, 0.1, 0.000001, 1e6])
+        As = np.array([2, 0.5, 1, 0.0001, 1000, 0.1, 1000, 0.000001, 1e6, 1e-3,  0.5])
+        Bs = np.array([3, 0.5, 1, 0.0001, 1000, 1000, 0.1, 0.000001, 1e6, 1e12, 1e17])
         outs = np.array([rl.lbeta(a, b) for (a, b) in zip(As, Bs)])
         refs = sc.betaln(As, Bs)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
@@ -1429,3 +1390,183 @@ class Testerfc:
         assert (pl.LazyFrame({"x": [1, 2]})
             .select(result = expr.special.erfc(pl.col("x")))
             .collect())["result"].to_list() == [rl.erfc(1), rl.erfc(2)]
+
+#-----------------------------------------------------------------------------#
+# ---- LOGIT(x)
+#-----------------------------------------------------------------------------#
+class Testlogit:
+    def test_01(self):
+        xs = np.array([1e-300, 1e-100, 1e-15, 1e-10, 1e-5, 0.001, 0.01, 0.1, 0.25, 0.2999, 0.3, 0.3001,
+                       0.4, 0.49, 0.5, 0.51, 0.6, 0.6499, 0.65, 0.6501, 0.75, 0.9, 0.99, 0.999,
+                       1 - 1e-5, 1 - 1e-10, 1 - 1e-15])
+        outs = np.array([rl.logit(x) for x in xs])
+        refs = sc.logit(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        xs = np.random.RandomState(42).uniform(0, 1, 1000)
+        outs = np.array([rl.logit(x) for x in xs])
+        refs = sc.logit(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_03(self):
+        # Near 0.5 ln(x/(1-x)) cancels
+        xs = [0.5 + 1e-15, 0.5 - 1e-15, 0.5 + 1e-10, 0.5 - 1e-10, 0.5 + 1e-5, 0.5 - 1e-5,
+              np.nextafter(0.3, 0), 0.3, 0.65, np.nextafter(0.65, 1), 1e-300, 1 - 2**-53]
+        with mp.workdps(50):
+            refs = [float(mp.log(mp.mpf(x) / (1 - mp.mpf(x)))) for x in xs]
+        outs = [rl.logit(x) for x in xs]
+        assert outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh)
+
+    def test_04(self):
+        assert rl.logit(0.0) == -math.inf
+        assert rl.logit(-0.0) == -math.inf
+        assert rl.logit(1.0) == math.inf
+        assert rl.logit(0.5) == 0.0
+        assert math.isnan(rl.logit(math.nan))
+
+        # Antisymmetry: logit(1 - x) = -logit(x)
+        xs = np.random.RandomState(7).uniform(0.5, 1, 100)
+        assert np.all(np.array([rl.logit(1 - x) for x in xs])
+                      == pytest.approx(-np.array([rl.logit(x) for x in xs]), abs=abs_thresh, rel=rel_thresh))
+
+        for x in [-0.000001, 1.000001, -math.inf, math.inf]:
+            with pytest.raises(ValueError):
+                rl.logit(x)
+
+    def test_05(self):
+        # Multiple Polars Series
+        assert rl.logit(pl.Series([0.25, 0.75])).to_list() == [rl.logit(0.25), rl.logit(0.75)]
+
+        # Input Violations
+        assert rl.logit(pl.Series([0.5, 2])).to_list()[1] is None
+        assert rl.logit(pl.Series([0.5, None])).to_list()[1] is None
+        assert all(x is None for x in rl.logit(pl.Series([-1, None])).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"x": [0.25, 0.75]})
+            .select(result = expr.special.logit(pl.col("x")))
+            .collect())["result"].to_list() == [rl.logit(0.25), rl.logit(0.75)]
+
+#-----------------------------------------------------------------------------#
+# ---- EXPIT(x)
+#-----------------------------------------------------------------------------#
+class Testexpit:
+    def test_01(self):
+        xs = np.array([-700, -100, -40, -36, -20, -10, -5, -1, -0.5, -1e-5, -1e-15, -1e-300,
+                       0, 1e-300, 1e-15, 1e-5, 0.5, 1, 5, 10, 20, 36, 40, 100, 700])
+        outs = np.array([rl.expit(x) for x in xs])
+        refs = sc.expit(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        xs = np.random.RandomState(42).uniform(-50, 50, 1000)
+        outs = np.array([rl.expit(x) for x in xs])
+        refs = sc.expit(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_03(self):
+        xs = [-708, -500, -100, -37, -20, -1e-5, np.nextafter(0, -1), -1e-300, 1e-300,
+              np.nextafter(0, 1), 1e-5, 20, 37]
+        with mp.workdps(50):
+            refs = [float(1 / (1 + mp.exp(-mp.mpf(x)))) for x in xs]
+        outs = [rl.expit(x) for x in xs]
+        assert outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh)
+
+    def test_04(self):
+        assert rl.expit(0.0) == 0.5
+        assert rl.expit(-0.0) == 0.5
+        assert rl.expit(math.inf) == 1.0
+        assert rl.expit(-math.inf) == 0.0
+        assert rl.expit(40.0) == 1.0
+        assert rl.expit(-740.0) > 0.0  # subnormal, where 1/(1 + e^(-x)) flushes to 0
+        assert math.isnan(rl.expit(math.nan))
+
+        # Symmetry: expit(-x) = 1 - expit(x)
+        xs = np.random.RandomState(7).uniform(-20, 20, 100)
+        assert np.all(np.array([rl.expit(-x) for x in xs])
+                      == pytest.approx(1 - np.array([rl.expit(x) for x in xs]), abs=abs_thresh, rel=rel_thresh))
+
+        # Inverse of logit: logit(expit(x)) = x
+        xs = np.random.RandomState(11).uniform(-5, 5, 100)
+        assert np.all(np.array([rl.logit(rl.expit(x)) for x in xs])
+                      == pytest.approx(xs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_05(self):
+        # Multiple Polars Series
+        assert rl.expit(pl.Series([-1.0, 1.0])).to_list() == [rl.expit(-1.0), rl.expit(1.0)]
+
+        # Missing Values
+        assert rl.expit(pl.Series([0.5, None])).to_list()[1] is None
+        assert all(x is None for x in rl.expit(pl.Series([None, None], dtype=pl.Float64)).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"x": [-1.0, 1.0]})
+            .select(result = expr.special.expit(pl.col("x")))
+            .collect())["result"].to_list() == [rl.expit(-1.0), rl.expit(1.0)]
+
+
+#-----------------------------------------------------------------------------#
+# ---- LOG_EXPIT(x)
+#-----------------------------------------------------------------------------#
+class Testlog_expit:
+    def test_01(self):
+        xs = np.array([-800, -700, -100, -40, -36, -20, -10, -5, -1, -0.5, -1e-5, -1e-15, -1e-300,
+                       0, 1e-300, 1e-15, 1e-5, 0.5, 1, 5, 10, 20, 36, 40, 100, 700])
+        outs = np.array([rl.log_expit(x) for x in xs])
+        refs = sc.log_expit(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_02(self):
+        xs = np.random.RandomState(42).uniform(-50, 50, 1000)
+        outs = np.array([rl.log_expit(x) for x in xs])
+        refs = sc.log_expit(xs)
+        assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_03(self):
+        xs = [20, 37, 40, 100, 500, 700]
+        with mp.workdps(50):
+            refs = [float(-mp.log1p(mp.exp(-mp.mpf(x)))) for x in xs]
+        outs = [rl.log_expit(x) for x in xs]
+        assert outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh)
+
+        # Around 0 and in the negative tail
+        xs = [-1000, -745, -708, -100, -37, -20, -1e-5, np.nextafter(0, -1), -1e-300, 1e-300,
+              np.nextafter(0, 1), 1e-5]
+        with mp.workdps(50):
+            refs = [float(-mp.log1p(mp.exp(-mp.mpf(x)))) for x in xs]
+        outs = [rl.log_expit(x) for x in xs]
+        assert outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh)
+
+    def test_04(self):
+        assert rl.log_expit(0.0) == pytest.approx(-math.log(2), abs=0, rel=rel_thresh)
+        assert rl.log_expit(-0.0) == pytest.approx(-math.log(2), abs=0, rel=rel_thresh)
+        assert rl.log_expit(-math.inf) == -math.inf
+        assert rl.log_expit(math.inf) == 0.0 and math.copysign(1.0, rl.log_expit(math.inf)) == -1.0
+        assert rl.log_expit(-800.0) == -800.0          # ln(expit(x)) would give -inf
+        assert -1e-17 < rl.log_expit(40.0) < 0.0       # ln(expit(x)) would give 0
+        assert rl.log_expit(745.0) < 0.0               # subnormal -e^(-745)
+        assert math.isnan(rl.log_expit(math.nan))
+
+        # Consistency with expit where expit is representable: exp(log_expit(x)) = expit(x)
+        xs = np.random.RandomState(7).uniform(-30, 30, 100)
+        assert np.all(np.array([math.exp(rl.log_expit(x)) for x in xs])
+                      == pytest.approx(np.array([rl.expit(x) for x in xs]), abs=abs_thresh, rel=rel_thresh))
+
+        # Log-odds identity: log_expit(x) - log_expit(-x) = x
+        xs = np.random.RandomState(11).uniform(-20, 20, 100)
+        assert np.all(np.array([rl.log_expit(x) - rl.log_expit(-x) for x in xs])
+                      == pytest.approx(xs, abs=abs_thresh, rel=rel_thresh))
+
+    def test_05(self):
+        # Multiple Polars Series
+        assert rl.log_expit(pl.Series([-1.0, 1.0])).to_list() == [rl.log_expit(-1.0), rl.log_expit(1.0)]
+
+        # Missing Values
+        assert rl.log_expit(pl.Series([0.5, None])).to_list()[1] is None
+        assert all(x is None for x in rl.log_expit(pl.Series([None, None], dtype=pl.Float64)).to_list())
+
+        # Expressions
+        assert (pl.LazyFrame({"x": [-1.0, 1.0]})
+            .select(result = expr.special.log_expit(pl.col("x")))
+            .collect())["result"].to_list() == [rl.log_expit(-1.0), rl.log_expit(1.0)]

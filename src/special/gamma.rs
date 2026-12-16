@@ -1,3 +1,7 @@
+// The coefficients keep every digit of their published sources, so they can
+// be checked against them; the compiler rounds them.
+#![allow(clippy::excessive_precision)]
+
 //-----------------------------------------------------------------------------#
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
@@ -10,9 +14,10 @@ use crate::utils::{Arg, broadcast1, broadcast1_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::{NAN, INFINITY, consts::{E, PI}};
+use core::f64::consts::{E, PI};
 use crate::constants::TWO_SQRT_E_OVER_PI;
-use crate::special::{factorial::factorial, lgamma::lgamma};
+use crate::special::{factorial::factorial};
+use crate::utils::{lgamma_dd};
 
 //-----------------------------------------------------------------------------#
 // ---- GAMMA FUNCTION
@@ -43,13 +48,13 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'x' must be >= 0.0."));
     }
     if !(x.is_finite()) {
-        return Ok(NAN)
+        return Ok(f64::NAN)
     }
     
     // Engine
     let result: f64 = match x {
         // x = 0
-        0.0 => INFINITY,
+        0.0 => f64::INFINITY,
 
         // Integer case
         _ if x.fract() == 0.0 && (x - 1.0) <= 170.0  => {
@@ -64,7 +69,6 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
             let mut ccs: f64 = 0.0; // Second-level compensation
 
             for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
-                let cc: f64;
                 let term: f64 = dk / (i as f64 - x);
                 let mut t: f64 = s + term;
                 
@@ -78,11 +82,11 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 
                 // Second-level compensation (iterative Kahan-Babuška)
                 t = cs + c;
-                if cs.abs() >= c.abs() {
-                    cc = (cs - t) + c;
+                let cc: f64 = if cs.abs() >= c.abs() {
+                    (cs - t) + c
                 } else {
-                    cc = (c - t) + cs;
-                }
+                    (c - t) + cs
+                };
                 cs = t;
                 ccs += cc;
                 
@@ -93,46 +97,18 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
             PI / ((PI * x).sin() * s * TWO_SQRT_E_OVER_PI * ((z + GAMMA_R) / E).powf(z))
         },
 
-        // Direct branch
-        _ if x <= 170.0 => {
-            // Iterative Kahan-Babuška-Neumaier compensated sum for s
-            let mut s: f64 = GAMMA_DK[0];
-            let mut cs: f64 = 0.0;  // First-level compensation
-            let mut ccs: f64 = 0.0; // Second-level compensation
-
-            for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
-                let cc: f64;
-                let term: f64 = dk / (x + i as f64 - 1.0);
-                let t: f64 = s + term;
-                
-                // First-level compensation (Kahan-Babuška-Neumaier)
-                let c: f64 = if s.abs() >= term.abs() {
-                    (s - t) + term
-                } else {
-                    (term - t) + s
-                };
-                s = t;
-
-                // Second-level compensation (iterative Kahan-Babuška)
-                let t: f64 = cs + c;
-                if cs.abs() >= c.abs() {
-                    cc = (cs - t) + c;
-                } else {
-                    cc = (c - t) + cs;
-                }
-                cs = t;
-                ccs += cc;
-                
-            }
-            s += cs + ccs;
-
-            let z: f64 = x - 0.5;
-            s * TWO_SQRT_E_OVER_PI * ((z + GAMMA_R) / E).powf(z)
-        },
-
-        // Very large values of x (> 170)
+        // Non-integer x >= 0.5, and integers past factorial's range (these overflow to +∞)
         _ => {
-            lgamma(x)?.exp()
+            // lnΓ(x) as an unevaluated (hi, lo) pair: exp of a single-f64 exponent
+            // caps the result at |lnΓ|·eps; applying the residual after exp restores
+            // ~1e-16.
+            let (hi, lo): (f64, f64) = lgamma_dd(x);
+            let e: f64 = hi.exp();
+            if e.is_finite() {
+                e.mul_add(lo, e)
+            } else {
+                e
+            }
         }
     };
 
@@ -142,9 +118,11 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # gamma
+/// # Gamma [gamma]
 /// Computes the Gamma function (`Γ(x)`) for real-valued input `x`, with an approximate precision of 16 decimal digits.
-/// The implementation is derived from "*An Analysis of the Lanczos Gamma Approximation*", Glendon Ralph Pugh, 2004 p. 116.
+/// For `x >= 0.5` it exponentiates a double-double `lnΓ(x)` (Stirling series after shifting the argument to at least 32);
+/// below 0.5 it applies the reflection formula to the Lanczos approximation from "*An Analysis of the Lanczos Gamma
+/// Approximation*", Glendon Ralph Pugh, 2004 p. 116.
 ///
 /// ## Mathematical Definition
 /// The function `gamma(x)` is defined as equal to the Gamma function:

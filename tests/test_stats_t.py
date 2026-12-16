@@ -17,65 +17,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestTExamples:
-    def test_rvs(self):
-        assert rl.t.rvs(10.0, 0.0, 1.0, 5, 123).to_list() == [1.5680702373131492, 0.12189640391790495, 0.16324109657746308, 0.369290223368204, -1.5298897002710081]
-        assert rl.t.rvs(5.0, -10.0, 1.0, 1, 123).to_list() == [-8.509290713506259]
-        assert rl.t.rvs(2, 0, 2, random_state = 123).to_list() == [2.7817783718359705]
-
-    def test_pdf(self):
-        assert rl.t.pdf(0.0, 2.0) == 0.3535533905932742
-        assert rl.t.pdf(0.5, 7.0, 5.0, 10.0) == 0.03434868995251074
-        assert rl.t.pdf(-1.0, 20.3, -2.5, 7.5) == 0.051451460415562485
-
-    def test_cdf(self):
-        assert rl.t.cdf(0.0, 2.0) == 0.5
-        assert rl.t.cdf(0.5, 7.0, 5.0, 10.0) == 0.33315776110271156
-        assert rl.t.cdf(-1.0, 20.3, -2.5, 7.5) == 0.5782647335171969
-
-    def test_sf(self):
-        assert rl.t.sf(0.0, 2.0) == 0.5
-        assert rl.t.sf(0.5, 7.0, 5.0, 10.0) == 0.6668422388972884
-        assert rl.t.sf(-1.0, 20.3, -2.5, 7.5) == 0.4217352664828031
-
-    def test_ppf(self):
-        assert rl.t.ppf(0.5, 2.0) == 0.0
-        assert rl.t.ppf(0.3331577611027119, 7.0, 5.0, 10.0) == 0.5000000000000082
-        assert rl.t.ppf(0.578264733517196, 20.3, -2.5, 7.5) == -1.0000000000000182
-
-    def test_isf(self):
-        assert rl.t.isf(0.5, 2.0) == 0.0
-        assert rl.t.isf(0.6668422388972883, 7.0, 5.0, 10.0) == 0.5000000000000021
-        assert rl.t.isf(1e-12, 7.0) == 104.02182926264722
-
-    def test_median(self):
-        assert rl.t.median(5.0) == 0.0
-        assert rl.t.median(10.0, 2.0, 3.0) == 2.0
-        assert rl.t.median(2.5, -1.0, 0.5) == -1.0
-
-    def test_mean(self):
-        assert rl.t.mean(5.0) == 0.0
-        assert rl.t.mean(10.0, 2.0, 3.0) == 2.0
-        assert math.isnan(rl.t.mean(0.5, 3.0))
-
-    def test_var(self):
-        assert rl.t.var(5.0) == 1.6666666666666667
-        assert rl.t.var(2.5, 3.0, 2.0) == 20.0
-        assert rl.t.var(1.5) == float('inf')
-
-    def test_std(self):
-        assert rl.t.std(5.0) == 1.2909944487358056
-        assert rl.t.std(2.5, 3.0, 2.0) == 4.47213595499958
-        assert rl.t.std(1.5) == float('inf')
-
-    def test_interval(self):
-        assert rl.t.interval(0.95, 10.0) == (-2.228138851986274, 2.228138851986274)
-        assert rl.t.interval(0.99, 5.0, 5.0, 2.0) == (-3.064285967110454, 13.064285967110454)
-        assert rl.t.interval(0.90, 3.0, 0.0, 2.0) == (-4.706726869603648, 4.706726869603648)
-
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT
 #-----------------------------------------------------------------------------#
@@ -430,10 +371,10 @@ class TestTPDF:
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))
  
     def test_03(self):
-        xs     = np.array([1e10, -1e10, 1e6, -1e6, 0.0, 0.0, 1e-300, -1e-300])
-        dfs    = np.array([ 5.0,   5.0, 5.0,  5.0, 1e6, 0.5,   10.0,    10.0])
-        locs   = np.array([ 0.0,   0.0, 0.0,  0.0, 0.0, 0.0,    0.0,     0.0])
-        scales = np.array([ 1.0,   1.0, 1.0,  1.0, 1.0, 1.0,    1.0,     1.0])
+        xs     = np.array([1e10, -1e10, 1e6, -1e6, 0.0, 0.0, 1e-300, -1e-300,  1.0,  1.0])
+        dfs    = np.array([ 5.0,   5.0, 5.0,  5.0, 1e6, 0.5,   10.0,    10.0, 1e16, 1e17])
+        locs   = np.array([ 0.0,   0.0, 0.0,  0.0, 0.0, 0.0,    0.0,     0.0, 0.0, 0.0])
+        scales = np.array([ 1.0,   1.0, 1.0,  1.0, 1.0, 1.0,    1.0,     1.0, 1.0, 1.0])
         outs = np.array([rl.t.pdf(x, df, loc, scale) for (x, df, loc, scale) in zip(xs, dfs, locs, scales)])
         refs = sc.t.pdf(xs, dfs, locs, scales)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))

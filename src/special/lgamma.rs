@@ -1,3 +1,7 @@
+// The coefficients keep every digit of their published sources, so they can
+// be checked against them; the compiler rounds them.
+#![allow(clippy::excessive_precision)]
+
 //-----------------------------------------------------------------------------#
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
@@ -10,7 +14,7 @@ use crate::utils::{Arg, broadcast1, broadcast1_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::{NAN, INFINITY, consts::PI};
+use core::f64::consts::PI;
 use crate::constants::{LN_PI, LN_2_SQRT_E_OVER_PI, LN_2PI};
 use crate::special::lfactorial::lfactorial;
 use crate::utils::lgam1p;
@@ -44,10 +48,10 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
         return Err(PMFError::value("Parameter 'x' must be >= 0.0."));
     }
     if x.is_nan() {
-        return Ok(NAN)
+        return Ok(f64::NAN)
     }
     if x.is_infinite() || x == 0.0 {
-        return Ok(INFINITY)
+        return Ok(f64::INFINITY)
     }
     
     // Engine
@@ -63,7 +67,7 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
             e.ln_1p() + lgam1p(e)?   // lnΓ(2+e) = ln(1+e) + lnΓ(1+e)
         }
 
-        // Sterling's approximation (x > 171.6243769563027 -> SciPy's threshold)
+        // Stirling's approximation (x > 171.6243769563027)
         _ if x > 171.6243769563027 => {
             (x - 0.5).mul_add(
                 x.ln(),
@@ -81,7 +85,6 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
             let mut ccs: f64 = 0.0; // Second-level compensation
 
             for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
-                let cc: f64;
                 let term: f64 = *dk / (i as f64 - x);
                 let mut t: f64 = s + term;
                 
@@ -95,11 +98,11 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 
                 // Second-level compensation (iterative Kahan-Babuška)
                 t = cs + c;
-                if cs.abs() >= c.abs() {
-                    cc = (cs - t) + c;
+                let cc: f64 = if cs.abs() >= c.abs() {
+                    (cs - t) + c
                 } else {
-                    cc = (c - t) + cs;
-                }
+                    (c - t) + cs
+                };
                 cs = t;
                 ccs += cc;
                 
@@ -118,7 +121,6 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
             let mut ccs: f64 = 0.0; // Second-level compensation
 
             for (i, dk) in GAMMA_DK.iter().enumerate().skip(1) {
-                let cc: f64;
                 let term: f64 = *dk / (x + i as f64 - 1.0);
                 let mut t: f64 = s + term;
                 
@@ -132,11 +134,11 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 
                 // Second-level compensation (iterative Kahan-Babuška)
                 t = cs + c;
-                if cs.abs() >= c.abs() {
-                    cc = (cs - t) + c;
+                let cc: f64 = if cs.abs() >= c.abs() {
+                    (cs - t) + c
                 } else {
-                    cc = (c - t) + cs;
-                }
+                    (c - t) + cs
+                };
                 cs = t;
                 ccs += cc;
                 
@@ -154,7 +156,7 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # lgamma
+/// # Natural Logarithm of Gamma [lgamma]
 /// Computes the natural logarithm of the Gamma function (`ln(Γ(x))`) for real-valued input `x`,
 /// with an approximate precision of 16 decimal digits. The implementation is derived from
 /// "*An Analysis of the Lanczos Gamma Approximation*", Glendon Ralph Pugh, 2004 p. 116.

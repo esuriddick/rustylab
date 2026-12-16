@@ -2,6 +2,7 @@
 #-----------------------------------------------------------------------------#
 # ---- NATIVE MODULES
 #-----------------------------------------------------------------------------#
+import os
 import platform
 import sys
 import getpass
@@ -15,7 +16,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import math
 import polars as pl
-from rustylab import misc as rl, stats
+from rustylab import expr, misc as rl, stats
 ```
 
 
@@ -26,13 +27,48 @@ datetime_now_formatted = current_date_and_time.strftime("%d %B %Y (%H:%M:%S)")
 print(f"Username: {getpass.getuser()}")
 print(f"Operating System: {platform.system()}")
 print(f"Python version: {sys.version_info.major}.{sys.version_info.minor}")
+print(f"NumPy version: {np.__version__}")
+print(f"Polars version: {pl.__version__}")
+
+def cpu_model():
+    try:
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if line.startswith("model name"):
+                    return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor() or platform.machine()
+
+# RustyLab runs its parallel work on a pool of its own, and Polars runs expressions - RustyLab's
+# plugins included - on another, so the timings depend on the size of both.
+logical_cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
+
+def rustylab_threads():
+    """The size of RustyLab's pool, worked out as `pool` in src/utils.rs does: from
+    RUSTYLAB_MAX_THREADS if it is set, else from POLARS_MAX_THREADS, and every available core
+    when the variable read is not a positive integer."""
+    v = os.environ.get("RUSTYLAB_MAX_THREADS", os.environ.get("POLARS_MAX_THREADS"))
+    digits = v[1:] if v and v.startswith("+") else v
+    if digits and digits.isascii() and digits.isdigit() and int(digits) > 0:
+        return int(digits)
+    return logical_cores
+
+print(f"CPU: {cpu_model()} ({logical_cores} logical cores available)")
+print(f"Polars threads: {pl.thread_pool_size()}")
+print(f"RustyLab threads: {rustylab_threads()}")
 print(f"Benchmark execution: {datetime_now_formatted} (Timezone: {timezone_name})")
 ```
 
     Username: esuriddick
     Operating System: Linux
     Python version: 3.12
-    Benchmark execution: 22 August 2026 (11:42:44) (Timezone: GMT)
+    NumPy version: 2.5.2
+    Polars version: 1.43.2
+    CPU: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics (16 logical cores available)
+    Polars threads: 16
+    RustyLab threads: 16
+    Benchmark execution: 15 December 2026 (09:42:40) (Timezone: GMT)
 
 
 
@@ -68,13 +104,13 @@ print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.21 µs.
+    RustyLab µs per call: 0.28 µs.
     RustyLab ms per call: 0.00 ms.
     
-    Python's native function µs per call: 0.11 µs.
+    Python's native function µs per call: 0.10 µs.
     Python's native function ms per call: 0.00 ms.
     
-    RustyLab is 0.52x slower.
+    RustyLab is 0.37x slower.
 
 
 
@@ -132,33 +168,247 @@ for column in df.columns:
     
     ---- Column 'well' ----
     
-    RustyLab µs per call: 1580.77 µs.
-    RustyLab ms per call: 1.58 ms.
+    RustyLab µs per call: 310.80 µs.
+    RustyLab ms per call: 0.31 ms.
     
-    Python's native function µs per call: 15804.78 µs.
-    Python's native function ms per call: 15.80 ms.
+    Python's native function µs per call: 14814.20 µs.
+    Python's native function ms per call: 14.81 ms.
     
-    RustyLab is 10.00x quicker.
+    RustyLab is 47.66x quicker.
     
     ---- Column 'spread' ----
     
-    RustyLab µs per call: 7734.03 µs.
-    RustyLab ms per call: 7.73 ms.
+    RustyLab µs per call: 271.71 µs.
+    RustyLab ms per call: 0.27 ms.
     
-    Python's native function µs per call: 42530.55 µs.
-    Python's native function ms per call: 42.53 ms.
+    Python's native function µs per call: 41810.50 µs.
+    Python's native function ms per call: 41.81 ms.
     
-    RustyLab is 5.50x quicker.
+    RustyLab is 153.88x quicker.
     
     ---- Column 'cancel' ----
     
-    RustyLab µs per call: 558.10 µs.
-    RustyLab ms per call: 0.56 ms.
+    RustyLab µs per call: 227.79 µs.
+    RustyLab ms per call: 0.23 ms.
     
-    Python's native function µs per call: 6620.14 µs.
-    Python's native function ms per call: 6.62 ms.
+    Python's native function µs per call: 6512.75 µs.
+    Python's native function ms per call: 6.51 ms.
     
-    RustyLab is 11.86x quicker.
+    RustyLab is 28.59x quicker.
+
+
+
+```python
+#-----------------------------------------------------------------------------#
+# ---- CLASS FSUM - 1 MILLION ROWS
+#-----------------------------------------------------------------------------#
+# Python has no online exact sum, so the reference is the recipe math.fsum itself is built
+# on: Shewchuk's partials, kept in a list and updated one value at a time.
+class PythonFsum:
+    def __init__(self):
+        self.partials = []
+
+    def update(self, x):
+        i = 0
+        for y in self.partials:
+            if abs(x) < abs(y):
+                x, y = y, x
+            hi = x + y
+            lo = y - (hi - x)
+            if lo:
+                self.partials[i] = lo
+                i += 1
+            x = hi
+        self.partials[i:] = [x]
+
+    def extend(self, values):
+        for v in values:
+            self.update(v)
+
+    def merge(self, other):
+        self.extend(other.partials)
+
+    def value(self):
+        return math.fsum(self.partials)
+
+n = 1_000_000
+series = stats.norm.rvs(size = n, random_state = 0)
+values = series.to_list()
+
+# 100 batches of 10,000, as a stream would deliver them; each side gets its native type
+batches = [series.slice(i, 10_000) for i in range(0, n, 10_000)]
+batch_lists = [b.to_list() for b in batches]
+
+def run_update(accumulator):
+    acc = accumulator()
+    for v in values[:100_000]:
+        acc.update(v)
+    return acc.value()
+
+def run_stream(accumulator, chunks):
+    # A running readout: the total after every batch
+    acc = accumulator()
+    totals = []
+    for chunk in chunks:
+        acc.extend(chunk)
+        totals.append(acc.value())
+    return totals
+
+def run_merge(parts, accumulator):
+    acc = accumulator()
+    for part in parts:
+        acc.merge(part)
+    return acc.value()
+
+rl_parts, py_parts = [], []
+for b, l in zip(batches, batch_lists):
+    rl_part, py_part = rl.Fsum(), PythonFsum()
+    rl_part.extend(b)
+    py_part.extend(l)
+    rl_parts.append(rl_part)
+    py_parts.append(py_part)
+
+cases = {
+    "update, 100,000 values one at a time": (lambda: run_update(rl.Fsum), lambda: run_update(PythonFsum), 20),
+    "extend and value, 100 batches of 10,000": (lambda: run_stream(rl.Fsum, batches), lambda: run_stream(PythonFsum, batch_lists), 5),
+    "merge, 100 partial sums": (lambda: run_merge(rl_parts, rl.Fsum), lambda: run_merge(py_parts, PythonFsum), 100),
+}
+for label, (rustylab_fn, python_fn, RUNS) in cases.items():
+    # Doubles as a correctness check, and warms both before the first run.
+    assert rustylab_fn() == python_fn()
+
+    rustylab_time_per_call = timeit(rustylab_fn, number = RUNS) / RUNS
+    alt_func_time_per_call = timeit(python_fn, number = RUNS) / RUNS
+
+    print(f"---- Fsum: {label} ----")
+    print(f"Number of runs: {RUNS}.")
+
+    print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
+    print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
+
+    print(f"\nPython's native recipe µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
+    print(f"Python's native recipe ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
+
+    ratio = alt_func_time_per_call / rustylab_time_per_call
+    benchmark_results.append(ratio)
+    print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.\n")
+```
+
+    ---- Fsum: update, 100,000 values one at a time ----
+    Number of runs: 20.
+    
+    RustyLab µs per call: 4387.65 µs.
+    RustyLab ms per call: 4.39 ms.
+    
+    Python's native recipe µs per call: 53540.14 µs.
+    Python's native recipe ms per call: 53.54 ms.
+    
+    RustyLab is 12.20x quicker.
+    
+    ---- Fsum: extend and value, 100 batches of 10,000 ----
+    Number of runs: 5.
+    
+    RustyLab µs per call: 3078.64 µs.
+    RustyLab ms per call: 3.08 ms.
+    
+    Python's native recipe µs per call: 623386.58 µs.
+    Python's native recipe ms per call: 623.39 ms.
+    
+    RustyLab is 202.49x quicker.
+    
+    ---- Fsum: merge, 100 partial sums ----
+    Number of runs: 100.
+    
+    RustyLab µs per call: 4.15 µs.
+    RustyLab ms per call: 0.00 ms.
+    
+    Python's native recipe µs per call: 141.78 µs.
+    Python's native recipe ms per call: 0.14 ms.
+    
+    RustyLab is 34.18x quicker.
+    
+
+
+
+```python
+#-----------------------------------------------------------------------------#
+# ---- FUNCTION FSUM - EXPRESSION - 1 MILLION ROWS
+#-----------------------------------------------------------------------------#
+# `rustylab.expr.misc.fsum` against what a Polars user writes for an exact sum in a query:
+# `map_batches` with math.fsum (Polars' own `sum` does not round once).
+RUNS = 10
+df = pl.DataFrame({"x": series, "g": np.repeat(np.arange(1_000), 1_000)})
+small = pl.DataFrame({"x": series, "g": np.repeat(np.arange(100_000), 10)})
+exact_sum = lambda s: pl.Series([math.fsum(s.to_list())])
+
+cases = {
+    "select": (
+        lambda: df.select(expr.misc.fsum("x")),
+        lambda: df.select(pl.col("x").map_batches(exact_sum, return_dtype = pl.Float64, returns_scalar = True)),
+    ),
+    "group_by, 1,000 groups of 1,000": (
+        lambda: df.group_by("g").agg(expr.misc.fsum("x")).sort("g"),
+        lambda: df.group_by("g").agg(pl.col("x").map_batches(exact_sum, return_dtype = pl.Float64, returns_scalar = True)).sort("g"),
+    ),
+    # Short groups: the plugin's fixed cost per call, against Python's per group.
+    "group_by, 100,000 groups of 10": (
+        lambda: small.group_by("g").agg(expr.misc.fsum("x")).sort("g"),
+        lambda: small.group_by("g").agg(pl.col("x").map_batches(exact_sum, return_dtype = pl.Float64, returns_scalar = True)).sort("g"),
+    ),
+}
+print(f"Number of runs: {RUNS}. Rows per call: {n:,}.")
+
+for label, (rustylab_fn, python_fn) in cases.items():
+    # Doubles as a correctness check, and warms both before the first run.
+    assert rustylab_fn()["x"].to_list() == python_fn()["x"].to_list()
+
+    rustylab_time_per_call = timeit(rustylab_fn, number = RUNS) / RUNS
+    alt_func_time_per_call = timeit(python_fn, number = RUNS) / RUNS
+
+    print(f"---- Expression ({label}) ----")
+
+    print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
+    print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
+
+    print(f"\nPython's native function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
+    print(f"Python's native function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
+
+    ratio = alt_func_time_per_call / rustylab_time_per_call
+    benchmark_results.append(ratio)
+    print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.\n")
+```
+
+    Number of runs: 10. Rows per call: 1,000,000.
+    ---- Expression (select) ----
+    
+    RustyLab µs per call: 654.29 µs.
+    RustyLab ms per call: 0.65 ms.
+    
+    Python's native function µs per call: 34008.54 µs.
+    Python's native function ms per call: 34.01 ms.
+    
+    RustyLab is 51.98x quicker.
+    
+    ---- Expression (group_by, 1,000 groups of 1,000) ----
+    
+    RustyLab µs per call: 6173.27 µs.
+    RustyLab ms per call: 6.17 ms.
+    
+    Python's native function µs per call: 46768.19 µs.
+    Python's native function ms per call: 46.77 ms.
+    
+    RustyLab is 7.58x quicker.
+    
+    ---- Expression (group_by, 100,000 groups of 10) ----
+    
+    RustyLab µs per call: 76539.39 µs.
+    RustyLab ms per call: 76.54 ms.
+    
+    Python's native function µs per call: 1463544.11 µs.
+    Python's native function ms per call: 1463.54 ms.
+    
+    RustyLab is 19.12x quicker.
+    
 
 
 
@@ -166,7 +416,7 @@ for column in df.columns:
 #-----------------------------------------------------------------------------#
 # ---- RESULTS - OVERVIEW
 #-----------------------------------------------------------------------------#
-ratio = np.mean(benchmark_results)
+ratio = float(np.exp(np.mean(np.log(benchmark_results))))
 if ratio < 1:
     print(f"On average, RustyLab is {ratio:.2f}x slower than alternative module(s).")
 else:
@@ -177,6 +427,6 @@ n_slower = sum(r < 1 for r in benchmark_results)
 print(f"RustyLab was slower in {n_slower} out of {n_total} individual tests ({n_slower/n_total:.1%}).")
 ```
 
-    On average, RustyLab is 6.97x quicker than alternative module(s).
-    RustyLab was slower in 1 out of 4 individual tests (25.0%).
+    On average, RustyLab is 23.43x quicker than alternative module(s).
+    RustyLab was slower in 1 out of 10 individual tests (10.0%).
 

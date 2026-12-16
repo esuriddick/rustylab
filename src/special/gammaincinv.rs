@@ -10,9 +10,9 @@ use crate::utils::{Arg, broadcast2, broadcast2_series};
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
-use core::f64::{EPSILON, INFINITY, NAN};
 use crate::constants::LN_MIN_SUBNORMAL;
-use crate::utils::{gammainc_engine, gammaincc_engine, lgamma_dd, norm_ppf_raw};
+use crate::utils::{gammainc_engine, gammaincc_engine, lgamma_dd, norm_ppf_raw,
+                   dd_ln, gammainc_inv_polish};
 
 //-----------------------------------------------------------------------------#
 // ---- INVERSE OF THE REGULARIZED LOWER INCOMPLETE GAMMA FUNCTION
@@ -31,7 +31,7 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
     }
  
     if !(a.is_finite() && y.is_finite()) {
-        return Ok(NAN);
+        return Ok(f64::NAN);
     }
  
     // Engine
@@ -42,7 +42,7 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
         result = 0.0;
     }
     else if y == 1.0 {
-        result = INFINITY;
+        result = f64::INFINITY;
     }
  
     // Exact closed form
@@ -86,14 +86,14 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
  
             // Initial guess (Wilson-Hilferty): x ~= a*(1 - g + Φ^-1(y)·√g)^3,
             // g = 1/(9a). Φ^-1 is Algorithm AS 241 (`crate::utils::norm_ppf_raw`),
-            // shared with `stats::norm::ppf` - accurate to ~1e-16. At 1e-16 the seed is
-            // limited by Wilson-Hilferty itself (~1e-3 relative), and Halley's cubic
-            // convergence takes that to 1e-9 then 1e-27 - two steps.
+            // shared with `stats::prob_dists::norm::ppf` - accurate to ~1e-16.
+            // At 1e-16 the seed is limited by Wilson-Hilferty itself (~1e-3 relative),
+            // and Halley's cubic convergence takes that to 1e-9 then 1e-27 - two steps.
             let z: f64 = norm_ppf_raw(y);
- 
+
             let g: f64 = 1.0 / (9.0 * a);
             let mut x: f64 = a * (1.0 - g + z * g.sqrt()).powi(3);
- 
+
             // Fallbacks when Wilson-Hilferty is non-positive (small a): the lower-tail
             // power law  P(a, x) ≈ x^a / Γ(a+1), else a crude positive seed. Any of
             // these is fine — the safeguarded loop below guarantees convergence.
@@ -103,77 +103,64 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
             if !(x > 0.0 && x.is_finite()) {
                 x = a.max(1.0);
             }
- 
-            // Establish a finite bracket [xlo, xhi] with resid(xlo) <= 0 <= resid(xhi).
-            // Unlike beta, the domain is [0, ∞): grow the upper bound geometrically.
-            // Bracket expansion only needs the residual, so the density is discarded.
-            // Bracket around the seed rather than at it: the seed IS the first iterate,
-            // and its residual and derivative feed the loop directly, so the separate
-            // pre-loop `eval(x)` the previous revision needed is gone.
+
+            // Bracket [xlo, xhi] with resid(xlo) <= 0 <= resid(xhi). The upper side is found
+            // lazily: from an accurate seed the first Halley step already lands near the root,
+            // so evaluating a probe at 2x just to learn its sign would be wasted.
             let mut xlo: f64 = 0.0;
-            let mut xhi: f64;
+            let mut xhi: f64 = f64::INFINITY;
             let (mut f, mut df) = eval(x)?;
 
+            // Seed overshoots the root, so [0, x] already brackets it.
             if f >= 0.0 {
-                // Seed overshoots the root, so [0, x] already brackets it.
                 xhi = x;
+
+            // Seed undershoots: it becomes the lower bound. The upper bound stays at +∞ until
+            // an iterate (a Halley/Newton step, or a geometric expansion after a rejected step)
+            // lands past the root.
             } else {
-                // Seed undershoots: walk up geometrically. The seed stays the iterate
-                // through the first doubling - it is usually accurate to a fraction of a
-                // percent, and replacing it with 2x itself would throw that away. Only
-                // once `xlo` moves past `x` does the iterate have to follow, and it takes
-                // the probe's derivative with it so no evaluation is spent on a sign bit.
                 xlo = x;
-                let mut hi: f64 = x;
-                let mut guard: usize = 0;
-                loop {
-                    hi *= 2.0;
-                    if !hi.is_finite() || guard > 100 {
-                        // The root lies beyond the representable f64 range.
-                        return Ok(INFINITY);
-                    }
-                    let (fh, dfh) = eval(hi)?;
-                    if fh >= 0.0 {
-                        xhi = hi;
-                        break;
-                    }
-                    xlo = hi;
-                    x   = hi;
-                    f   = fh;
-                    df  = dfh;
-                    guard += 1;
-                }
             }
 
             // Safeguarded Halley iteration (Halley/Newton steps bracketed by bisection).
             let mut dx_old: f64 = xhi - xlo;
             let mut dx:     f64 = dx_old;
- 
+
             // Reaching the cap means broken, not slow — report it rather than return an
             // unrefined `x`. Every other exit below is a genuine convergence.
             const MAX_ITER: usize = 1000;
             let mut converged: bool = false;
             let mut iters: usize = 0;
-            let f_floor: f64 = 4.0 * EPSILON * if use_upper { 1.0 - y } else { y };
- 
+            let f_floor: f64 = 4.0 * f64::EPSILON * if use_upper { 1.0 - y } else { y };
+
             for i in 0..MAX_ITER {
                 iters = i + 1;
- 
+
                 let out_of_range: bool = ((x - xhi) * df - f) * ((x - xlo) * df - f) > 0.0;
                 let too_slow:     bool = (2.0 * f).abs() > (dx_old * df).abs();
- 
+
                 if !(df > 0.0 && df.is_finite()) || out_of_range || too_slow {
-                    // Bisection
+                    // Bisection - or, while no upper bound is known yet, geometric expansion.
                     dx_old = dx;
-                    dx = 0.5 * (xhi - xlo);
-                    let xnew: f64 = xlo + dx;
-                    if xnew == xlo {
-                        // Bracket is down to adjacent f64s — resolved to the limit of
-                        // the type. This is convergence, not failure.
-                        converged = true;
-                        break;
+                    if xhi.is_infinite() {
+                        let xnew: f64 = 2.0 * xlo;
+                        if !xnew.is_finite() {
+                            // The root lies beyond the representable f64 range.
+                            return Ok(f64::INFINITY);
+                        }
+                        dx = xlo - xnew;
+                        x = xnew;
+                    } else {
+                        dx = 0.5 * (xhi - xlo);
+                        let xnew: f64 = xlo + dx;
+                        if xnew == xlo {
+                            // Bracket is down to adjacent f64s — resolved to the limit of
+                            // the type. This is convergence, not failure.
+                            converged = true;
+                            break;
+                        }
+                        x = xnew;
                     }
-                    x = xnew;
                 } else {
                     // Halley step. f'' = f' * ((a-1)/x - 1), so the curvature term needs
                     // no extra gamma evaluation. Fall back to the plain Newton step if
@@ -189,7 +176,17 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                         dx = t;
                         xnew = x - dx;
                     }
- 
+
+                    if !xnew.is_finite() {
+                        // Only reachable while no upper bound is known: expand instead.
+                        xnew = 2.0 * xlo;
+                        if !xnew.is_finite() {
+                            // The root lies beyond the representable f64 range.
+                            return Ok(f64::INFINITY);
+                        }
+                        dx = x - xnew;
+                    }
+
                     if xnew == x {
                         // Step has fallen below f64 resolution at `x`.
                         converged = true;
@@ -197,13 +194,13 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                     }
                     x = xnew;
                 }
- 
+
                 // Tolerance reached — the normal exit.
-                if dx.abs() <= EPSILON * x.abs() {
+                if dx.abs() <= f64::EPSILON * x.abs() {
                     converged = true;
                     break;
                 }
- 
+
                 let (fv, dfv) = eval(x)?;
                 f  = fv;
                 df = dfv;
@@ -229,23 +226,36 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
                     Some(x),
                 ));
             }
- 
+
+            // The x-space residual carries ~ε relative noise, which the inverse amplifies
+            // by ≈ 1/a where P ≈ x^a/Γ(1+a). One Newton step in ln x, with the large
+            // cancelling terms in double-double, removes that amplification. For a ≥ 1 the
+            // factor is O(1) and the step buys nothing; x ≤ 1.1 keeps the series S(x) short
+            // and its alternating cancellation mild.
+            if a < 1.0 && x <= 1.1 && x.is_normal() {
+                x = gammainc_inv_polish(a, x, dd_ln((y, 0.0)), y, ln_gamma_a)?;
+            }
+
             result = x;
         }
     }
- 
+
     // Output(s)
     return Ok(result);
 }
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # gammaincinv
+/// # Inverse of the Regularized Lower Incomplete Gamma [gammaincinv]
 /// Calculates the inverse of the regularized lower incomplete gamma function (i.e., the value
 /// `x` for which `gammainc(a, x) == y`). The root is obtained with a safeguarded Halley
 /// iteration (Halley/Newton steps bracketed by bisection over `[0, ∞)`), seeded from the
 /// Wilson-Hilferty normal approximation to the gamma quantile so that convergence is both
-/// guaranteed and fast.
+/// guaranteed and fast. For `a < 1` and roots `x ≤ 1.1`, where `P(a, x) ≈ x^a / Γ(1 + a)`
+/// makes the inverse amplify rounding in `P` by roughly `1/a`, one final Newton step is taken
+/// on `ln P(a, x) = ln y` in the variable `ln x`, with the cancelling terms carried in
+/// double-double arithmetic, so the result keeps close to full double precision even for very
+/// small `a`.
 ///
 /// ## Mathematical Definition
 /// The function `gammaincinv(a, y)` returns the unique `x` in `[0, ∞)` satisfying:
@@ -275,7 +285,8 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
 ///
 /// ## References
 /// * [Incomplete Gamma Function](https://en.wikipedia.org/wiki/Incomplete_gamma_function)
-/// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.11)
+/// * [Digital Library of Mathematical Functions (§8.7 series)](https://dlmf.nist.gov/8.7)
+/// * [Digital Library of Mathematical Functions (§8.11 asymptotics)](https://dlmf.nist.gov/8.11)
 /// * [Wilson-Hilferty transformation](https://en.wikipedia.org/wiki/Chi-squared_distribution#Approximation)
 /// * [Algorithm AS 241: The Percentage Points of the Normal Distribution](https://doi.org/10.2307/2347330)
 /// * [Computation of the Incomplete Gamma Function Ratios and their Inverse](https://doi.org/10.1145/22721.23109)

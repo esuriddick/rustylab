@@ -1,0 +1,1 @@
+{{< include ./_generated/stats/ttest_1samp.qmd >}}

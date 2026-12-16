@@ -1,6 +1,8 @@
 import operator
 from pathlib import Path
 
+from .._doc import doc_from
+
 import polars as pl
 
 _LIB = Path(__file__).parents[2]   # the dir holding rustylab.abi3.so

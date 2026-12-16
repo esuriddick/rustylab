@@ -1,3 +1,7 @@
+// The coefficients keep every digit of their published sources, so they can
+// be checked against them; the compiler rounds them.
+#![allow(clippy::excessive_precision)]
+
 //-----------------------------------------------------------------------------#
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
@@ -11,10 +15,10 @@ use crate::utils::{Arg, broadcast3, broadcast3_series};
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
 use serde::Deserialize;
-use core::f64::{EPSILON, MAX, MIN_POSITIVE, NAN, NEG_INFINITY, consts::LN_2, consts::LOG10_2};
-use crate::constants::{TWO_OVER_SQRT_PI, LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, PIOV4, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
+use core::f64::{consts::FRAC_2_SQRT_PI, consts::LN_2, consts::LOG10_2};
+use crate::constants::{LN_TWO_OVER_SQRT_PI, SQRT_PI, LN_SQRT_2PI, ONE_OVER_SQRT_2PI, TWO_POWER_MINUS_3_OVER_TWO, ONE_OVER_SQRT_PI};
 use crate::utils::{two_sum, two_prod, betainc_engine, dd_add, dd_div, dd_ln, dd_mul, dd_neg, dd_sub};
-use crate::special::{lbeta::lbeta, lbeta::lbeta_dd, erf::erf, erfc::erfc};
+use crate::special::{lbeta::lbeta, lbeta::lbeta_dd, erf::erf, erfc::erfc, digamma::digamma_engine};
 
 //-----------------------------------------------------------------------------#
 // ---- INCOMPLETE BETA FUNCTION
@@ -22,16 +26,18 @@ use crate::special::{lbeta::lbeta, lbeta::lbeta_dd, erf::erf, erfc::erfc};
 
 // RUST
 //-----------------------------------------------------------------------------#
-const ML_NEGINF: f64 = NEG_INFINITY;
+const ML_NEGINF: f64 = f64::NEG_INFINITY;
 const M_LN_SQRT_2PI: f64 = LN_SQRT_2PI;
 const M_LOG10_2: f64 = LOG10_2;
 const M_SQRT_PI: f64 = SQRT_PI;
 
+// ln(1 - e^x). Only ever reached through `log_p`, which `bratio`'s sole caller
+// (`utils::betainc_engine`) passes as false - so this is currently unexercised.
 fn r_log1_exp(x: f64) -> f64 {
     if x > -LN_2 {
         (-(x).exp_m1()).ln()
     } else {
-        (1.0 - x.exp()).ln_1p()
+        (-(x.exp())).ln_1p()
     }
 }
 
@@ -39,10 +45,10 @@ fn r_log1_exp(x: f64) -> f64 {
 /// https://github.com/certik/fortran-utils/blob/master/src/legacy/amos/d1mach.f90.
 fn d1mach(i: i32) -> f64 {
     match i {
-        1 => MIN_POSITIVE,
-        2 => MAX,
-        3 => 0.5 * EPSILON,
-        4 => EPSILON,
+        1 => f64::MIN_POSITIVE,
+        2 => f64::MAX,
+        3 => 0.5 * f64::EPSILON,
+        4 => f64::EPSILON,
         5 => M_LOG10_2,
         _ => 0.0,
     }
@@ -110,9 +116,7 @@ fn logspace_add(logx: f64, logy: f64) -> f64 {
 
 fn l_end(w: &mut f64, w1: &mut f64, do_swap: bool) {
     if do_swap {
-        let t: f64 = *w;
-        *w = *w1;
-        *w1 = t;
+        std::mem::swap(&mut *w, &mut *w1);
     }
 }
 
@@ -166,23 +170,24 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
 
     // a0 >= 1
     if a0 >= 1.0 {
-        let z: f64 = a.mul_add(x.ln(), -lbeta(a, b).unwrap());
+        let lnx: f64 = x.ln();
+        let lb: f64 = lbeta(a, b).unwrap();
+        let z: f64 = a.mul_add(lnx, -lb);
 
         if log_p {
             ans = z - a.ln();
         }
 
         // The exponent is the whole answer here: `exp` turns an absolute error in `z` into
-        // a relative error in the result, and a `z` held in one f64 carries |z|·eps/2 of
-        // representation error before `exp` is ever called. The deep beta tails - every F,
-        // t or chi-squared p-value worth quoting - reach |z| ~ 500 and pay for it:
-        // 7.8e-14 at a = b = 20, x = 1e-8, where the pair below costs 1.5e-16.
+        // a relative error in the result. What limits that error is the rounding of `z`'s
+        // *terms*, not of `z`: `a·ln x` and `-ln B` can cancel, so a small `z` does not imply
+        // a small error. The deep beta tails reach |z| ~ 500 and pay for it: 7.8e-14 at
+        // a = b = 20, x = 1e-8, where the pair below costs 1.5e-16.
         //
         // Re-forming `z` as a pair costs three `lgamma_dd` and one `dd_ln`, so it is only
-        // paid where it buys more than an ulp. Below |z| = 8 the single f64 is already
-        // within ~4 ulp and the cheap spelling stands - which is most of the domain, and
-        // all of the mid-range where `bpser` is called in bulk.
-        else if z.abs() <= 8.0 {
+        // paid where it buys more than an ulp: when either term exceeds 8 in magnitude.
+        // Same rule as `brcomp` and `brcmp1`.
+        else if (a * lnx).abs().max(lb.abs()) <= 8.0 {
             ans = z.exp() / a;
         } else {
             let (hi, lo): (f64, f64) = dd_sub(dd_mul((a, 0.0), dd_ln((x, 0.0))), lbeta_dd(a, b));
@@ -191,7 +196,7 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
             // Underflow or overflow: the residual is worth less than an ulp of a subnormal,
             // and folding it back into the exponent is the only way to keep the leading
             // digits. Mirrors the safeguard in `chi2::pdf`.
-            ans = if e > MIN_POSITIVE && e.is_finite() {
+            ans = if e > f64::MIN_POSITIVE && e.is_finite() {
                 e.mul_add(lo, e) / a // e·(1 + lo) = exp(hi + lo)
             } else {
                 (hi + lo).exp() / a
@@ -311,6 +316,7 @@ fn bpser(a: f64, b: f64, x: f64, eps: f64, log_p: bool) -> f64 {
     return ans;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn l_w_bpser(
     a0: f64,
     b0: f64,
@@ -330,6 +336,7 @@ fn l_w_bpser(
     return l_end(w, w1, do_swap);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn l_w1_bpser(
     a0: f64,
     b0: f64,
@@ -349,6 +356,7 @@ fn l_w1_bpser(
     return l_end(w, w1, do_swap);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn l_bfrac(
     a0: f64,
     b0: f64,
@@ -371,6 +379,7 @@ fn l_bfrac(
 }
 
 // Evaluation of the appropriate algorithm.
+#[allow(clippy::too_many_arguments)]
 fn l140(
     mut a0: f64,
     mut b0: f64,
@@ -396,7 +405,7 @@ fn l140(
     // *w < MIN_POSITIVE means bup() produced a subnormal or underflowed result
     // that cannot be safely transformed to log scale.  Fall back to bpser
     // evaluated directly in log space, which avoids the underflow entirely.
-    if *w < MIN_POSITIVE && log_p {
+    if *w < f64::MIN_POSITIVE && log_p {
         b0 += n as f64;
         l_w_bpser(a0, b0, x0, w, w1, eps, do_swap, log_p);
         return;
@@ -421,6 +430,7 @@ fn l140(
     l_end_from_w(w, w1, do_swap, log_p);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn l131(
     a: f64,
     b: f64,
@@ -440,7 +450,7 @@ fn l131(
     log_p: bool,
 ) {
     bgrat(b0, a0, y0, x0, w1, 15.0 * eps, &mut ierr1, false);
-    if *w1 == 0.0 || (0.0 < *w1 && *w1 < MIN_POSITIVE) {
+    if *w1 == 0.0 || (0.0 < *w1 && *w1 < f64::MIN_POSITIVE) {
         // w1=0 or very close:
         // "almost surely" from underflow, try more: [2013-03-04]
         // FIXME: it is even better to do this in bgrat *directly* at least for the case
@@ -466,6 +476,8 @@ fn l131(
     l_end_from_w1(w, w1, do_swap, log_p);
 }
 
+#[allow(clippy::too_many_arguments)]
+#[allow(clippy::if_same_then_else)] // separate edge cases, kept as in the reference
 fn bratio_final_else(
     a: f64,
     b: f64,
@@ -540,6 +552,7 @@ fn bratio_final_else(
     return l_end(w, w1, do_swap);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &mut i32, log_p: bool) {
     /* -----------------------------------------------------------------------
     *	      Evaluation of the Incomplete Beta function I_x(a,b)
@@ -576,7 +589,6 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
 
     let mut n: i32 = 0;
     let ierr1: i32 = 0;
-    let z: f64;
     let a0: f64;
     let mut b0: f64;
     let x0: f64;
@@ -615,7 +627,7 @@ pub fn bratio(a: f64, b: f64, x: f64, y: f64, w: &mut f64, w1: &mut f64, ierr: &
     }
 
     /* check that  'y == 1 - x' : */
-    z = x + y - 1.0;
+    let z: f64 = x + y - 1.0;
     if z.abs() > eps * 3.0 {
         *ierr = 5;
         return;
@@ -812,7 +824,7 @@ fn apser(a: f64, b: f64, x: f64, eps: f64) -> f64 {
     let bx: f64 = b * x;
     let mut t: f64 = x - bx;
     let c: f64 = if b * eps <= 0.02 {
-        x.ln() + psi(b) + G + t
+        x.ln() + digamma_engine(b) + G + t
     } else { // b > 2e13 : psi(b) ~= log(b)
         (bx).ln() + G + t
     };
@@ -922,11 +934,11 @@ fn bfrac(a: f64, b: f64, x: f64, y: f64, lambda: f64, eps: f64, log_p: bool) -> 
     -----------------------------------------------------------------------*/
 
     if !lambda.is_finite() {
-        return NAN; // TODO: can return 0 or 1 (?)
+        return f64::NAN; // TODO: can return 0 or 1 (?)
     }
     let brc: f64 = brcomp(a, b, x, y, log_p);
     if brc.is_nan() { // e.g. from   L <- 1e308; pnbinom(L, L, mu = 5)
-        return NAN;
+        return f64::NAN;
     }
     if !log_p && brc == 0.0 {
         return 0.0;
@@ -1044,12 +1056,14 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
         if a0 >= 1.0 {
             z -= lbeta(a, b).unwrap();
 
-            // Same trade as `bpser`'s prefactor: below |z| = 8 the single f64 is already
-            // within ~4 ulp, and the pair is not worth its three `lgamma_dd`. Above it, the
-            // logs are re-taken from `x_dd` / `y_dd`, which also retires the `x <= 0.375`
-            // selection above - that branch exists to choose between `ln` and `ln_1p` on a
-            // rounded complement, and there is no longer a rounded complement to choose on.
-            if log_p || z.abs() <= 8.0 {
+            // Gate on the largest term, not on `z` - the terms can cancel (a = 7.9, b = 1e4 at
+            // the mode: -57.5, -6.9 and +64.4 leave z = 0.035), so a small `z` does not imply a
+            // small error. Same rule as `bpser` and `brcmp1`. Above the gate the logs are
+            // re-taken from `x_dd` / `y_dd`, which also retires the `x <= 0.375` selection
+            // above - there is no longer a rounded complement to choose on.
+            let mag: f64 = (a * lnx).abs().max((b * lny).abs());
+
+            if log_p || mag <= 8.0 {
                 return r_d_exp(log_p, z);
             }
 
@@ -1059,7 +1073,7 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
             );
             let e: f64 = hi.exp();
 
-            return if e > MIN_POSITIVE && e.is_finite() {
+            return if e > f64::MIN_POSITIVE && e.is_finite() {
                 e.mul_add(lo, e) // e·(1 + lo) = exp(hi + lo)
             } else {
                 (hi + lo).exp()
@@ -1110,18 +1124,17 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
                 b0 -= 1.0;
                 c *= b0 / (a0 + b0); 
             }
-            u = c.ln() + u;
+            u += c.ln();
         }
         z -= u;
         b0 -= 1.0;
         let apb: f64 = a0 + b0;
-        let t: f64;
-        if apb > 1.0 {
+        let t: f64 = if apb > 1.0 {
             let u: f64 = a0 + b0 - 1.0;
-            t = (gam1(u) + 1.0) / apb;
+            (gam1(u) + 1.0) / apb
         } else {
-            t = gam1(apb) + 1.0;
-        }
+            gam1(apb) + 1.0
+        };
         return if log_p {
             (a0).ln() + z + (gam1(b0)).ln_1p() - t.ln()
         } else {
@@ -1184,7 +1197,7 @@ fn brcomp(a: f64, b: f64, x: f64, y: f64, log_p: bool) -> f64 {
             let pref: f64 = ONE_OVER_SQRT_2PI * bx0.sqrt();
             let e: f64 = hi.exp();
 
-            if e > MIN_POSITIVE && e.is_finite() {
+            if e > f64::MIN_POSITIVE && e.is_finite() {
                 pref * e.mul_add(lo, e) // e·(1 + lo) = exp(hi + lo)
             } else {
                 pref * (hi + lo).exp()
@@ -1203,7 +1216,6 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
     let t: f64;
     let mut u: f64;
     let mut z: f64;
-    let a0: f64;
     let mut b0: f64;
     let apb: f64;
 
@@ -1218,7 +1230,7 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
         (two_sum(1.0, -y), (y, 0.0))
     };
 
-    a0 = a.min(b);
+    let a0: f64 = a.min(b);
     if a0 < 8.0 {
         let lnx: f64;
         let lny: f64;
@@ -1242,10 +1254,8 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
 
             // Gate on the largest *term*, not on `z`. The three terms can cancel - `-ln B`
             // is positive and O(a·ln b) - so a small `z` does not imply a small error, and
-            // it is the terms' roundings that `exp` will turn into relative error. This is
-            // the same trade `bpser` and `brcomp` make, tightened: both of those gate on
-            // `|z|`, which is safe for the shapes they see but is the looser test. Worth
-            // back-applying to them as a follow-up.
+            // it is the terms' roundings that `exp` will turn into relative error. `bpser`
+            // and `brcomp` use the same rule.
             let mag: f64 = (a * lnx).abs().max((b * lny).abs());
 
             if give_log || mag <= 8.0 {
@@ -1391,6 +1401,7 @@ fn brcmp1(mu: i32, a: f64, b: f64, x: f64, y: f64, give_log: bool) -> f64 {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bgrat(a: f64, b: f64, x: f64, y: f64, w: &mut f64, eps: f64, ierr: &mut i32, log_w: bool) {
     /* -----------------------------------------------------------------------
     *     Asymptotic Expansion for I_x(a,b)  when a is larger than b.
@@ -1625,7 +1636,7 @@ fn basym(a: f64, b: f64, lambda: f64, eps: f64, log_p: bool) -> f64 {
     let num_it: usize = 20;
 
     /*            THE ARRAYS A0, B0, C, D HAVE DIMENSION NUM + 1. */
-    const E0: f64 = TWO_OVER_SQRT_PI;           /* e0 == 2/sqrt(pi) */
+    const E0: f64 = FRAC_2_SQRT_PI;             /* e0 == 2/sqrt(pi) */
     const E1: f64 = TWO_POWER_MINUS_3_OVER_TWO; /* e1 == 2^(-3/2)   */
     const LN_E0: f64 = LN_TWO_OVER_SQRT_PI;     /* == ln(e0) */
 
@@ -1737,6 +1748,7 @@ fn exparg(l: i32) -> f64 {
     *     Note... only an approximate value for exparg(L) is needed.
     * -------------------------------------------------------------------- */
 
+    #[allow(clippy::approx_constant)] // truncated as in TOMS 708; differs from LN_2
     let lnb: f64 = 0.69314718055995;
     let m: i32 = if l == 0 {
         i1mach(16) as i32
@@ -1762,7 +1774,7 @@ fn esum_dd(mu: i32, z: (f64, f64), give_log: bool) -> f64 {
 
     let e: f64 = esum(mu, z.0, false);
 
-    if e > MIN_POSITIVE && e.is_finite() {
+    if e > f64::MIN_POSITIVE && e.is_finite() {
         e.mul_add(z.1, e) // e·(1 + lo)
     } else {
         esum(mu, z.0 + z.1, false)
@@ -2119,234 +2131,6 @@ fn gamln1(a: f64) -> f64 {
     }
 }
 
-fn psi(x: f64) -> f64 {
-    /* ---------------------------------------------------------------------
-
-    *                 Evaluation of the Digamma function psi(x)
-
-    *                           -----------
-
-    *     Psi(xx) is assigned the value 0 when the digamma function cannot
-    *     be computed.
-
-    *     The main computation involves evaluation of rational Chebyshev
-    *     approximations published in Math. Comp. 27, 123-127(1973) by
-    *     Cody, Strecok and Thacher. */
-
-    /* --------------------------------------------------------------------- */
-    /*     Psi was written at Argonne National Laboratory for the FUNPACK */
-    /*     package of special function subroutines. Psi was modified by */
-    /*     A.H. Morris (NSWC). */
-    /* --------------------------------------------------------------------- */
-
-    /* Error return. */
-    const L_ERR: f64 = 0.0;
-
-    /* dx0 = zero of psi() to extended precision */
-    const DX0: f64 = 1.461632144968362341262659542325721325;
-
-    /* --------------------------------------------------------------------- */
-    /*     COEFFICIENTS FOR RATIONAL APPROXIMATION OF */
-    /*     PSI(X) / (X - X0),  0.5 <= X <= 3. */
-    const P1: [f64; 7] = [
-        0.0089538502298197,
-        4.77762828042627,
-        142.441585084029,
-        1186.45200713425,
-        3633.51846806499,
-        4138.10161269013,
-        1305.60269827897
-    ];
-    const Q1: [f64; 6] = [
-        44.8452573429826,
-        520.752771467162,
-        2210.0079924783,
-        3641.27349079381,
-        1908.310765963,
-        6.91091682714533e-6
-    ];
-    /* --------------------------------------------------------------------- */
-
-    /* --------------------------------------------------------------------- */
-    /*     COEFFICIENTS FOR RATIONAL APPROXIMATION OF */
-    /*     PSI(X) - LN(X) + 1 / (2*X),  X > 3. */
-    const P2: [f64; 4] = [
-        -2.12940445131011,
-        -7.01677227766759,
-        -4.48616543918019,
-        -0.648157123766197
-    ];
-    const Q2: [f64; 4] = [
-        32.2703493791143,
-        89.2920700481861,
-        54.6117738103215,
-        7.77788548522962
-    ];
-    /* --------------------------------------------------------------------- */
-
-    let mut x: f64 = x;
-    let mut m: i32;
-    let mut n: i32;
-    let mut nq: i32;
-    let d2: f64;
-    let mut w: f64;
-    let z: f64;
-    let mut den: f64;
-    let mut aug: f64;
-    let mut sgn: f64;
-    let xmx0: f64;
-    let mut xmax1: f64;
-    let mut upper: f64;
-    let xsmall: f64;
-
-    /* --------------------------------------------------------------------- */
-    /*     MACHINE DEPENDENT CONSTANTS ... */
-    /* --------------------------------------------------------------------- */
-    /*	  XMAX1	 = THE SMALLEST POSITIVE FLOATING POINT CONSTANT
-                        WITH ENTIRELY INT REPRESENTATION.  ALSO USED
-                        AS NEGATIVE OF LOWER BOUND ON ACCEPTABLE NEGATIVE
-                        ARGUMENTS AND AS THE POSITIVE ARGUMENT BEYOND WHICH
-                        PSI MAY BE REPRESENTED AS LOG(X).
-    * Originally:  xmax1 = amin1(ipmpar(3), 1./spmpar(1))  */
-    xmax1 = i32::MAX as f64;
-    d2 = 0.5 / d1mach(3); /*= 0.5 / (0.5 * DBL_EPS) = 1/DBL_EPSILON = 2^52 */
-    if xmax1 > d2 {
-        xmax1 = d2;
-    }
-
-    /* --------------------------------------------------------------------- */
-    /*        XSMALL = ABSOLUTE ARGUMENT BELOW WHICH PI*COTAN(PI*X) */
-    /*                 MAY BE REPRESENTED BY 1/X. */
-    xsmall = 1e-9;
-    /* --------------------------------------------------------------------- */
-    aug = 0.0;
-
-    if x < 0.5 {
-        /* --------------------------------------------------------------------- */
-        /*     X < 0.5,  USE REFLECTION FORMULA */
-        /*     PSI(1-X) = PSI(X) + PI * COTAN(PI*X) */
-        /* --------------------------------------------------------------------- */
-        if x.abs() <= xsmall {
-            if x == 0.0 {
-                return L_ERR;
-            }
-            /* ---------------------------------------------------------------------
-            */
-            /*     0 < |X| <= XSMALL.  USE 1/X AS A SUBSTITUTE */
-            /*     FOR  PI*COTAN(PI*X) */
-            /* ---------------------------------------------------------------------
-            */
-            aug = -1.0 / x;
-        } else { /* |x| > xsmall */
-            /* ---------------------------------------------------------------------
-            */
-            /*     REDUCTION OF ARGUMENT FOR COTAN */
-            /* ---------------------------------------------------------------------
-            */
-            /* L100: */
-            w = -x;
-            sgn = PIOV4;
-            if w <= 0.0 {
-                w = -w;
-                sgn = -sgn;
-            }
-            /* ---------------------------------------------------------------------
-            */
-            /*     MAKE AN ERROR EXIT IF |X| >= XMAX1 */
-            /* ---------------------------------------------------------------------
-            */
-            if w >= xmax1 {
-                return L_ERR;
-            }
-            nq = w as i32;
-            w -= nq as f64;
-            nq = (w * 4.0) as i32;
-            w = (w - nq as f64 * 0.25) * 4.0;
-            /* ---------------------------------------------------------------------
-            */
-            /*     W IS NOW RELATED TO THE FRACTIONAL PART OF  4. * X. */
-            /*     ADJUST ARGUMENT TO CORRESPOND TO VALUES IN FIRST */
-            /*     QUADRANT AND DETERMINE SIGN */
-            /* ---------------------------------------------------------------------
-            */
-            n = nq / 2;
-            if n + n != nq {
-                w = 1. - w;
-            }
-            z = PIOV4 * w;
-            m = n / 2;
-            if m + m != n {
-                sgn = -sgn;
-            }
-            /* ---------------------------------------------------------------------
-            */
-            /*     DETERMINE FINAL VALUE FOR  -PI*COTAN(PI*X) */
-            /* ---------------------------------------------------------------------
-            */
-            n = (nq + 1) / 2;
-            m = n / 2;
-            m += m;
-            if m == n {
-                /* ---------------------------------------------------------------------
-                */
-                /*     CHECK FOR SINGULARITY */
-                /* ---------------------------------------------------------------------
-                */
-                if z == 0.0 {
-                    return L_ERR;
-                }
-                /* ---------------------------------------------------------------------
-                */
-                /*     USE COS/SIN AS A SUBSTITUTE FOR COTAN, AND */
-                /*     SIN/COS AS A SUBSTITUTE FOR TAN */
-                /* ---------------------------------------------------------------------
-                */
-                aug = sgn * (z.cos() / z.sin() * 4.0);
-            } else { /* L140: */
-                aug = sgn * (z.sin() / z.cos() * 4.0);
-            }
-        }
-        x = 1.0 - x;
-    }
-
-    /* L200: */
-    if x <= 3.0 {
-        /* --------------------------------------------------------------------- */
-        /*     0.5 <= X <= 3. */
-        /* --------------------------------------------------------------------- */
-        den = x;
-        upper = P1[0] * x;
-
-        for i in 1..=5 {
-            den = (den + Q1[i - 1]) * x;
-            upper = (upper + P1[i]) * x;
-        }
-
-        den = (upper + P1[6]) / (den + Q1[5]);
-        xmx0 = x - DX0;
-        return den * xmx0 + aug;
-    }
-
-    /* --------------------------------------------------------------------- */
-    /*     IF X >= XMAX1, PSI = LN(X) */
-    /* --------------------------------------------------------------------- */
-    if x < xmax1 {
-        /* --------------------------------------------------------------------- */
-        /*     3. < X < XMAX1 */
-        /* --------------------------------------------------------------------- */
-        w = 1.0 / (x * x);
-        den = w;
-        upper = P2[0] * w;
-
-        for i in 1..=3 {
-            den = (den + Q2[i - 1]) * w;
-            upper = (upper + P2[i]) * w;
-        }
-        aug = upper / (den + Q2[3]) - 0.5 / x + aug;
-    }
-    return aug + x.ln();
-}
-
 fn bcorr(a0: f64, b0: f64) -> f64 {
     /* ----------------------------------------------------------------------- */
     /*     EVALUATION OF  DEL(A0) + DEL(B0) - DEL(A0 + B0)  WHERE */
@@ -2363,38 +2147,26 @@ fn bcorr(a0: f64, b0: f64) -> f64 {
     const C5: f64 = -0.00165322962780713;
 
     /* System generated locals */
-    let ret_val: f64;
     let mut r1: f64;
 
     /* Local variables */
-    let a: f64;
-    let b: f64;
-    let c: f64;
-    let h: f64;
     let mut t: f64;
     let mut w: f64;
-    let x: f64;
-    let s3: f64;
-    let s5: f64;
-    let x2: f64;
-    let s7: f64;
-    let s9: f64;
-    let s11: f64;
     /* ------------------------ */
-    a = a0.min(b0);
-    b = a0.max(b0);
+    let a: f64 = a0.min(b0);
+    let b: f64 = a0.max(b0);
 
-    h = a / b;
-    c = h / (h + 1.0);
-    x = 1.0 / (h + 1.0);
-    x2 = x * x;
+    let h: f64 = a / b;
+    let c: f64 = h / (h + 1.0);
+    let x: f64 = 1.0 / (h + 1.0);
+    let x2: f64 = x * x;
 
     /*                SET SN = (1 - X^N)/(1 - X) */
-    s3 = x + x2 + 1.0;
-    s5 = x2.mul_add(s3, x + 1.0);
-    s7 = x2.mul_add(s5, x + 1.0);
-    s9 = x2.mul_add(s7, x + 1.0);
-    s11 = x2.mul_add(s9, x + 1.0);
+    let s3: f64 = x + x2 + 1.0;
+    let s5: f64 = x2.mul_add(s3, x + 1.0);
+    let s7: f64 = x2.mul_add(s5, x + 1.0);
+    let s9: f64 = x2.mul_add(s7, x + 1.0);
+    let s11: f64 = x2.mul_add(s9, x + 1.0);
 
     /*                SET W = DEL(B) - DEL(A + B) */
 
@@ -2433,7 +2205,7 @@ fn bcorr(a0: f64, b0: f64) -> f64 {
         let (c_sum, c_sum_err) = two_sum(c_prod, p_err + s_err);
         chs_c = c_sum + (c_prod_err + c_sum_err);
     }
-    ret_val = (chs_s + chs_c).mul_add(1.0 / a, w);
+    let ret_val: f64 = (chs_s + chs_c).mul_add(1.0 / a, w);
     return ret_val;
 }
 
@@ -2456,17 +2228,8 @@ fn algdiv(a: f64, b: f64) -> f64 {
     let c: f64;
     let d: f64;
     let h: f64;
-    let t: f64;
-    let u: f64;
-    let v: f64;
     let mut w: f64;
     let x: f64;
-    let x2: f64;
-    let s3: f64;
-    let s5: f64;
-    let s7: f64;
-    let s9: f64;
-    let s11: f64;
 
     /* ------------------------ */
     if a > b {
@@ -2483,16 +2246,16 @@ fn algdiv(a: f64, b: f64) -> f64 {
 
     /* Set s<n> = (1 - x^n)/(1 - x) : */
 
-    x2 = x * x;
-    s3 = x + x2 + 1.0;
-    s5 = x2.mul_add(s3, x + 1.0);
-    s7 = x2.mul_add(s5, x + 1.0);
-    s9 = x2.mul_add(s7, x + 1.0);
-    s11 = x2.mul_add(s9, x + 1.0);
+    let x2: f64 = x * x;
+    let s3: f64 = x + x2 + 1.0;
+    let s5: f64 = x2.mul_add(s3, x + 1.0);
+    let s7: f64 = x2.mul_add(s5, x + 1.0);
+    let s9: f64 = x2.mul_add(s7, x + 1.0);
+    let s11: f64 = x2.mul_add(s9, x + 1.0);
 
     /* w := Del(b) - Del(a + b) */
 
-    t = 1.0 / (b * b);
+    let t: f64 = 1.0 / (b * b);
 
     // Compensated Horner Scheme
     let mut chs_s: f64 = C5 * s11;
@@ -2510,8 +2273,8 @@ fn algdiv(a: f64, b: f64) -> f64 {
 
     /*                    COMBINE THE RESULTS */
 
-    u = d * (a / b).ln_1p();
-    v = a * (b.ln() - 1.0);
+    let u: f64 = d * (a / b).ln_1p();
+    let v: f64 = a * (b.ln() - 1.0);
     if u > v {
         return w - v - u;
     } else {
@@ -2536,7 +2299,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
     }
 
     if !x.is_finite() {
-        return Ok(NAN);
+        return Ok(f64::NAN);
     }
     if !a.is_finite() && !b.is_finite() {
         return Ok(if x < 0.5 { 0.0 } else if x > 0.5 { 1.0 } else { 0.5 });
@@ -2557,7 +2320,7 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # betainc
+/// # Incomplete Beta [betainc]
 /// Calculates the value of the (non-)regularized incomplete beta function, which is a generalization of
 /// the Beta function, using the algorithm described in "*Algorithm 708: Significant Digit Computation of
 /// the Incomplete Beta Function Ratios*" by Armido R. Didonato and Alfred H. Morris, Jr.
@@ -2605,9 +2368,9 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
 /// * [Algorithm 708: Significant Digit Computation of the Incomplete Beta Function Ratios](https://doi.org/10.1145/131766.131776)
 /// * [Fortran90 - TOMS708](https://people.sc.fsu.edu/~jburkardt/f_src/toms708/toms708.html)
-/// * [Fortran90 - Licence](https://opensource.org/license/MIT)
+/// * [Fortran90 - License](https://opensource.org/license/MIT)
 /// * [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
-/// * [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
+/// * [Stand-alone implementation of TOMS708 in C - License](https://opensource.org/license/MIT)
 /// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 /// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "betainc")]

@@ -8,6 +8,7 @@ use pyo3::prelude::*;
 //-----------------------------------------------------------------------------#
 pub mod gamma;
 pub mod lgamma;
+pub mod digamma;
 pub mod gammainc;
 pub mod gammaincc;
 pub mod gammaincinv;
@@ -22,6 +23,9 @@ pub mod factorial;
 pub mod lfactorial;
 pub mod erf;
 pub mod erfc;
+pub mod logit;
+pub mod expit;
+pub mod log_expit;
 
 //-----------------------------------------------------------------------------#
 // ---- PYTHON INTEGRATION
@@ -29,6 +33,7 @@ pub mod erfc;
 pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(gamma::gamma_py, m)?)?;
     m.add_function(wrap_pyfunction!(lgamma::lgamma_py, m)?)?;
+    m.add_function(wrap_pyfunction!(digamma::digamma_py, m)?)?;
     m.add_function(wrap_pyfunction!(gammainc::gammainc_py, m)?)?;
     m.add_function(wrap_pyfunction!(gammaincc::gammaincc_py, m)?)?;
     m.add_function(wrap_pyfunction!(gammaincinv::gammaincinv_py, m)?)?;
@@ -43,5 +48,8 @@ pub fn register_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(lfactorial::lfactorial_py, m)?)?;
     m.add_function(wrap_pyfunction!(erf::erf_py, m)?)?;
     m.add_function(wrap_pyfunction!(erfc::erfc_py, m)?)?;
+    m.add_function(wrap_pyfunction!(logit::logit_py, m)?)?;
+    m.add_function(wrap_pyfunction!(expit::expit_py, m)?)?;
+    m.add_function(wrap_pyfunction!(log_expit::log_expit_py, m)?)?;
     Ok(())
 }

@@ -1,25 +1,32 @@
+// The coefficients keep every digit of their published sources, so they can
+// be checked against them; the compiler rounds them.
+#![allow(clippy::excessive_precision)]
+
 //-----------------------------------------------------------------------------#
 // ---- CRATES (PYTHON)
 //-----------------------------------------------------------------------------#
 use pyo3::prelude::*;
-use pyo3::{Borrowed, exceptions::PyValueError};
-use pyo3_polars::PySeries;
+use pyo3::Borrowed;
+use pyo3::types::{PyCapsule, PyDict, PyFloat, PyInt};
+use pyo3_polars::{PyDataFrame, PySeries};
 
 //-----------------------------------------------------------------------------#
 // ---- CRATES (RUST)
 //-----------------------------------------------------------------------------#
-use core::f64::{EPSILON, MIN_EXP, MIN_POSITIVE, consts::LN_2, NEG_INFINITY, INFINITY};
+use core::f64::consts::{FRAC_1_SQRT_2, LN_2, TAU};
 use std::cell::Cell;
 use polars::prelude::*;
+use polars_arrow::array::{Array, StructArray};
+use polars_arrow::ffi::{ArrowArrayStream, ArrowArrayStreamReader};
 use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use std::sync::OnceLock;
 use fastrand::Rng;
 use crate::pyerr::{PMFError, PMFResult};
 use crate::constants::{
-    TWO_PI, LN_2PI, LN_2PI_LO, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ONE_OVER_SQRT_2, ATANH_TERMS, ATANH_COEFF, LN_2_HI, LN_2_LO, ONE_OVER_SQRT_2PI, LN_1P_J64, LN_1P_J64_OFFSET, ATANH_COEFF_8, TEMME_D
+    ONE_ROW_TRANSPOSE_MIN_COLS, LN_2PI, LN_2PI_LO, EULER_MASCHERONI, CHUNK_SIZE, POW2_63, ATANH_TERMS, ATANH_COEFF, LN_2_LO, ONE_OVER_SQRT_2PI, LN_1P_J64, LN_1P_J64_OFFSET, ATANH_COEFF_8, TEMME_D
 };
-use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta, lgamma::lgamma, erfc::erfc};
+use crate::special::{beta::beta, betainc::bratio, lbeta::lbeta_dd, lgamma::lgamma, erfc::erfc};
 
 //-----------------------------------------------------------------------------#
 // ---- THREAD POOL
@@ -50,30 +57,20 @@ fn pool() -> &'static ThreadPool {
     })
 }
 
-/// Runs `f` on the crate pool - unless a rayon pool already owns this thread.
+/// Runs `f` on the crate pool - unless a rayon pool of this crate already owns this thread.
 ///
-/// The `Some(_)` arm exists for *our own* nesting: a broadcast reached from
-/// inside a region already installed on the pool - `rvs`, `fsum` - where
-/// re-installing would park the worker while the work migrates, which is how
-/// nested pools starve a saturated machine. Splitting into the pool we are
-/// already on is the right move there.
+/// Nested inside work already on the crate pool (`rvs`, `fsum`), `f` runs where it is:
+/// `install`ing again would park this worker while the work migrates, which is how nested
+/// pools starve a saturated machine. Any other caller enters the pool - and that includes a
+/// `#[polars_expr]` body running on a worker of Polars' pool, because the Python wheel is a
+/// separate binary with its own copy of rayon, which `rayon::current_thread_index` here
+/// cannot see. Plugin calls short enough not to need the pool skip it before getting here
+/// (`moments::expr_work`).
 ///
-/// Polars never reaches that arm, on any engine. This crate is a cdylib with a
-/// statically linked rayon of its own, and neither it nor the polars wheel
-/// exports a TLS symbol (`readelf --dyn-syms <so> | awk '$4=="TLS"'` is empty
-/// for both), so rayon's `WorkerThread` thread-local here is a different slot
-/// from the wheel's: a Polars worker is invisible to `current_thread_index`.
-/// Every `#[polars_expr]` call - eager, in-memory and streaming alike - lands on
-/// `None` and enters the crate pool (measured on polars 1.43).
-///
-/// Entering the pool is the right outcome today, not a lucky one. Under the
-/// in-memory engine the body runs on a non-rayon caller thread, where the crate
-/// pool is the only pool on offer. Under streaming it runs on an
-/// `async-executor-N` thread, where polars sets `ALLOW_RAYON_THREADS = false`
-/// to ask callers not to fan out - a signal living in that same unreadable TLS -
-/// but as of polars 1.43 it hands the plugin one morsel at a time, so fanning
-/// out is the only thing keeping a column off the serial path: 0.261s against
-/// 2.399s at 8M rows using function betainc. Revisit if a later version overlaps morsels.
+/// Under the streaming engine Polars asks plugins not to fan out, but as of polars 1.43 it
+/// hands the plugin one morsel at a time, so entering the pool is what keeps a column off
+/// the serial path: 0.261s against 2.399s at 8M rows using `betainc`. Revisit if a later
+/// version overlaps morsels.
 pub fn in_pool<R, F>(f: F) -> R
 where
     F: FnOnce() -> R + Send,
@@ -110,8 +107,22 @@ where
 }
 
 //-----------------------------------------------------------------------------#
+// ---- POLARS HELPER FUNCTIONS
+//-----------------------------------------------------------------------------#
+
+/// Every `PolarsError` that can escape a broadcast is a bad argument from the caller's
+/// point of view - a non-numeric column, a dtype that will not cast, a frame that will
+/// not assemble - so they all land on `PMFError::Value`, which `crate::pyerr` maps to
+/// `ValueError`. Defined once here so that `misc::fsum` and
+/// `stats::hypothesis_testing::ttest_1samp` share it rather than each keeping a copy.
+pub fn polars_value_err(e: PolarsError) -> PyErr {
+    PMFError::value(e.to_string()).into()
+}
+
+//-----------------------------------------------------------------------------#
 // ---- BROADCASTING OVER POLARS SERIES
 //-----------------------------------------------------------------------------#
+
 /// A `#[pyfunction]` parameter that accepts either a Python scalar or a `pl.Series`.
 pub enum Arg<T> {
     Scalar(T),
@@ -388,7 +399,7 @@ where
             let name: PlSmallStr = s.name().clone();
             let out: Series = py
                 .detach(|| broadcast1_series::<A, R, _>(name.as_str(), &s, f))
-                .map_err(|e: PolarsError| PyValueError::new_err(e.to_string()))?;
+                .map_err(polars_value_err)?;
             Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
         }
     }
@@ -447,7 +458,7 @@ where
 
     let out: Series = py
         .detach(|| broadcast2_series::<A, B, R, _>(name.as_str(), &sa, &sb, f))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -517,7 +528,7 @@ where
 
     let out: Series = py
         .detach(|| broadcast3_series::<A, B, C, R, _>(name.as_str(), &sa, &sb, &sc, f))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -593,7 +604,7 @@ where
         .detach(|| {
             broadcast4_series::<A, B, C, D, R, _>(name.as_str(), &sa, &sb, &sc, &sd, f)
         })
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -679,7 +690,7 @@ where
         .detach(|| {
             broadcast5_series::<A, B, C, D, E, R, _>(name.as_str(), &sa, &sb, &sc, &sd, &se, f)
         })
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok(PySeries(out).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -690,7 +701,7 @@ where
 /// for a few tasks per thread - enough for rayon to steal against, coarse enough that
 /// the split cost disappears - and let the thread count come from the machine.
 #[inline]
-fn broadcast_grain(n: usize) -> usize {
+pub fn broadcast_grain(n: usize) -> usize {
     const MIN_GRAIN: usize = 1024;
     const MAX_GRAIN: usize = 1 << 16;
 
@@ -875,7 +886,7 @@ where
 
     let (lo, hi): (Series, Series) = py
         .detach(|| broadcast3_pair_series::<A, B, C, R, _>(name.as_str(), &sa, &sb, &sc, f))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok((PySeries(lo), PySeries(hi)).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -956,7 +967,7 @@ where
         .detach(|| {
             broadcast4_pair_series::<A, B, C, D, R, _>(name.as_str(), &sa, &sb, &sc, &sd, f)
         })
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok((PySeries(lo), PySeries(hi)).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -1050,7 +1061,7 @@ where
                 name.as_str(), &sa, &sb, &sc, &sd, &se, f,
             )
         })
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(polars_value_err)?;
     Ok((PySeries(lo), PySeries(hi)).into_pyobject(py)?.into_any().unbind())
 }
 
@@ -1122,6 +1133,24 @@ pub fn dd_div(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
     dd_add(head, (q3, 0.0))
 }
 
+#[inline(always)]
+pub fn dd_sqrt(a: (f64, f64)) -> (f64, f64) {
+    // One Newton step on the f64 root, with the residual a − s² taken exactly: enough for the
+    // full double-double mantissa. Where that residual would not be exact - a non-finite,
+    // non-positive or subnormal a.0, or an s² that overflows - the f64 root is returned as is
+    let s: f64 = a.0.sqrt();
+    if !(a.0 >= f64::MIN_POSITIVE && a.0 < f64::INFINITY) {
+        return (s, 0.0);
+    }
+    let (p, e): (f64, f64) = two_prod(s, s);
+    if !p.is_finite() {
+        return (s, 0.0);
+    }
+    // a.0 − p is exact (Sterbenz: p is within an ulp of a.0)
+    let r: f64 = ((a.0 - p) - e + a.1) / (2.0 * s);
+    quick_two_sum(s, r)
+}
+
 pub fn frexp(x: f64) -> (f64, i32) {
     // Splits a finite x > 0 into (m, e) with m ∈ [0.5, 1) and x = m·2^e
     let bits: u64 = x.to_bits();
@@ -1164,7 +1193,7 @@ pub fn neg_ln_dd(a: (f64, f64)) -> (f64, f64) {
     let mut e: i32 = frexp(a.0).1;
     let mut m: (f64, f64) = (ldexp(a.0, -e), ldexp(a.1, -e)); // exponent-only, hence exact
 
-    if m.0 < ONE_OVER_SQRT_2 {
+    if m.0 < FRAC_1_SQRT_2 {
         m = (ldexp(m.0, 1), ldexp(m.1, 1));
         e -= 1;
     }
@@ -1184,7 +1213,7 @@ pub fn neg_ln_dd(a: (f64, f64)) -> (f64, f64) {
     }
 
     let ln_m: (f64, f64) = dd_mul((2.0, 0.0), dd_mul(r, acc));
-    let ln_a: (f64, f64) = dd_add(ln_m, dd_mul((e as f64, 0.0), (LN_2_HI, LN_2_LO)));
+    let ln_a: (f64, f64) = dd_add(ln_m, dd_mul((e as f64, 0.0), (LN_2, LN_2_LO)));
 
     // Output(s)
     return dd_neg(ln_a);
@@ -1226,14 +1255,14 @@ pub fn neg_ln_dd(a: (f64, f64)) -> (f64, f64) {
 pub fn dd_ln(v: (f64, f64)) -> (f64, f64) {
     // Subnormal input: prescale so the exponent field is meaningful and so that the
     // rescaling below cannot overflow
-    let (v, bias): ((f64, f64), i32) = if v.0 < MIN_POSITIVE {
+    let (v, bias): ((f64, f64), i32) = if v.0 < f64::MIN_POSITIVE {
         ((ldexp(v.0, 54), ldexp(v.1, 54)), -54)
     } else {
         (v, 0)
     };
 
     let (m0, mut e): (f64, i32) = frexp(v.0); // v.0 = m0*2^e, m0 in [0.5, 1)
-    if m0 < ONE_OVER_SQRT_2 {
+    if m0 < FRAC_1_SQRT_2 {
         e -= 1;
     }
 
@@ -1258,7 +1287,7 @@ pub fn dd_ln(v: (f64, f64)) -> (f64, f64) {
         dd_mul((2.0, 0.0), dd_mul(w, acc)),
     );
 
-    dd_add(dd_mul(((e + bias) as f64, 0.0), (LN_2_HI, LN_2_LO)), ln_m)
+    dd_add(dd_mul(((e + bias) as f64, 0.0), (LN_2, LN_2_LO)), ln_m)
 }
 
 // -½·(ln 2π - ln s) - 1/(12s) + 1/(360 s³) - ... as a pair.
@@ -1365,6 +1394,91 @@ pub fn lgamma_dd_uncached(s: f64) -> (f64, f64) {
 }
 
 //-----------------------------------------------------------------------------#
+// ---- COMPLEX ARITHMETIC
+//-----------------------------------------------------------------------------#
+/// A complex number in the layout NumPy's `complex128` uses: the real part,
+/// then the imaginary one. Only the arithmetic the crate needs, written for
+/// the whole range of `f64`: the modulus is a `hypot`, and division is
+/// Smith's, guarded against overflow in the operands near `f64::MAX`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[repr(C)]
+pub struct Complex64 {
+    pub re: f64,
+    pub im: f64,
+}
+
+impl Complex64 {
+    pub const fn new(re: f64, im: f64) -> Self {
+        Self { re, im }
+    }
+
+    /// `|z|`, without overflow for parts beyond `√f64::MAX`.
+    pub fn norm(self) -> f64 {
+        self.re.hypot(self.im)
+    }
+
+    /// Either part is NaN.
+    pub fn is_nan(self) -> bool {
+        self.re.is_nan() || self.im.is_nan()
+    }
+
+    /// Both parts are finite.
+    pub fn is_finite(self) -> bool {
+        self.re.is_finite() && self.im.is_finite()
+    }
+}
+
+impl std::ops::Add for Complex64 {
+    type Output = Self;
+    fn add(self, rhs: Self) -> Self {
+        Self::new(self.re + rhs.re, self.im + rhs.im)
+    }
+}
+
+impl std::ops::Sub for Complex64 {
+    type Output = Self;
+    fn sub(self, rhs: Self) -> Self {
+        Self::new(self.re - rhs.re, self.im - rhs.im)
+    }
+}
+
+impl std::ops::Mul for Complex64 {
+    type Output = Self;
+    fn mul(self, rhs: Self) -> Self {
+        Self::new(
+            self.re * rhs.re - self.im * rhs.im,
+            self.re * rhs.im + self.im * rhs.re,
+        )
+    }
+}
+
+impl std::ops::Div for Complex64 {
+    type Output = Self;
+    /// Smith's algorithm: the ratio of the divisor's parts is formed first, so
+    /// `c² + d²` is never computed. Its sums still add two terms as large as
+    /// the parts themselves, so an operand within a factor of four of overflow
+    /// is scaled down first. A zero divisor gives NaN parts.
+    fn div(self, rhs: Self) -> Self {
+        const BIG: f64 = f64::MAX / 4.0;
+        let big = |z: Self| -> bool { z.re.abs().max(z.im.abs()) > BIG };
+        let (big_n, big_d): (bool, bool) = (big(self), big(rhs));
+        let (sn, sd): (f64, f64) = (if big_n { 0.25 } else { 1.0 }, if big_d { 0.25 } else { 1.0 });
+        // `sd / sn`, picked rather than divided: it is exactly 4, 1/4 or 1
+        let k: f64 = match (big_n, big_d) { (true, false) => 4.0, (false, true) => 0.25, _ => 1.0 };
+        let (a, b, c, d): (f64, f64, f64, f64) = (self.re * sn, self.im * sn, rhs.re * sd, rhs.im * sd);
+        if c.abs() >= d.abs() {
+            let r: f64 = d / c;
+            let den: f64 = c + d * r;
+            Self::new((a + b * r) / den * k, (b - a * r) / den * k)
+        } else {
+            let r: f64 = c / d;
+            let den: f64 = c * r + d;
+            Self::new((a * r + b) / den * k, (b * r - a) / den * k)
+        }
+    }
+}
+
+//-----------------------------------------------------------------------------#
 // ---- SEED DERIVATION HASH FUNCTIONS
 //-----------------------------------------------------------------------------#
 pub fn splitmix64(mut x: u64) -> u64 {
@@ -1398,7 +1512,7 @@ pub fn betainc_engine(a: f64, b: f64, x: f64, y: f64, regularized: bool) -> PMFR
         bratio(a, b, x, y, &mut w, &mut w1, &mut ierr, false);
 
         if ierr != 0 && ierr != 11 && ierr != 14 {
-            return Err(PMFError::value(&format!("bratio() error code {}", ierr)));
+            return Err(PMFError::value(format!("bratio() error code {}", ierr)));
         }
 
         w
@@ -1407,11 +1521,20 @@ pub fn betainc_engine(a: f64, b: f64, x: f64, y: f64, regularized: bool) -> PMFR
     // Output(s)
     if regularized {
         Ok(result)
+    } else if result <= 0.0 {
+        // I_x(a,b)·B(a,b) = 0. Guarding here is not cosmetic: `result` is 0.0 whenever
+        // x == 0.0, and both -inf (through `two_sum`) and `dd_ln(0)` (through `frexp`'s
+        // subnormal recursion) are unusable below.
+        Ok(0.0)
     } else {
-        let ln_beta: f64 = lbeta(a, b)?;
-        if ln_beta < MIN_EXP as f64 * LN_2 {
-            // B(a,b) would underflow; compute exp(ln(result) + ln_beta) instead.
-            Ok((result.ln() + ln_beta).exp())
+        let ln_beta: (f64, f64) = lbeta_dd(a, b);
+        if ln_beta.0 < f64::MIN_EXP as f64 * LN_2 {
+            // B(a,b) would underflow; fold ln(result) into the pair and apply the
+            // residual after exp, so neither the exponent (magnitude >= 708) nor
+            // ln(result) is ever rounded to one f64 before exponentiating.
+            let (hi, lo): (f64, f64) = dd_add(dd_ln((result, 0.0)), ln_beta);
+            let e: f64 = hi.exp();
+            Ok(if e > 0.0 { e.mul_add(lo, e) } else { e })
         } else {
             Ok(result * beta(a, b)?)
         }
@@ -1491,7 +1614,7 @@ pub fn log1pmx(t: f64) -> f64 {
             // term_{k+1} = term_k * (-t) * k / (k + 1)
             term *= -t * (k as f64) / (k as f64 + 1.0);
             acc += term;
-            if term.abs() <= EPSILON * acc.abs() {
+            if term.abs() <= f64::EPSILON * acc.abs() {
                 break;
             }
             k += 1;
@@ -1553,7 +1676,7 @@ pub fn log1pmx_wide(t: f64) -> f64 {
         acc += term;
         // Tested against the total, not against `acc`: the correction is a small part of
         // the answer, so stopping on its own magnitude would stop far later than needed.
-        if term.abs() <= EPSILON * (lead + acc).abs() {
+        if term.abs() <= f64::EPSILON * (lead + acc).abs() {
             break;
         }
     }
@@ -1577,14 +1700,20 @@ pub fn igamc_series(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<f64> {
         fac *= -x / n as f64;
         let t: f64 = fac / (s + n as f64);
         sum += t;
-        if t.abs() <= EPSILON * sum.abs() || n > 400 {
+        if t.abs() <= f64::EPSILON * sum.abs() || n > 400 {
             break;
         }
         n += 1;
     }
  
-    // prefactor x^s/Γ(s) = exp(s·ln x − lnΓ(s))
-    let pref: f64 = s.mul_add(logx, -lgamma_s.0).exp();
+    // prefactor x^s/Γ(s) = exp(s·ln x − lnΓ(s)), lnΓ's second limb applied after
+    // exp
+    let e: f64 = s.mul_add(logx, -lgamma_s.0).exp();
+    let pref: f64 = if e > 0.0 && e.is_finite() {
+        e.mul_add(-lgamma_s.1, e) // e·(1 − lo) = exp(hi − lo)
+    } else {
+        e
+    };
     Ok(term1 - pref * sum)
 }
 
@@ -1615,6 +1744,7 @@ pub fn igam_use_asymptotic(s: f64, x: f64) -> bool {
 // that alone costs three orders of magnitude (3.4e-11 measured, against 8.8e-14 this way).
 //
 // Both tails are computed directly, so `1 - P` is never formed anywhere in the band.
+#[allow(clippy::needless_range_loop)] // the index walks several arrays in lockstep
 pub fn igam_asymptotic_series(s: f64, x: f64, upper: bool) -> PMFResult<f64> {
     let sigma: f64 = (x - s) / s;
     let l1pmx: f64 = log1pmx_wide(sigma);      // = -η²/2, and <= 0
@@ -1630,7 +1760,7 @@ pub fn igam_asymptotic_series(s: f64, x: f64, upper: bool) -> PMFResult<f64> {
 
     let mut sum:  f64 = 0.0;
     let mut afac: f64 = 1.0;
-    let mut prev: f64 = INFINITY;
+    let mut prev: f64 = f64::INFINITY;
 
     for k in 0..TEMME_D.len() {
         // c_k(η) in ascending powers, stopped as soon as a term falls under the running
@@ -1641,7 +1771,7 @@ pub fn igam_asymptotic_series(s: f64, x: f64, upper: bool) -> PMFResult<f64> {
             ep *= eta;
             let t: f64 = TEMME_D[k][n] * ep;
             ck += t;
-            if t.abs() < EPSILON * ck.abs() {
+            if t.abs() < f64::EPSILON * ck.abs() {
                 break;
             }
         }
@@ -1655,21 +1785,70 @@ pub fn igam_asymptotic_series(s: f64, x: f64, upper: bool) -> PMFResult<f64> {
             break;
         }
         sum += term;
-        if term.abs() < EPSILON * sum.abs() {
+        if term.abs() < f64::EPSILON * sum.abs() {
             break;
         }
         prev = term.abs();
         afac /= s;
     }
 
-    Ok(res + sgn * (s * l1pmx).exp() * sum / (TWO_PI * s).sqrt())
+    Ok(res + sgn * (s * l1pmx).exp() * sum / (TAU * s).sqrt())
+}
+
+// One Newton step on  g(u) = ln P(a, e^u) − ln p  in u = ln x, for x ≤ 1.1, shared by
+// gammaincinv (p = y) and gammainccinv (p = 1 − y, formed exactly by the caller):
+//   P(a, x) = x^a/Γ(1+a) · (1 + a·S(x)),   S(x) = Σ_{n≥1} (-x)^n / (n!·(a+n))   (DLMF 8.7.1)
+//   g(u)    = a·u − ln p − lnΓ(1+a) + ln1p(a·S(x))
+// a·u and ln p are each of size ~|ln p| and cancel, together with the small lnΓ(1+a), to
+// g ≈ 0. That sum is formed in double-double, so what error is left comes from the small
+// f64 parts (lgam1p, ln1p(a·S)), ~ε·a absolute. Divided by g'(u) = O(a), that is ~ε in
+// ln x instead of ~ε/a.
+//
+// `ln_p` is ln p as a double-double pair; `p` is its f64 value, needed only for g'(u).
+pub fn gammainc_inv_polish(a: f64, x: f64, ln_p: (f64, f64), p: f64, ln_gamma_a: (f64, f64)) -> PMFResult<f64> {
+    // lnΓ(1 + a): the dedicated series keeps relative accuracy for a ≤ 1/4, where
+    // lnΓ(a) + ln a would cancel; above that the double-double pair is the better one.
+    let ln_g1p: (f64, f64) = if a <= 0.25 {
+        (lgam1p(a)?, 0.0)
+    } else {
+        dd_add(ln_gamma_a, dd_ln((a, 0.0)))
+    };
+    let u:   (f64, f64) = dd_ln((x, 0.0));
+    let big: (f64, f64) = dd_sub(dd_sub(dd_mul((a, 0.0), u), ln_p), ln_g1p);
+
+    // S(x), alternating; x ≤ 1.1 keeps every term below 1.1 so the cancellation is mild.
+    let mut fac: f64 = 1.0;
+    let mut s:   f64 = 0.0;
+    let mut n:   f64 = 1.0;
+    loop {
+        fac *= -x / n;
+        let t: f64 = fac / (a + n);
+        s += t;
+        if t.abs() <= f64::EPSILON * s.abs() || n > 60.0 {
+            break;
+        }
+        n += 1.0;
+    }
+    let g: f64 = big.0 + (big.1 + (a * s).ln_1p());
+
+    // g'(u) = x·dens(x)/P(x), with dens the Gamma(a, 1) density and P = p at the root.
+    // First-order only, so plain f64 suffices; formed as x^a·e^(-x)/Γ(a) directly so tiny x
+    // cannot overflow the x^(a-1) factor.
+    let gp: f64 = (a * x.ln() - x - ln_gamma_a.0).exp() / p;
+    if !(gp > 0.0 && gp.is_finite()) {
+        return Ok(x);
+    }
+
+    let un: (f64, f64) = dd_sub(u, (g / gp, 0.0));
+    let e:  f64 = un.0.exp();
+    Ok(if e > 0.0 && e.is_finite() { e.mul_add(un.1, e) } else { x })
 }
 
 pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, f64)> {
     // x == 0  =>  P(s, 0) = 0. The prefactor is unused by callers at x = 0
     // (the density there is 0), so a sentinel is returned.
     if x == 0.0 {
-        return Ok((0.0, NEG_INFINITY));
+        return Ok((0.0, f64::NEG_INFINITY));
     }
 
     // Shared, cancellation-free prefactor — computed once, reused by both the
@@ -1721,7 +1900,7 @@ pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, 
             // Geometric tail bound  term*r/(1 - r) < eps*|sum|, rearranged so `1 - r` multiplies
             // instead of divides.
             let comp: f64 = sum + cs;
-            if r < 1.0 && term * r <= EPSILON * comp.abs() * (1.0 - r) {
+            if r < 1.0 && term * r <= f64::EPSILON * comp.abs() * (1.0 - r) {
                 break;
             }
 
@@ -1742,7 +1921,7 @@ pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, 
         // Continued fraction (Lentz's algorithm) for the upper incomplete gamma
         // (x > s + 1), converted to the lower tail by complement.
         let mut b: f64 = x + 1.0 - s;
-        let mut c: f64 = 1.0 / MIN_POSITIVE;
+        let mut c: f64 = 1.0 / f64::MIN_POSITIVE;
         let mut d: f64 = 1.0 / b;
         let mut h: f64 = d;
         let mut fi: f64 = 1.0; // Counter carried as f64
@@ -1756,17 +1935,17 @@ pub fn gammainc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64, 
             let an: f64 = fi * (s - fi);
             b += 2.0;
             d = an * d + b;
-            if d.abs() < MIN_POSITIVE {
-                d = MIN_POSITIVE;
+            if d.abs() < f64::MIN_POSITIVE {
+                d = f64::MIN_POSITIVE;
             }
             c = b + an / c;
-            if c.abs() < MIN_POSITIVE {
-                c = MIN_POSITIVE;
+            if c.abs() < f64::MIN_POSITIVE {
+                c = f64::MIN_POSITIVE;
             }
             d = 1.0 / d;
             let delta: f64 = d * c;
             h *= delta;
-            if (1.0 - delta).abs() < EPSILON * delta.abs().max(1.0) {
+            if (1.0 - delta).abs() < f64::EPSILON * delta.abs().max(1.0) {
                 break;
             }
             fi += 1.0;
@@ -1798,7 +1977,20 @@ pub fn gammainc_with_lg(s: f64, x: f64, regularized: bool, lgamma_s: (f64, f64))
     } else if result <= 0.0 {
         return Ok(0.0);
     } else {
-        return Ok((result.ln() + lgamma_s.0).exp());
+        // lnΓ(s) is already held as a (hi, lo) pair, and `result.ln()` would round its
+        // own value into one f64 before the sum - |ln result|·eps/2, 5.5e-14 absolute
+        // where the exponent nears -690, against the ~2.3e-13 the dropped limb costs at
+        // s = 500. `dd_ln` keeps that limb too, so the only error left in the exponent
+        // is `result`'s own, and the residual is applied after exp rather than folded
+        // into it. `result > 0.0` is guaranteed by the arm above, which is what `dd_ln`
+        // needs.
+        let (hi, lo): (f64, f64) = dd_add(dd_ln((result, 0.0)), lgamma_s);
+        let e: f64 = hi.exp();
+        return Ok(if e > 0.0 && e.is_finite() {
+            e.mul_add(lo, e)
+        } else {
+            e
+        });
     }
 }
 
@@ -1806,7 +1998,7 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64,
     // x == 0  =>  Q(s, 0) = 1. The prefactor is unused by callers at x = 0
     // (the density there is 0), so a sentinel is returned.
     if x == 0.0 {
-        return Ok((1.0, NEG_INFINITY));
+        return Ok((1.0, f64::NEG_INFINITY));
     }
 
     // Shared, cancellation-free prefactor — computed once, reused by both the
@@ -1838,7 +2030,7 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64,
         // Continued fraction (Lentz's algorithm) for the upper incomplete gamma
         // — returns Q directly.
         let mut b: f64 = x + 1.0 - s;      // x > s + 1  =>  b > 2, bounded away from 0
-        let mut c: f64 = 1.0 / MIN_POSITIVE;
+        let mut c: f64 = 1.0 / f64::MIN_POSITIVE;
         let mut d: f64 = 1.0 / b;
         let mut h: f64 = d;
         let mut fi: f64 = 1.0; // Counter carried as f64
@@ -1852,17 +2044,17 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64,
             let an: f64 = fi * (s - fi);
             b += 2.0;
             d = an * d + b;
-            if d.abs() < MIN_POSITIVE {
-                d = MIN_POSITIVE;
+            if d.abs() < f64::MIN_POSITIVE {
+                d = f64::MIN_POSITIVE;
             }
             c = b + an / c;
-            if c.abs() < MIN_POSITIVE {
-                c = MIN_POSITIVE;
+            if c.abs() < f64::MIN_POSITIVE {
+                c = f64::MIN_POSITIVE;
             }
             d = 1.0 / d;
             let delta: f64 = d * c;
             h *= delta;
-            if (1.0 - delta).abs() < EPSILON * delta.abs().max(1.0) {
+            if (1.0 - delta).abs() < f64::EPSILON * delta.abs().max(1.0) {
                 break;
             }
             fi += 1.0;
@@ -1910,7 +2102,7 @@ pub fn gammaincc_engine(s: f64, x: f64, lgamma_s: (f64, f64)) -> PMFResult<(f64,
             // Geometric tail bound  term*r/(1 - r) < eps*|sum|, rearranged so `1 - r` multiplies
             // instead of divides.
             let comp: f64 = sum + cs;
-            if r < 1.0 && term * r <= EPSILON * comp.abs() * (1.0 - r) {
+            if r < 1.0 && term * r <= f64::EPSILON * comp.abs() * (1.0 - r) {
                 break;
             }
 
@@ -1939,7 +2131,20 @@ pub fn gammaincc_with_lg(s: f64, x: f64, regularized: bool, lgamma_s: (f64, f64)
     } else if result <= 0.0 {
         return Ok(0.0);
     } else {
-        return Ok((result.ln() + lgamma_s.0).exp());
+        // lnΓ(s) is already held as a (hi, lo) pair, and `result.ln()` would round its
+        // own value into one f64 before the sum - |ln result|·eps/2, 5.5e-14 absolute
+        // where the exponent nears -690, against the ~2.3e-13 the dropped limb costs at
+        // s = 500. `dd_ln` keeps that limb too, so the only error left in the exponent
+        // is `result`'s own, and the residual is applied after exp rather than folded
+        // into it. `result > 0.0` is guaranteed by the arm above, which is what `dd_ln`
+        // needs.
+        let (hi, lo): (f64, f64) = dd_add(dd_ln((result, 0.0)), lgamma_s);
+        let e: f64 = hi.exp();
+        return Ok(if e > 0.0 && e.is_finite() {
+            e.mul_add(lo, e)
+        } else {
+            e
+        });
     }
 }
 
@@ -2188,11 +2393,11 @@ pub fn norm_ppf_raw(mut q: f64) -> f64 {
 
         // Halley refinement
         let d: f64 = ONE_OVER_SQRT_2PI * (-0.5 * x * x).exp();
-        if d >= MIN_POSITIVE && x.is_finite() {
+        if d >= f64::MIN_POSITIVE && x.is_finite() {
             let g: f64 = if q < 0.0 {
-                0.5 * erfc(-x * ONE_OVER_SQRT_2).unwrap() - p
+                0.5 * erfc(-x * FRAC_1_SQRT_2).unwrap() - p
             } else {
-                (1.0 - p) - 0.5 * erfc(x * ONE_OVER_SQRT_2).unwrap()
+                (1.0 - p) - 0.5 * erfc(x * FRAC_1_SQRT_2).unwrap()
             };
             let u: f64 = g / d;
             u.mul_add(-1.0 / (0.5f64.mul_add(x * u, 1.0)), x)  // x - u/(1 + x·u/2), Halley since φ'= -xφ
@@ -2464,7 +2669,7 @@ fn norm_sample_a(rng: &mut Rng) -> u8 {
 /// Used only for tail sampling (j == 0).  Guards against ln(0).
 #[inline(always)]
 fn rand_exp(rng: &mut Rng) -> f64 {
-    -(rng.f64().max(MIN_POSITIVE)).ln()
+    -(rng.f64().max(f64::MIN_POSITIVE)).ln()
 }
 
 // ---- CORE ZIGGURAT SAMPLER
@@ -2477,101 +2682,99 @@ fn rand_exp(rng: &mut Rng) -> f64 {
 ///   (4) Concave overhang  – 0 < j < J_INFLECTION: two-sample triangle trick.
 ///   (5) Inflection layer  – j == J_INFLECTION: full-rectangle rejection.
 pub fn ziggurat_normal(rng: &mut Rng) -> f64 {
-    loop {
-        // ── (1) Early exit ────────────────────────────────────────────────
-        // The low 8 bits of a raw u64 select the strip; the full signed
-        // value (scaled by the pre-divided X[i]) gives the x-coordinate.
-        // This covers layers 0-252, giving ~253/256 ≈ 98.8 % acceptance.
-        let u: u64 = rng.u64(..);
-        let i: usize = (u & 0xff) as usize;
-        if i < NORM_BINS {
-            // Both the strip index and the x-sample come from the same draw.
-            return NORM_X[i] * (u as i64) as f64;
-        }
- 
-        // ── Complex path: select layer and overhang type ──────────────────
-        let u1: i64 = rand_i63(rng);
-        // Recycle bit 8 of u1 for sign (it's "squashed" by the integer-to-
-        // float conversion used in sample_x, so it carries no x information).
-        let sign: f64 = if u1 & 0x100 != 0 { 1.0 } else { -1.0 };
-        let j = norm_sample_a(rng) as usize;
- 
-        let x: f64;
- 
-        if j > J_INFLECTION {
-            // ── (2) Convex overhang ───────────────────────────────────────
-            // x is in [actual_x[j], actual_x[j-1]).  The pdf bulges above
-            // the lower-left triangle, so an implicit-accept test on U_diff
-            // is cheap; fine-grained squeeze reduces exp() calls further.
-            let mut u1: i64 = u1;
-            loop {
-                let xc: f64 = sample_x(j, u1);
-                let u2: i64 = rand_i63(rng);
-                let u_diff: i64 = u2 - u1;     // signed; u2, u1 ∈ [0, 2^63)
-                if u_diff > NORM_MIN_IE {
-                    x = xc; break;             // implicit accept
-                }
-                if u_diff >= -NORM_MAX_IE {
-                    // Fine-grained test: y ~ [Y[j-1], Y[j]) using 2^63 - u2
-                    if sample_y(j, POW2_63 - u2 as f64) < (-0.5 * xc * xc).exp() {
-                        x = xc; break;
-                    }
-                }
-                // else: implicit reject (u_diff < -MAX_IE)
-                u1 = rand_i63(rng);
-            }
-        } else if j == 0 {
-            // ── (3) Tail ──────────────────────────────────────────────────
-            // Samples x ∈ [0, ∞) conditioned on x > X_0, then shifts by X_0.
-            x = loop {
-                let e1: f64 = rand_exp(rng);
-                let xc: f64 = e1 / NORM_X_0;
-                if rand_exp(rng) >= 0.5 * xc * xc {
-                    break xc + NORM_X_0;
-                }
-            };
-        } else if j < J_INFLECTION {
-            // ── (4) Concave overhang ──────────────────────────────────────
-            // Two-sample triangle trick: swap so u1 = min(u1, u2),
-            // u_diff = |u2 - u1|, giving x from the lower-left triangle.
-            // Then a squeeze / fine-grained test filters the remainder.
-            let mut u1: i64 = u1;
-            loop {
-                let u2: i64 = rand_i63(rng);
-                let mut u_diff: i64 = u2 - u1;
-                if u_diff < 0 {
-                    u_diff = -u_diff;
-                    u1 -= u_diff;              // u1 = min(orig_u1, u2)
-                }
-                // u_diff = |u2 - orig_u1|, u1 = min; their sum = max.
-                let xc: f64 = sample_x(j, u1);
-                if u_diff > NORM_MIN_IE {
-                    x = xc; break;             // implicit accept
-                }
-                // Fine-grained squeeze; y coordinate = 2^63 - max(u1, u2)
-                let y_arg: f64 = POW2_63 - (u1 + u_diff) as f64;
-                if sample_y(j, y_arg) < (-0.5 * xc * xc).exp() {
-                    x = xc; break;
-                }
-                u1 = rand_i63(rng);
-            }
-        } else {
-            // ── (5) Inflection layer (j == J_INFLECTION) ─────────────────
-            // Must test against the entire rectangle; no implicit-accept
-            // shortcut is available at the inflection point of the pdf.
-            let mut u1: i64 = u1;
-            loop {
-                let xc: f64 = sample_x(j, u1);
-                let u2: i64 = rand_i63(rng);
-                if sample_y(j, u2 as f64) < (-0.5 * xc * xc).exp() {
-                    x = xc; break;
-                }
-                u1 = rand_i63(rng);
-            }
-        }
- 
-        return sign * x;
+    // ── (1) Early exit ────────────────────────────────────────────────
+    // The low 8 bits of a raw u64 select the strip; the full signed
+    // value (scaled by the pre-divided X[i]) gives the x-coordinate.
+    // This covers layers 0-252, giving ~253/256 ≈ 98.8 % acceptance.
+    let u: u64 = rng.u64(..);
+    let i: usize = (u & 0xff) as usize;
+    if i < NORM_BINS {
+        // Both the strip index and the x-sample come from the same draw.
+        return NORM_X[i] * (u as i64) as f64;
     }
+
+    // ── Complex path: select layer and overhang type ──────────────────
+    let u1: i64 = rand_i63(rng);
+    // Recycle bit 8 of u1 for sign (it's "squashed" by the integer-to-
+    // float conversion used in sample_x, so it carries no x information).
+    let sign: f64 = if u1 & 0x100 != 0 { 1.0 } else { -1.0 };
+    let j = norm_sample_a(rng) as usize;
+
+    let x: f64;
+
+    if j > J_INFLECTION {
+        // ── (2) Convex overhang ───────────────────────────────────────
+        // x is in [actual_x[j], actual_x[j-1]).  The pdf bulges above
+        // the lower-left triangle, so an implicit-accept test on U_diff
+        // is cheap; fine-grained squeeze reduces exp() calls further.
+        let mut u1: i64 = u1;
+        loop {
+            let xc: f64 = sample_x(j, u1);
+            let u2: i64 = rand_i63(rng);
+            let u_diff: i64 = u2 - u1;     // signed; u2, u1 ∈ [0, 2^63)
+            if u_diff > NORM_MIN_IE {
+                x = xc; break;             // implicit accept
+            }
+            if u_diff >= -NORM_MAX_IE {
+                // Fine-grained test: y ~ [Y[j-1], Y[j]) using 2^63 - u2
+                if sample_y(j, POW2_63 - u2 as f64) < (-0.5 * xc * xc).exp() {
+                    x = xc; break;
+                }
+            }
+            // else: implicit reject (u_diff < -MAX_IE)
+            u1 = rand_i63(rng);
+        }
+    } else if j == 0 {
+        // ── (3) Tail ──────────────────────────────────────────────────
+        // Samples x ∈ [0, ∞) conditioned on x > X_0, then shifts by X_0.
+        x = loop {
+            let e1: f64 = rand_exp(rng);
+            let xc: f64 = e1 / NORM_X_0;
+            if rand_exp(rng) >= 0.5 * xc * xc {
+                break xc + NORM_X_0;
+            }
+        };
+    } else if j < J_INFLECTION {
+        // ── (4) Concave overhang ──────────────────────────────────────
+        // Two-sample triangle trick: swap so u1 = min(u1, u2),
+        // u_diff = |u2 - u1|, giving x from the lower-left triangle.
+        // Then a squeeze / fine-grained test filters the remainder.
+        let mut u1: i64 = u1;
+        loop {
+            let u2: i64 = rand_i63(rng);
+            let mut u_diff: i64 = u2 - u1;
+            if u_diff < 0 {
+                u_diff = -u_diff;
+                u1 -= u_diff;              // u1 = min(orig_u1, u2)
+            }
+            // u_diff = |u2 - orig_u1|, u1 = min; their sum = max.
+            let xc: f64 = sample_x(j, u1);
+            if u_diff > NORM_MIN_IE {
+                x = xc; break;             // implicit accept
+            }
+            // Fine-grained squeeze; y coordinate = 2^63 - max(u1, u2)
+            let y_arg: f64 = POW2_63 - (u1 + u_diff) as f64;
+            if sample_y(j, y_arg) < (-0.5 * xc * xc).exp() {
+                x = xc; break;
+            }
+            u1 = rand_i63(rng);
+        }
+    } else {
+        // ── (5) Inflection layer (j == J_INFLECTION) ─────────────────
+        // Must test against the entire rectangle; no implicit-accept
+        // shortcut is available at the inflection point of the pdf.
+        let mut u1: i64 = u1;
+        loop {
+            let xc: f64 = sample_x(j, u1);
+            let u2: i64 = rand_i63(rng);
+            if sample_y(j, u2 as f64) < (-0.5 * xc * xc).exp() {
+                x = xc; break;
+            }
+            u1 = rand_i63(rng);
+        }
+    }
+
+    return sign * x;
 }
 
 pub fn marsaglia_tsang_gamma(a: f64, rng: &mut Rng) -> f64 {
@@ -2930,7 +3133,7 @@ pub fn rvs_gamma(a: f64, loc: f64, scale: f64, size: usize, random_state: Option
         return Err(PMFError::value("Parameter 'scale' must be ≥ 0 and finite."));
     }
 
-    if size <= 0 {
+    if size == 0 {
         return Err(PMFError::value("Parameter 'size' must be greater than 0."));
     }
 
@@ -3034,4 +3237,261 @@ pub fn rvs_gamma_at(a: f64, loc: f64, scale: f64, base_seed: u64, index: u64) ->
 
     // Output(s)
     return Ok(sample.mul_add(scale, loc));
+}
+
+//-----------------------------------------------------------------------------#
+// ---- FRAMES ACROSS THE PYTHON BOUNDARY
+//-----------------------------------------------------------------------------#
+/// Reads an Arrow C stream - any object with `__arrow_c_stream__`, such as
+/// `LazyFrame.collect_batches(...)` - one record batch at a time, each as a `DataFrame`.
+///
+/// `PyDataFrame` extraction crosses into Python once per column (`get_columns`, then one
+/// `_export` call per Series, ~1.6 us each), and a streamed LazyFrame pays that again for
+/// every batch: on a wide frame it is most of the reduction. The Arrow C stream crosses once
+/// for the whole query, and each batch is imported in Rust, without the GIL.
+pub struct ArrowFrames {
+    reader: ArrowArrayStreamReader<Box<ArrowArrayStream>>,
+}
+
+impl ArrowFrames {
+    pub fn new(obj: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let capsule: Bound<'_, PyAny> = obj.call_method0("__arrow_c_stream__")?;
+        let capsule: &Bound<'_, PyCapsule> = capsule.cast::<PyCapsule>()?;
+        let ptr = capsule
+            .pointer_checked(Some(c"arrow_array_stream"))?
+            .cast::<ArrowArrayStream>();
+        // SAFETY: the name check above makes this a live `ArrowArrayStream`. Moving it out and
+        // leaving an empty one behind - its release callback null - is how the PyCapsule
+        // interface hands a stream over: the capsule's destructor then releases nothing.
+        let stream: ArrowArrayStream =
+            unsafe { core::ptr::replace(ptr.as_ptr(), ArrowArrayStream::empty()) };
+        // SAFETY: `stream` is a valid stream, and owned here from now on.
+        let reader = unsafe { ArrowArrayStreamReader::try_new(Box::new(stream)) }
+            .map_err(polars_value_err)?;
+        Ok(Self { reader })
+    }
+
+    /// The next batch as a frame, `None` once the stream is exhausted.
+    pub fn next_frame(&mut self) -> PolarsResult<Option<DataFrame>> {
+        // SAFETY: the reader owns a valid stream, and imports each array against the schema
+        // it read when it was built.
+        let Some(arr) = (unsafe { self.reader.next() }) else {
+            return Ok(None);
+        };
+        let arr: Box<dyn Array> = arr?;
+        let batch: StructArray = arr
+            .as_any()
+            .downcast_ref::<StructArray>()
+            .ok_or_else(|| polars_err!(ComputeError: "an Arrow C stream batch was not a struct array"))?
+            .clone();
+        DataFrame::try_from(batch).map(Some)
+    }
+}
+
+/// A one-row frame with a column per name, from the `k` values in `values`.
+///
+/// `PyDataFrame` crosses into Python once per column (~2.7 us each), which a wide frame feels.
+/// From `ONE_ROW_TRANSPOSE_MIN_COLS` columns on, the values cross instead as a single Series
+/// that Polars turns on its side - once whatever the width - and the dtype, nulls included,
+/// carries over. A narrower frame, the empty one included (which `transpose` refuses), is
+/// still handed over column by column.
+pub fn one_row_frame(
+    py: Python<'_>,
+    names: &[PlSmallStr],
+    values: Series,
+) -> PyResult<Py<PyAny>> {
+    if names.len() < ONE_ROW_TRANSPOSE_MIN_COLS {
+        let cols: Vec<Column> = names
+            .iter()
+            .enumerate()
+            .map(|(i, name): (usize, &PlSmallStr)| {
+                values.slice(i as i64, 1).with_name(name.clone()).into_column()
+            })
+            .collect();
+        let out: DataFrame = DataFrame::new(1, cols).map_err(polars_value_err)?;
+        return Ok(PyDataFrame(out).into_pyobject(py)?.into_any().unbind());
+    }
+    let kwargs: Bound<'_, PyDict> = PyDict::new(py);
+    kwargs.set_item("column_names", names.iter().map(|n: &PlSmallStr| n.as_str()).collect::<Vec<&str>>())?;
+    Ok(PySeries(values)
+        .into_pyobject(py)?
+        .call_method0("to_frame")?
+        .call_method("transpose", (), Some(&kwargs))?
+        .unbind())
+}
+
+//-----------------------------------------------------------------------------#
+// ---- EXACT PAIRS AND VALIDITY BITMAPS
+//-----------------------------------------------------------------------------#
+/// One observation as an exact pair of doubles, x = h + l with h the nearest double to x.
+/// A float is its own h. An integer beyond 2^53 also carries the l that a cast to f64 would
+/// round away - |l| <= 2^10 for a 64-bit integer, more for a wider Python int - which is what
+/// lets an Int64 column of nanosecond timestamps reduce exactly instead of on a 256-wide grid.
+pub(crate) trait Obs: Copy + Send + Sync {
+    fn split(self) -> (f64, f64);
+}
+
+impl Obs for f64 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        (self, 0.0)
+    }
+}
+
+impl Obs for i64 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        let h: f64 = self as f64;
+        // |self − h| <= 2^10, so l is exact. `h as i64` is exact too, except when h rounded up
+        // to 2^63, one past `i64::MAX`. Plain 64-bit casts: an `i128` one is a library call.
+        let l: i64 = if h < 9_223_372_036_854_775_808.0 {
+            self - h as i64
+        } else {
+            (self - i64::MAX) - 1
+        };
+        (h, l as f64)
+    }
+}
+
+impl Obs for u64 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        let h: f64 = self as f64;
+        // As for `i64`, with 2^64 the one value of h past `u64::MAX`. The difference is within
+        // ±2^10, so the wrapping subtraction read as an `i64` is exact.
+        let l: i64 = if h < 18_446_744_073_709_551_616.0 {
+            self.wrapping_sub(h as u64) as i64
+        } else {
+            self.wrapping_sub(u64::MAX) as i64 - 1
+        };
+        (h, l as f64)
+    }
+}
+
+impl Obs for i128 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        let h: f64 = self as f64;
+        // As for `i64`, with 2^127 the one value of h past `i128::MAX`. The difference is an
+        // integer below 2^75: exact as an f64 while |self| < 2^106, and rounded once beyond,
+        // as for a Python int that wide (see `number_pair`).
+        let l: i128 = if h < 170_141_183_460_469_231_731_687_303_715_884_105_728.0 {
+            self - h as i128
+        } else {
+            (self - i128::MAX) - 1
+        };
+        (h, l as f64)
+    }
+}
+
+impl Obs for u128 {
+    #[inline(always)]
+    fn split(self) -> (f64, f64) {
+        let h: f64 = self as f64;
+        // As for `u64`, with 2^128 the one value of h past `u128::MAX`; exact while
+        // self < 2^106, as for `i128`.
+        let l: i128 = if h < 340_282_366_920_938_463_463_374_607_431_768_211_456.0 {
+            self.wrapping_sub(h as u128) as i128
+        } else {
+            self.wrapping_sub(u128::MAX) as i128 - 1
+        };
+        (h, l as f64)
+    }
+}
+
+/// The narrow numeric types: every one of their values is exactly a double, so the tail is a
+/// literal zero and each `l != 0.0` branch behind `split` compiles away, as it does for `f64`.
+/// They let a narrow column be read in its own dtype instead of through a cast to `f64`.
+macro_rules! exact_obs {
+    ($($t:ty),*) => {
+        $(
+            impl Obs for $t {
+                #[inline(always)]
+                fn split(self) -> (f64, f64) {
+                    (self as f64, 0.0)
+                }
+            }
+        )*
+    };
+}
+
+exact_obs!(f32, i8, i16, i32, u8, u16, u32);
+
+/// Arrow's validity bitmap for one slice: bit `off + i` of `bytes` is set when row `i` holds a
+/// value and clear when it is null (least-significant bit first). Plain bytes plus an offset,
+/// so it is `Copy + Send + Sync` and can be re-based per rayon chunk without touching the bitmap.
+#[derive(Clone, Copy)]
+pub(crate) struct Validity<'a> {
+    bytes: &'a [u8],
+    off: usize,
+}
+
+impl<'a> Validity<'a> {
+    /// Wraps the bytes and bit offset `Bitmap::as_slice` returns.
+    #[inline(always)]
+    pub(crate) fn new(bytes: &'a [u8], off: usize) -> Self {
+        Validity { bytes, off }
+    }
+
+    #[inline(always)]
+    pub(crate) fn is_set(self, i: usize) -> bool {
+        let bit: usize = self.off + i;
+        (self.bytes[bit >> 3] >> (bit & 7)) & 1 == 1
+    }
+
+    /// The same bitmap, seen from row `start` onwards.
+    #[inline(always)]
+    pub(crate) fn at(self, start: usize) -> Self {
+        Validity { bytes: self.bytes, off: self.off + start }
+    }
+
+    /// How many rows come before the first one that starts a byte of the bitmap.
+    #[inline(always)]
+    pub(crate) fn lead(self) -> usize {
+        (8 - (self.off & 7)) & 7
+    }
+
+    /// The bitmap from row `start` onwards as whole bytes, eight rows each, least-significant
+    /// bit first. Row `start` must start a byte: `start` is `lead()` plus a multiple of eight.
+    #[inline(always)]
+    pub(crate) fn bytes_from(self, start: usize) -> &'a [u8] {
+        debug_assert_eq!((self.off + start) & 7, 0);
+        &self.bytes[(self.off + start) >> 3..]
+    }
+}
+
+/// Splits one Python number into its exact pair (h, l): x = h + l, h the nearest double.
+///
+/// A float is its own h. An integer - a Python int, a bool, a NumPy integer: anything with
+/// `__index__` - is split through `Obs` when it fits 64 bits, and in Python's own integers
+/// when it does not, so l is exact for any |x| < 2^106 and rounded once beyond. Anything
+/// else is read as `float(x)` would read it.
+pub(crate) fn number_pair(obj: &Bound<'_, PyAny>) -> PyResult<(f64, f64)> {
+    // The exact type only: a float subclass (a NumPy float64, say) takes the generic route
+    // below to the same value, and the cheaper test keeps an int list off a subtype walk.
+    if obj.is_exact_instance_of::<PyFloat>() {
+        return Ok((obj.extract::<f64>()?, 0.0));
+    }
+    // A plain int that fits 64 bits - nearly every integer a list holds - needs no type probe.
+    if obj.is_exact_instance_of::<PyInt>()
+        && let Ok(i) = obj.extract::<i64>() {
+            return Ok(i.split());
+        }
+    // SAFETY: `obj` is a live object for the whole call. `PyIndex_Check` only reads its type
+    // slots and never raises, unlike a failed integer extraction.
+    if unsafe { pyo3::ffi::PyIndex_Check(obj.as_ptr()) } == 0 {
+        return Ok((obj.extract::<f64>()?, 0.0));
+    }
+    if let Ok(i) = obj.extract::<i64>() {
+        return Ok(i.split());
+    }
+    if let Ok(u) = obj.extract::<u64>() {
+        return Ok(u.split());
+    }
+    // Wider than 64 bits. float(x) is correctly rounded (and an OverflowError past
+    // `f64::MAX`, as before), and x − int(h) is exact in Python's integers before its one
+    // conversion.
+    let h: f64 = obj.extract::<f64>()?;
+    let rest: Bound<'_, PyAny> = obj.sub(PyFloat::new(obj.py(), h).call_method0("__int__")?)?;
+    Ok((h, rest.extract::<f64>()?))
 }

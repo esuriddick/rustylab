@@ -16,65 +16,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestNormExamples:
-    def test_rvs(self):
-        assert rl.norm.rvs(0, 1, 5, 123).to_list() == [1.8626044811332674, 0.9571388467500473, 0.6405392791172208, 0.08978668681853083, -1.0720382755177271]
-        assert rl.norm.rvs(-10, 1, random_state = 123).to_list() == [-8.137395518866732]
-        assert rl.norm.rvs(0, 2, random_state = 123).to_list() == [3.7252089622665348]
-
-    def test_pdf(self):
-        assert rl.norm.pdf(0.0, 0.0, 1.0) == 0.3989422804014327
-        assert rl.norm.pdf(1.0, 0.0, 1.0) == 0.24197072451914337
-        assert rl.norm.pdf(0.0, 0.0, 0.5) == 0.7978845608028654
- 
-    def test_cdf(self):
-        assert rl.norm.cdf(0) == 0.5
-        assert rl.norm.cdf(1) == 0.841344746068543
-        assert rl.norm.cdf(0, 0, 0.5) == 0.5
- 
-    def test_sf(self):
-        assert rl.norm.sf(0) == 0.5
-        assert rl.norm.sf(1) == 0.158655253931457
-        assert rl.norm.sf(0, 0, 0.5) == 0.5
- 
-    def test_ppf(self):
-        assert rl.norm.ppf(0.5) == 0.0
-        assert rl.norm.ppf(0.8413447460685429) == 1.0
-        assert rl.norm.ppf(0.5, 0, 0.5) == 0.0
-
-    def test_isf(self):
-        assert rl.norm.isf(0.975) == -1.9599639845400538
-        assert rl.norm.isf(0.025) == 1.959963984540054
-        assert rl.norm.isf(0.1, 5.0, 2.0) == 7.563103131089202
- 
-    def test_median(self):
-        assert rl.norm.median(0.0, 1.0) == 0.0
-        assert rl.norm.median(2.0, 0.5) == 2.0
-        assert rl.norm.median(3.5, 1.2) == 3.5
- 
-    def test_mean(self):
-        assert rl.norm.mean(0.0, 1.0) == 0.0
-        assert rl.norm.mean(2.0, 0.5) == 2.0
-        assert rl.norm.mean(3.5, 1.2) == 3.5
- 
-    def test_var(self):
-        assert rl.norm.var(0.0, 1.0) == 1.0
-        assert rl.norm.var(2.0, 0.5) == 0.25
-        assert rl.norm.var(3.5, 1.2) == 1.44
- 
-    def test_std(self):
-        assert rl.norm.std(0.0, 1.0) == 1.0
-        assert rl.norm.std(2.0, 0.5) == 0.5
-        assert rl.norm.std(3.5, 1.2) == 1.2
- 
-    def test_interval(self):
-        assert rl.norm.interval(0.95, 0.0, 1.0) == (-1.9599639845400538, 1.9599639845400538)
-        assert rl.norm.interval(0.99, 5.0, 2.0) == (-0.15165860709779988, 10.1516586070978)
-        assert rl.norm.interval(0.27, 3.0, 0.5) == (2.827437234264764, 3.172562765735236)
-
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT
 #-----------------------------------------------------------------------------#

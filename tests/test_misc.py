@@ -14,28 +14,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestExamples:
-    def test_fsum(self):
-        assert rl.fsum([0.1, 0.2, 0.3]) == 0.6
-        assert rl.fsum([1e100, -1e100, 1.0]) == 1.0
-        lf = pl.LazyFrame({"a": [1e100, 1.0, -1e100, 1.0]})
-        assert rl.fsum(lf).item() == 2.0
-
-    def test_Fsum(self):
-        acc = rl.Fsum()
-        acc.extend([1e100, 1.0])
-        acc.extend([-1e100, 1.0])
-        assert acc.value() == 2.0
-        
-        lf = pl.LazyFrame({"a": [1e100, 1.0, -1e100, 1.0]})
-        acc.reset()
-        for batch in lf.collect_batches(engine="streaming"):
-            acc.extend(batch["a"])
-        assert acc.value() == 2.0
-
 #-----------------------------------------------------------------------------#
 # ---- FSUM([x_1, x_2, ..., x_n])
 #-----------------------------------------------------------------------------#
@@ -239,8 +217,9 @@ class Testfsum:
         assert out["a"].to_list() == [0.0]
 
         # Overflow nulls the cell. Order-sensitive on purpose: the exact total (1e308)
-        # is representable, but reaching it via 1e308 + 1e308 is not, so this only
-        # holds because the batches arrive in row order.
+        # is representable, but reaching it via 1e308 + 1e308 is not. A column this short
+        # is summed value by value, like math.fsum, so this holds because the batches
+        # arrive in row order (test_39 covers the longer, bucketed columns).
         assert rl.fsum(pl.LazyFrame({"a": [1e308, 1e308, -1e308]}))["a"].to_list() == [None]
         with pytest.raises(ValueError):
             rl.fsum(pl.LazyFrame({"a": [1.0], "b": ["x"]}))
@@ -266,3 +245,199 @@ class Testfsum:
         # Infinity and NaN still win over a parallel pass
         assert rl.fsum(pl.Series("a", [1.0] * 1_000_000 + [float("inf")])) == float("inf")
         assert math.isnan(rl.fsum(pl.Series("a", [1.0] * 1_000_000 + [float("nan")])))
+
+    def test_34(self):
+        # Integers beyond 2^53 are summed exactly, not after a cast to f64, which would
+        # round 2^53 + 1 down to 2^53 and answer 2^53
+        big, exact = 2**53 + 1, 9007199254740994.0
+        s = pl.Series("a", [big, 1], dtype=pl.Int64)
+        assert rl.fsum(s) == exact
+        assert rl.fsum(s.cast(pl.UInt64)) == exact
+        assert rl.fsum(pl.Series("a", [big, None, 1], dtype=pl.Int64)) == exact
+
+        # Every value rounds the same way, so the cast's error builds past half an ulp
+        for vals, dtype in (([2**62 + 2**9 - 1] * 3, pl.UInt64),
+                            ([2**63 - 1] * 3, pl.Int64),
+                            ([-(2**63)] * 3, pl.Int64),
+                            ([2**64 - 1] * 3, pl.UInt64)):
+            assert rl.fsum(pl.Series("a", vals, dtype=dtype)) == float(sum(vals))
+
+        # Frame, LazyFrame and expression paths
+        df = pl.DataFrame({"i": s, "u": s.cast(pl.UInt64), "f": [0.1, 0.2]})
+        out = rl.fsum(df)
+        assert out.row(0) == (exact, exact, 0.30000000000000004)
+        assert rl.fsum(df.lazy()).equals(out)
+        assert df.select(expr.misc.fsum("i")).item() == exact
+        assert (pl.DataFrame({"g": [1, 1, 2], "a": [big, 1, big]}, schema_overrides={"a": pl.Int64})
+                  .group_by("g").agg(expr.misc.fsum("a")).sort("g")["a"].to_list()
+                == [exact, float(big)])
+
+        # Python ints, in a list or any iterable, and wider than 64 bits
+        assert rl.fsum([big, 1]) == exact
+        assert rl.fsum(iter([big, 1])) == exact
+        assert rl.fsum([2**80 + 1, -(2**80)]) == 1.0
+        assert rl.fsum([2**64 + 1, 0.5, -(2**64)]) == 1.5
+
+        # The online form, fed by value, by list and by Series
+        acc = rl.Fsum()
+        acc.update(big)
+        acc.update(1)
+        assert acc.value() == exact
+        acc = rl.Fsum()
+        acc.extend([big])
+        acc.extend(pl.Series([1], dtype=pl.Int64))
+        assert acc.value() == exact
+
+    def test_35(self):
+        # Above the parallel grain, across chunks, and on 128-bit columns: still exact
+        s = pl.Series("a", [2**53 + 1] * 1_000_000 + [-(2**53)] * 1_000_000, dtype=pl.Int64)
+        assert rl.fsum(s) == 1_000_000.0
+        chunked = pl.concat([s.slice(0, 700_000), s.slice(700_000)], rechunk=False)
+        assert chunked.n_chunks() == 2 and rl.fsum(chunked) == 1_000_000.0
+        assert rl.fsum(pl.LazyFrame({"a": s}))["a"].to_list() == [1_000_000.0]
+
+        assert rl.fsum(pl.Series([2**100 + 1, -(2**100)], dtype=pl.Int128)) == 1.0
+        assert rl.fsum(pl.Series([2**120 + 1, -(2**120)], dtype=pl.Int128)) == 1.0
+        u = [2**64 + 2**11 - 1] * 3
+        assert rl.fsum(pl.Series(u, dtype=pl.UInt128)) == float(sum(u))
+
+    def test_36(self):
+        # Columns with nulls are summed exactly in parallel: above the grain, from a sliced
+        # bitmap whose offset is not a multiple of 8, across chunks and streamed batches
+        ints = [(2**62 + k) * (-1) ** k if k % 3 else None for k in range(100_000)]
+        for dt, vals in ((pl.Int64, ints),
+                         (pl.UInt64, [None if v is None else abs(v) for v in ints]),
+                         (pl.Int128, [None if v is None else v * 2**50 for v in ints])):
+            s = pl.Series("a", vals, dtype = dt)
+            want = float(sum(v for v in vals if v is not None))
+            assert rl.fsum(s) == want
+            assert rl.fsum(s.slice(7, 60_000)) == float(sum(v for v in vals[7:60_007] if v is not None))
+            chunked = pl.concat([s.slice(0, 33_333), s.slice(33_333)], rechunk = False)
+            assert chunked.n_chunks() == 2 and rl.fsum(chunked) == want
+            assert rl.fsum(pl.LazyFrame({"a": s}))["a"][0] == want
+
+        # The float path: nulls skipped, the sum still correctly rounded
+        floats = [math.ldexp(1.0 + k / 7, (k * 37) % 200 - 100) * (-1) ** k if k % 5 else None
+                  for k in range(200_000)]
+        s = pl.Series("a", floats, dtype = pl.Float64)
+        want = math.fsum(v for v in floats if v is not None)
+        assert rl.fsum(s) == want
+        assert rl.fsum(s.slice(3, 150_000)) == math.fsum(v for v in floats[3:150_003] if v is not None)
+        assert rl.fsum(pl.LazyFrame({"a": s}))["a"][0] == want
+        assert rl.fsum(pl.Series([None, 3] * 20_000, dtype = pl.Int32)) == 60_000.0
+
+        # An infinity or a NaN beside the nulls still decides the total
+        assert rl.fsum(pl.Series([None, 1.0] * 20_000 + [math.inf])) == math.inf
+        assert math.isnan(rl.fsum(pl.Series([None, 1.0] * 20_000 + [math.inf, -math.inf])))
+        assert math.isnan(rl.fsum(pl.Series([None, 1.0] * 20_000 + [math.nan])))
+
+    def test_37(self):
+        # 40 columns crosses ONE_ROW_TRANSPOSE_MIN_COLS, so the one-row frame is built by transposing
+        df = pl.DataFrame({f"c{i}": [float(i), 0.5, None] for i in range(40)})
+        df = df.with_columns(pl.Series("c0", [1e308, 1e308, None]),       # overflow -> null cell
+                             pl.lit(None, dtype = pl.Float64).alias("c39"))
+        out = rl.fsum(df)
+        assert out.columns == df.columns and out.height == 1
+        assert out.schema == {c: pl.Float64 for c in df.columns}
+        assert out["c0"][0] is None
+        assert out.row(0)[1:3] == (1.5, 2.5)
+        assert out["c39"][0] == 0.0
+        assert rl.fsum(df.lazy()).equals(out)
+
+        # UInt128 through the Arrow stream, and Fsum.update on a non-number
+        u = [2**64 + 2**11 - 1] * 3
+        assert rl.fsum(pl.LazyFrame({"a": pl.Series(u, dtype = pl.UInt128)}))["a"][0] == float(sum(u))
+        with pytest.raises(TypeError):
+            rl.Fsum().update("1.0")
+
+    def test_38(self):
+        # Integers are summed as themselves, so beyond 2^53 fsum differs from math.fsum,
+        # which rounds each int to a float first; converting first reproduces math.fsum
+        xs = [2**53 + 1, 1]
+        assert math.fsum(xs) == 9007199254740992.0
+        assert rl.fsum(xs) == 9007199254740994.0
+        assert rl.fsum(map(float, xs)) == math.fsum(xs)
+        s = pl.Series("a", xs, dtype = pl.Int64)
+        assert rl.fsum(s) == 9007199254740994.0
+        assert rl.fsum(s.cast(pl.Float64)) == math.fsum(xs)
+        acc = rl.Fsum()
+        acc.update(2**53 + 1)
+        acc.update(1)
+        assert acc.value() == rl.fsum(xs)
+
+        # Floats and small integers: the two always agree
+        ys = [0.1, 2, 0.2, -3, 1e100, -1e100]
+        assert rl.fsum(ys) == math.fsum(ys)
+
+    def test_39(self):
+        # A column of 128 rows or more is summed by binary exponent: still exactly
+        # math.fsum's value, but whether it overflows no longer depends on row order
+        head = [1e308, 1e308, -1e308]
+        with pytest.raises(OverflowError):
+            rl.fsum(head + [0.0] * 125)                       # a list: value by value
+        with pytest.raises(OverflowError):
+            rl.fsum(pl.Series(head + [0.0] * 124))            # 127 rows: value by value
+        assert rl.fsum([1e308, -1e308, 1e308]) == 1e308       # the order math.fsum needs
+
+        s = pl.Series("a", head + [0.0] * 125)                # 128 rows: by exponent
+        assert rl.fsum(s) == 1e308
+        assert rl.fsum(pl.DataFrame({"a": s}))["a"][0] == 1e308
+        assert rl.fsum(pl.LazyFrame({"a": s}))["a"][0] == 1e308
+        assert pl.DataFrame({"a": s}).select(expr.misc.fsum("a")).item() == 1e308
+        acc = rl.Fsum()
+        acc.extend(s)
+        assert acc.value() == 1e308
+
+        # Any order of the same rows gives the same answer, nulls skipped or not
+        vals = [1.7e308, -1.7e308, 8.5e307, -8.5e307] * 250 + [1.0]
+        for k in range(1, 6):
+            assert rl.fsum(pl.Series(vals[k:] + vals[:k])) == 1.0
+            assert rl.fsum(pl.Series(sorted(vals, key = lambda v: (v * k) % 7))) == 1.0
+        assert rl.fsum(pl.Series(sorted(vals, reverse = True))) == 1.0
+        assert rl.fsum(pl.Series(sorted(vals) + [None] * 10)) == 1.0
+
+        # One exponent's total may pass f64::MAX while a lower one brings the sum back: the
+        # totals are carried across exponents before any is checked, so these do not raise
+        for head in ([-6e307, -6e307, 1.7e308, -6e307, 1.7e308], [-8.5e307, 1.7e308, -8.5e307, 1.7e308]):
+            total = math.fsum(head)                             # an order that never overflows
+            for v in (head, sorted(head), sorted(head, reverse = True)):
+                s = pl.Series("a", v + [0.0] * 200)
+                assert rl.fsum(s) == total
+                assert pl.DataFrame({"a": s}).select(expr.misc.fsum("a")).item() == total
+
+        # A total that does not fit still raises, or nulls the cell
+        with pytest.raises(OverflowError):
+            rl.fsum(pl.Series([1.7e308] * 200))
+        assert rl.fsum(pl.DataFrame({"a": [1.7e308] * 200}))["a"][0] is None
+
+        # And every other total is still exactly math.fsum's, at and around the threshold,
+        # across the whole exponent range, subnormals and infinities included
+        wide = [math.ldexp(1.0 + k / 11, (k * 97) % 2090 - 1074) * (-1) ** k for k in range(1_000)]
+        for n in (127, 128, 129, 1_000):
+            assert rl.fsum(pl.Series(wide[:n])) == math.fsum(wide[:n])
+            assert rl.fsum(pl.Series(wide[:n] + [None])) == math.fsum(wide[:n])
+        assert rl.fsum(pl.Series(wide + [math.inf])) == math.inf
+        assert math.isnan(rl.fsum(pl.Series(wide + [math.inf, -math.inf])))
+        assert math.isnan(rl.fsum(pl.Series(wide + [math.nan])))
+
+    def test_40(self):
+        # A long column whose total overflows raises; its chunks' overflowed partials must
+        # not be merged as values, which once answered NaN
+        for vals in ([1.7e308] * 20_000, [1.7e308, 8.5e307] * 10_000):
+            with pytest.raises(OverflowError):
+                rl.fsum(pl.Series(vals))
+            assert rl.fsum(pl.DataFrame({"a": vals}))["a"][0] is None
+            assert rl.fsum(pl.LazyFrame({"a": vals}))["a"][0] is None
+            assert pl.DataFrame({"a": vals}).select(expr.misc.fsum("a")).item() is None
+
+        # The same through merge()
+        a, b = rl.Fsum(), rl.Fsum()
+        a.extend([1.7e308, 1.7e308])
+        b.merge(a)
+        with pytest.raises(OverflowError):
+            b.value()
+
+        # An infinity still decides the total over an overflow
+        a.update(math.inf)
+        b.merge(a)
+        assert b.value() == math.inf

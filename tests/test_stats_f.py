@@ -18,65 +18,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestFExamples:
-    def test_rvs(self):
-        assert rl.f.rvs(5, 2, 0, 1, 5, 123).to_list() == [1.8975658071905934, 0.4536127392806251, 0.6288726973710396, 5.002901087613868, 0.25709988275024237]
-        assert rl.f.rvs(10, 20, random_state = 123).to_list() == [1.6879990502896347]
-        assert rl.f.rvs(4, 6, 1, 2, random_state = 123).to_list() == [5.212102544386362]
-
-    def test_pdf(self):
-        assert rl.f.pdf(1.0, 5, 2) == 0.3080008216940658
-        assert rl.f.pdf(2.0, 10, 20) == 0.152740478515625
-        assert rl.f.pdf(3.0, 4.0, 6.0, 1.0, 2.0) == 0.20736
-
-    def test_cdf(self):
-        assert rl.f.cdf(1.0, 5, 2) == 0.4312011503716914
-        assert rl.f.cdf(2.0, 10, 20) == 0.9102172851562499
-        assert rl.f.cdf(3.0, 4.0, 6.0, 1.0, 2.0) == 0.5248
-
-    def test_sf(self):
-        assert rl.f.sf(1.0, 5, 2) == 0.5687988496283086
-        assert rl.f.sf(2.0, 10, 20) == 0.0897827148437501
-        assert rl.f.sf(3.0, 4.0, 6.0, 1.0, 2.0) == 0.47519999999999996
-
-    def test_ppf(self):
-        assert rl.f.ppf(0.5, 5, 2) == 1.251925184050668
-        assert rl.f.ppf(0.95, 10, 20) == 2.347877566998313
-        assert rl.f.ppf(0.5, 4.0, 6.0, 1.0, 2.0) == 2.8838265309724456
-
-    def test_isf(self):
-        assert rl.f.isf(0.05, 10, 20) == 2.347877566998313
-        assert rl.f.isf(1e-12, 5, 5) == 124163.66879164989
-        assert rl.f.isf(0.5, 4.0, 6.0, 1.0, 2.0) == 2.8838265309724456
-
-    def test_median(self):
-        assert rl.f.median(5.0, 2.0) == 1.251925184050668
-        assert rl.f.median(10.0, 20.0) == 0.9662638885929162
-        assert rl.f.median(4.0, 6.0, 1.0, 2.0) == 2.8838265309724456
-
-    def test_mean(self):
-        assert rl.f.mean(10.0, 20.0) == 1.1111111111111112
-        assert rl.f.mean(5.0, 2.0) == float('inf')
-        assert rl.f.mean(4.0, 6.0, 1.0, 2.0) == 4.0
-
-    def test_var(self):
-        assert rl.f.var(10.0, 20.0) == 0.4320987654320988
-        assert rl.f.var(5.0, 4.0) == float('inf')
-        assert rl.f.var(4.0, 6.0, 1.0, 2.0) == 18.0
-
-    def test_std(self):
-        assert rl.f.std(10.0, 20.0) == 0.6573421981221795
-        assert rl.f.std(5.0, 4.0) == float('inf')
-        assert rl.f.std(4.0, 6.0, 1.0, 2.0) == 4.242640687119286
-
-    def test_interval(self):
-        assert rl.f.interval(0.95, 10.0, 20.0) == (0.2925222379839592, 2.773671375199082)
-        assert rl.f.interval(0.99, 5.0, 5.0, 2.0, 1.0) == (2.066936171954696, 16.939605459912222)
-        assert rl.f.interval(0.90, 4.0, 6.0, 0.0, 2.0) == (0.3245103152528003, 9.06735390055049)
-
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT
 #-----------------------------------------------------------------------------#

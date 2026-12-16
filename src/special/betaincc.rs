@@ -11,7 +11,6 @@ use crate::utils::{Arg, broadcast3, broadcast3_series};
 //-----------------------------------------------------------------------------#
 use polars::prelude::*;
 use serde::Deserialize;
-use core::f64::NAN;
 use crate::utils::betainc_engine;
 
 //-----------------------------------------------------------------------------#
@@ -35,7 +34,7 @@ pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
     }
 
     if !(a.is_finite() && b.is_finite() && x.is_finite()) {
-        return Ok(NAN);
+        return Ok(f64::NAN);
     }
 
     // Engine
@@ -47,7 +46,7 @@ pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 
 // PYTHON
 //-----------------------------------------------------------------------------#
-/// # betaincc
+/// # Complemented Incomplete Beta [betaincc]
 /// Calculates the value of the (non-)regularized complemented incomplete beta function
 /// using the symmetry identity:
 /// 
@@ -98,9 +97,9 @@ pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// * [Digital Library of Mathematical Functions](https://dlmf.nist.gov/8.17#SS5.p1)
 /// * [Algorithm 708: Significant Digit Computation of the Incomplete Beta Function Ratios](https://doi.org/10.1145/131766.131776)
 /// * [Fortran90 - TOMS708](https://people.sc.fsu.edu/~jburkardt/f_src/toms708/toms708.html)
-/// * [Fortran90 - Licence](https://opensource.org/license/MIT)
+/// * [Fortran90 - License](https://opensource.org/license/MIT)
 /// * [Stand-alone implementation of TOMS708 in C](https://github.com/rikhuijzer/toms708.c)
-/// * [Stand-alone implementation of TOMS708 in C - Licence](https://opensource.org/license/MIT)
+/// * [Stand-alone implementation of TOMS708 in C - License](https://opensource.org/license/MIT)
 /// * [Horner's method](https://en.wikipedia.org/wiki/Horner%27s_method)
 /// * [Compensated Horner Scheme](https://doi.org/10.4230/DagSemProc.05391.3)
 #[pyfunction(name = "betaincc")]

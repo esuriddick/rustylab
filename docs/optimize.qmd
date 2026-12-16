@@ -1,64 +1,21 @@
 # Module optimize
 
-## Newton-Raphson Method [newton(func, x0, fprime = None, args = None, tol = 1e-12, maxiter = 100, fprime2 = None, x1 = None, rtol = 0.0, full_output = False, disp = True)]
-<a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/src/optimize/newton.rs" target="_blank">
-    <img src="https://img.shields.io/badge/Source%20Code-2185D0?style=for-the-badge&logo=codeberg&logoColor=white" alt="Source Code">
-</a>
+{{< include ./_generated/optimize/common.qmd >}}
 
-**Description**
+## Optimization
 
-Finds a root of a scalar function using Newton-Raphson, Halley's, or the Secant method, depending on which derivatives are supplied.
+### Local (Multivariate) Optimization
 
-- If `fprime` and `fprime2` are both provided: **Halley's method**.
-- If only `fprime` is provided: **Newton-Raphson**.
-- If neither is provided: **Secant method**.
+{{< include ./_generated/optimize/local.qmd >}}
 
-**Arguments**
+## Root Finding
 
-* `func` — The function whose root is sought: `f(x, *args) -> f64`.
-* `x0` — Initial guess.
-* `fprime` — First derivative of `func` (optional).
-* `args` — Extra arguments passed to `func`, `fprime`, and `fprime2`. Accepts a scalar, tuple, or list (default: `None`).
-* `tol` — Absolute tolerance for convergence (default: `1e-12`).
-* `maxiter` — Maximum number of iterations (default: `100`).
-* `fprime2` — Second derivative of `func`, enables Halley's method (optional).
-* `x1` — Second initial guess for the Secant method (optional).
-* `rtol` — Relative tolerance for convergence (default: `0.0`).
-* `full_output` — If `True`, returns `(root, RootResults)` instead of just the root (default: `False`). Pair it with `disp = False`: with `disp = True` a non-converged run still raises, so the result object is never reached.
-* `disp` — If `True`, raises `RuntimeError` on failure to converge (default: `True`).
+### Scalar Functions
 
-**Returns**
+{{< include ./_generated/optimize/scalar_roots.qmd >}}
 
-The root of `func` as `f64`, or `(root, RootResults)` when `full_output = True`. `RootResults` exposes `root`, `iterations`, `function_calls`, `converged`, `flag` and `method`.
+## Utilities
 
-**Examples**
+### Hessian Approximation
 
-```python
->>> from rustylab.optimize import newton
-
->>> def f(x):
-...     return (x**3 - 1)
-
->>> newton(f, 1.5)
-1.0
-
->>> newton(f, 1.5, fprime=lambda x: 3 * x**2)
-1.0
-
->>> newton(f, 1.5, fprime=lambda x: 3 * x**2, fprime2=lambda x: 6 * x)
-1.0
-
->>> root, info = newton(f, 1.5, maxiter=2, full_output=True, disp=False)
->>> info.converged
-False
->>> info.flag
-'convergence error'
->>> info.method
-'secant'
-```
-
-**References**
-
-* [Newton–Raphson method](https://en.wikipedia.org/wiki/Newton%27s_method)
-* [Halley's method](https://en.wikipedia.org/wiki/Halley%27s_method)
-* [Secant method](https://en.wikipedia.org/wiki/Secant_method)
+{{< include ./_generated/optimize/hessian_approx.qmd >}}

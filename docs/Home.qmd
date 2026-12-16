@@ -8,7 +8,7 @@
     <img src="https://img.shields.io/pypi/v/rustylab" alt="PyPI version">
   </a>
   <a href="https://codeberg.org/esuriddick/rustylab/src/branch/main/LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="Licence: MIT">
+    <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT">
   </a>
 </p>
 
@@ -17,13 +17,21 @@
 ## Python
 
 ### Installation
+
 The latest release of the Python client can be installed using `pip`.
 
 ```bash
 pip install rustylab
 ```
 
+`rustylab` only requires Polars. When NumPy is also installed, `rustylab.optimize` and `rustylab.integrate` work with NumPy arrays; without it, callbacks and results use plain lists. To install it alongside:
+
+```bash
+pip install "rustylab[numpy]"
+```
+
 ### Usage
+
 You may import the `rustylab` library, one of its modules, or a module's function directly:
 
 ```python
@@ -41,6 +49,7 @@ You may import the `rustylab` library, one of its modules, or a module's functio
 ```
 
 #### Polars Series
+
 Most numeric arguments also accept a Polars `Series`, so a DataFrame column can be passed straight into a function. The result is a `Series` of the same length, named after the first `Series` argument:
 
 ```python
@@ -72,6 +81,7 @@ Series: 'a' [f64]
 ```
 
 #### Expression plugins
+
 To use `rustylab` *inside* a Polars query — `select`, `with_columns`, `group_by(...).agg` or a lazy pipeline — the same functions are also exposed as native Polars expression plugins under `rustylab.expr`, mirroring the module layout of the library (`expr.<module>.<function>`). They execute in Rust within the Polars engine, so there is no per-row Python callback, and they work unchanged in lazy mode:
 
 ```python
@@ -127,6 +137,7 @@ shape: (3, 1)
 ```
 
 #### Nulls, domains and lengths
+
 In the `Series` and expression paths, a `null` input produces a `null` output, and an input outside the function's domain (above, `a = 0.0`, whereas `beta` requires `a > 0`) also produces a `null` rather than an error — a single invalid row therefore does not abort the query. The scalar path is stricter and raises instead:
 
 ```python
@@ -146,78 +157,21 @@ ValueError: lengths don't match: cannot broadcast arguments of length 3 and 2
 ```
 
 ## List of Modules
+
 The list below presents all the currently implemented modules in `rustylab` library.
 
+- [integrate](./integrate.md)
 - [misc](./misc.md)
 - [optimize](./optimize.md)
 - [special](./special.md)
 - [stats](./stats.md)
 
 ## List of Functions/Classes
-The list below includes all the currently implemented functions, classes and submodules per module.
 
-<details>
-  <summary><strong>misc</strong></summary>
-  
-- [Floating-point Sum](./misc.md#floating-point-sum-fsum-x_1-x_2-x_n) (function `fsum`)
-- [Exact Streaming Sum](./misc.md#exact-streaming-sum-fsum) (class `Fsum`)
-
-</details>
-
-<details>
-  <summary><strong>Optimize</strong></summary>
-  
-- [Newton-Raphson Method](./optimize.md#newton-raphson-method) (function `newton`)
-
-</details>
-
-<details>
-  <summary><strong>special</strong></summary>
-  
-- [Gamma](./special.md#gamma-gamma-x) (function `gamma`)
-- [Natural Logarithm of Gamma](./special.md#natural-logarithm-of-gamma-lgamma-x) (function `lgamma`)
-- [Lower Incomplete Gamma](./special.md#lower-incomplete-gamma-gammainc-s-x-regularized) (function `gammainc`)
-- [Upper Incomplete Gamma](./special.md#upper-incomplete-gamma-gammaincc-s-x-regularized) (function `gammaincc`)
-- [Inverse of the Regularized Lower Incomplete Gamma](./special.md#inverse-of-the-regularized-lower-incomplete-gamma-gammaincinv-a-y) (function `gammaincinv`)
-- [Inverse of the Regularized Upper Incomplete Gamma](./special.md#inverse-of-the-regularized-upper-incomplete-gamma-gammainccinv-a-y) (function `gammainccinv`)
-- [Beta](./special.md#beta-beta-a-b) (function `beta`)
-- [Natural Logarithm of Beta](./special.md#natural-logarithm-of-beta-lbeta-a-b) (function `lbeta`)
-- [Incomplete Beta](./special.md#incomplete-beta-betainc-a-b-x-regularized) (function `betainc`)
-- [Complemented Incomplete Beta](./special.md#complemented-incomplete-beta-betaincc-a-b-x-regularized) (function `betaincc`)
-- [Inverse of the Regularized Incomplete Beta](./special.md#inverse-of-the-regularized-incomplete-beta-betaincinv-a-b-y) (function `betaincinv`)
-- [Inverse of the Complemented Regularized Incomplete Beta](./special.md#inverse-of-the-complemented-regularized-incomplete-beta-betainccinv-a-b-y) (function `betainccinv`)
-- [Factorial](./special.md#factorial-factorial-n) (function `factorial`)
-- [Natural Logarithm of the Factorial](./special.md#natural-logarithm-of-the-factorial-lfactorial-n) (function `lfactorial`)
-- [Error Function](./special.md#error-function-erf-x) (function `erf`)
-- [Complementary Error Function](./special.md#complementary-error-function-erfc-x) (function `erfc`)
-
-</details>
-
-<details>
-  <summary><strong>stats</strong></summary>
-  
-**Discrete Distributions**
-
-- [Bernoulli Distribution](./bernoulli.md) (submodule `bernoulli`)
-- [Binomial Distribution](./binom.md) (submodule `binom`)
-- [Poisson Distribution](./poisson.md) (submodule `poisson`)
-- [Uniform Distribution](./randint.md) (submodule `randint`)
-
-**Continuous Distributions**
-
-- [Beta Distribution](./beta.md) (submodule `beta`)
-- [Cauchy Distribution](./cauchy.md) (submodule `cauchy`)
-- [Chi-Squared Distribution](./chi2.md) (submodule `chi2`)
-- [Exponential Distribution](./expon.md) (submodule `expon`)
-- [F Distribution](./f.md) (submodule `f`)
-- [Gamma Distribution](./gamma.md) (submodule `gamma`)
-- [Normal Distribution](./norm.md) (submodule `norm`)
-- [Student's t-Distribution](./t.md) (submodule `t`)
-- [Uniform Distribution](./uniform.md) (submodule `uniform`)
-
-</details>
+{{< include ./_generated/index.qmd >}}
 
 ## Roadmap
+
 The list below reflects features that are planned to be developed, but it is worth noting that it is not an exhaustive list.
 
 <details>
@@ -247,7 +201,6 @@ A hypothesis test asks whether the pattern you see in your data could plausibly 
 
 | Category | Dimension | Name | Function | Description |
 |---|---|---|---|---|
-| One-Sample | Centre | T-Test | `ttest_1samp` | Compare a mean to a fixed value |
 | One-Sample | Centre | Binomial Test | `binomtest` | Compare a success rate to a fixed value |
 | One-Sample | Centre | Quantile Test | `quantile_test` | Compare a quantile, such as the median, to a fixed value |
 | One-Sample | Shape | Skew Test | `skewtest` | Is the data lopsided to one side? |
@@ -316,16 +269,23 @@ A hypothesis test asks whether the pattern you see in your data could plausibly 
 </details>
 
 ## Benchmarks
+
 RustyLab includes a growing suite of performance benchmarks designed to compare its implementations against established scientific‑computing libraries.
 
 All benchmark notebooks have been exported to Markdown, so users can explore them in their browser — no local setup required.
 
+- [integrate - Differential Equations](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_integrate_ode.md)
+- [integrate - Quadrature](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_integrate_quadrature.md)
 - [misc](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_misc.md)
-- [optimize](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_optimize.md)
+- [optimize - Optimization](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_optimize_optimization.md)
+- [optimize - Root Finding](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_optimize_root_finding.md)
 - [special](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_special.md)
-- [stats](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_prob_dists.md)
+- [stats - Probability Distributions](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_prob_dists.md)
+- [stats - Hypothesis Testing](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_hypothesis_testing.md)
+- [stats - Descriptive Statistics](https://codeberg.org/esuriddick/rustylab/src/branch/main/benchmarks/bench_stats_descriptive.md)
 
 ## Contributing
+
 RustyLab welcomes contributions of all kinds — whether you want to report a bug, propose a new feature, improve documentation, or submit code.
 
 To keep the development process smooth and consistent, please refer to the project’s full contribution guidelines:
@@ -343,5 +303,6 @@ The guide covers:
 
 If you are unsure where to begin, the **[Issues Page](https://codeberg.org/esuriddick/rustylab/issues)** is a great place to find open tasks or ask questions.
 
-## Licence
+## License
+
 {{< include ../LICENSE >}}

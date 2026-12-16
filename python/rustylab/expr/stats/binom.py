@@ -1,8 +1,9 @@
 import polars as pl
 from polars.plugins import register_plugin_function
 
-from ._common import _LIB, IntoExpr, _seed_to_i64
+from ._common import _LIB, IntoExpr, _seed_to_i64, doc_from
 
+@doc_from("rustylab.stats.binom.rvs")
 def rvs(
     n: IntoExpr,
     p: IntoExpr,
@@ -10,20 +11,6 @@ def rvs(
     random_state: int | None = None,
     index: pl.Expr | str | None = None,
 ) -> pl.Expr:
-    """One Binomial draw per row, with per-row `n`, `p` and `loc`.
-
-    Each draw is keyed by `index` - by default the row's position in the frame - so the
-    result is identical under the in-memory and streaming engines and stable under
-    slicing. It is *not* equal to `stats.binom.rvs` with the same `random_state`: the
-    eager form walks a sequential stream instead.
-
-    Inside `group_by(...).agg(...)` the default index restarts at 0 for each group; pass
-    a global id (`with_row_index()` before grouping) as `index` there.
-
-    With `random_state=None`, two identical `rvs` expressions in one query are the same
-    node and may be collapsed by common-subexpression elimination; give them different
-    `random_state` values to get independent columns.
-    """
     return register_plugin_function(
         plugin_path=_LIB,
         function_name="stats_binom_rvs_expr",
@@ -37,6 +24,7 @@ def rvs(
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.binom.pmf")
 def pmf(k: IntoExpr, n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -45,6 +33,7 @@ def pmf(k: IntoExpr, n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.binom.cdf")
 def cdf(k: IntoExpr, n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -53,6 +42,7 @@ def cdf(k: IntoExpr, n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.binom.sf")
 def sf(k: IntoExpr, n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -61,6 +51,7 @@ def sf(k: IntoExpr, n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.binom.ppf")
 def ppf(q: IntoExpr, n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -69,6 +60,7 @@ def ppf(q: IntoExpr, n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.binom.isf")
 def isf(q: IntoExpr, n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -77,6 +69,7 @@ def isf(q: IntoExpr, n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.binom.median")
 def median(n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -85,6 +78,7 @@ def median(n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.binom.mean")
 def mean(n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -93,6 +87,7 @@ def mean(n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.binom.var")
 def var(n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -101,6 +96,7 @@ def var(n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.binom.std")
 def std(n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
     return register_plugin_function(
         plugin_path=_LIB,
@@ -109,8 +105,8 @@ def std(n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
         is_elementwise=True,
     )
 
+@doc_from("rustylab.stats.binom.interval")
 def interval(confidence: IntoExpr, n: IntoExpr, p: IntoExpr, loc: IntoExpr = 0) -> pl.Expr:
-    """A struct column with fields `lower` and `upper`."""
     return pl.struct(
         lower=register_plugin_function(
             plugin_path=_LIB,

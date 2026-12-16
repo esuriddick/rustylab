@@ -16,65 +16,6 @@ rel_thresh = 1e-12
 default_abs_thresh = 1e-12
 default_rel_thresh = 1e-6
 
-# --------------------------------------------------------------------------- #
-# ---- EXAMPLES
-# --------------------------------------------------------------------------- #
-class TestCauchyExamples:
-    def test_rvs(self):
-        assert rl.cauchy.rvs(0, 1, 5, 123).to_list() == [-0.3621221520373409, -0.16186968550871747, -0.8867091704093626, -9.804072258249866, 1.081370128676041]
-        assert rl.cauchy.rvs(-10, 1, random_state = 123).to_list() == [-10.36212215203734]
-        assert rl.cauchy.rvs(0, 2, random_state = 123).to_list() == [-0.7242443040746818]
-
-    def test_pdf(self):
-        assert rl.cauchy.pdf(0.0) == 0.3183098861837907
-        assert rl.cauchy.pdf(1.0) == 0.15915494309189535
-        assert rl.cauchy.pdf(0.0, 0.0, 0.5) == 0.6366197723675814
-
-    def test_cdf(self):
-        assert rl.cauchy.cdf(0) == 0.5
-        assert rl.cauchy.cdf(1) == 0.75
-        assert rl.cauchy.cdf(0, 0, 0.5) == 0.5
-
-    def test_sf(self):
-        assert rl.cauchy.sf(0) == 0.5
-        assert rl.cauchy.sf(1) == 0.25
-        assert rl.cauchy.sf(0, 0, 0.5) == 0.5
-
-    def test_ppf(self):
-        assert rl.cauchy.ppf(0.5) == 0.0
-        assert rl.cauchy.ppf(0.75) == 1.0000000000000002
-        assert rl.cauchy.ppf(0.5, 0, 0.5) == 0.0
-
-    def test_isf(self):
-        assert rl.cauchy.isf(0.75) == -1.0000000000000002
-        assert rl.cauchy.isf(0.25) == 1.0000000000000002
-        assert rl.cauchy.isf(0.1, 5.0, 2.0) == 11.155367074350508
-
-    def test_median(self):
-        assert rl.cauchy.median(0.0, 1.0) == 0.0
-        assert rl.cauchy.median(2.0, 0.5) == 2.0
-        assert rl.cauchy.median(3.5, 1.2) == 3.5
-
-    def test_mean(self):
-        assert math.isnan(rl.cauchy.mean(0.0, 1.0))
-        assert math.isnan(rl.cauchy.mean(2.0, 0.5))
-        assert math.isnan(rl.cauchy.mean(3.5, 1.2))
-
-    def test_var(self):
-        assert math.isnan(rl.cauchy.var(0.0, 1.0))
-        assert math.isnan(rl.cauchy.var(2.0, 0.5))
-        assert math.isnan(rl.cauchy.var(3.5, 1.2))
-
-    def test_std(self):
-        assert math.isnan(rl.cauchy.std(0.0, 1.0))
-        assert math.isnan(rl.cauchy.std(2.0, 0.5))
-        assert math.isnan(rl.cauchy.std(3.5, 1.2))
-
-    def test_interval(self):
-        assert rl.cauchy.interval(0.95, 0.0, 1.0) == (-12.706204736174694, 12.706204736174694)
-        assert rl.cauchy.interval(0.99, 5.0, 2.0) == (-122.31348232574305, 132.31348232574305)
-        assert rl.cauchy.interval(0.27, 3.0, 0.5) == (2.7742413434565085, 3.2257586565434915)
-
 #-----------------------------------------------------------------------------#
 # ---- POLARS EXPRESSION CONTRACT
 #-----------------------------------------------------------------------------#

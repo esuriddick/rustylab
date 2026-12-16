@@ -1,0 +1,54 @@
+name: Python Dependency Audit
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - pyproject.toml
+      - .forgejo/workflows/python_deps_audit.yml
+  schedule:
+    - cron: "13 5 * * *"
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: codeberg-medium-lazy
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Kept in its own virtual environment so that pip-audit and tomli never
+      # end up inside the set of packages being audited.
+      - name: Install the audit tooling
+        run: |
+          python3 -m venv tools
+          tools/bin/python -m pip install --upgrade pip
+          tools/bin/python -m pip install "pip-audit==2.10.1" "tomli==2.5.0"
+
+      - name: Read the runtime dependencies out of pyproject.toml
+        run: |
+          tools/bin/python - <<'PY' > runtime-requirements.in
+          try:
+              import tomllib
+          except ModuleNotFoundError:      # Python 3.10 has no tomllib
+              import tomli as tomllib
+
+          with open("pyproject.toml", "rb") as handle:
+              for requirement in tomllib.load(handle)["project"]["dependencies"]:
+                  print(requirement)
+          PY
+          cat runtime-requirements.in
+
+      - name: Resolve them exactly as `pip install rustylab` would
+        run: |
+          python3 -m venv runtime
+          runtime/bin/python -m pip install --upgrade pip
+          runtime/bin/python -m pip install -r runtime-requirements.in
+          runtime/bin/python -m pip freeze > runtime-frozen.txt
+          cat runtime-frozen.txt
+
+      # --no-deps is correct because the freeze is fully pinned; --strict fails
+      # the job if any of those packages could not be audited at all.
+      - name: Audit the resolved runtime dependencies
+        run: tools/bin/pip-audit --no-deps --strict --requirement runtime-frozen.txt
