@@ -332,3 +332,30 @@ uv publish dist/* --token <token-code> # Replace <token-code> with RustyLab's Py
 ```
 
 > The user account's PyPI API token can be created under **Account Settings** in your PyPI account, and it starts with `pypi`. The token value is only shown **once** at creation time.
+
+### Step 10. Record the uploaded files
+
+The **Release Integrity** job compares what PyPI serves against the tags in this
+repository, and against the SHA-256 of every file recorded in
+`security/pypi_baseline.json`. Once the upload in Step 9 has finished, teach it
+about the new files:
+
+```bash
+python3 security/pypi_integrity.py --update-baseline
+```
+
+> Review the diff - it should add **only** the files you just uploaded and change
+> nothing else. A digest that changes for a file that was *already* published is
+> exactly the event this baseline exists to catch, so never commit such a change
+> without knowing why it happened.
+
+Then commit the refreshed baseline:
+
+```bash
+git add security/pypi_baseline.json
+git commit -m "docs: recorded the PyPI files for version X.Y.Z"
+git push origin main
+```
+
+> PyPI's JSON API can lag a minute or two behind an upload. If a file you have
+> just pushed is missing, wait and re-run the command above.

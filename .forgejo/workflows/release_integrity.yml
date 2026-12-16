@@ -1,0 +1,23 @@
+name: Release Integrity
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "13 5 * * *"
+  workflow_dispatch:
+
+jobs:
+  compare:
+    runs-on: codeberg-medium-lazy
+    steps:
+      - name: Checkout repository, tags included
+        uses: actions/checkout@v4
+        with:
+          # The check compares PyPI against the vX.Y.Z tags, so a shallow clone
+          # without tags would silently have nothing to compare against.
+          fetch-depth: 0
+
+      - name: Compare PyPI against the tags in this repository
+        run: python3 security/pypi_integrity.py

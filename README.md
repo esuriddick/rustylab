@@ -3,7 +3,18 @@
 </p>
 
 <p align="center">
-  <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/num_acc_testing.yml/badge.svg" alt="Numerical Accuracy Testing">
+  <a href="https://codeberg.org/esuriddick/rustylab/actions?workflow=num_acc_testing.yml">
+    <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/num_acc_testing.yml/badge.svg?branch=main" alt="Numerical Accuracy Testing">
+  </a>
+  <a href="https://codeberg.org/esuriddick/rustylab/actions?workflow=crate_audit.yml">
+    <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/crate_audit.yml/badge.svg?branch=main" alt="Crate Audit">
+  </a>
+  <a href="https://codeberg.org/esuriddick/rustylab/actions?workflow=python_deps_audit.yml">
+    <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/python_deps_audit.yml/badge.svg?branch=main" alt="Python Dependency Audit">
+  </a>
+  <a href="https://codeberg.org/esuriddick/rustylab/actions?workflow=release_integrity.yml">
+    <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/release_integrity.yml/badge.svg?branch=main" alt="Release Integrity">
+  </a>
   <a href="https://pypi.org/project/rustylab/">
     <img src="https://img.shields.io/pypi/v/rustylab" alt="PyPI version">
   </a>

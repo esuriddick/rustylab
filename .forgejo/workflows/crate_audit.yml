@@ -1,0 +1,38 @@
+name: Crate Audit
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - Cargo.lock
+      - Cargo.toml
+      - .forgejo/workflows/crate_audit.yml
+  schedule:
+    - cron: "13 5 * * *"
+  workflow_dispatch:
+
+env:
+  # Pinned by version and by digest, so the job does not have to trust a
+  # checksum file fetched from the same host as the binary itself.
+  OSV_SCANNER_VERSION: v2.7.1
+  OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+
+jobs:
+  audit:
+    runs-on: codeberg-medium-lazy
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download osv-scanner and verify its checksum
+        run: |
+          curl -sSfL -o osv-scanner \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  osv-scanner" | sha256sum --check --strict
+          chmod +x osv-scanner
+
+      # Cargo.lock holds the exact versions the wheels are built from, so this
+      # audits what RustyLab actually ships, not the ranges in Cargo.toml.
+      - name: Audit the crate versions recorded in Cargo.lock
+        run: ./osv-scanner scan --lockfile Cargo.lock
