@@ -1,0 +1,40 @@
+# Advisories accepted on purpose by the crate audit (.forgejo/workflows/crate_audit.yml).
+# Every entry expires: once ignoreUntil passes, the daily audit fails on it again,
+# so each one is re-checked instead of being forgotten. On review, either drop the
+# entry (fixed upstream) or move the date forward with the reason still true.
+
+# --- Unmaintained crates: no fixed version exists, all reach us through polars ---
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0141"
+ignoreUntil = 2027-03-31
+reason = "bincode is unmaintained; pulled in by polars-utils, cannot be replaced until polars drops it"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-03-31
+reason = "chrono is unmaintained; core temporal dependency of polars, no fixed version"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0555"
+ignoreUntil = 2027-03-31
+reason = "chrono-tz is unmaintained; pulled in by polars-arrow, no fixed version"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0542"
+ignoreUntil = 2027-03-31
+reason = "humantime is unmaintained; only via object_store (polars-io 'cloud' feature), which rustylab does not enable"
+
+# --- Fixed upstream, but out of reach and not compiled into rustylab ---
+# object_store 0.13.2 requires quick-xml 0.39, so the 0.41.0 fix cannot be locked.
+# Remove both entries as soon as `cargo update -p object_store` moves quick-xml to 0.41+.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0194"
+ignoreUntil = 2027-03-31
+reason = "quick-xml only via object_store (polars-io 'cloud' feature), not enabled by rustylab and absent from the built wheels"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0195"
+ignoreUntil = 2027-03-31
+reason = "quick-xml only via object_store (polars-io 'cloud' feature), not enabled by rustylab and absent from the built wheels"

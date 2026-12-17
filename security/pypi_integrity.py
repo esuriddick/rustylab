@@ -6,17 +6,24 @@ to PyPI: a `vX.Y.Z` tag is pushed to Codeberg, wheels are built from that tag,
 and the resulting files are uploaded once and never touched again. This script
 verifies that PyPI still tells the same story:
 
-1. every version on PyPI has a matching `vX.Y.Z` tag in this repository; and
+1. every version on PyPI has a matching `vX.Y.Z` tag in this repository;
 2. every file recorded in `pypi_baseline.json` is still served by PyPI under
-   the same SHA-256.
+   the same SHA-256; and
+3. PyPI serves no file that `pypi_baseline.json` does not record.
 
-A version nobody tagged, or a file whose digest moved, means the PyPI project no
-longer matches the source of truth - which is what an account hijack or a stolen
-upload token looks like from the outside.
+A version nobody tagged, a file whose digest moved, or a file nobody recorded
+means the PyPI project no longer matches the source of truth - which is what an
+account hijack or a stolen upload token looks like from the outside. The third
+rule matters because PyPI accepts new files for a release that already exists,
+and pip prefers some of them (a wheel with a build tag, or a newer platform tag)
+over the files uploaded at release time.
+
+Right after a release is uploaded, rule 3 fails until its files are recorded
+(RELEASING.md, Step 11).
 
 Usage:
-    python3 security/pypi_integrity.py                    # check; exit 1 on failure
-    python3 security/pypi_integrity.py --update-baseline  # record the current files
+    python3 security/pypi_integrity.py                          # check; exit 1 on failure
+    python3 security/pypi_integrity.py --update-baseline X.Y.Z  # record X.Y.Z's files
 """
 
 from __future__ import annotations
@@ -73,15 +80,34 @@ def cargo_version() -> str | None:
     return None
 
 
+def load_baseline() -> dict[str, dict]:
+    """The files recorded at release time, keyed by filename."""
+    if not BASELINE.exists():
+        return {}
+    return json.loads(BASELINE.read_text(encoding="utf-8"))["files"]
+
+
+def recorded_file_problems(files: dict[str, dict], baseline: dict[str, dict]) -> list[str]:
+    """Recorded files that PyPI no longer serves, or serves under another digest."""
+    problems: list[str] = []
+    for filename, recorded in sorted(baseline.items()):
+        current = files.get(filename)
+        if current is None:
+            problems.append(f"{filename}: in the baseline but no longer served by PyPI")
+        elif current["sha256"] != recorded["sha256"]:
+            problems.append(
+                f"{filename}: SHA-256 changed\n"
+                f"    baseline {recorded['sha256']}\n"
+                f"    PyPI     {current['sha256']}"
+            )
+    return problems
+
+
 def check() -> int:
     files = pypi_files()
     published = {entry["version"] for entry in files.values()}
     tagged = tagged_versions()
-    baseline = (
-        json.loads(BASELINE.read_text(encoding="utf-8"))["files"]
-        if BASELINE.exists()
-        else {}
-    )
+    baseline = load_baseline()
 
     failures: list[str] = []
     notes: list[str] = []
@@ -99,22 +125,17 @@ def check() -> int:
             + ", ".join(untagged)
         )
 
-    for filename, recorded in sorted(baseline.items()):
-        current = files.get(filename)
-        if current is None:
-            failures.append(f"{filename}: in the baseline but no longer served by PyPI")
-        elif current["sha256"] != recorded["sha256"]:
-            failures.append(
-                f"{filename}: SHA-256 changed\n"
-                f"    baseline {recorded['sha256']}\n"
-                f"    PyPI     {current['sha256']}"
-            )
+    failures.extend(recorded_file_problems(files, baseline))
 
-    added = sorted(set(files) - set(baseline))
-    if added:
-        notes.append(
-            "file(s) on PyPI that the baseline does not record yet, all covered by "
-            "a tag: " + ", ".join(added) + " (refresh it - RELEASING.md, Step 10)"
+    # A failure, not a note: PyPI accepts new files for an existing release, and
+    # pip may prefer them over the ones uploaded at release time.
+    unrecorded = sorted(set(files) - set(baseline))
+    if unrecorded:
+        failures.append(
+            "PyPI serves file(s) that the baseline does not record: "
+            + ", ".join(unrecorded)
+            + " - right after a release, record them with --update-baseline X.Y.Z "
+            "(RELEASING.md, Step 11); otherwise someone else uploaded them"
         )
 
     unpublished = sorted(tagged - published)
@@ -143,19 +164,63 @@ def check() -> int:
 
     print(
         f"OK: {len(files)} file(s) across {len(published)} version(s) on PyPI match "
-        f"the repository's tags and the recorded digests."
+        f"the repository's tags and the recorded digests, with none unrecorded."
     )
     return 0
 
 
-def update_baseline() -> int:
+def update_baseline(version: str) -> int:
+    """Record the files PyPI serves for `version`, and change nothing else.
+
+    Refuses to write if `version` is not tagged, if PyPI serves no unrecorded
+    file for it, or if any file already recorded has gone missing or changed:
+    those are what the baseline exists to catch, so they must never be
+    overwritten by a routine refresh.
+    """
     files = pypi_files()
+    baseline = load_baseline()
+
+    problems = recorded_file_problems(files, baseline)
+    if version not in tagged_versions():
+        problems.append(f"there is no v{version} tag in this repository")
+
+    new = {
+        filename: entry
+        for filename, entry in files.items()
+        if filename not in baseline and entry["version"] == version
+    }
+    if not new:
+        problems.append(
+            f"PyPI serves no unrecorded file for version {version} - if you have just "
+            "uploaded it, PyPI's JSON API may lag a minute or two; wait and re-run"
+        )
+
+    if problems:
+        for problem in problems:
+            print(f"FAIL: {problem}")
+        print(f"Left {BASELINE} unchanged.")
+        return 1
+
+    baseline.update(new)
     BASELINE.write_text(
-        json.dumps({"project": "rustylab", "files": files}, indent=2, sort_keys=True)
+        json.dumps({"project": "rustylab", "files": baseline}, indent=2, sort_keys=True)
         + "\n",
         encoding="utf-8",
     )
-    print(f"Wrote {BASELINE} with {len(files)} file(s). Review the diff and commit it.")
+    for filename in sorted(new):
+        print(f"recorded: {filename}  {new[filename]['sha256']}")
+
+    others = sorted(set(files) - set(baseline))
+    if others:
+        print(
+            "note: still unrecorded, from other versions, so the check keeps failing "
+            "on them: " + ", ".join(others)
+        )
+
+    print(
+        f"Wrote {BASELINE} with {len(new)} new file(s). Check that they are exactly "
+        "the files you uploaded, then commit it."
+    )
     return 0
 
 
@@ -163,11 +228,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--update-baseline",
-        action="store_true",
-        help="record the files PyPI currently serves instead of checking them",
+        metavar="X.Y.Z",
+        help="record the files PyPI serves for this tagged version instead of checking",
     )
     arguments = parser.parse_args()
-    return update_baseline() if arguments.update_baseline else check()
+    if arguments.update_baseline:
+        return update_baseline(arguments.update_baseline)
+    return check()
 
 
 if __name__ == "__main__":

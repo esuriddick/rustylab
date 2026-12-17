@@ -99,6 +99,16 @@ The tolerance‑based checks make use of both **relative** and **absolute** tole
 
 By combining high‑precision testing, strict absolute and relative error bounds, and direct comparison against well‑known Python libraries, **RustyLab provides transparent and verifiable numerical accuracy** suitable for both general‑purpose computation and demanding scientific workloads.
 
+## 🔒 Supply-Chain Checks
+
+Three of the badges at the top of this page are security checks, run daily and on every relevant change:
+
+- **Crate Audit** - the Rust crates compiled into RustyLab have no unreviewed known vulnerabilities.
+- **Python Dependency Audit** - the packages `pip install "rustylab[numpy]"` pulls in have no known vulnerabilities.
+- **Release Integrity** - every version on PyPI matches a tag in this repository, and PyPI serves exactly the files recorded at release time, unchanged.
+
+A red **Release Integrity** badge is the one that warrants not installing until it is explained. [SECURITY.md](https://codeberg.org/esuriddick/rustylab/src/branch/main/SECURITY.md) describes what each check looks for, what it cannot detect, and how to verify a downloaded wheel's SHA-256 yourself.
+
 ## 📚 Documentation & Module Reference
 
 RustyLab’s full API documentation is maintained in the project's **Wiki**, which includes:

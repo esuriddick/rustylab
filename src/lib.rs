@@ -29,6 +29,14 @@ static ALLOC: PolarsAllocator = PolarsAllocator::new();
 #[pymodule]
 fn rustylab(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();
+
+    // Resolve the Polars allocator capsule before anything else allocates. Its lazy
+    // lookup runs `Python::attach`, which locks pyo3's deferred-decref mutex; on macOS
+    // that lock itself allocates the first time, so if the first allocation in this
+    // binary happens inside that path (as `IntegrationWarning::type_object` does) the
+    // two recurse until the stack overflows. `black_box` keeps LLVM from eliding it.
+    std::hint::black_box(Box::new(0u8));
+
     let sys = py.import("sys")?;
 
     // Module: integrate

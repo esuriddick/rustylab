@@ -15,7 +15,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os:
+          - ubuntu-latest      # Linux x86_64 (manylinux2014)
+          - ubuntu-24.04-arm   # Linux aarch64 (manylinux2014)
+          - windows-latest     # Windows x64
+          - macos-latest       # macOS arm64 (Apple Silicon)
+          - macos-15-intel     # macOS x86_64 (Intel)
 
     steps:
       - name: Checkout
@@ -73,6 +78,38 @@ jobs:
           b = lf.collect(engine="streaming")["p"].to_list()
           assert a == b, (a, b)
           print("plugin:", a)
+
+          # Descriptive reductions. var/std and min/max pick an AVX2 build or a portable
+          # one at runtime. ARM wheels ship only the portable one, and nothing else in CI
+          # runs it. Unsorted on purpose: a column flagged as sorted skips the min/max scan.
+          x = [5.0, 9.0, 2.0, 4.0, 7.0, 4.0, 5.0, 4.0]
+          assert stats.var(x) == 4.0, stats.var(x)
+          assert stats.var(x, ddof=1) == 32.0 / 7.0, stats.var(x, ddof=1)
+          assert stats.std(x) == 2.0, stats.std(x)
+          assert (stats.min(x), stats.max(x)) == (2.0, 9.0)
+
+          # With a null: the masked loops, eagerly and as a plugin under both engines.
+          s = pl.Series("x", [5.0, None, 9.0, 2.0, 4.0, 7.0, 4.0, 5.0, 4.0])
+          got = (stats.var(s, nan_policy="omit"),
+                 stats.min(s, nan_policy="omit"),
+                 stats.max(s, nan_policy="omit"))
+          assert got == (4.0, 2.0, 9.0), got
+          q = pl.LazyFrame({"x": s}).select(
+              v=expr.stats.var("x", nan_policy="omit"),
+              lo=expr.stats.min("x", nan_policy="omit"),
+              hi=expr.stats.max("x", nan_policy="omit"),
+          )
+          for engine in ("in-memory", "streaming"):
+              row = q.collect(engine=engine).row(0)
+              assert row == (4.0, 2.0, 9.0), (engine, row)
+
+          # Past 16 384 rows the folds split across threads and merge. Each of 0..999
+          # appears exactly 100 times, so the population variance is exactly
+          # (1000**2 - 1) / 12 = 83333.25.
+          big = [float(i * 7919 % 1000) for i in range(100_000)]
+          got = (stats.var(big), stats.min(big), stats.max(big))
+          assert got == (83333.25, 0.0, 999.0), got
+          print("descriptive: OK")
           PY
 
       - name: Upload wheels

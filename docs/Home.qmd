@@ -3,7 +3,18 @@
 </p>
 
 <p align="center">
-  <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/num_acc_testing.yml/badge.svg" alt="Numerical Accuracy Testing">
+  <a href="https://codeberg.org/esuriddick/rustylab/actions?workflow=num_acc_testing.yml">
+    <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/num_acc_testing.yml/badge.svg?branch=main" alt="Numerical Accuracy Testing">
+  </a>
+  <a href="https://codeberg.org/esuriddick/rustylab/actions?workflow=crate_audit.yml">
+    <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/crate_audit.yml/badge.svg?branch=main" alt="Crate Audit">
+  </a>
+  <a href="https://codeberg.org/esuriddick/rustylab/actions?workflow=python_deps_audit.yml">
+    <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/python_deps_audit.yml/badge.svg?branch=main" alt="Python Dependency Audit">
+  </a>
+  <a href="https://codeberg.org/esuriddick/rustylab/actions?workflow=release_integrity.yml">
+    <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/release_integrity.yml/badge.svg?branch=main" alt="Release Integrity">
+  </a>
   <a href="https://pypi.org/project/rustylab/">
     <img src="https://img.shields.io/pypi/v/rustylab" alt="PyPI version">
   </a>
@@ -155,6 +166,16 @@ Traceback (most recent call last):
   ...
 ValueError: lengths don't match: cannot broadcast arguments of length 3 and 2
 ```
+
+## Supply-Chain Checks
+
+Three of the badges at the top of this page are security checks, run daily and on every relevant change:
+
+- **Crate Audit** - the Rust crates compiled into RustyLab have no unreviewed known vulnerabilities.
+- **Python Dependency Audit** - the packages `pip install "rustylab[numpy]"` pulls in have no known vulnerabilities.
+- **Release Integrity** - every version on PyPI matches a tag in this repository, and PyPI serves exactly the files recorded at release time, unchanged.
+
+A red **Release Integrity** badge is the one that warrants not installing until it is explained. [SECURITY.md](https://codeberg.org/esuriddick/rustylab/src/branch/main/SECURITY.md) describes what each check looks for, what it cannot detect, and how to verify a downloaded wheel's SHA-256 yourself.
 
 ## List of Modules
 

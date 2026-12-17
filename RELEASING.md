@@ -14,7 +14,7 @@ This is the full tool table for the project; [CONTRIBUTING.md](CONTRIBUTING.md#w
 | Rust      | 1.92.0+         | everyone    | `rustup default stable`; builds the compiled core.                                       |
 | Python    | 3.12+           | everyone    | For development. Wheels target 3.10+ (`abi3-py310`).                                     |
 | `maturin` | 1.16.0          | everyone    | Not installed by hand — pinned in `requirements.txt` and lands in the Development env.    |
-| `uv`      | 0.11.12+        | everyone    | `python -m venv` and `pip` work everywhere except `uv publish` in <ins>Step 9</ins>.      |
+| `uv`      | 0.11.12+        | everyone    | `python -m venv` and `pip` work everywhere except `uv publish` in <ins>Step 10</ins>.     |
 | `quarto`  | 1.9.37+         | maintainers | Renders the wiki (<ins>Step 5</ins>). Contributors never render.                          |
 | `forgejo-runner` | 13.0.0+  | maintainers | Runs the numerical accuracy workflow. See *Continuous Integration*.                   |
 | Node.js   | 20.0.0+         | maintainers | Required by `actions/checkout` inside the runner.                                        |
@@ -477,7 +477,7 @@ On Linux this can be wrapped in a **user** systemd unit that is installed but ne
 
 ### Step 9. Mirror to GitHub
 
-The self-hosted runner covers only the platform it runs on. The `main` branch must be mirrored to the private GitHub repository, where Windows, macOS, and Linux builds are compiled via GitHub Actions.
+The self-hosted runner covers only the platform it runs on. The `main` branch must be mirrored to the private GitHub repository, where GitHub Actions builds wheels for Linux (x86_64 and aarch64), macOS (Apple Silicon and Intel) and Windows (x64), plus the sdist.
 
 1. Go to the repository's settings on Codeberg.
 
@@ -493,13 +493,17 @@ Once mirrored, the GitHub Actions workflow will start automatically.
 ```
 rustylab/
 └── dist/
-    ├── rustylab-X.Y.Z-cp310-abi3-win_*.whl
-    ├── rustylab-X.Y.Z-cp310-abi3-macosx_*.whl
-    ├── rustylab-X.Y.Z-cp310-abi3-manylinux_*.whl
+    ├── rustylab-X.Y.Z-cp310-abi3-win_amd64.whl
+    ├── rustylab-X.Y.Z-cp310-abi3-macosx_*_arm64.whl
+    ├── rustylab-X.Y.Z-cp310-abi3-macosx_*_x86_64.whl
+    ├── rustylab-X.Y.Z-cp310-abi3-manylinux_*_x86_64.*.whl
+    ├── rustylab-X.Y.Z-cp310-abi3-manylinux_*_aarch64.*.whl
     └── rustylab-X.Y.Z.tar.gz
 ```
 
-Example of how the structure looked like in version 0.3.0:
+That is five wheels and one sdist: one `wheels-<runner>` artifact per runner in the matrix of `.github/workflows/build-wheels.yml`, plus `sdist`. Publish only when all six are there. PyPI accepts a wheel added to a release later, but until then users on the missing platform get the sdist and must compile `rustylab` themselves, which needs a Rust toolchain.
+
+Example of how the structure looked like in version 0.3.0, before the Linux aarch64 and macOS x86_64 wheels were added:
 
 ```
 rustylab/
@@ -516,7 +520,7 @@ rustylab/
 cd (...)/rustylab # Example
 ```
 
-4. Re-verify the **downloaded** artifacts. CI already ran this exact check on every wheel it built, alongside a smoke test that imports `rustylab` and collects a plugin expression under both engines, and a check that the sdist carries both halves of the package. Running it again here catches what CI cannot see: a truncated download, or the wrong run's artifacts landing in `dist/`. From the repository root, run:
+4. Re-verify the **downloaded** artifacts. CI already ran this exact check on every wheel it built, alongside a smoke test that imports `rustylab`, collects plugin expressions under both engines and checks `var`, `std`, `min` and `max` against exact values (on the ARM wheels, the only run of their portable build), and a check that the sdist carries both halves of the package. Running it again here catches what CI cannot see: a truncated download, or the wrong run's artifacts landing in `dist/`. From the repository root, run:
 
 ```bash
 python3 - <<'PY'
@@ -544,21 +548,26 @@ uv publish dist/* --token <token-code> # Replace <token-code> with RustyLab's Py
 
 > The user account's PyPI API token can be created under **Account Settings** in your PyPI account, and it starts with `pypi`. The token value is only shown **once** at creation time.
 
-### Step 10. Record the uploaded files
+### Step 11. Record the uploaded files
 
 The **Release Integrity** job compares what PyPI serves against the tags in this
 repository, and against the SHA-256 of every file recorded in
-`security/pypi_baseline.json`. Once the upload in Step 9 has finished, teach it
-about the new files:
+`security/pypi_baseline.json`. Every file PyPI serves must be recorded there, so
+from the moment the upload in <ins>Step 10</ins> finishes, the job fails until
+the new files are recorded. That is by design: a file added to PyPI without
+being recorded is exactly what a stolen upload token looks like. Record them:
 
 ```bash
-python3 security/pypi_integrity.py --update-baseline
+python3 security/pypi_integrity.py --update-baseline X.Y.Z # Replace X.Y.Z by the actual version
 ```
 
-> Review the diff - it should add **only** the files you just uploaded and change
-> nothing else. A digest that changes for a file that was *already* published is
-> exactly the event this baseline exists to catch, so never commit such a change
-> without knowing why it happened.
+The command adds only the files PyPI serves for `X.Y.Z`, and refuses to write
+anything if `vX.Y.Z` is not tagged, or if a file that was *already* recorded has
+disappeared from PyPI or changed its digest.
+
+> Review the diff anyway - it should add **only** the files you just uploaded,
+> one per file in your `dist/` folder, and change nothing else. If it lists a
+> file you did not upload, do not commit it: someone else has upload access.
 
 Then commit the refreshed baseline:
 
