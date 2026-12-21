@@ -79,6 +79,7 @@ Get-Command latex, dvisvgm        # Windows
 
 * Maintainer access to the [Codeberg repository](https://codeberg.org/esuriddick/rustylab)
 * Maintainer access to the [PyPI project](https://pypi.org/project/rustylab/)
+* A GitHub personal access token that can push to the private GitHub repository (see <ins>Step 9</ins>)
 
 ## Continuous Integration
 
@@ -547,11 +548,47 @@ On Linux this can be wrapped in a **user** systemd unit that is installed but ne
 
 The self-hosted runner covers only the platform it runs on. The `main` branch must be mirrored to the private GitHub repository, where GitHub Actions builds wheels for Linux (x86_64 and aarch64), macOS (Apple Silicon and Intel) and Windows (x64), plus the sdist.
 
-1. Go to the repository's settings on Codeberg.
+The `Build wheels` workflow (`.github/workflows/build-wheels.yml`) starts when a `v*` tag is pushed, not when `main` is. Whichever option below is used, the `vX.Y.Z` tag from <ins>Step 6</ins> must reach GitHub. Pushing `main` alone builds nothing.
 
-2. Press "Synchronize now" to trigger the mirror.
+Both options authenticate with the same GitHub personal access token. GitHub does not accept the account password for git over HTTPS. Create the token under **GitHub → Settings → Developer settings → Personal access tokens** as a fine-grained token, limited to `esuriddick/rustylab`, with:
 
-Once mirrored, the GitHub Actions workflow will start automatically.
+| Permission | Access |
+|------------|--------|
+| Contents   | Read and write |
+| Workflows  | Read and write |
+
+> **Workflows** is required because the repository contains `.github/workflows/`. Without it, GitHub rejects any push that creates or changes a workflow file. With a classic token, the equivalent scopes are `repo` and `workflow`.
+
+**Option A: Codeberg push mirror (default)**
+
+1. On Codeberg, open the repository's **Settings → Repository → Mirror settings**.
+
+2. Press the synchronize button (🔄) on the `https://github.com/esuriddick/rustylab.git` push mirror.
+
+3. Wait a minute, then reload the page. **Last update** must show a time. If the sync failed, hovering over that time shows the error.
+
+> **If Last update stays at "Never"**, the sync never ran. This usually means the mirror was created without the token. Forgejo cannot change a push mirror's credentials after it is created, because the edit button only changes the sync interval. Delete the mirror and add it again with `esuriddick` as the username and the token as the password. The same applies when the token expires or is replaced. Tick **Sync when commits are pushed** so later pushes to Codeberg reach GitHub without this step.
+
+**Option B: Push from the local checkout**
+
+If the mirror fails, or Codeberg's queue has not picked it up, push the release to GitHub directly. This pushes the *local* `main` and tag, so run it inside the `rustylab` repository, and first confirm both match Codeberg:
+
+```bash
+git fetch origin --tags
+git status -sb             # must print "## main...origin/main", with no [ahead]/[behind]
+```
+
+Then push:
+
+```bash
+git push https://github.com/esuriddick/rustylab.git main vX.Y.Z # Replace X.Y.Z by the actual version
+```
+
+When git asks, enter `esuriddick` as the username and paste the token as the password.
+
+> Push only commits that are already on Codeberg. GitHub is a copy. The push mirror force-pushes, so anything pushed only to GitHub is overwritten at the next sync. This option also sends only `main` and the release tag, not every branch and tag the mirror would.
+
+Once the tag reaches GitHub, the `Build wheels` workflow starts automatically. If the tag was already on GitHub, for example from a mirror sync whose build failed, pushing it again does not start a new run. In that case, start the workflow by hand from GitHub's **Actions** tab (**Run workflow**) and select the `vX.Y.Z` tag.
 
 ### Step 10. Upload to PyPI
 
