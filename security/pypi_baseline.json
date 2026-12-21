@@ -79,6 +79,36 @@
       "sha256": "7249eb2fb8b8a7977bfb71f3a048b544bf933506080faa27e3edfde4b1ee28f7",
       "upload_time": "2026-12-17T01:14:02.671689Z",
       "version": "0.4.1"
+    },
+    "rustylab-0.4.2-cp310-abi3-macosx_10_12_x86_64.whl": {
+      "sha256": "42c7d3ac956606ae4b92ca2529d3132929f4f0112b7560f2cb3be2ff54704351",
+      "upload_time": "2026-12-21T16:46:43.316387Z",
+      "version": "0.4.2"
+    },
+    "rustylab-0.4.2-cp310-abi3-macosx_11_0_arm64.whl": {
+      "sha256": "ba6f3dbbeaec229aab8457942663dff3537e64a58147a9e08573064ce63cdd6d",
+      "upload_time": "2026-12-21T16:46:50.877423Z",
+      "version": "0.4.2"
+    },
+    "rustylab-0.4.2-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl": {
+      "sha256": "a7353f2497a8442902c73c5ca4a31583a906f77813badf48c331dec561412c9a",
+      "upload_time": "2026-12-21T16:46:58.853179Z",
+      "version": "0.4.2"
+    },
+    "rustylab-0.4.2-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": {
+      "sha256": "9bc1b6136c617ace4f82109e49c9038541922710a8c258289cc9de55c0297713",
+      "upload_time": "2026-12-21T16:47:07.693874Z",
+      "version": "0.4.2"
+    },
+    "rustylab-0.4.2-cp310-abi3-win_amd64.whl": {
+      "sha256": "fbcd285c0f0d8405e96371ed07b046aef11c2bc8b946277e0ddd9c0fd856005c",
+      "upload_time": "2026-12-21T16:47:21.833822Z",
+      "version": "0.4.2"
+    },
+    "rustylab-0.4.2.tar.gz": {
+      "sha256": "7c0d75a0501cf03c9c05fe1ab001aed921847a9e41f51ca7d09702b0dddb548d",
+      "upload_time": "2026-12-21T16:47:29.132487Z",
+      "version": "0.4.2"
     }
   },
   "project": "rustylab"
