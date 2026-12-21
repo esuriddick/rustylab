@@ -645,20 +645,13 @@ unset UV_PUBLISH_TOKEN
 
 ### Step 11. Record the uploaded files
 
-The **Release Integrity** job compares what PyPI serves against the tags in this
-repository, and against the SHA-256 of every file recorded in
-`security/pypi_baseline.json`. Every file PyPI serves must be recorded there, so
-from the moment the upload in <ins>Step 10</ins> finishes, the job fails until
-the new files are recorded. That is by design: a file added to PyPI without
-being recorded is exactly what a stolen upload token looks like. Record them:
+The **Release Integrity** job compares what PyPI serves against the tags in this repository, and against the SHA-256 of every file recorded in `security/pypi_baseline.json`. Every file PyPI serves must be recorded there, so from the moment the upload in <ins>Step 10</ins> finishes, the job fails until the new files are recorded. That is by design: a file added to PyPI without being recorded is exactly what a stolen upload token looks like. Record them:
 
 ```bash
 python3 security/pypi_integrity.py --update-baseline X.Y.Z # Replace X.Y.Z by the actual version
 ```
 
-The command adds only the files PyPI serves for `X.Y.Z`, and refuses to write
-anything if `vX.Y.Z` is not tagged, or if a file that was *already* recorded has
-disappeared from PyPI or changed its digest.
+The command adds only the files PyPI serves for `X.Y.Z`, and refuses to write anything if `vX.Y.Z` is not tagged, or if a file that was *already* recorded has disappeared from PyPI or changed its digest.
 
 > Review the diff anyway - it should add **only** the files you just uploaded,
 > one per file in your `dist/` folder, and change nothing else. If it lists a
@@ -672,8 +665,7 @@ git commit -m "docs: recorded the PyPI files for version X.Y.Z"
 git push origin main
 ```
 
-The push also starts the **Wheel Scan** job, which repeats the scan of
-<ins>Step 10</ins> on the files PyPI actually serves. Check that it passes.
+The push also starts the **Wheel Scan** job, which repeats the scan of <ins>Step 10</ins> on the files PyPI actually serves. Check that it passes.
 
 > PyPI's JSON API can lag a minute or two behind an upload. If a file you have
 > just pushed is missing, wait and re-run the command above.
