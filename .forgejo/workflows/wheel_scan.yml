@@ -1,0 +1,29 @@
+name: Wheel Scan
+
+enable-email-notifications: true
+
+# No schedule: a published wheel cannot change without Release Integrity failing,
+# so one scan per release is enough. Recording the new files in the baseline
+# (RELEASING.md, Step 11) is what starts it.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - security/pypi_baseline.json
+      - security/wheel_scan.py
+      - .forgejo/workflows/wheel_scan.yml
+  workflow_dispatch:
+
+jobs:
+  scan:
+    runs-on: codeberg-medium
+    steps:
+      - name: Checkout repository, tags included
+        uses: actions/checkout@v4
+        with:
+          # The wheels are compared against the source in their vX.Y.Z tag.
+          fetch-depth: 0
+
+      - name: Download the newest release from PyPI and scan every wheel
+        run: python3 security/wheel_scan.py --download wheels

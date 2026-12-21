@@ -166,7 +166,8 @@ pub fn lbeta(a: f64, b: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `lbeta(a, b)` is defined as:
 /// 
-/// ![lbeta(a, b)](https://latex.codecogs.com/svg.image?\text{betaln}(a,b)=\ln\!\left(\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt\right)=\ln\Gamma(a)&plus;\ln\Gamma(b)-\ln\Gamma(a&plus;b))
+// tex: \text{lbeta}(a,b)=\ln\!\left(\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt\right)=\ln\Gamma(a)+\ln\Gamma(b)-\ln\Gamma(a+b)
+/// ![lbeta(a, b)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/58e6d18d18df5c6e.svg)
 ///
 /// ## Arguments
 /// * `a` — Input value of type `f64`.

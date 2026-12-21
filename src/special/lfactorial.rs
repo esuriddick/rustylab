@@ -115,7 +115,8 @@ pub fn lfactorial(n: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `lfactorial(n)` is defined as the sum of the natural logarithms of all integers from 1 to `n`:
 /// 
-/// ![lfactorial(n)](https://latex.codecogs.com/svg.image?$%5Cln(n!)=%5Csum_%7Bk=1%7D%5E%7Bn%7D%5Cln(k)$)
+// tex: \ln(n!)=\sum_{k=1}^{n}\ln(k)
+/// ![lfactorial(n)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/6ec23b6d5b89bcc6.svg)
 ///
 /// ## Arguments
 /// * `n` — Input value of type `f64`.

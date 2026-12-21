@@ -523,7 +523,8 @@ pub fn rvs_py(py: Python<'_>, loc: f64, scale: f64, size: usize, random_state: O
 /// ## Mathematical Definition
 /// For a continuous uniform distribution with location `loc` and scale `scale`, the PDF is:
 ///
-/// ![uniform.pdf(x, loc, scale)](https://latex.codecogs.com/svg.image?f(x%5Cmid%20loc,scale)=%5Cbegin%7Bcases%7D%5Cfrac%7B1%7D%7Bscale%7D%26%5Ctext%7Bif%7D%5C%3Bloc%5Cleq%20x%5Cleq%20loc&plus;scale%5C%5C0%26%5Ctext%7Botherwise%7D%5Cend%7Bcases%7D)
+// tex: f(x\mid \mathrm{loc},\mathrm{scale})=\begin{cases}\dfrac{1}{\mathrm{scale}}, & \mathrm{loc}\leq x\leq\mathrm{loc}+\mathrm{scale}\\0, & \text{otherwise}\end{cases}
+/// ![uniform.pdf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/b2cb0b7d53d24fc5.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
@@ -573,7 +574,8 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a continuous uniform distribution with location `loc` and scale `scale`, the CDF is:
 ///
-/// ![uniform.cdf(x, loc, scale)](https://latex.codecogs.com/svg.image?F(x%5Cmid%20loc,scale)=%5Cbegin%7Bcases%7D0,%26x%3Cloc%5C%5C%5Cfrac%7Bx-loc%7D%7Bscale%7D,%26loc%5Cleq%20x%5Cleq%20loc&plus;scale%5C%5C1,%26x%3Eloc&plus;scale%5Cend%7Bcases%7D)
+// tex: F(x\mid \mathrm{loc},\mathrm{scale})=\begin{cases}0,&x<\mathrm{loc}\\\dfrac{x-\mathrm{loc}}{\mathrm{scale}},&\mathrm{loc}\leq x\leq \mathrm{loc}+\mathrm{scale}\\1,&x>\mathrm{loc}+\mathrm{scale}\end{cases}
+/// ![uniform.cdf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/85d7fc73812e4079.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the CDF.
@@ -619,7 +621,8 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a continuous uniform distribution with location `loc` and scale `scale`, the SF is:
 ///
-/// ![uniform.sf(x, loc, scale)](https://latex.codecogs.com/svg.image?S(x%5Cmid%20loc,scale)=%5Cbegin%7Bcases%7D1,%26x%3Cloc%5C%5C%5Cfrac%7Bloc&plus;scale-x%7D%7Bscale%7D,%26loc%5Cleq%20x%5Cleq%20loc&plus;scale%5C%5C0,%26x%3Eloc&plus;scale%5Cend%7Bcases%7D)
+// tex: S(x\mid \mathrm{loc},\mathrm{scale})=\begin{cases}1,&x<\mathrm{loc}\\\dfrac{\mathrm{loc}+\mathrm{scale}-x}{\mathrm{scale}},&\mathrm{loc}\leq x\leq \mathrm{loc}+\mathrm{scale}\\0,&x>\mathrm{loc}+\mathrm{scale}\end{cases}
+/// ![uniform.sf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/ff307caa75e5776f.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the SF.
@@ -666,7 +669,8 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyR
 /// ## Mathematical Definition
 /// For a continuous uniform distribution with location `loc` and scale `scale`, the PPF is:
 ///
-/// ![uniform.ppf(q, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%5Cmid%20loc,scale)=loc&plus;q%5C,scale)
+// tex: F^{-1}(q\mid \mathrm{loc},\mathrm{scale})=\mathrm{loc}+q\,\mathrm{scale}
+/// ![uniform.ppf(q, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/51333cd4f6d7dcb3.svg)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -712,7 +716,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a continuous uniform distribution with location `loc` and scale `scale`, the ISF is:
 ///
-/// ![uniform.isf(q, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%5Cmid%20loc,scale)=loc&plus;(1-q)%5C,scale)
+// tex: S^{-1}(q\mid \mathrm{loc},\mathrm{scale})=\mathrm{loc}+(1-q)\,\mathrm{scale}
+/// ![uniform.isf(q, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/ba361b6e38939930.svg)
 ///
 /// ## Arguments
 /// * `q` — Target upper-tail (survival) probability.
@@ -757,7 +762,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a continuous uniform distribution with location `loc` and scale `scale`, the median is:
 ///
-/// ![uniform.median(loc, scale)](https://latex.codecogs.com/svg.image?m=loc&plus;%5Cfrac%7Bscale%7D%7B2%7D)
+// tex: m=\mathrm{loc}+\frac{\mathrm{scale}}{2}
+/// ![uniform.median(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/9f2a8434e969e842.svg)
 ///
 /// ## Arguments
 /// * `loc` — Lower bound of the support (default: 0).
@@ -800,7 +806,8 @@ pub fn median_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<
 /// ## Mathematical Definition
 /// For a continuous uniform distribution with location `loc` and scale `scale`, the mean is:
 ///
-/// ![uniform.mean(loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=loc&plus;%5Cfrac%7Bscale%7D%7B2%7D)
+// tex: \mathbb{E}[X]=\mathrm{loc}+\frac{\mathrm{scale}}{2}
+/// ![uniform.mean(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/36b1ec108491bbcd.svg)
 ///
 /// ## Arguments
 /// * `loc` — Lower bound of the support (default: 0).
@@ -844,7 +851,8 @@ pub fn mean_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<Py
 /// ## Mathematical Definition
 /// For a continuous uniform distribution with location `loc` and scale `scale`, the variance is:
 ///
-/// ![uniform.var(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=%5Cfrac%7Bscale%5E%7B2%7D%7D%7B12%7D)
+// tex: \sigma^2(X)=\frac{\mathrm{scale}^{2}}{12}
+/// ![uniform.var(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/7c45e0a7731c78b5.svg)
 ///
 /// ## Arguments
 /// * `loc` — Lower bound of the support (default: 0). This parameter does not affect the variance.
@@ -890,7 +898,8 @@ pub fn var_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
 /// For a continuous uniform distribution with location `loc` and scale `scale`, the standard
 /// deviation is:
 ///
-/// ![uniform.std(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Cfrac%7Bscale%7D%7B%5Csqrt%7B12%7D%7D)
+// tex: \sigma(X)=\frac{\mathrm{scale}}{\sqrt{12}}
+/// ![uniform.std(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/6bc9e0f1b6b7c102.svg)
 ///
 /// ## Arguments
 /// * `loc` — Lower bound of the support (default: 0). This parameter does not affect the standard deviation.
@@ -934,9 +943,10 @@ pub fn std_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
 /// ## Mathematical Definition
 /// For a continuous uniform distribution with location `loc` and scale `scale`, the central confidence interval is:
 ///
-/// ![uniform.interval(confidence, loc, scale)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5B%5Ctext%7BQ%7D%5Cleft(%5Cfrac%7B%5Calpha%7D%7B2%7D,loc,scale%5Cright),%5Ctext%7BQ%7D%5Cleft(1-%5Cfrac%7B%5Calpha%7D%7B2%7D,loc,scale%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid \mathrm{loc},\mathrm{scale}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid \mathrm{loc},\mathrm{scale}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![uniform.interval(confidence, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/3e49ff90015bffb5.svg)
 ///
-/// Where `Q(q, loc, scale)` is the continuous uniform distribution quantile function (PPF).
+/// Where `F⁻¹(q | loc, scale)` is the continuous uniform distribution quantile function (PPF).
 ///
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

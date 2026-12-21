@@ -508,7 +508,8 @@ pub fn rvs_py(py: Python<'_>, loc: f64, scale: f64, size: usize, random_state: O
 /// ## Mathematical Definition
 /// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the PDF is:
 ///
-/// ![expon.pdf(x, loc, scale)](https://latex.codecogs.com/svg.image?%20f(x%5Cmid%20loc,scale)=%5Cfrac%7B1%7D%7Bscale%7De%5E%7B-z%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cge%200)
+// tex: f(x\mid \mathrm{loc},\mathrm{scale})=\frac{1}{\mathrm{scale}}e^{-z},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}\ge 0
+/// ![expon.pdf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/9d7381c9ec483f94.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
@@ -554,7 +555,8 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the CDF is:
 ///
-/// ![expon.cdf(x, loc, scale)](https://latex.codecogs.com/svg.image?%20F(x%5Cmid%20loc,scale)=1-e%5E%7B-z%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cge%200)
+// tex: F(x\mid \mathrm{loc},\mathrm{scale})=1-e^{-z},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}\ge 0
+/// ![expon.cdf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/b011d1a336101364.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the CDF.
@@ -601,7 +603,8 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the SF is:
 ///
-/// ![expon.sf(x, loc, scale)](https://latex.codecogs.com/svg.image?%20S(x%5Cmid%20loc,scale)=1-F(x%5Cmid%20loc,scale)=e%5E%7B-z%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cge%200)
+// tex: S(x\mid \mathrm{loc},\mathrm{scale})=1-F(x\mid \mathrm{loc},\mathrm{scale})=e^{-z},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}\ge 0
+/// ![expon.sf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/f8c396c197b5bdcb.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the SF.
@@ -648,7 +651,8 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyR
 /// ## Mathematical Definition
 /// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the PPF is:
 ///
-/// ![expon.ppf(q, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7Cloc,scale)=loc-scale%5Cln(1-q))
+// tex: F^{-1}(q\mid \mathrm{loc},\mathrm{scale})=\mathrm{loc}-\mathrm{scale}\ln(1-q)
+/// ![expon.ppf(q, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/141facbd7a83b9ec.svg)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -695,7 +699,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the ISF is:
 ///
-/// ![expon.isf(q, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%7Cloc,scale)=loc-scale%5Cln(q))
+// tex: S^{-1}(q\mid \mathrm{loc},\mathrm{scale})=\mathrm{loc}-\mathrm{scale}\ln(q)
+/// ![expon.isf(q, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/2e0844df7fa8f1e8.svg)
 ///
 /// ## Arguments
 /// * `q` — Target upper-tail (survival) probability.
@@ -742,7 +747,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the median is:
 ///
-/// ![expon.median(loc, scale)](https://latex.codecogs.com/svg.image?%20m=loc&plus;scale%5C,%5Cln(2))
+// tex: m=\mathrm{loc}+\mathrm{scale}\,\ln(2)
+/// ![expon.median(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/13bfb5e4e2b09b1f.svg)
 ///
 /// ## Arguments
 /// * `loc` — Location parameter to shift the distribution (default: 0).
@@ -786,7 +792,8 @@ pub fn median_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<
 /// ## Mathematical Definition
 /// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the mean is:
 ///
-/// ![expon.mean(loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=loc&plus;scale)
+// tex: \mathbb{E}[X]=\mathrm{loc}+\mathrm{scale}
+/// ![expon.mean(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/74a9179bfa5cba3e.svg)
 ///
 /// ## Arguments
 /// * `loc` — Location parameter to shift the distribution (default: 0).
@@ -829,7 +836,8 @@ pub fn mean_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<Py
 /// ## Mathematical Definition
 /// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the variance is:
 ///
-/// ![expon.var(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=scale%5E2)
+// tex: \sigma^2(X)=\mathrm{scale}^2
+/// ![expon.var(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/0f7c886fd6ca1d0e.svg)
 ///
 /// ## Arguments
 /// * `loc` — Location parameter to shift the distribution (default: 0).
@@ -873,7 +881,8 @@ pub fn var_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
 /// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the
 /// standard deviation is:
 ///
-/// ![expon.std(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma(X)=scale)
+// tex: \sigma(X)=\mathrm{scale}
+/// ![expon.std(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/6de96dd8c40d36ce.svg)
 ///
 /// ## Arguments
 /// * `loc` — Location parameter to shift the distribution (default: 0).
@@ -918,9 +927,10 @@ pub fn std_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
 /// For an exponential distribution with location `loc` and scale `scale` (θ = 1/λ), the central
 /// confidence interval at confidence level `confidence` is:
 ///
-/// ![expon.interval(confidence, loc, scale)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5B%5Ctext%7BQ%7D%5Cleft%28%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%2C%5Ctext%7BQ%7D%5Cleft%281-%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid \mathrm{loc},\mathrm{scale}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid \mathrm{loc},\mathrm{scale}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![expon.interval(confidence, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/3e49ff90015bffb5.svg)
 ///
-/// Where `Q(q, loc, scale)` is the exponential distribution quantile function (PPF).
+/// Where `F⁻¹(q | loc, scale)` is the exponential distribution quantile function (PPF).
 ///
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

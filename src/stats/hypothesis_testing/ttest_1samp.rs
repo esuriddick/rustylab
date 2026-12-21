@@ -383,16 +383,19 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// For a sample `x₁, ..., xₙ` and a hypothesized mean `μ₀`, write the sample mean, the
 /// sample variance and the standard error of the mean as:
 ///
-/// ![ttest_1samp — sample mean, variance and standard error](https://latex.codecogs.com/svg.image?%5Cbar%7Bx%7D=%5Cfrac%7B1%7D%7Bn%7D%5Csum_%7Bi=1%7D%5E%7Bn%7Dx_i,%5Cquad%20s%5E2=%5Cfrac%7B1%7D%7Bn-1%7D%5Csum_%7Bi=1%7D%5E%7Bn%7D%5Cleft%28x_i-%5Cbar%7Bx%7D%5Cright%29%5E2,%5Cquad%20%5Cmathrm%7BSE%7D=%5Cfrac%7Bs%7D%7B%5Csqrt%7Bn%7D%7D)
+// tex: \bar{x}=\frac{1}{n}\sum_{i=1}^{n}x_i,\quad s^2=\frac{1}{n-1}\sum_{i=1}^{n}\left(x_i-\bar{x}\right)^2,\quad \mathrm{SE}=\frac{s}{\sqrt{n}}
+/// ![ttest_1samp — sample mean, variance and standard error](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/5ef99fff66e76f58.svg)
 ///
 /// The statistic and the degrees of freedom reported as `df` are then:
 ///
-/// ![ttest_1samp — statistic and degrees of freedom](https://latex.codecogs.com/svg.image?t=%5Cfrac%7B%5Cbar%7Bx%7D-%5Cmu_0%7D%7Bs/%5Csqrt%7Bn%7D%7D,%5Cquad%20%5Cnu=df=n-1)
+// tex: t=\frac{\bar{x}-\mu_0}{s/\sqrt{n}},\quad\nu=\mathrm{df}=n-1
+/// ![ttest_1samp — statistic and degrees of freedom](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/900787267bc47f54.svg)
 ///
 /// Writing `Fν` for the CDF of Student's t-distribution with ν degrees of freedom, the
 /// p-value is read from whichever tail `alternative` names:
 ///
-/// ![ttest_1samp — p-value by alternative](https://latex.codecogs.com/svg.image?p=%5Cbegin%7Bcases%7D2%5Cleft%5B1-F_%7B%5Cnu%7D%5Cleft%28%5Cleft%7Ct%5Cright%7C%5Cright%29%5Cright%5D%26%5Ctext%7Btwo-sided%7D%5C%5C1-F_%7B%5Cnu%7D%5Cleft%28t%5Cright%29%26%5Ctext%7Bgreater%7D%5C%5CF_%7B%5Cnu%7D%5Cleft%28t%5Cright%29%26%5Ctext%7Bless%7D%5Cend%7Bcases%7D)
+// tex: p=\begin{cases}2\left[1-F_{\nu}\left(\left|t\right|\right)\right]&\text{two-sided}\\1-F_{\nu}\left(t\right)&\text{greater}\\F_{\nu}\left(t\right)&\text{less}\end{cases}
+/// ![ttest_1samp — p-value by alternative](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/1cf0daf69c1fd07e.svg)
 ///
 /// The two-sided form is twice one upper tail, not the difference of two tails: at large
 /// `|t|` the difference cancels to nothing while the product stays accurate.
@@ -400,7 +403,8 @@ fn broadcast_param(name: &str, vals: Vec<f64>, k: usize) -> PyResult<Vec<f64>> {
 /// Writing `t_{q,ν}` for the quantile `Fν⁻¹(q)` and `C` for `confidence_level`, the
 /// bounds reported as `ci_lower` and `ci_upper` are:
 ///
-/// ![ttest_1samp — confidence bounds by alternative](https://latex.codecogs.com/svg.image?%5Ctext%7BCI%7D=%5Cbegin%7Bcases%7D%5Cleft%28%5Cbar%7Bx%7D-t_%7B%5Cfrac%7B1&plus;C%7D%7B2%7D,%5Cnu%7D%5Ccdot%5Cmathrm%7BSE%7D,%5C%3B%5Cbar%7Bx%7D&plus;t_%7B%5Cfrac%7B1&plus;C%7D%7B2%7D,%5Cnu%7D%5Ccdot%5Cmathrm%7BSE%7D%5Cright%29%26%5Ctext%7Btwo-sided%7D%5C%5C%5Cleft%28%5Cbar%7Bx%7D-t_%7BC,%5Cnu%7D%5Ccdot%5Cmathrm%7BSE%7D,%5C%3B&plus;%5Cinfty%5Cright%29%26%5Ctext%7Bgreater%7D%5C%5C%5Cleft%28-%5Cinfty,%5C%3B%5Cbar%7Bx%7D&plus;t_%7BC,%5Cnu%7D%5Ccdot%5Cmathrm%7BSE%7D%5Cright%29%26%5Ctext%7Bless%7D%5Cend%7Bcases%7D)
+// tex: \text{CI}=\begin{cases}\left(\bar{x}-t_{\frac{1+C}{2},\nu}\cdot\mathrm{SE},\;\bar{x}+t_{\frac{1+C}{2},\nu}\cdot\mathrm{SE}\right)&\text{two-sided}\\\left(\bar{x}-t_{C,\nu}\cdot\mathrm{SE},\;+\infty\right)&\text{greater}\\\left(-\infty,\;\bar{x}+t_{C,\nu}\cdot\mathrm{SE}\right)&\text{less}\end{cases}
+/// ![ttest_1samp — confidence bounds by alternative](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/fe293cf1c691b125.svg)
 ///
 /// The interval is centred on the sample mean `x̄`, never on `μ₀`: it estimates the
 /// population mean rather than describing the null. The two agree, so an interval at

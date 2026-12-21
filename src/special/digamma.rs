@@ -171,7 +171,8 @@ pub fn digamma(x: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `digamma(x)` is defined as:
 ///
-/// ![digamma(x)](https://latex.codecogs.com/svg.image?%20%5Cpsi(x)=%5Cfrac%7Bd%7D%7Bdx%7D%5Cln%5CGamma(x)=%5Cfrac%7B%5CGamma'(x)%7D%7B%5CGamma(x)%7D)
+// tex: \psi(x)=\frac{d}{dx}\ln\Gamma(x)=\frac{\Gamma'(x)}{\Gamma(x)}
+/// ![digamma(x)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/e680db1f4ff574eb.svg)
 ///
 /// ## Arguments
 /// * `x` — Input value of type `f64`.

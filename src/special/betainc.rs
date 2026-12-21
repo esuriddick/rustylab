@@ -2335,9 +2335,11 @@ pub fn betainc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `betainc(a, b, x)` is defined as:
 /// 
-/// ![betainc(a, b, x, False)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{False})=B_x(a,b)=\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt)
+// tex: \text{betainc}(a,b,x,\text{False})=B_x(a,b)=\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt
+/// ![betainc(a, b, x, False)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/225706d8f3c9a84d.svg)
 /// 
-/// ![betainc(a, b, x, True)](https://latex.codecogs.com/svg.image?\text{betainc}(a,b,x,\text{True})=\frac{B_x(a,b)}{B(a,b)}=\frac{1}{B(a,b)}\times\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt)
+// tex: \text{betainc}(a,b,x,\text{True})=\frac{B_x(a,b)}{B(a,b)}=\frac{1}{B(a,b)}\int_{0}^{x}t^{a-1}(1-t)^{b-1}\,dt
+/// ![betainc(a, b, x, True)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/11b124e8b305e659.svg)
 ///
 /// ## Arguments
 /// * `a` — Input value of type `f64`.

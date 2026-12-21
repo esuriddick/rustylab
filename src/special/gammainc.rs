@@ -50,9 +50,11 @@ pub fn gammainc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `gammainc(s, x)` is defined as:
 /// 
-/// ![gammainc(s, x, False)](https://latex.codecogs.com/svg.image?%20%5Ctext%7Bgammainc%7D(s,x,%5Ctext%7BFalse%7D)=%5Cint_0%5Ex%20t%5E%7Bs-1%7De%5E%7B-t%7D%5C,dt)
+// tex: \text{gammainc}(s,x,\text{False})=\int_0^x t^{s-1}e^{-t}\,dt
+/// ![gammainc(s, x, False)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/fc86997cfdfd123d.svg)
 /// 
-/// ![gammainc(s, x, True)](https://latex.codecogs.com/svg.image?%5Ctext%7Bgammainc%7D(s,x,%5Ctext%7BTrue%7D)=%5Cfrac%7B1%7D%7B%5CGamma(s)%7D%5Cint_0%5Ex%20t%5E%7Bs-1%7De%5E%7B-t%7D%5C,dt)
+// tex: \text{gammainc}(s,x,\text{True})=\frac{1}{\Gamma(s)}\int_0^x t^{s-1}e^{-t}\,dt
+/// ![gammainc(s, x, True)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/d4568fc7f3c71aa8.svg)
 ///
 /// ## Arguments
 /// * `s` — Input value of type `f64`.

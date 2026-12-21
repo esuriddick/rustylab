@@ -440,7 +440,8 @@ pub fn rvs_py(py: Python<'_>, p: f64, loc: i64, size: usize, random_state: Optio
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the PMF is:
 /// 
-/// ![bernoulli.pmf(k, p, loc)](https://latex.codecogs.com/svg.image?f%28k%7Cp%2Cloc%29%3D%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1-p%2C%26%5Ctext%7Bif%7D%5C%3Bk-%5Ctext%7Bloc%7D%3D0%2C%5C%5Cp%2C%26%5Ctext%7Bif%7D%5C%3Bk-%5Ctext%7Bloc%7D%3D1%2C%5C%5C0%2C%26%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
+// tex: f(k\mid p,\mathrm{loc})=\begin{cases}1-p, & k-\mathrm{loc}=0\\p, & k-\mathrm{loc}=1\\0, & \text{otherwise}\end{cases}
+/// ![bernoulli.pmf(k, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/cdb4f65de4cbb668.svg)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the PMF.
@@ -491,7 +492,8 @@ pub fn pmf_py(py: Python<'_>, k: Arg<i64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the CDF is:
 /// 
-/// ![bernoulli.cdf(k, p, loc)](https://latex.codecogs.com/svg.image?F%28k%7Cp%2Cloc%29%3D%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D0%2C%26%5Ctext%7Bif%7D%5C%3Bk%3C%5Ctext%7Bloc%7D%2C%5C%5C1-p%2C%26%5Ctext%7Bif%7D%5C%3B%5Ctext%7Bloc%7D%3Ck%3Cloc%2B1%2C%5C%5C1%2C%26%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
+// tex: F(k\mid p,\mathrm{loc})=\begin{cases}0, & k<\mathrm{loc}\\1-p, & k=\mathrm{loc}\\1, & \text{otherwise}\end{cases}
+/// ![bernoulli.cdf(k, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/baea4d1054c8139a.svg)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the CDF.
@@ -540,7 +542,8 @@ pub fn cdf_py(py: Python<'_>, k: Arg<i64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the survival
 /// function is:
 /// 
-/// ![bernoulli.sf(k, p, loc)](https://latex.codecogs.com/svg.image?S%28k%7Cp%2C%5Ctext%7Bloc%7D%29%3D%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1%2C%26%5Ctext%7Bif%7D%5C%3Bk%3C%5Ctext%7Bloc%7D%2C%5C%5Cp%2C%26%5Ctext%7Bif%7D%5C%3B%5Ctext%7Bloc%7D%3Ck%3Cloc%2B1%2C%5C%5C0%2C%26%5Ctext%7Botherwise%7D%5C%5C%5Cend%7Bmatrix%7D%5Cright.)
+// tex: S(k\mid p,\mathrm{loc})=\begin{cases}1, & k<\mathrm{loc}\\p, & k=\mathrm{loc}\\0, & \text{otherwise}\end{cases}
+/// ![bernoulli.sf(k, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/2f8c61b8aab3fb7d.svg)
 /// 
 /// ## Arguments
 /// * `k` — Threshold value at which the survival probability is evaluated.
@@ -589,7 +592,8 @@ pub fn sf_py(py: Python<'_>, k: Arg<i64>, p: Arg<f64>, loc: Arg<i64>) -> PyResul
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the PPF is:
 /// 
-/// ![bernoulli.ppf(q, p, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D%28q%7Cp%2Cloc%29%3D%5Cmin%5C%2Ck%5Cin%5C%7B%5C%2Cloc%2C%5C%3Bloc%2B1%5C%2C%5C%7D%3AP%28X%5Cle%20k%29%5Cge%20q)
+// tex: F^{-1}(q\mid p,\mathrm{loc})=\min\{k\in\{\mathrm{loc},\mathrm{loc}+1\}:P(X\le k)\ge q\}
+/// ![bernoulli.ppf(q, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/55e1ca22960143c7.svg)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -638,7 +642,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the ISF is:
 ///
-/// ![bernoulli.isf(q, p, loc)](https://latex.codecogs.com/svg.image?%20S%5E%7B-1%7D(q%7Cp,loc)=%5Cbegin%7Bcases%7Dloc&plus;1&q%3Cp%5C%5Cloc&q%5Cge%20p%5Cend%7Bcases%7D)
+// tex: S^{-1}(q\mid p,\mathrm{loc})=\begin{cases}\mathrm{loc}+1, & q<p\\\mathrm{loc}, & q\ge p\end{cases}
+/// ![bernoulli.isf(q, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/a07b034b87f06c6c.svg)
 ///
 /// ## Arguments
 /// * `q` — Target upper‑tail (survival) probability.
@@ -690,7 +695,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the median is:
 ///
-/// ![bernoulli.median(p, loc)](https://latex.codecogs.com/svg.image?m%3D%5Cmin%5C%7Bk%5Cin%5C%7Bloc%2Cloc%2B1%5C%7D%3AP%28X%5Cle%20k%29%5Cge%201%2F2%5C%7D)
+// tex: m=\min\{k\in\{\mathrm{loc},\mathrm{loc}+1\}:P(X\le k)\ge 1/2\}
+/// ![bernoulli.median(p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/d3e3dfa75eacfac3.svg)
 ///
 /// ## Arguments
 /// * `p` — Probability of success in a single trial.
@@ -736,7 +742,8 @@ pub fn median_py(py: Python<'_>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAn
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the mean is:
 ///
-/// ![bernoulli.mean(p, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D%3Dp%2Bloc)
+// tex: \mathbb{E}[X]=p+\mathrm{loc}
+/// ![bernoulli.mean(p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/e6e1367fa3b3b4bc.svg)
 ///
 /// ## Arguments
 /// * `p` — Probability of success in a single trial.
@@ -781,7 +788,8 @@ pub fn mean_py(py: Python<'_>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the variance is:
 ///
-/// ![bernoulli.var(p, loc)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%3Dp%281-p%29)
+// tex: \sigma^2(X)=p(1-p)
+/// ![bernoulli.var(p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/59a6e4dfb9ed82aa.svg)
 ///
 /// ## Arguments
 /// * `p` — Probability of success in a single trial.
@@ -827,7 +835,8 @@ pub fn var_py(py: Python<'_>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>>
 /// ## Mathematical Definition
 /// For a Bernoulli(`p`) distribution with location shift `loc`, the standard deviation is:
 ///
-/// ![bernoulli.std(p, loc)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%3D%5Csqrt%7Bp%5Ctimes%281-p%29%7D)
+// tex: \sigma(X)=\sqrt{p(1-p)}
+/// ![bernoulli.std(p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/cf21f1390de9ba51.svg)
 ///
 /// ## Arguments
 /// * `p` — Probability of success in a single trial.
@@ -869,16 +878,18 @@ pub fn std_py(py: Python<'_>, p: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>>
 /// and an optional location shift `loc`, this function returns the
 /// smallest integer interval `[L, U]` such that:
 ///
-/// ![Confidence interval](https://latex.codecogs.com/svg.image?P(L\leq&space;X\leq&space;U)\geq\text{confidence})
+// tex: P(L\leq X\leq U)\geq\mathrm{confidence}
+/// ![Confidence interval](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/24eb196517a53257.svg)
 /// 
 /// ## Mathematical Definition
 /// 
 /// For a Bernoulli(`p`) distribution with optional location shift `loc`,
 /// the central confidence interval is defined as:
 ///
-/// ![bernoulli.interval(confidence, p, loc)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5BQ%5Cleft%28%5Ctfrac%7B%5Calpha%7D%7B2%7D%2Cp%2Cloc%5Cright%29%2CQ%5Cleft%281-%5Ctfrac%7B%5Calpha%7D%7B2%7D%2Cp%2Cloc%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid p,\mathrm{loc}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid p,\mathrm{loc}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![bernoulli.interval(confidence, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/47883e65a1c6fd2b.svg)
 ///
-/// Where `Q(q, p, loc)` is the Bernoulli quantile function (PPF).
+/// Where `F⁻¹(q | p, loc)` is the Bernoulli quantile function (PPF).
 /// 
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

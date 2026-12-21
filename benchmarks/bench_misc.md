@@ -63,12 +63,12 @@ print(f"Benchmark execution: {datetime_now_formatted} (Timezone: {timezone_name}
     Username: esuriddick
     Operating System: Linux
     Python version: 3.12
-    NumPy version: 2.5.2
-    Polars version: 1.43.2
+    NumPy version: 2.5.5
+    Polars version: 1.44.2
     CPU: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics (16 logical cores available)
     Polars threads: 16
     RustyLab threads: 16
-    Benchmark execution: 15 December 2026 (09:42:40) (Timezone: GMT)
+    Benchmark execution: 21 December 2026 (14:38:59) (Timezone: GMT)
 
 
 
@@ -104,13 +104,13 @@ print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
 
     Number of runs: 100.
     
-    RustyLab µs per call: 0.28 µs.
+    RustyLab µs per call: 0.25 µs.
     RustyLab ms per call: 0.00 ms.
     
     Python's native function µs per call: 0.10 µs.
     Python's native function ms per call: 0.00 ms.
     
-    RustyLab is 0.37x slower.
+    RustyLab is 0.39x slower.
 
 
 
@@ -168,33 +168,33 @@ for column in df.columns:
     
     ---- Column 'well' ----
     
-    RustyLab µs per call: 310.80 µs.
-    RustyLab ms per call: 0.31 ms.
+    RustyLab µs per call: 283.75 µs.
+    RustyLab ms per call: 0.28 ms.
     
-    Python's native function µs per call: 14814.20 µs.
-    Python's native function ms per call: 14.81 ms.
+    Python's native function µs per call: 14542.07 µs.
+    Python's native function ms per call: 14.54 ms.
     
-    RustyLab is 47.66x quicker.
+    RustyLab is 51.25x quicker.
     
     ---- Column 'spread' ----
     
-    RustyLab µs per call: 271.71 µs.
-    RustyLab ms per call: 0.27 ms.
+    RustyLab µs per call: 278.19 µs.
+    RustyLab ms per call: 0.28 ms.
     
-    Python's native function µs per call: 41810.50 µs.
-    Python's native function ms per call: 41.81 ms.
+    Python's native function µs per call: 41914.19 µs.
+    Python's native function ms per call: 41.91 ms.
     
-    RustyLab is 153.88x quicker.
+    RustyLab is 150.67x quicker.
     
     ---- Column 'cancel' ----
     
-    RustyLab µs per call: 227.79 µs.
-    RustyLab ms per call: 0.23 ms.
+    RustyLab µs per call: 246.65 µs.
+    RustyLab ms per call: 0.25 ms.
     
-    Python's native function µs per call: 6512.75 µs.
-    Python's native function ms per call: 6.51 ms.
+    Python's native function µs per call: 6555.82 µs.
+    Python's native function ms per call: 6.56 ms.
     
-    RustyLab is 28.59x quicker.
+    RustyLab is 26.58x quicker.
 
 
 
@@ -297,35 +297,35 @@ for label, (rustylab_fn, python_fn, RUNS) in cases.items():
     ---- Fsum: update, 100,000 values one at a time ----
     Number of runs: 20.
     
-    RustyLab µs per call: 4387.65 µs.
-    RustyLab ms per call: 4.39 ms.
+    RustyLab µs per call: 4964.88 µs.
+    RustyLab ms per call: 4.96 ms.
     
-    Python's native recipe µs per call: 53540.14 µs.
-    Python's native recipe ms per call: 53.54 ms.
+    Python's native recipe µs per call: 54345.83 µs.
+    Python's native recipe ms per call: 54.35 ms.
     
-    RustyLab is 12.20x quicker.
+    RustyLab is 10.95x quicker.
     
     ---- Fsum: extend and value, 100 batches of 10,000 ----
     Number of runs: 5.
     
-    RustyLab µs per call: 3078.64 µs.
-    RustyLab ms per call: 3.08 ms.
+    RustyLab µs per call: 2861.01 µs.
+    RustyLab ms per call: 2.86 ms.
     
-    Python's native recipe µs per call: 623386.58 µs.
-    Python's native recipe ms per call: 623.39 ms.
+    Python's native recipe µs per call: 646275.88 µs.
+    Python's native recipe ms per call: 646.28 ms.
     
-    RustyLab is 202.49x quicker.
+    RustyLab is 225.89x quicker.
     
     ---- Fsum: merge, 100 partial sums ----
     Number of runs: 100.
     
-    RustyLab µs per call: 4.15 µs.
+    RustyLab µs per call: 4.55 µs.
     RustyLab ms per call: 0.00 ms.
     
-    Python's native recipe µs per call: 141.78 µs.
-    Python's native recipe ms per call: 0.14 ms.
+    Python's native recipe µs per call: 146.50 µs.
+    Python's native recipe ms per call: 0.15 ms.
     
-    RustyLab is 34.18x quicker.
+    RustyLab is 32.21x quicker.
     
 
 
@@ -381,33 +381,33 @@ for label, (rustylab_fn, python_fn) in cases.items():
     Number of runs: 10. Rows per call: 1,000,000.
     ---- Expression (select) ----
     
-    RustyLab µs per call: 654.29 µs.
-    RustyLab ms per call: 0.65 ms.
+    RustyLab µs per call: 381.38 µs.
+    RustyLab ms per call: 0.38 ms.
     
-    Python's native function µs per call: 34008.54 µs.
-    Python's native function ms per call: 34.01 ms.
+    Python's native function µs per call: 32734.15 µs.
+    Python's native function ms per call: 32.73 ms.
     
-    RustyLab is 51.98x quicker.
+    RustyLab is 85.83x quicker.
     
     ---- Expression (group_by, 1,000 groups of 1,000) ----
     
-    RustyLab µs per call: 6173.27 µs.
-    RustyLab ms per call: 6.17 ms.
+    RustyLab µs per call: 7091.67 µs.
+    RustyLab ms per call: 7.09 ms.
     
-    Python's native function µs per call: 46768.19 µs.
-    Python's native function ms per call: 46.77 ms.
+    Python's native function µs per call: 47511.93 µs.
+    Python's native function ms per call: 47.51 ms.
     
-    RustyLab is 7.58x quicker.
+    RustyLab is 6.70x quicker.
     
     ---- Expression (group_by, 100,000 groups of 10) ----
     
-    RustyLab µs per call: 76539.39 µs.
-    RustyLab ms per call: 76.54 ms.
+    RustyLab µs per call: 76034.69 µs.
+    RustyLab ms per call: 76.03 ms.
     
-    Python's native function µs per call: 1463544.11 µs.
-    Python's native function ms per call: 1463.54 ms.
+    Python's native function µs per call: 1495870.09 µs.
+    Python's native function ms per call: 1495.87 ms.
     
-    RustyLab is 19.12x quicker.
+    RustyLab is 19.67x quicker.
     
 
 
@@ -427,6 +427,6 @@ n_slower = sum(r < 1 for r in benchmark_results)
 print(f"RustyLab was slower in {n_slower} out of {n_total} individual tests ({n_slower/n_total:.1%}).")
 ```
 
-    On average, RustyLab is 23.43x quicker than alternative module(s).
+    On average, RustyLab is 24.32x quicker than alternative module(s).
     RustyLab was slower in 1 out of 10 individual tests (10.0%).
 

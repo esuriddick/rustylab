@@ -841,7 +841,8 @@ pub fn rvs_py(py: Python<'_>, dfn: f64, dfd: f64, loc: f64, scale: f64, size: us
 /// For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location
 /// `loc`, and scale `scale`, the PDF is:
 ///
-/// ![f.pdf(x, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?f(x%5Cmid%20d_1,d_2,loc,scale)=%5Cfrac%7B1%7D%7Bscale%5C,y%5C,B%5C%21%5Cleft(%5Cfrac%7Bd_1%7D%7B2%7D,%5Cfrac%7Bd_2%7D%7B2%7D%5Cright)%7D%5Cleft(%5Cfrac%7Bd_1y%7D%7Bd_1y+d_2%7D%5Cright)%5E%7B%5Cfrac%7Bd_1%7D%7B2%7D%7D%5Cleft(%5Cfrac%7Bd_2%7D%7Bd_1y+d_2%7D%5Cright)%5E%7B%5Cfrac%7Bd_2%7D%7B2%7D%7D,%5Cquad%20y=%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+// tex: f(x\mid d_1,d_2,\mathrm{loc},\mathrm{scale})=\frac{1}{\mathrm{scale}\,y\,B\!\left(\frac{d_1}{2},\frac{d_2}{2}\right)}\left(\frac{d_1y}{d_1y+d_2}\right)^{\frac{d_1}{2}}\left(\frac{d_2}{d_1y+d_2}\right)^{\frac{d_2}{2}},\quad y=\frac{x-\mathrm{loc}}{\mathrm{scale}}
+/// ![f.pdf(x, dfn, dfd, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/2badc2da3c906343.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
@@ -895,7 +896,8 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, dfn: Arg<f64>, dfd: Arg<f64>, loc: Ar
 /// For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location
 /// `loc`, and scale `scale`, the CDF is:
 ///
-/// ![f.cdf(x, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?F(x%5Cmid%20d_1,d_2,loc,scale)=I_u%5C%21%5Cleft(%5Cfrac%7Bd_1%7D%7B2%7D,%5Cfrac%7Bd_2%7D%7B2%7D%5Cright),%5Cquad%20u=%5Cfrac%7Bd_1y%7D%7Bd_1y+d_2%7D,%5Cquad%20y=%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+// tex: F(x\mid d_1,d_2,\mathrm{loc},\mathrm{scale})=I_u\!\left(\frac{d_1}{2},\frac{d_2}{2}\right),\quad u=\frac{d_1y}{d_1y+d_2},\quad y=\frac{x-\mathrm{loc}}{\mathrm{scale}}
+/// ![f.cdf(x, dfn, dfd, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/146ca7fa2d2a47ac.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the CDF.
@@ -947,7 +949,8 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, dfn: Arg<f64>, dfd: Arg<f64>, loc: Ar
 /// For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location
 /// `loc`, and scale `scale`, the SF is:
 ///
-/// ![f.sf(x, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?S(x%5Cmid%20d_1,d_2,loc,scale)=1-F(x%5Cmid%20d_1,d_2,loc,scale)=I_v%5C%21%5Cleft(%5Cfrac%7Bd_2%7D%7B2%7D,%5Cfrac%7Bd_1%7D%7B2%7D%5Cright),%5Cquad%20v=%5Cfrac%7Bd_2%7D%7Bd_1y+d_2%7D)
+// tex: S(x\mid d_1,d_2,\mathrm{loc},\mathrm{scale})=1-F(x\mid d_1,d_2,\mathrm{loc},\mathrm{scale})=I_v\!\left(\frac{d_2}{2},\frac{d_1}{2}\right),\quad v=\frac{d_2}{d_1y+d_2}
+/// ![f.sf(x, dfn, dfd, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/abe71278a3d3f535.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the SF.
@@ -999,7 +1002,8 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, dfn: Arg<f64>, dfd: Arg<f64>, loc: Arg
 /// For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location
 /// `loc`, and scale `scale`, the PPF is:
 ///
-/// ![f.ppf(q, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%5Cmid%20d_1,d_2,loc,scale)=loc&plus;scale%5C,%5Cfrac%7Bd_2%7D%7Bd_1%7D%5C,%5Cfrac%7Bu%7D%7B1-u%7D,%5Cquad%20u=I%5E%7B-1%7D_q%5C!%5Cleft(%5Cfrac%7Bd_1%7D%7B2%7D,%5Cfrac%7Bd_2%7D%7B2%7D%5Cright))
+// tex: F^{-1}(q\mid d_1,d_2,\mathrm{loc},\mathrm{scale})=\mathrm{loc}+\mathrm{scale}\,\frac{d_2}{d_1}\,\frac{u}{1-u},\quad u=I^{-1}_q\!\left(\frac{d_1}{2},\frac{d_2}{2}\right)
+/// ![f.ppf(q, dfn, dfd, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/6b9003d34dd4704c.svg)
 ///
 /// Where `I⁻¹` is the inverse of the regularized incomplete beta function. Above the
 /// median the equation is inverted for `v = 1 − u` instead, because the map `u/(1 − u)`
@@ -1055,7 +1059,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, dfn: Arg<f64>, dfd: Arg<f64>, loc: Ar
 /// For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location
 /// `loc`, and scale `scale`, the ISF is:
 ///
-/// ![f.isf(q, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%5Cmid%20d_1,d_2,loc,scale)=loc&plus;scale%5C,%5Cfrac%7Bd_2%7D%7Bd_1%7D%5C,%5Cfrac%7B1-v%7D%7Bv%7D,%5Cquad%20v=I%5E%7B-1%7D_q%5C!%5Cleft(%5Cfrac%7Bd_2%7D%7B2%7D,%5Cfrac%7Bd_1%7D%7B2%7D%5Cright))
+// tex: S^{-1}(q\mid d_1,d_2,\mathrm{loc},\mathrm{scale})=\mathrm{loc}+\mathrm{scale}\,\frac{d_2}{d_1}\,\frac{1-v}{v},\quad v=I^{-1}_q\!\left(\frac{d_2}{2},\frac{d_1}{2}\right)
+/// ![f.isf(q, dfn, dfd, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/3320bd9d20f05299.svg)
 ///
 /// ## Arguments
 /// * `q` — Target upper‑tail (survival) probability.
@@ -1106,7 +1111,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, dfn: Arg<f64>, dfd: Arg<f64>, loc: Ar
 /// For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom, location
 /// `loc`, and scale `scale`, the median is:
 ///
-/// ![f.median(dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?m=loc+scale%5C,%5Cfrac%7Bd_2%7D%7Bd_1%7D%5C,%5Cfrac%7Bu%7D%7B1-u%7D,%5Cquad%20u=I%5E%7B-1%7D_%7B1/2%7D%5C%21%5Cleft(%5Cfrac%7Bd_1%7D%7B2%7D,%5Cfrac%7Bd_2%7D%7B2%7D%5Cright))
+// tex: m=\mathrm{loc}+\mathrm{scale}\,\frac{d_2}{d_1}\,\frac{u}{1-u},\quad u=I^{-1}_{1/2}\!\left(\frac{d_1}{2},\frac{d_2}{2}\right)
+/// ![f.median(dfn, dfd, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/94516365ed68f761.svg)
 ///
 /// ## Arguments
 /// * `dfn` — Degrees of freedom of the numerator (d₁).
@@ -1156,7 +1162,8 @@ pub fn median_py(py: Python<'_>, dfn: Arg<f64>, dfd: Arg<f64>, loc: Arg<f64>, sc
 /// For an F distribution with `dfd` (d₂) denominator degrees of freedom, location `loc`,
 /// and scale `scale`, the mean is:
 ///
-/// ![f.mean(dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=loc+scale%5C,%5Cfrac%7Bd_2%7D%7Bd_2-2%7D,%5Cquad%20d_2%3E2)
+// tex: \mathbb{E}[X]=\mathrm{loc}+\mathrm{scale}\,\frac{d_2}{d_2-2},\quad d_2>2
+/// ![f.mean(dfn, dfd, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/776e16b95bd2ba68.svg)
 ///
 /// ## Arguments
 /// * `dfn` — Degrees of freedom of the numerator (d₁).
@@ -1204,7 +1211,8 @@ pub fn mean_py(py: Python<'_>, dfn: Arg<f64>, dfd: Arg<f64>, loc: Arg<f64>, scal
 /// For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom and scale
 /// `scale`, the variance is:
 ///
-/// ![f.var(dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=scale%5E2%5C,%5Cfrac%7B2d_2%5E2(d_1+d_2-2)%7D%7Bd_1(d_2-2)%5E2(d_2-4)%7D,%5Cquad%20d_2%3E4)
+// tex: \sigma^2(X)=\mathrm{scale}^2\,\frac{2d_2^2(d_1+d_2-2)}{d_1(d_2-2)^2(d_2-4)},\quad d_2>4
+/// ![f.var(dfn, dfd, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/2e46b27691897131.svg)
 ///
 /// ## Arguments
 /// * `dfn` — Degrees of freedom of the numerator (d₁).
@@ -1252,7 +1260,8 @@ pub fn var_py(py: Python<'_>, dfn: Arg<f64>, dfd: Arg<f64>, loc: Arg<f64>, scale
 /// For an F distribution with `dfn` (d₁) and `dfd` (d₂) degrees of freedom and scale
 /// `scale`, the standard deviation is:
 ///
-/// ![f.std(dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma(X)=scale%5C,%5Cfrac%7Bd_2%7D%7Bd_2-2%7D%5Csqrt%7B%5Cfrac%7B2(d_1+d_2-2)%7D%7Bd_1(d_2-4)%7D%7D,%5Cquad%20d_2%3E4)
+// tex: \sigma(X)=\mathrm{scale}\,\frac{d_2}{d_2-2}\sqrt{\frac{2(d_1+d_2-2)}{d_1(d_2-4)}},\quad d_2>4
+/// ![f.std(dfn, dfd, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/abe5ab720b32e0f9.svg)
 ///
 /// ## Arguments
 /// * `dfn` — Degrees of freedom of the numerator (d₁).
@@ -1303,9 +1312,10 @@ pub fn std_py(py: Python<'_>, dfn: Arg<f64>, dfd: Arg<f64>, loc: Arg<f64>, scale
 /// `loc`, and scale `scale`, the central confidence interval at confidence level
 /// `confidence` is:
 ///
-/// ![f.interval(confidence, dfn, dfd, loc, scale)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5C%21%5Cleft(%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,d_1,d_2,loc,scale%5Cright),Q%5C%21%5Cleft(1-%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,d_1,d_2,loc,scale%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid d_1,d_2,\mathrm{loc},\mathrm{scale}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid d_1,d_2,\mathrm{loc},\mathrm{scale}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![f.interval(confidence, dfn, dfd, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/6cfbeec0817fc649.svg)
 ///
-/// Where `Q(q | d₁, d₂, loc, scale)` is the F quantile function (PPF).
+/// Where `F⁻¹(q | d₁, d₂, loc, scale)` is the F quantile function (PPF).
 ///
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

@@ -127,7 +127,8 @@ pub fn gamma(x: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `gamma(x)` is defined as equal to the Gamma function:
 /// 
-/// ![gamma(x)](https://latex.codecogs.com/svg.image?%5Ctext%7Bgamma%7D(x)=%5CGamma(x)=%5Cint_0%5E%5Cinfty&space;t%5E%7Bx-1%7De%5E%7B-t%7D%5C,dt)
+// tex: \text{gamma}(x)=\Gamma(x)=\int_0^\infty t^{x-1}e^{-t}\,dt
+/// ![gamma(x)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/115dab424af29f77.svg)
 ///
 /// ## Arguments
 /// * `x` — Input value of type `f64`.

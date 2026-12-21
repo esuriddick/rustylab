@@ -66,11 +66,11 @@ print(f"Benchmark execution: {datetime_now_formatted} (Timezone: {timezone_name}
     Operating System: Linux
     Python version: 3.12
     SciPy version: 1.18.1
-    NumPy version: 2.5.2
+    NumPy version: 2.5.5
     CPU: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics (16 logical cores available)
     Polars threads: 16
     RustyLab threads: 16
-    Benchmark execution: 15 December 2026 (09:45:10) (Timezone: GMT)
+    Benchmark execution: 21 December 2026 (14:52:09) (Timezone: GMT)
 
 
 
@@ -84,96 +84,72 @@ benchmark_results = []
 
 ```python
 #-----------------------------------------------------------------------------#
-# ---- FUNCTION NEWTON - SECANT METHOD
+# ---- FUNCTION NEWTON - SCALAR X0
 #-----------------------------------------------------------------------------#
 RUNS = 100
 # Both libraries are given the same stopping settings, RustyLab's defaults:
 # SciPy's (tol 1.48e-8, rtol 0, maxiter 50) would stop it sooner
 NEWTON_SETTINGS = dict(tol=1e-12, rtol=4 * np.finfo(float).eps, maxiter=100)
 
-rustylab_time_per_call = timeit(lambda: rl.newton(lambda x: x**3 - 1, 1.5, **NEWTON_SETTINGS), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.newton(lambda x: x**3 - 1, 1.5, **NEWTON_SETTINGS), number = RUNS)  / RUNS
+cases = {
+    "secant":         dict(),
+    "newton-raphson": dict(fprime=lambda x: 3 * x**2),
+    "halley":         dict(fprime=lambda x: 3 * x**2, fprime2=lambda x: 6 * x),
+}
+for label, kwargs in cases.items():
+    # Hoisted out of the timing as a correctness check, and warms both functions before the first run
+    assert np.isclose(rl.newton(lambda x: x**3 - 1, 1.5, **kwargs, **NEWTON_SETTINGS), sc.newton(lambda x: x**3 - 1, 1.5, **kwargs, **NEWTON_SETTINGS)), label
 
-print(f"Number of runs: {RUNS}.")
+    rustylab_time_per_call = timeit(lambda: rl.newton(lambda x: x**3 - 1, 1.5, **kwargs, **NEWTON_SETTINGS), number = RUNS) / RUNS
+    alt_func_time_per_call = timeit(lambda: sc.newton(lambda x: x**3 - 1, 1.5, **kwargs, **NEWTON_SETTINGS), number = RUNS) / RUNS
 
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
+    print(f"---- NEWTON ({label}, real x0) ----")
+    print(f"Number of runs: {RUNS}.")
 
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
+    print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
+    print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
 
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
+    print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
+    print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
 
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION NEWTON - NEWTON-RAPHSON METHOD
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.newton(lambda x: x**3 - 1, 1.5, fprime=lambda x: 3 * x**2, **NEWTON_SETTINGS), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.newton(lambda x: x**3 - 1, 1.5, fprime=lambda x: 3 * x**2, **NEWTON_SETTINGS), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
-
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION NEWTON - HALLEY'S METHOD
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.newton(lambda x: x**3 - 1, 1.5, fprime=lambda x: 3 * x**2, fprime2=lambda x: 6 * x, **NEWTON_SETTINGS), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.newton(lambda x: x**3 - 1, 1.5, fprime=lambda x: 3 * x**2, fprime2=lambda x: 6 * x, **NEWTON_SETTINGS), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
+    ratio = alt_func_time_per_call / rustylab_time_per_call
+    benchmark_results.append(ratio)
+    print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.\n")
 ```
 
+    ---- NEWTON (secant, real x0) ----
     Number of runs: 100.
     
-    RustyLab µs per call: 1.19 µs.
+    RustyLab µs per call: 1.08 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 69.38 µs.
+    SciPy function µs per call: 86.96 µs.
+    SciPy function ms per call: 0.09 ms.
+    
+    RustyLab is 80.73x quicker.
+    
+    ---- NEWTON (newton-raphson, real x0) ----
+    Number of runs: 100.
+    
+    RustyLab µs per call: 2.42 µs.
+    RustyLab ms per call: 0.00 ms.
+    
+    SciPy function µs per call: 67.90 µs.
     SciPy function ms per call: 0.07 ms.
     
-    RustyLab is 58.35x quicker.
+    RustyLab is 28.08x quicker.
+    
+    ---- NEWTON (halley, real x0) ----
     Number of runs: 100.
     
-    RustyLab µs per call: 1.56 µs.
+    RustyLab µs per call: 1.30 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 53.74 µs.
-    SciPy function ms per call: 0.05 ms.
-    
-    RustyLab is 34.42x quicker.
-    Number of runs: 100.
-    
-    RustyLab µs per call: 1.46 µs.
-    RustyLab ms per call: 0.00 ms.
-    
-    SciPy function µs per call: 37.15 µs.
+    SciPy function µs per call: 38.36 µs.
     SciPy function ms per call: 0.04 ms.
     
-    RustyLab is 25.48x quicker.
+    RustyLab is 29.46x quicker.
+    
 
 
 
@@ -212,35 +188,35 @@ for label, kwargs in cases.items():
     ---- NEWTON (secant, complex x0) ----
     Number of runs: 100.
     
-    RustyLab µs per call: 1.47 µs.
+    RustyLab µs per call: 1.65 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 82.60 µs.
+    SciPy function µs per call: 77.37 µs.
     SciPy function ms per call: 0.08 ms.
     
-    RustyLab is 56.37x quicker.
+    RustyLab is 46.83x quicker.
     
     ---- NEWTON (newton-raphson, complex x0) ----
     Number of runs: 100.
     
-    RustyLab µs per call: 1.83 µs.
+    RustyLab µs per call: 1.84 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 63.49 µs.
-    SciPy function ms per call: 0.06 ms.
+    SciPy function µs per call: 65.10 µs.
+    SciPy function ms per call: 0.07 ms.
     
-    RustyLab is 34.78x quicker.
+    RustyLab is 35.33x quicker.
     
     ---- NEWTON (halley, complex x0) ----
     Number of runs: 100.
     
-    RustyLab µs per call: 2.00 µs.
+    RustyLab µs per call: 1.86 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 54.48 µs.
+    SciPy function µs per call: 50.17 µs.
     SciPy function ms per call: 0.05 ms.
     
-    RustyLab is 27.28x quicker.
+    RustyLab is 27.02x quicker.
     
 
 
@@ -292,134 +268,134 @@ for kind, (f, fprime, fprime2, start) in problems.items():
     ---- NEWTON (secant, real x0) ----
     Number of runs: 100. Elements per call: 1,000.
     
-    RustyLab µs per call: 81.24 µs.
+    RustyLab µs per call: 84.49 µs.
     RustyLab ms per call: 0.08 ms.
     
-    SciPy function µs per call: 185.61 µs.
-    SciPy function ms per call: 0.19 ms.
+    SciPy function µs per call: 172.66 µs.
+    SciPy function ms per call: 0.17 ms.
     
-    RustyLab is 2.28x quicker.
+    RustyLab is 2.04x quicker.
     
     ---- NEWTON (newton-raphson, real x0) ----
     Number of runs: 100. Elements per call: 1,000.
     
-    RustyLab µs per call: 68.51 µs.
+    RustyLab µs per call: 70.19 µs.
     RustyLab ms per call: 0.07 ms.
     
-    SciPy function µs per call: 131.20 µs.
-    SciPy function ms per call: 0.13 ms.
+    SciPy function µs per call: 109.31 µs.
+    SciPy function ms per call: 0.11 ms.
     
-    RustyLab is 1.92x quicker.
+    RustyLab is 1.56x quicker.
     
     ---- NEWTON (halley, real x0) ----
     Number of runs: 100. Elements per call: 1,000.
     
-    RustyLab µs per call: 67.74 µs.
+    RustyLab µs per call: 66.47 µs.
     RustyLab ms per call: 0.07 ms.
     
-    SciPy function µs per call: 120.22 µs.
-    SciPy function ms per call: 0.12 ms.
+    SciPy function µs per call: 110.63 µs.
+    SciPy function ms per call: 0.11 ms.
     
-    RustyLab is 1.77x quicker.
+    RustyLab is 1.66x quicker.
     
     ---- NEWTON (secant, real x0) ----
     Number of runs: 20. Elements per call: 1,000,000.
     
-    RustyLab µs per call: 59086.82 µs.
-    RustyLab ms per call: 59.09 ms.
+    RustyLab µs per call: 59568.01 µs.
+    RustyLab ms per call: 59.57 ms.
     
-    SciPy function µs per call: 121315.84 µs.
-    SciPy function ms per call: 121.32 ms.
+    SciPy function µs per call: 115235.64 µs.
+    SciPy function ms per call: 115.24 ms.
     
-    RustyLab is 2.05x quicker.
+    RustyLab is 1.93x quicker.
     
     ---- NEWTON (newton-raphson, real x0) ----
     Number of runs: 20. Elements per call: 1,000,000.
     
-    RustyLab µs per call: 56098.98 µs.
-    RustyLab ms per call: 56.10 ms.
+    RustyLab µs per call: 54802.53 µs.
+    RustyLab ms per call: 54.80 ms.
     
-    SciPy function µs per call: 69319.36 µs.
-    SciPy function ms per call: 69.32 ms.
+    SciPy function µs per call: 69582.43 µs.
+    SciPy function ms per call: 69.58 ms.
     
-    RustyLab is 1.24x quicker.
+    RustyLab is 1.27x quicker.
     
     ---- NEWTON (halley, real x0) ----
     Number of runs: 20. Elements per call: 1,000,000.
     
-    RustyLab µs per call: 51016.13 µs.
-    RustyLab ms per call: 51.02 ms.
+    RustyLab µs per call: 50329.83 µs.
+    RustyLab ms per call: 50.33 ms.
     
-    SciPy function µs per call: 73850.57 µs.
-    SciPy function ms per call: 73.85 ms.
-    
-    RustyLab is 1.45x quicker.
-    
-    ---- NEWTON (secant, complex x0) ----
-    Number of runs: 100. Elements per call: 1,000.
-    
-    RustyLab µs per call: 114.21 µs.
-    RustyLab ms per call: 0.11 ms.
-    
-    SciPy function µs per call: 160.34 µs.
-    SciPy function ms per call: 0.16 ms.
+    SciPy function µs per call: 70608.98 µs.
+    SciPy function ms per call: 70.61 ms.
     
     RustyLab is 1.40x quicker.
     
+    ---- NEWTON (secant, complex x0) ----
+    Number of runs: 100. Elements per call: 1,000.
+    
+    RustyLab µs per call: 115.79 µs.
+    RustyLab ms per call: 0.12 ms.
+    
+    SciPy function µs per call: 159.26 µs.
+    SciPy function ms per call: 0.16 ms.
+    
+    RustyLab is 1.38x quicker.
+    
     ---- NEWTON (newton-raphson, complex x0) ----
     Number of runs: 100. Elements per call: 1,000.
     
-    RustyLab µs per call: 87.06 µs.
+    RustyLab µs per call: 87.78 µs.
     RustyLab ms per call: 0.09 ms.
     
-    SciPy function µs per call: 101.06 µs.
+    SciPy function µs per call: 101.01 µs.
     SciPy function ms per call: 0.10 ms.
     
-    RustyLab is 1.16x quicker.
+    RustyLab is 1.15x quicker.
     
     ---- NEWTON (halley, complex x0) ----
     Number of runs: 100. Elements per call: 1,000.
     
-    RustyLab µs per call: 109.86 µs.
+    RustyLab µs per call: 114.03 µs.
     RustyLab ms per call: 0.11 ms.
     
-    SciPy function µs per call: 110.66 µs.
+    SciPy function µs per call: 109.99 µs.
     SciPy function ms per call: 0.11 ms.
     
-    RustyLab is 1.01x quicker.
+    RustyLab is 0.96x slower.
     
     ---- NEWTON (secant, complex x0) ----
     Number of runs: 20. Elements per call: 1,000,000.
     
-    RustyLab µs per call: 98534.43 µs.
-    RustyLab ms per call: 98.53 ms.
+    RustyLab µs per call: 101224.73 µs.
+    RustyLab ms per call: 101.22 ms.
     
-    SciPy function µs per call: 180080.36 µs.
-    SciPy function ms per call: 180.08 ms.
+    SciPy function µs per call: 177108.94 µs.
+    SciPy function ms per call: 177.11 ms.
     
-    RustyLab is 1.83x quicker.
+    RustyLab is 1.75x quicker.
     
     ---- NEWTON (newton-raphson, complex x0) ----
     Number of runs: 20. Elements per call: 1,000,000.
     
-    RustyLab µs per call: 94821.72 µs.
-    RustyLab ms per call: 94.82 ms.
+    RustyLab µs per call: 94462.84 µs.
+    RustyLab ms per call: 94.46 ms.
     
-    SciPy function µs per call: 110080.72 µs.
-    SciPy function ms per call: 110.08 ms.
+    SciPy function µs per call: 110115.07 µs.
+    SciPy function ms per call: 110.12 ms.
     
-    RustyLab is 1.16x quicker.
+    RustyLab is 1.17x quicker.
     
     ---- NEWTON (halley, complex x0) ----
     Number of runs: 20. Elements per call: 1,000,000.
     
-    RustyLab µs per call: 90196.50 µs.
-    RustyLab ms per call: 90.20 ms.
+    RustyLab µs per call: 89005.59 µs.
+    RustyLab ms per call: 89.01 ms.
     
-    SciPy function µs per call: 119954.66 µs.
-    SciPy function ms per call: 119.95 ms.
+    SciPy function µs per call: 116848.30 µs.
+    SciPy function ms per call: 116.85 ms.
     
-    RustyLab is 1.33x quicker.
+    RustyLab is 1.31x quicker.
     
 
 
@@ -462,46 +438,46 @@ for kind, (g, x0) in problems.items():
     ---- FIXED_POINT (del2, real x0) ----
     Number of runs: 100.
     
-    RustyLab µs per call: 0.48 µs.
+    RustyLab µs per call: 0.47 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 95.70 µs.
+    SciPy function µs per call: 97.24 µs.
     SciPy function ms per call: 0.10 ms.
     
-    RustyLab is 201.01x quicker.
+    RustyLab is 206.64x quicker.
     
     ---- FIXED_POINT (iteration, real x0) ----
     Number of runs: 100.
     
-    RustyLab µs per call: 2.31 µs.
+    RustyLab µs per call: 2.02 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 562.05 µs.
-    SciPy function ms per call: 0.56 ms.
+    SciPy function µs per call: 582.48 µs.
+    SciPy function ms per call: 0.58 ms.
     
-    RustyLab is 243.69x quicker.
+    RustyLab is 288.98x quicker.
     
     ---- FIXED_POINT (del2, complex x0) ----
-    Number of runs: 100.
-    
-    RustyLab µs per call: 1.09 µs.
-    RustyLab ms per call: 0.00 ms.
-    
-    SciPy function µs per call: 131.59 µs.
-    SciPy function ms per call: 0.13 ms.
-    
-    RustyLab is 120.67x quicker.
-    
-    ---- FIXED_POINT (iteration, complex x0) ----
     Number of runs: 100.
     
     RustyLab µs per call: 1.19 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 89.69 µs.
+    SciPy function µs per call: 122.98 µs.
+    SciPy function ms per call: 0.12 ms.
+    
+    RustyLab is 103.32x quicker.
+    
+    ---- FIXED_POINT (iteration, complex x0) ----
+    Number of runs: 100.
+    
+    RustyLab µs per call: 1.10 µs.
+    RustyLab ms per call: 0.00 ms.
+    
+    SciPy function µs per call: 89.34 µs.
     SciPy function ms per call: 0.09 ms.
     
-    RustyLab is 75.46x quicker.
+    RustyLab is 81.16x quicker.
     
 
 
@@ -543,46 +519,46 @@ for n, RUNS in ((1_000, 100), (1_000_000, 20)):
     ---- FIXED_POINT (del2, real x0) ----
     Number of runs: 100. Elements per call: 1,000.
     
-    RustyLab µs per call: 47.71 µs.
+    RustyLab µs per call: 48.03 µs.
     RustyLab ms per call: 0.05 ms.
     
-    SciPy function µs per call: 171.97 µs.
-    SciPy function ms per call: 0.17 ms.
+    SciPy function µs per call: 197.79 µs.
+    SciPy function ms per call: 0.20 ms.
     
-    RustyLab is 3.60x quicker.
+    RustyLab is 4.12x quicker.
     
     ---- FIXED_POINT (iteration, real x0) ----
     Number of runs: 100. Elements per call: 1,000.
     
-    RustyLab µs per call: 88.94 µs.
+    RustyLab µs per call: 89.08 µs.
     RustyLab ms per call: 0.09 ms.
     
-    SciPy function µs per call: 354.19 µs.
-    SciPy function ms per call: 0.35 ms.
+    SciPy function µs per call: 323.82 µs.
+    SciPy function ms per call: 0.32 ms.
     
-    RustyLab is 3.98x quicker.
+    RustyLab is 3.64x quicker.
     
     ---- FIXED_POINT (del2, real x0) ----
     Number of runs: 20. Elements per call: 1,000,000.
     
-    RustyLab µs per call: 46263.38 µs.
-    RustyLab ms per call: 46.26 ms.
+    RustyLab µs per call: 38063.58 µs.
+    RustyLab ms per call: 38.06 ms.
     
-    SciPy function µs per call: 109947.99 µs.
-    SciPy function ms per call: 109.95 ms.
+    SciPy function µs per call: 108849.13 µs.
+    SciPy function ms per call: 108.85 ms.
     
-    RustyLab is 2.38x quicker.
+    RustyLab is 2.86x quicker.
     
     ---- FIXED_POINT (iteration, real x0) ----
     Number of runs: 20. Elements per call: 1,000,000.
     
-    RustyLab µs per call: 78937.33 µs.
-    RustyLab ms per call: 78.94 ms.
+    RustyLab µs per call: 71001.42 µs.
+    RustyLab ms per call: 71.00 ms.
     
-    SciPy function µs per call: 173006.71 µs.
-    SciPy function ms per call: 173.01 ms.
+    SciPy function µs per call: 168308.47 µs.
+    SciPy function ms per call: 168.31 ms.
     
-    RustyLab is 2.19x quicker.
+    RustyLab is 2.37x quicker.
     
 
 
@@ -615,35 +591,35 @@ for name in ("bisect", "brentq", "brenth", "ridder", "toms748"):
     ---- BISECT ----
     Number of runs: 100.
     
-    RustyLab µs per call: 3.61 µs.
+    RustyLab µs per call: 3.65 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 30.47 µs.
+    SciPy function µs per call: 31.36 µs.
     SciPy function ms per call: 0.03 ms.
     
-    RustyLab is 8.44x quicker.
+    RustyLab is 8.59x quicker.
     
     ---- BRENTQ ----
     Number of runs: 100.
     
-    RustyLab µs per call: 1.65 µs.
+    RustyLab µs per call: 1.74 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 8.53 µs.
+    SciPy function µs per call: 11.11 µs.
     SciPy function ms per call: 0.01 ms.
     
-    RustyLab is 5.16x quicker.
+    RustyLab is 6.37x quicker.
     
     ---- BRENTH ----
     Number of runs: 100.
     
-    RustyLab µs per call: 1.21 µs.
+    RustyLab µs per call: 1.63 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 8.38 µs.
+    SciPy function µs per call: 9.67 µs.
     SciPy function ms per call: 0.01 ms.
     
-    RustyLab is 6.94x quicker.
+    RustyLab is 5.94x quicker.
     
     ---- RIDDER ----
     Number of runs: 100.
@@ -651,21 +627,21 @@ for name in ("bisect", "brentq", "brenth", "ridder", "toms748"):
     RustyLab µs per call: 1.33 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 10.51 µs.
+    SciPy function µs per call: 14.01 µs.
     SciPy function ms per call: 0.01 ms.
     
-    RustyLab is 7.91x quicker.
+    RustyLab is 10.56x quicker.
     
     ---- TOMS748 ----
     Number of runs: 100.
     
-    RustyLab µs per call: 1.08 µs.
+    RustyLab µs per call: 4.17 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 277.94 µs.
-    SciPy function ms per call: 0.28 ms.
+    SciPy function µs per call: 297.84 µs.
+    SciPy function ms per call: 0.30 ms.
     
-    RustyLab is 257.56x quicker.
+    RustyLab is 71.36x quicker.
     
 
 
@@ -705,24 +681,24 @@ for label, kwargs in cases.items():
     ---- ROOT_SCALAR (bracket, brentq) ----
     Number of runs: 100.
     
-    RustyLab µs per call: 1.45 µs.
+    RustyLab µs per call: 2.22 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 12.89 µs.
+    SciPy function µs per call: 13.12 µs.
     SciPy function ms per call: 0.01 ms.
     
-    RustyLab is 8.88x quicker.
+    RustyLab is 5.91x quicker.
     
     ---- ROOT_SCALAR (x0, newton, fprime=True) ----
     Number of runs: 100.
     
-    RustyLab µs per call: 1.59 µs.
+    RustyLab µs per call: 1.89 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 61.27 µs.
+    SciPy function µs per call: 58.18 µs.
     SciPy function ms per call: 0.06 ms.
     
-    RustyLab is 38.62x quicker.
+    RustyLab is 30.84x quicker.
     
     ---- ROOT_SCALAR (x0, newton, no derivative) ----
     Number of runs: 100.
@@ -730,10 +706,10 @@ for label, kwargs in cases.items():
     RustyLab µs per call: 1.45 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 240.14 µs.
-    SciPy function ms per call: 0.24 ms.
+    SciPy function µs per call: 254.67 µs.
+    SciPy function ms per call: 0.25 ms.
     
-    RustyLab is 165.29x quicker.
+    RustyLab is 176.13x quicker.
     
 
 
@@ -753,6 +729,6 @@ n_slower = sum(r < 1 for r in benchmark_results)
 print(f"RustyLab was slower in {n_slower} out of {n_total} individual tests ({n_slower/n_total:.1%}).")
 ```
 
-    On average, RustyLab is 9.11x quicker than alternative module(s).
-    RustyLab was slower in 0 out of 34 individual tests (0.0%).
+    On average, RustyLab is 8.70x quicker than alternative module(s).
+    RustyLab was slower in 1 out of 34 individual tests (2.9%).
 

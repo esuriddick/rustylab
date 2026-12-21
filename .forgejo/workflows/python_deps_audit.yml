@@ -1,5 +1,7 @@
 name: Python Dependency Audit
 
+enable-email-notifications: true
+
 on:
   push:
     branches:
@@ -13,7 +15,7 @@ on:
 
 jobs:
   audit:
-    runs-on: codeberg-medium-lazy
+    runs-on: codeberg-medium
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

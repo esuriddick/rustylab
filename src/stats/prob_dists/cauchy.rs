@@ -587,7 +587,8 @@ pub fn rvs_py(py: Python<'_>, loc: f64, scale: f64, size: usize, random_state: O
 /// ## Mathematical Definition
 /// For a Cauchy distribution with location `loc` and scale `scale`, the PDF is:
 ///
-/// ![cauchy.pdf(x, loc, scale)](https://latex.codecogs.com/svg.image?f%28x%7Cx_0%2C%5Cgamma%29%3D%5Cfrac%7B1%7D%7B%5Cpi%5Cgamma%5Cleft%5B1%2B%5Cleft%28%5Cfrac%7Bx-x_0%7D%7B%5Cgamma%7D%5Cright%29%5E2%5Cright%5D%7D)
+// tex: f(x\mid \mathrm{loc},\mathrm{scale})=\frac{1}{\pi\,\mathrm{scale}\left[1+\left(\frac{x-\mathrm{loc}}{\mathrm{scale}}\right)^2\right]}
+/// ![cauchy.pdf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/b0294c444bb1e57c.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
@@ -634,7 +635,8 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a Cauchy distribution with location `loc` and scale `scale`, the CDF is:
 ///
-/// ![cauchy.cdf(x, loc, scale)](https://latex.codecogs.com/svg.image?F%28x%7Cx_0%2C%5Cgamma%29%3D%5Cfrac%7B1%7D%7B2%7D%2B%5Cfrac%7B1%7D%7B%5Cpi%7D%5Carctan%5Cleft%28%5Cfrac%7Bx-x_0%7D%7B%5Cgamma%7D%5Cright%29)
+// tex: F(x\mid \mathrm{loc},\mathrm{scale})=\frac{1}{2}+\frac{1}{\pi}\arctan\left(\frac{x-\mathrm{loc}}{\mathrm{scale}}\right)
+/// ![cauchy.cdf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/d6c6950f15b39a56.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the CDF.
@@ -681,7 +683,8 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a Cauchy distribution with location `loc` and scale `scale`, the SF is:
 ///
-/// ![cauchy.sf(x, loc, scale)](https://latex.codecogs.com/svg.image?S%28x%7Cx_0%2C%5Cgamma%29%3D%5Cfrac%7B1%7D%7B2%7D-%5Cfrac%7B1%7D%7B%5Cpi%7D%5Carctan%5Cleft%28%5Cfrac%7Bx-x_0%7D%7B%5Cgamma%7D%5Cright%29)
+// tex: S(x\mid \mathrm{loc},\mathrm{scale})=\frac{1}{2}-\frac{1}{\pi}\arctan\left(\frac{x-\mathrm{loc}}{\mathrm{scale}}\right)
+/// ![cauchy.sf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/627c6625a8db2774.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the SF.
@@ -729,7 +732,8 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyR
 /// ## Mathematical Definition
 /// For a Cauchy distribution with location `loc` and scale `scale`, the PPF is:
 ///
-/// ![cauchy.ppf(q, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D%28q%7Cx_0%2C%5Cgamma%29%3Dx_0%2B%5Cgamma%5Ctan%5Cleft%5B%5Cpi%5Cleft%28q-%5Cfrac%7B1%7D%7B2%7D%5Cright%29%5Cright%5D)
+// tex: F^{-1}(q\mid \mathrm{loc},\mathrm{scale})=\mathrm{loc}+\mathrm{scale}\,\tan\left[\pi\left(q-\frac{1}{2}\right)\right]
+/// ![cauchy.ppf(q, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/4497c99c947fa579.svg)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -776,7 +780,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a Cauchy distribution with location `loc` and scale `scale`, the ISF is:
 ///
-/// ![cauchy.isf(q, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D%28q%7Cx_0%2C%5Cgamma%29%3Dx_0-%5Cgamma%5Ctan%5Cleft%5B%5Cpi%5Cleft%28q-%5Cfrac%7B1%7D%7B2%7D%5Cright%29%5Cright%5D)
+// tex: S^{-1}(q\mid \mathrm{loc},\mathrm{scale})=\mathrm{loc}-\mathrm{scale}\,\tan\left[\pi\left(q-\frac{1}{2}\right)\right]
+/// ![cauchy.isf(q, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/a5f5a85dc232e3e5.svg)
 ///
 /// ## Arguments
 /// * `q` — Target upper‑tail (survival) probability.
@@ -822,7 +827,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a Cauchy distribution with location `loc` and scale `scale`, the median is:
 ///
-/// ![cauchy.median(loc, scale)](https://latex.codecogs.com/svg.image?m%3Dx_0)
+// tex: m=\mathrm{loc}
+/// ![cauchy.median(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/89a2f1d038bdb43a.svg)
 ///
 /// ## Arguments
 /// * `loc` — Location parameter (x₀) of the distribution (default: 0).
@@ -867,7 +873,8 @@ pub fn median_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<
 /// ## Mathematical Definition
 /// For a Cauchy distribution with location `loc` and scale `scale`, the mean is:
 ///
-/// ![cauchy.mean(loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D%5C%3B%5Ctext%7Bdoes%20not%20exist%7D)
+// tex: \mathbb{E}[X]\;\text{does not exist}
+/// ![cauchy.mean(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/f44833d69fc26bee.svg)
 ///
 /// ## Arguments
 /// * `loc` — Location parameter (x₀) of the distribution (default: 0).
@@ -911,7 +918,8 @@ pub fn mean_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<Py
 /// ## Mathematical Definition
 /// For a Cauchy distribution with location `loc` and scale `scale`, the variance is:
 ///
-/// ![cauchy.var(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%5C%3B%5Ctext%7Bdoes%20not%20exist%7D)
+// tex: \sigma^2(X)\;\text{does not exist}
+/// ![cauchy.var(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/3e32b169590a3d77.svg)
 ///
 /// ## Arguments
 /// * `loc` — Location parameter (x₀) of the distribution (default: 0).
@@ -955,7 +963,8 @@ pub fn var_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
 /// ## Mathematical Definition
 /// For a Cauchy distribution with location `loc` and scale `scale`, the standard deviation is:
 ///
-/// ![cauchy.std(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%5C%3B%5Ctext%7Bdoes%20not%20exist%7D)
+// tex: \sigma(X)\;\text{does not exist}
+/// ![cauchy.std(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/dffb9c1e44c3a391.svg)
 ///
 /// ## Arguments
 /// * `loc` — Location parameter (x₀) of the distribution (default: 0).
@@ -1001,9 +1010,10 @@ pub fn std_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
 /// For a Cauchy distribution with location `loc` and scale `scale`, the central
 /// confidence interval at confidence level `confidence` is:
 ///
-/// ![cauchy.interval(confidence, loc, scale)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5B%5Ctext%7BQ%7D%5Cleft%28%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%2C%5Ctext%7BQ%7D%5Cleft%281-%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid \mathrm{loc},\mathrm{scale}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid \mathrm{loc},\mathrm{scale}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![cauchy.interval(confidence, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/3e49ff90015bffb5.svg)
 ///
-/// Where `Q(q, loc, scale)` is the Cauchy distribution quantile function (PPF).
+/// Where `F⁻¹(q | loc, scale)` is the Cauchy distribution quantile function (PPF).
 ///
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

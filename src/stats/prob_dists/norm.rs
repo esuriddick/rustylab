@@ -532,7 +532,8 @@ pub fn rvs_py(py: Python<'_>, loc: f64, scale: f64, size: usize, random_state: O
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the PDF is:
 ///
-/// ![norm.pdf(x, loc, scale)](https://latex.codecogs.com/svg.image?f%28x%7C%5Cmu%2C%5Csigma%29%3D%5Cfrac%7B1%7D%7B%5Csigma%5Csqrt%7B2%5Cpi%7D%7D%5Cexp%5Cleft%28-%5Cfrac%7B1%7D%7B2%7D%5Cleft%28%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%7D%5Cright%29%5E2%5Cright%29)
+// tex: f(x\mid \mathrm{loc},\mathrm{scale})=\frac{1}{\mathrm{scale}\sqrt{2\pi}}\exp\left(-\frac{1}{2}\left(\frac{x-\mathrm{loc}}{\mathrm{scale}}\right)^2\right)
+/// ![norm.pdf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/a5f7b142de7b31ba.svg)
 /// 
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
@@ -578,7 +579,8 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the CDF is:
 ///
-/// ![norm.cdf(x, loc, scale)](https://latex.codecogs.com/svg.image?F%28x%7C%5Cmu%2C%5Csigma%29%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft%28-%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright%29)
+// tex: F(x\mid \mathrm{loc},\mathrm{scale})=\frac{1}{2}\text{erfc}\left(-\frac{x-\mathrm{loc}}{\mathrm{scale}\sqrt{2}}\right)
+/// ![norm.cdf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/cb26b54a395aa5e2.svg)
 ///
 /// Where `erfc` is the complementary error function.
 ///
@@ -627,7 +629,8 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the SF is:
 ///
-/// ![norm.sf(x, loc, scale)](https://latex.codecogs.com/svg.image?S%28x%7C%5Cmu%2C%5Csigma%29%3D%5Cfrac%7B1%7D%7B2%7D%5Ctext%7Berfc%7D%5Cleft%28%5Cfrac%7Bx-%5Cmu%7D%7B%5Csigma%5Csqrt%7B2%7D%7D%5Cright%29)
+// tex: S(x\mid \mathrm{loc},\mathrm{scale})=\frac{1}{2}\text{erfc}\left(\frac{x-\mathrm{loc}}{\mathrm{scale}\sqrt{2}}\right)
+/// ![norm.sf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/67c11053f8b67954.svg)
 ///
 /// Where `erfc` is the complementary error function.
 ///
@@ -677,7 +680,8 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> PyR
 /// ## Mathematical Definition
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the PPF is:
 /// 
-/// ![norm.ppf(q, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D%28q%7C%5Cmu%2C%5Csigma%29%3D%5Cinf%5C%7Bk%5Cin%5Cmathbb%7BR%7D%3AP%28X%5Cleq%20k%29%5Cgeq%20q%5C%7D)
+// tex: F^{-1}(q\mid \mathrm{loc},\mathrm{scale})=\inf\{x\in\mathbb{R}:P(X\leq x)\geq q\}
+/// ![norm.ppf(q, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/606bfe5afbc4803f.svg)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -729,7 +733,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a Normal distribution with location `loc` and scale `scale`, the ISF is:
 ///
-/// ![norm.isf(q, loc, scale)](https://latex.codecogs.com/svg.image?%20S%5E%7B-1%7D(q%7C%5Cmu,%5Csigma)=%5Cmu-%5Csigma%5C,%5CPhi%5E%7B-1%7D(q)=%5Cmu&plus;%5Csigma%5C,%5CPhi%5E%7B-1%7D(1-q))
+// tex: S^{-1}(q\mid \mathrm{loc},\mathrm{scale})=\mathrm{loc}-\mathrm{scale}\,\Phi^{-1}(q)=\mathrm{loc}+\mathrm{scale}\,\Phi^{-1}(1-q)
+/// ![norm.isf(q, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/a64e193d9a7ffbe5.svg)
 ///
 /// ## Arguments
 /// * `q` — Target upper‑tail (survival) probability.
@@ -775,7 +780,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// For a normal distribution with mean `loc` and standard deviation `scale`,
 /// the median is:
 ///
-/// ![norm.median(loc, scale)](https://latex.codecogs.com/svg.image?m%3D%5Cmu)
+// tex: m=\mathrm{loc}
+/// ![norm.median(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/89a2f1d038bdb43a.svg)
 ///
 /// ## Arguments
 /// * `loc` — Mean (μ) of the distribution (default: 0).
@@ -818,7 +824,8 @@ pub fn median_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<
 /// For a normal distribution with mean `loc` and standard deviation `scale`,
 /// the mean is:
 ///
-/// ![norm.mean(loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D%3D%5Cmu)
+// tex: \mathbb{E}[X]=\mathrm{loc}
+/// ![norm.mean(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/3ad6cabc707a18c8.svg)
 ///
 /// ## Arguments
 /// * `loc` — Mean (μ) of the distribution (default: 0).
@@ -861,7 +868,8 @@ pub fn mean_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<Py
 /// For a normal distribution with mean `loc` and standard deviation `scale`,
 /// the variance is:
 ///
-/// ![norm.var(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%20%3D%20%5Csigma%5E2)
+// tex: \sigma^2(X)=\mathrm{scale}^2
+/// ![norm.var(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/0f7c886fd6ca1d0e.svg)
 ///
 /// ## Arguments
 /// * `loc` — Mean (μ) of the distribution (default: 0).
@@ -904,7 +912,8 @@ pub fn var_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
 /// For a normal distribution with mean `loc` and standard deviation `scale`,
 /// the standard deviation is:
 ///
-/// ![norm.std(loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%20%3D%20%5Csigma)
+// tex: \sigma(X)=\mathrm{scale}
+/// ![norm.std(loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/6de96dd8c40d36ce.svg)
 ///
 /// ## Arguments
 /// * `loc` — Mean (μ) of the distribution (default: 0).
@@ -945,9 +954,10 @@ pub fn std_py(py: Python<'_>, loc: Arg<f64>, scale: Arg<f64>) -> PyResult<Py<PyA
 /// For a normal distribution with mean `loc` and standard deviation `scale`, the central
 /// confidence interval at confidence level `confidence` is:
 ///
-/// ![normal.interval(confidence, loc, scale)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5B%5Ctext%7BQ%7D%5Cleft%28%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%2C%5Ctext%7BQ%7D%5Cleft%281-%5Cfrac%7B%5Calpha%7D%7B2%7D%2Cloc%2Cscale%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid \mathrm{loc},\mathrm{scale}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid \mathrm{loc},\mathrm{scale}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![normal.interval(confidence, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/3e49ff90015bffb5.svg)
 ///
-/// Where `Q(q, loc, scale)` is the normal distribution quantile function (PPF).
+/// Where `F⁻¹(q | loc, scale)` is the normal distribution quantile function (PPF).
 ///
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

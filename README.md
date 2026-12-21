@@ -15,6 +15,9 @@
   <a href="https://codeberg.org/esuriddick/rustylab/actions?workflow=release_integrity.yml">
     <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/release_integrity.yml/badge.svg?branch=main" alt="Release Integrity">
   </a>
+  <a href="https://codeberg.org/esuriddick/rustylab/actions?workflow=wheel_scan.yml">
+    <img src="https://codeberg.org/esuriddick/rustylab/actions/workflows/wheel_scan.yml/badge.svg?branch=main" alt="Wheel Scan">
+  </a>
   <a href="https://pypi.org/project/rustylab/">
     <img src="https://img.shields.io/pypi/v/rustylab" alt="PyPI version">
   </a>
@@ -101,13 +104,14 @@ By combining high‑precision testing, strict absolute and relative error bounds
 
 ## 🔒 Supply-Chain Checks
 
-Three of the badges at the top of this page are security checks, run daily and on every relevant change:
+Four of the badges at the top of this page are security checks. The first three run daily and on every relevant change. Wheel Scan runs once per release, because a published wheel cannot change without Release Integrity failing:
 
 - **Crate Audit** - the Rust crates compiled into RustyLab have no unreviewed known vulnerabilities.
 - **Python Dependency Audit** - the packages `pip install "rustylab[numpy]"` pulls in have no known vulnerabilities.
 - **Release Integrity** - every version on PyPI matches a tag in this repository, and PyPI serves exactly the files recorded at release time, unchanged.
+- **Wheel Scan** - the published wheels hold no unexpected files, their Python code matches the release's tag, and their compiled library names no function for using the network, as RustyLab is meant to work entirely offline.
 
-A red **Release Integrity** badge is the one that warrants not installing until it is explained. [SECURITY.md](https://codeberg.org/esuriddick/rustylab/src/branch/main/SECURITY.md) describes what each check looks for, what it cannot detect, and how to verify a downloaded wheel's SHA-256 yourself.
+A red **Release Integrity** or **Wheel Scan** badge warrants not installing until it is explained. [SECURITY.md](https://codeberg.org/esuriddick/rustylab/src/branch/main/SECURITY.md) describes what each check looks for, what it cannot detect, and how to verify a downloaded wheel's SHA-256 yourself.
 
 ## 📚 Documentation & Module Reference
 

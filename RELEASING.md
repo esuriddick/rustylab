@@ -15,9 +15,65 @@ This is the full tool table for the project; [CONTRIBUTING.md](CONTRIBUTING.md#w
 | Python    | 3.12+           | everyone    | For development. Wheels target 3.10+ (`abi3-py310`).                                     |
 | `maturin` | 1.16.0          | everyone    | Not installed by hand — pinned in `requirements.txt` and lands in the Development env.    |
 | `uv`      | 0.11.12+        | everyone    | `python -m venv` and `pip` work everywhere except `uv publish` in <ins>Step 10</ins>.     |
-| `quarto`  | 1.9.37+         | maintainers | Renders the wiki (<ins>Step 5</ins>). Contributors never render.                          |
+| `quarto`  | 1.9.37+         | maintainers, and anyone adding an equation | Renders the wiki (<ins>Step 5</ins>) and installs TinyTeX. Contributors never render. |
+| TinyTeX   | via `quarto`    | maintainers, and anyone adding an equation | Quarto's own LaTeX distribution, plus `dvisvgm`. Draws the equation images (<ins>Step 1</ins>). See *Setting up TinyTeX* below. |
 | `forgejo-runner` | 13.0.0+  | maintainers | Runs the numerical accuracy workflow. See *Continuous Integration*.                   |
 | Node.js   | 20.0.0+         | maintainers | Required by `actions/checkout` inside the runner.                                        |
+
+**Setting up TinyTeX:**
+
+`docs/_tools/equations.py` draws the equation images with `latex` and `dvisvgm`, which it looks for on `PATH`. Both come from TinyTeX, Quarto's own small LaTeX distribution, so no separate TeX installation is needed. TinyTeX already carries every LaTeX package the equations use; only `dvisvgm` is added to it.
+
+1. Install TinyTeX through Quarto, letting it add TinyTeX to `PATH`:
+
+```bash
+quarto install tinytex --update-path
+```
+
+2. Open a new terminal and check that TinyTeX is found. This must print a path:
+
+```bash
+command -v tlmgr          # Linux / macOS
+```
+
+```powershell
+Get-Command tlmgr         # Windows
+```
+
+   If it prints nothing - for example because TinyTeX was installed earlier without `--update-path` - add TinyTeX's binary folder to `PATH` yourself, then open a new terminal:
+
+| OS | TinyTeX binary folder |
+|----|-----------------------|
+| Linux | `~/.TinyTeX/bin/x86_64-linux` (`aarch64-linux` on ARM) |
+| macOS | `~/Library/TinyTeX/bin/universal-darwin` |
+| Windows | `%APPDATA%\TinyTeX\bin\windows` |
+
+```bash
+# Linux (bash)
+echo 'export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"' >> ~/.bashrc
+
+# macOS (zsh)
+echo 'export PATH="$HOME/Library/TinyTeX/bin/universal-darwin:$PATH"' >> ~/.zshrc
+```
+
+```powershell
+# Windows
+[Environment]::SetEnvironmentVariable("Path", "$env:APPDATA\TinyTeX\bin\windows;" + [Environment]::GetEnvironmentVariable("Path", "User"), "User")
+```
+
+3. Add `dvisvgm` with TinyTeX's package manager, and confirm both tools are found - this must print two paths:
+
+```bash
+tlmgr install dvisvgm
+command -v latex dvisvgm          # Linux / macOS
+```
+
+```powershell
+tlmgr install dvisvgm
+Get-Command latex, dvisvgm        # Windows
+```
+
+> If a future equation needs a LaTeX package TinyTeX lacks, `sync` stops with `latex`'s error naming the missing `.sty` file. Add it with `tlmgr install <package>` and re-run.
 
 **Access Requirements:**
 
@@ -161,6 +217,8 @@ Why each of these matters:
 
 > Neither `config.yml` nor `.runner` belongs in version control. Both live in the runner's own directory, outside the repository.
 
+The runner is started by hand for one job at a time, so nothing stays up between releases. The command is in <ins>Step 8</ins> of the release workflow.
+
 ### Maintaining the runner's cargo cache
 
 The persistent `CARGO_TARGET_DIR` grows only when the **dependency graph** changes: every `pyo3-polars` / `polars` / `pyo3` bump orphans the previous versions' artifacts, which are never reclaimed. Ordinary commits reuse the same artifacts and add almost nothing, so there is no reason to clean on a schedule - clean when the pins move, which is <ins>Step 1</ins> of the release workflow.
@@ -223,6 +281,16 @@ Order of operations when bumping:
 3. Pin the same `polars` **and** `polars-runtime-32` version in all three requirements files, so the Development, Testing and Benchmarking environments cannot disagree.
 4. If the supported Python floor changes, update all of `requires-python`, the `abi3-pyXY` feature in `Cargo.toml`, and the `Programming Language :: Python :: 3.XY` classifiers.
 5. If any pin above changed, clear the self-hosted runner's cargo cache - stale artifacts from the previous `polars` graph are never reclaimed otherwise. See *Continuous Integration → Maintaining the runner's cargo cache*.
+
+Finally, bring the equation images up to date. Each equation in a doc comment links to an image in `images/equations/`, named after a hash of the LaTeX in the `// tex:` line above it ([CONTRIBUTING.md § Equations](CONTRIBUTING.md#equations)). From the repository root:
+
+```bash
+python docs/_tools/equations.py sync
+```
+
+This rewrites links in `src/**` whose `// tex:` line changed, and draws only the images that do not exist yet. Run it **before** the build in <ins>Step 2</ins>: the links are compiled into the extension, so a build made earlier carries the old links into the wheel and the wiki. If it reports a `latex` error, fix the `// tex:` line it names and re-run. Any new `images/equations/*` files are committed with the release in <ins>Step 6</ins>; `tests/test_equations.py` in <ins>Step 3</ins> fails if this step was skipped.
+
+> **Never delete or rename a file in `images/equations/`**, even one nothing links to any more. The docstrings of every release already on PyPI point at these files on `main`. `sync` reports how many are kept only for released versions.
 
 ### Step 2. Prepare the Testing Environment
 
@@ -444,7 +512,7 @@ git merge <branch-name> # Replace <branch-name> with the to be merged branch's n
 git push origin main
 ```
 
-This is also the right moment to push any updated Wiki files.
+This is also the right moment to push any updated Wiki files - **after** `main`, never before. The wiki's equation images are served from `main`, so a wiki pushed first shows broken images for any equation new in this release.
 
 ### Step 8. Run the numerical accuracy workflow
 
@@ -520,30 +588,20 @@ rustylab/
 cd (...)/rustylab # Example
 ```
 
-4. Re-verify the **downloaded** artifacts. CI already ran this exact check on every wheel it built, alongside a smoke test that imports `rustylab`, collects plugin expressions under both engines and checks `var`, `std`, `min` and `max` against exact values (on the ARM wheels, the only run of their portable build), and a check that the sdist carries both halves of the package. Running it again here catches what CI cannot see: a truncated download, or the wrong run's artifacts landing in `dist/`. From the repository root, run:
+4. Scan the **downloaded** wheels. The scan compares their Python files with the `vX.Y.Z` tag, and fails on any unexpected file, networking function, program-starting function or web address. It also catches what CI cannot see: a truncated download, or the wrong run's artifacts landing in `dist/`. From the repository root, run:
 
 ```bash
-python3 - <<'PY'
-import pathlib, sys, zipfile
-
-want = {p.relative_to("python").as_posix()
-              for p in pathlib.Path("python/rustylab").rglob("*.py")}
-bad = False
-for whl in sorted(pathlib.Path("dist").glob("*.whl")):
-       have = {n for n in zipfile.ZipFile(whl).namelist() if n.endswith(".py")}
-       missing = sorted(want - have)
-       print(whl.name, "OK" if not missing else f"MISSING {missing}")
-       bad |= bool(missing)
-sys.exit(1 if bad else 0)
-PY
+python3 security/wheel_scan.py dist/*.whl
 ```
 
-> Every wheel must report `OK`. A `MISSING` here, when CI reported the same wheels green, means the file in `dist/` is not the file CI built — re-download it. **On Windows**, run this from Git Bash - or save the script between the PY markers as *check_wheels.py* and run *python check_wheels.py*.
+> All five wheels must report `OK`. **Do not publish a wheel that reports `FAIL`** until every line under it is explained. `missing` or `differs from vX.Y.Z` usually means the file in `dist/` is not the one CI built from the tag — re-download it. Anything else may come from a new dependency, Rust version or Python import: if it is legitimate, extend the matching list at the top of `security/wheel_scan.py` and commit it. **On Windows**, run this from Git Bash. The sdist is not scanned.
 
 5. Publish to PyPI using `uv`:
 
 ```bash
-uv publish dist/* --token <token-code> # Replace <token-code> with RustyLab's PyPI API token
+read -rs UV_PUBLISH_TOKEN && export UV_PUBLISH_TOKEN   # paste RustyLab's PyPI API token, then Enter; nothing is shown
+uv publish dist/*
+unset UV_PUBLISH_TOKEN
 ```
 
 > The user account's PyPI API token can be created under **Account Settings** in your PyPI account, and it starts with `pypi`. The token value is only shown **once** at creation time.
@@ -576,6 +634,9 @@ git add security/pypi_baseline.json
 git commit -m "docs: recorded the PyPI files for version X.Y.Z"
 git push origin main
 ```
+
+The push also starts the **Wheel Scan** job, which repeats the scan of
+<ins>Step 10</ins> on the files PyPI actually serves. Check that it passes.
 
 > PyPI's JSON API can lag a minute or two behind an upload. If a file you have
 > just pushed is missing, wait and re-run the command above.

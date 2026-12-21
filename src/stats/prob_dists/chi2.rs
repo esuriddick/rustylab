@@ -566,7 +566,8 @@ pub fn rvs_py(py: Python<'_>, df: f64, loc: f64, scale: f64, size: usize, random
 /// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
 /// `scale`, the PDF is:
 ///
-/// ![chi2.pdf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?f%28x%5Cmid%20k%2Cloc%2Cscale%29%3D%5Cfrac%7B1%7D%7Bscale%5C%2C2%5E%7Bk%2F2%7D%5CGamma%5C%21%5Cleft%28%5Cfrac%7Bk%7D%7B2%7D%5Cright%29%7D%5C%2Cz%5E%7B%5Cfrac%7Bk%7D%7B2%7D-1%7De%5E%7B-z%2F2%7D%2C%5Cquad%20z%3D%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cge%200)
+// tex: f(x\mid k,\mathrm{loc},\mathrm{scale})=\frac{1}{\mathrm{scale}\,2^{k/2}\Gamma\!\left(\frac{k}{2}\right)}\,z^{\frac{k}{2}-1}e^{-z/2},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}\ge 0
+/// ![chi2.pdf(x, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/a9a7a8231514d2c3.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
@@ -616,7 +617,8 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
 /// `scale`, the CDF is:
 ///
-/// ![chi2.cdf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?F(x%5Cmid%20k,loc,scale)=%5Cfrac%7B%5Cint_0%5E%7Bz/2%7Dt%5E%7B%5Cfrac%7Bk%7D%7B2%7D-1%7De%5E%7B-t%7D%5C,dt%7D%7B%5CGamma%5C!%5Cleft(%5Cfrac%7Bk%7D%7B2%7D%5Cright)%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+// tex: F(x\mid k,\mathrm{loc},\mathrm{scale})=\frac{\int_0^{z/2}t^{\frac{k}{2}-1}e^{-t}\,dt}{\Gamma\!\left(\frac{k}{2}\right)},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}
+/// ![chi2.cdf(x, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/ee318b0cbc2f4e63.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the CDF.
@@ -665,7 +667,8 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
 /// `scale`, the SF is:
 ///
-/// ![chi2.sf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?S(x%5Cmid%20k,loc,scale)=1-F(x%5Cmid%20k,loc,scale)=%5Cfrac%7B%5Cint_%7Bz/2%7D%5E%7B%5Cinfty%7Dt%5E%7B%5Cfrac%7Bk%7D%7B2%7D-1%7De%5E%7B-t%7D%5C,dt%7D%7B%5CGamma%5C!%5Cleft(%5Cfrac%7Bk%7D%7B2%7D%5Cright)%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+// tex: S(x\mid k,\mathrm{loc},\mathrm{scale})=1-F(x\mid k,\mathrm{loc},\mathrm{scale})=\frac{\int_{z/2}^{\infty}t^{\frac{k}{2}-1}e^{-t}\,dt}{\Gamma\!\left(\frac{k}{2}\right)},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}
+/// ![chi2.sf(x, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/e6bf96c727ed8f96.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the SF.
@@ -715,7 +718,8 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
 /// `scale`, the PPF is:
 ///
-/// ![chi2.ppf(q, df, loc, scale)](https://latex.codecogs.com/svg.image?x=F%5E%7B-1%7D(q%5Cmid%20k,loc,scale)=loc+2%5C,scale%5C,P%5E%7B-1%7D%5C!%5Cleft(%5Cfrac%7Bk%7D%7B2%7D,q%5Cright))
+// tex: x=F^{-1}(q\mid k,\mathrm{loc},\mathrm{scale})=\mathrm{loc}+2\,\mathrm{scale}\,P^{-1}\!\left(\frac{k}{2},q\right)
+/// ![chi2.ppf(q, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/f131ef8218220505.svg)
 ///
 /// Where `P⁻¹` is the inverse of the regularized lower incomplete gamma function.
 ///
@@ -772,7 +776,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
 /// `scale`, the ISF is:
 ///
-/// ![chi2.isf(q, df, loc, scale)](https://latex.codecogs.com/svg.image?x=S%5E%7B-1%7D(q%5Cmid%20k,loc,scale)=loc+2%5C,scale%5C,Q%5E%7B-1%7D%5C!%5Cleft(%5Cfrac%7Bk%7D%7B2%7D,q%5Cright))
+// tex: x=S^{-1}(q\mid k,\mathrm{loc},\mathrm{scale})=\mathrm{loc}+2\,\mathrm{scale}\,Q^{-1}\!\left(\frac{k}{2},q\right)
+/// ![chi2.isf(q, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/682dc01b99516dd9.svg)
 ///
 /// Where `Q⁻¹` is the inverse of the regularized upper incomplete gamma function.
 ///
@@ -824,7 +829,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
 /// `scale`, the median is:
 ///
-/// ![chi2.median(df, loc, scale)](https://latex.codecogs.com/svg.image?m=loc+2%5C,scale%5C,P%5E%7B-1%7D%5C!%5Cleft(%5Cfrac%7Bk%7D%7B2%7D,%5Ctfrac%7B1%7D%7B2%7D%5Cright))
+// tex: m=\mathrm{loc}+2\,\mathrm{scale}\,P^{-1}\!\left(\frac{k}{2},\tfrac{1}{2}\right)
+/// ![chi2.median(df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/e682306795501786.svg)
 ///
 /// Where `P⁻¹` is the inverse of the regularized lower incomplete gamma function.
 ///
@@ -872,7 +878,8 @@ pub fn median_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -
 /// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
 /// `scale`, the mean is:
 ///
-/// ![chi2.mean(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=loc+scale%5C,k)
+// tex: \mathbb{E}[X]=\mathrm{loc}+\mathrm{scale}\,k
+/// ![chi2.mean(df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/259251c9eab9c63b.svg)
 ///
 /// ## Arguments
 /// * `df` — Degrees of freedom (k) of the distribution.
@@ -918,7 +925,8 @@ pub fn mean_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> 
 /// For a chi-squared distribution with `df` degrees of freedom (k) and scale `scale`,
 /// the variance is:
 ///
-/// ![chi2.var(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=scale%5E2%5C,2k)
+// tex: \sigma^2(X)=\mathrm{scale}^2\,2k
+/// ![chi2.var(df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/94eb8bafd79f14dc.svg)
 ///
 /// ## Arguments
 /// * `df` — Degrees of freedom (k) of the distribution.
@@ -963,7 +971,8 @@ pub fn var_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> P
 /// For a chi-squared distribution with `df` degrees of freedom (k) and scale `scale`,
 /// the standard deviation is:
 ///
-/// ![chi2.std(df, loc, scale)](https://latex.codecogs.com/svg.image?%20%5Csigma(X)=scale%5C,%5Csqrt%7B2k%7D)
+// tex: \sigma(X)=\mathrm{scale}\,\sqrt{2k}
+/// ![chi2.std(df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/4a5949f95801b60b.svg)
 ///
 /// ## Arguments
 /// * `df` — Degrees of freedom (k) of the distribution.
@@ -1010,9 +1019,10 @@ pub fn std_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> P
 /// For a chi-squared distribution with `df` degrees of freedom (k), location `loc`, and scale
 /// `scale`, the central confidence interval at confidence level `confidence` is:
 ///
-/// ![chi2.interval(confidence, df, loc, scale)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5C!%5Cleft(%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,k,loc,scale%5Cright),Q%5C!%5Cleft(1-%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,k,loc,scale%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid k,\mathrm{loc},\mathrm{scale}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid k,\mathrm{loc},\mathrm{scale}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![chi2.interval(confidence, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/e34d0eeaea89a5a1.svg)
 ///
-/// Where `Q(q | k, loc, scale)` is the chi-squared quantile function (PPF).
+/// Where `F⁻¹(q | k, loc, scale)` is the chi-squared quantile function (PPF).
 ///
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

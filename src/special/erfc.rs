@@ -239,7 +239,8 @@ pub fn erfc(x: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `erfc(x)` is defined as:
 /// 
-/// ![erfc(x)](https://latex.codecogs.com/svg.image?\text{erfc}(x)=1-\text{erf}(x)=\frac{2}{\sqrt{\pi}}\int_{x}^{\infty}e^{-t^2}\,dt)
+// tex: \text{erfc}(x)=1-\text{erf}(x)=\frac{2}{\sqrt{\pi}}\int_{x}^{\infty}e^{-t^2}\,dt
+/// ![erfc(x)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/3466620ba145282f.svg)
 ///
 /// ## Arguments
 /// * `x` — Input value of type `f64`.

@@ -50,7 +50,8 @@ pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// Calculates the value of the (non-)regularized complemented incomplete beta function
 /// using the symmetry identity:
 /// 
-/// ![betaincc(a, b, x, True)](https://latex.codecogs.com/svg.image?\text{betaincc}(a,b,x)=I_{1-x}(b,a))
+// tex: \text{betaincc}(a,b,x)=I_{1-x}(b,a)
+/// ![betaincc(a, b, x, True)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/59d53ac38e27d269.svg)
 /// 
 /// This avoids the numerical instability that occurs when computing `1 - betainc(a, b, x)`
 /// directly, especially when `x` is close to 1.
@@ -58,15 +59,18 @@ pub fn betaincc(a: f64, b: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The complemented incomplete beta function is defined as:
 /// 
-/// ![betaincc(a, b, x, True)](https://latex.codecogs.com/svg.image?B_x^{\mathrm{c}}(a,b)=B(a,b)-B_x(a,b)=\int_{x}^{1}t^{a-1}(1-t)^{\,b-1}\,dt)
+// tex: B_x^{\mathrm{c}}(a,b)=B(a,b)-B_x(a,b)=\int_{x}^{1}t^{a-1}(1-t)^{b-1}\,dt
+/// ![betaincc(a, b, x, True)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/0bbbcbeecb7bae12.svg)
 /// 
 /// and its regularized form:
 /// 
-/// ![betaincc(a, b, x, True)](https://latex.codecogs.com/svg.image?I_x^{\mathrm{c}}(a,b)=1-I_x(a,b)=\frac{B_x^{\mathrm{c}}(a,b)}{B(a,b)})
+// tex: I_x^{\mathrm{c}}(a,b)=1-I_x(a,b)=\frac{B_x^{\mathrm{c}}(a,b)}{B(a,b)}
+/// ![betaincc(a, b, x, True)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/a1df2862c96dc2cc.svg)
 ///
 /// Using the symmetry identity:
 /// 
-/// ![betaincc(a, b, x, True)](https://latex.codecogs.com/svg.image?I_x^{\mathrm{c}}(a,b)=I_{1-x}(b,a))
+// tex: I_x^{\mathrm{c}}(a,b)=I_{1-x}(b,a)
+/// ![betaincc(a, b, x, True)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/aae0b7d7862332c7.svg)
 /// 
 /// ## Arguments
 /// * `a` — Input value of type `f64`.

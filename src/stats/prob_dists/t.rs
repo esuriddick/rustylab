@@ -880,7 +880,8 @@ pub fn rvs_py(py: Python<'_>, df: f64, loc: f64, scale: f64, size: usize, random
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`,
 /// the PDF is:
 ///
-/// ![t.pdf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?f(x%7C%5Cnu,loc,scale)=%5Cfrac%7B%5CGamma%5Cleft(%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%5Cright)%7D%7Bscale%5Csqrt%7B%5Cnu%5Cpi%7D%5CGamma%5Cleft(%5Cfrac%7B%5Cnu%7D%7B2%7D%5Cright)%7D%5Cleft(1&plus;%5Cfrac%7B1%7D%7B%5Cnu%7D%5Cleft(%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cright)%5E2%5Cright)%5E%7B-%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%7D)
+// tex: f(x\mid \nu,\mathrm{loc},\mathrm{scale})=\frac{\Gamma\left(\frac{\nu+1}{2}\right)}{\mathrm{scale}\sqrt{\nu\pi}\Gamma\left(\frac{\nu}{2}\right)}\left(1+\frac{1}{\nu}\left(\frac{x-\mathrm{loc}}{\mathrm{scale}}\right)^2\right)^{-\frac{\nu+1}{2}}
+/// ![t.pdf(x, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/b770cc7b6f7c0ccb.svg)
 /// 
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
@@ -929,7 +930,8 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// ## Mathematical Definition
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`, the CDF is:
 ///
-/// ![t.cdf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?F(x%7C%5Cnu,loc,scale)=%5Cint_%7B-%5Cinfty%7D%5E%7B%5Cfrac%7Bx-loc%7D%7Bscale%7D%7D%5Cfrac%7B%5CGamma%5Cleft(%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%5Cright)%7D%7B%5Csqrt%7B%5Cnu%5Cpi%7D%5CGamma%5Cleft(%5Cfrac%7B%5Cnu%7D%7B2%7D%5Cright)%7D%5Cleft(1&plus;%5Cfrac%7Bt%5E%7B2%7D%7D%7B%5Cnu%7D%5Cright)%5E%7B-%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%7Ddt)
+// tex: F(x\mid \nu,\mathrm{loc},\mathrm{scale})=\int_{-\infty}^{\frac{x-\mathrm{loc}}{\mathrm{scale}}}\frac{\Gamma\left(\frac{\nu+1}{2}\right)}{\sqrt{\nu\pi}\Gamma\left(\frac{\nu}{2}\right)}\left(1+\frac{t^{2}}{\nu}\right)^{-\frac{\nu+1}{2}}dt
+/// ![t.cdf(x, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/a8f83180a007ab92.svg)
 /// 
 /// ## Arguments
 /// * `x` — Evaluation point of the CDF.
@@ -978,7 +980,8 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// ## Mathematical Definition
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`, the SF is:
 ///
-/// ![t.sf(x, df, loc, scale)](https://latex.codecogs.com/svg.image?S(x%7C%5Cnu,loc,scale)=1-F(x%7C%5Cnu,loc,scale)=%5Cint_%7B%5Cfrac%7Bx-loc%7D%7Bscale%7D%7D%5E%7B%5Cinfty%7D%5Cfrac%7B%5CGamma%5Cleft(%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%5Cright)%7D%7B%5Csqrt%7B%5Cnu%5Cpi%7D%5CGamma%5Cleft(%5Cfrac%7B%5Cnu%7D%7B2%7D%5Cright)%7D%5Cleft(1&plus;%5Cfrac%7Bt%5E%7B2%7D%7D%7B%5Cnu%7D%5Cright)%5E%7B-%5Cfrac%7B%5Cnu&plus;1%7D%7B2%7D%7Ddt)
+// tex: S(x\mid \nu,\mathrm{loc},\mathrm{scale})=1-F(x\mid \nu,\mathrm{loc},\mathrm{scale})=\int_{\frac{x-\mathrm{loc}}{\mathrm{scale}}}^{\infty}\frac{\Gamma\left(\frac{\nu+1}{2}\right)}{\sqrt{\nu\pi}\Gamma\left(\frac{\nu}{2}\right)}\left(1+\frac{t^{2}}{\nu}\right)^{-\frac{\nu+1}{2}}dt
+/// ![t.sf(x, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/3312b1583c89cf21.svg)
 /// 
 /// ## Arguments
 /// * `x` — Evaluation point of the SF.
@@ -1028,7 +1031,8 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// ## Mathematical Definition
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`, the PPF is:
 ///
-/// ![t.ppf(q, df, loc, scale)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7C%5Cnu,loc,scale)=%5Cinf%5C%7Bk%5Cin%5Cmathbb%7BR%7D:P(X%5Cleq%20k)%5Cgeq%20q%5C%7D)
+// tex: F^{-1}(q\mid\nu,\mathrm{loc},\mathrm{scale})=\inf\{x\in\mathbb{R}:P(X\leq x)\geq q\}
+/// ![t.ppf(q, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/e4858dbc0a57284c.svg)
 /// 
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -1082,7 +1086,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`,
 /// the ISF is:
 ///
-/// ![t.isf(q, df, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%7C%5Cnu,loc,scale)=F%5E%7B-1%7D(1-q%7C%5Cnu,loc,scale)=%5Csup%5C%7Bk%5Cin%5Cmathbb%7BR%7D:P(X%3Ek)%5Cgeq%20q%5C%7D)
+// tex: S^{-1}(q\mid\nu,\mathrm{loc},\mathrm{scale})=F^{-1}(1-q\mid\nu,\mathrm{loc},\mathrm{scale})=\sup\{x\in\mathbb{R}:P(X>x)\geq q\}
+/// ![t.isf(q, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/61107b3a160b658f.svg)
 ///
 /// ## Arguments
 /// * `q` — Target upper-tail (survival) probability.
@@ -1134,7 +1139,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, df: Arg<f64>, loc: Arg<f64>, scale: A
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`,
 /// the median is:
 ///
-/// ![t.median(df, loc, scale)](https://latex.codecogs.com/svg.image?%20m=loc)
+// tex: m=\mathrm{loc}
+/// ![t.median(df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/89a2f1d038bdb43a.svg)
 ///
 /// ## Arguments
 /// * `df` — Degrees of freedom (ν) of the distribution.
@@ -1180,7 +1186,8 @@ pub fn median_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`,
 /// the mean is:
 ///
-/// ![t.mean(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=loc,%5Cquad%5Cnu%3E1)
+// tex: \mathbb{E}[X]=\mathrm{loc},\quad\nu>1
+/// ![t.mean(df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/e8d35587d6fe6a2b.svg)
 ///
 /// ## Arguments
 /// * `df` — Degrees of freedom (ν) of the distribution.
@@ -1225,7 +1232,8 @@ pub fn mean_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> 
 /// For a Student's t-distribution with `df` degrees of freedom and scale `scale`,
 /// the variance is:
 ///
-/// ![t.var(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=%5Cbegin%7Bcases%7Dscale%5E2%5Cdfrac%7B%5Cnu%7D%7B%5Cnu-2%7D&%5Cnu%3E2%5C%5C%5B2mm%5D&plus;%5Cinfty&1%3C%5Cnu%5Cleq2%5C%5C%5B2mm%5D%5Ctext%7Bundefined%7D&%5Cnu%5Cleq1%5Cend%7Bcases%7D)
+// tex: \sigma^2(X)=\begin{cases}\mathrm{scale}^2\dfrac{\nu}{\nu-2}, & \nu>2\\[2mm]+\infty, & 1<\nu\leq2\\[2mm]\text{undefined}, & \nu\leq1\end{cases}
+/// ![t.var(df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/c4daf4af01e749c4.svg)
 ///
 /// ## Arguments
 /// * `df` — Degrees of freedom (ν) of the distribution.
@@ -1272,7 +1280,8 @@ pub fn var_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> P
 /// For a Student's t-distribution with `df` degrees of freedom and scale `scale`,
 /// the standard deviation is:
 ///
-/// ![t.std(df, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Cbegin%7Bcases%7Dscale%5Csqrt%7B%5Cdfrac%7B%5Cnu%7D%7B%5Cnu-2%7D%7D&%5Cnu%3E2%5C%5C%5B2mm%5D&plus;%5Cinfty&1%3C%5Cnu%5Cleq2%5C%5C%5B2mm%5D%5Ctext%7Bundefined%7D&%5Cnu%5Cleq1%5Cend%7Bcases%7D)
+// tex: \sigma(X)=\begin{cases}\mathrm{scale}\sqrt{\dfrac{\nu}{\nu-2}}, & \nu>2\\[2mm]+\infty, & 1<\nu\leq2\\[2mm]\text{undefined}, & \nu\leq1\end{cases}
+/// ![t.std(df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/30a9144704537f19.svg)
 ///
 /// ## Arguments
 /// * `df` — Degrees of freedom (ν) of the distribution.
@@ -1315,9 +1324,10 @@ pub fn std_py(py: Python<'_>, df: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> P
 /// For a Student's t-distribution with `df` degrees of freedom, location `loc`, and scale `scale`,
 /// the central confidence interval at confidence level `confidence` is:
 ///
-/// ![t.interval(confidence, df, loc, scale)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5C!%5Cleft(%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,%5Cnu,loc,scale%5Cright),Q%5C!%5Cleft(1-%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,%5Cnu,loc,scale%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid \nu,\mathrm{loc},\mathrm{scale}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid \nu,\mathrm{loc},\mathrm{scale}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![t.interval(confidence, df, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/0ccf45eb758bc2b8.svg)
 ///
-/// Where `Q(q | ν, loc, scale)` is the Student's t-distribution quantile function (PPF).
+/// Where `F⁻¹(q | ν, loc, scale)` is the Student's t-distribution quantile function (PPF).
 ///
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

@@ -1,7 +1,0 @@
-{"rule":"UPPERCASE_SENTENCE_START","sentence":"^\\Qlinear_models\\E$"}
-{"rule":"LICENCE_LICENSE_NOUN_SINGULAR","sentence":"^\\QMIT License\\E$"}
-{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\QCopyright © 2026 esuriddick\\E$"}
-{"rule":"MORFOLOGIK_RULE_EN_GB","sentence":"^\\QTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\\E$"}
-{"rule":"UPPERCASE_SENTENCE_START","sentence":"^\\Qspecial\\E$"}
-{"rule":"LICENCE_LICENSE_NOUN_SINGULAR","sentence":"^\\QLicence\n{{< include ../LICENSE >}}\\E$"}
-{"rule":"UPPERCASE_SENTENCE_START","sentence":"^\\Qmisc\nspecial\nstats\\E$"}

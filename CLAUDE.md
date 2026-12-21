@@ -1,7 +1,7 @@
 # rustylab
 
 A Python library with a Rust backend, built to merge and unify functionality
-from SciPy, NumPy, statsmodels, scikit-learn, and river into a single API.
+from SciPy, NumPy, statsmodels and scikit-learn into a single API.
 
 ## Architecture
 

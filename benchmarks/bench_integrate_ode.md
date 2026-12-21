@@ -66,11 +66,11 @@ print(f"Benchmark execution: {datetime_now_formatted} (Timezone: {timezone_name}
     Operating System: Linux
     Python version: 3.12
     SciPy version: 1.18.1
-    NumPy version: 2.5.2
+    NumPy version: 2.5.5
     CPU: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics (16 logical cores available)
     Polars threads: 16
     RustyLab threads: 16
-    Benchmark execution: 15 December 2026 (11:41:54) (Timezone: GMT)
+    Benchmark execution: 21 December 2026 (15:42:06) (Timezone: GMT)
 
 
 
@@ -165,68 +165,68 @@ for method in ("RK23", "RK45", "DOP853", "Radau", "BDF", "LSODA"):
     ---- SOLVE_IVP (RK23) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 75949.98 µs.
-    RustyLab ms per call: 75.95 ms.
+    RustyLab µs per call: 76107.18 µs.
+    RustyLab ms per call: 76.11 ms.
     
-    SciPy function µs per call: 123751.73 µs.
-    SciPy function ms per call: 123.75 ms.
+    SciPy function µs per call: 126639.59 µs.
+    SciPy function ms per call: 126.64 ms.
     
-    RustyLab is 1.63x quicker.
+    RustyLab is 1.66x quicker.
     
     ---- SOLVE_IVP (RK45) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 9898.34 µs.
-    RustyLab ms per call: 9.90 ms.
+    RustyLab µs per call: 9972.26 µs.
+    RustyLab ms per call: 9.97 ms.
     
-    SciPy function µs per call: 12732.79 µs.
-    SciPy function ms per call: 12.73 ms.
+    SciPy function µs per call: 12999.43 µs.
+    SciPy function ms per call: 13.00 ms.
     
-    RustyLab is 1.29x quicker.
+    RustyLab is 1.30x quicker.
     
     ---- SOLVE_IVP (DOP853) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 6291.70 µs.
-    RustyLab ms per call: 6.29 ms.
+    RustyLab µs per call: 6378.02 µs.
+    RustyLab ms per call: 6.38 ms.
     
-    SciPy function µs per call: 7174.20 µs.
-    SciPy function ms per call: 7.17 ms.
+    SciPy function µs per call: 7361.15 µs.
+    SciPy function ms per call: 7.36 ms.
     
-    RustyLab is 1.14x quicker.
+    RustyLab is 1.15x quicker.
     
     ---- SOLVE_IVP (Radau) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 47568.82 µs.
-    RustyLab ms per call: 47.57 ms.
+    RustyLab µs per call: 48110.97 µs.
+    RustyLab ms per call: 48.11 ms.
     
-    SciPy function µs per call: 187668.33 µs.
-    SciPy function ms per call: 187.67 ms.
+    SciPy function µs per call: 191761.99 µs.
+    SciPy function ms per call: 191.76 ms.
     
-    RustyLab is 3.95x quicker.
+    RustyLab is 3.99x quicker.
     
     ---- SOLVE_IVP (BDF) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 16522.30 µs.
-    RustyLab ms per call: 16.52 ms.
+    RustyLab µs per call: 16917.39 µs.
+    RustyLab ms per call: 16.92 ms.
     
-    SciPy function µs per call: 97714.89 µs.
-    SciPy function ms per call: 97.71 ms.
+    SciPy function µs per call: 98103.14 µs.
+    SciPy function ms per call: 98.10 ms.
     
-    RustyLab is 5.91x quicker.
+    RustyLab is 5.80x quicker.
     
     ---- SOLVE_IVP (LSODA) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 4358.99 µs.
-    RustyLab ms per call: 4.36 ms.
+    RustyLab µs per call: 4407.91 µs.
+    RustyLab ms per call: 4.41 ms.
     
-    SciPy function µs per call: 3502.38 µs.
-    SciPy function ms per call: 3.50 ms.
+    SciPy function µs per call: 3565.49 µs.
+    SciPy function ms per call: 3.57 ms.
     
-    RustyLab is 0.80x slower.
+    RustyLab is 0.81x slower.
     
 
 
@@ -249,68 +249,68 @@ for method in ("Radau", "BDF", "LSODA"):
     ---- SOLVE_IVP (Radau, finite differences) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 6053.67 µs.
-    RustyLab ms per call: 6.05 ms.
+    RustyLab µs per call: 6359.46 µs.
+    RustyLab ms per call: 6.36 ms.
     
-    SciPy function µs per call: 23469.03 µs.
-    SciPy function ms per call: 23.47 ms.
+    SciPy function µs per call: 25342.46 µs.
+    SciPy function ms per call: 25.34 ms.
     
-    RustyLab is 3.88x quicker.
+    RustyLab is 3.99x quicker.
     
     ---- SOLVE_IVP (Radau, analytic jac) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 5453.39 µs.
-    RustyLab ms per call: 5.45 ms.
+    RustyLab µs per call: 5556.05 µs.
+    RustyLab ms per call: 5.56 ms.
     
-    SciPy function µs per call: 21770.92 µs.
-    SciPy function ms per call: 21.77 ms.
+    SciPy function µs per call: 21560.56 µs.
+    SciPy function ms per call: 21.56 ms.
     
-    RustyLab is 3.99x quicker.
+    RustyLab is 3.88x quicker.
     
     ---- SOLVE_IVP (BDF, finite differences) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 3341.16 µs.
-    RustyLab ms per call: 3.34 ms.
+    RustyLab µs per call: 3397.26 µs.
+    RustyLab ms per call: 3.40 ms.
     
-    SciPy function µs per call: 19277.22 µs.
-    SciPy function ms per call: 19.28 ms.
+    SciPy function µs per call: 19398.27 µs.
+    SciPy function ms per call: 19.40 ms.
     
-    RustyLab is 5.77x quicker.
+    RustyLab is 5.71x quicker.
     
     ---- SOLVE_IVP (BDF, analytic jac) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 3373.66 µs.
-    RustyLab ms per call: 3.37 ms.
+    RustyLab µs per call: 3298.04 µs.
+    RustyLab ms per call: 3.30 ms.
     
-    SciPy function µs per call: 18581.99 µs.
-    SciPy function ms per call: 18.58 ms.
+    SciPy function µs per call: 18757.66 µs.
+    SciPy function ms per call: 18.76 ms.
     
-    RustyLab is 5.51x quicker.
+    RustyLab is 5.69x quicker.
     
     ---- SOLVE_IVP (LSODA, finite differences) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 2531.97 µs.
-    RustyLab ms per call: 2.53 ms.
+    RustyLab µs per call: 2376.60 µs.
+    RustyLab ms per call: 2.38 ms.
     
-    SciPy function µs per call: 2782.99 µs.
-    SciPy function ms per call: 2.78 ms.
+    SciPy function µs per call: 2755.07 µs.
+    SciPy function ms per call: 2.76 ms.
     
-    RustyLab is 1.10x quicker.
+    RustyLab is 1.16x quicker.
     
     ---- SOLVE_IVP (LSODA, analytic jac) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 2205.37 µs.
-    RustyLab ms per call: 2.21 ms.
+    RustyLab µs per call: 2156.73 µs.
+    RustyLab ms per call: 2.16 ms.
     
-    SciPy function µs per call: 2563.72 µs.
-    SciPy function ms per call: 2.56 ms.
+    SciPy function µs per call: 2474.90 µs.
+    SciPy function ms per call: 2.47 ms.
     
-    RustyLab is 1.16x quicker.
+    RustyLab is 1.15x quicker.
     
 
 
@@ -338,57 +338,57 @@ compare("SOLVE_IVP (LSODA, lband = uband = 1)",
     ---- SOLVE_IVP (Radau, dense) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 8622.79 µs.
-    RustyLab ms per call: 8.62 ms.
+    RustyLab µs per call: 10807.52 µs.
+    RustyLab ms per call: 10.81 ms.
     
-    SciPy function µs per call: 18501.71 µs.
-    SciPy function ms per call: 18.50 ms.
+    SciPy function µs per call: 9778.06 µs.
+    SciPy function ms per call: 9.78 ms.
     
-    RustyLab is 2.15x quicker.
+    RustyLab is 0.90x slower.
     
     ---- SOLVE_IVP (Radau, jac_sparsity) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 1636.76 µs.
-    RustyLab ms per call: 1.64 ms.
+    RustyLab µs per call: 1273.91 µs.
+    RustyLab ms per call: 1.27 ms.
     
-    SciPy function µs per call: 5920.40 µs.
-    SciPy function ms per call: 5.92 ms.
+    SciPy function µs per call: 5347.86 µs.
+    SciPy function ms per call: 5.35 ms.
     
-    RustyLab is 3.62x quicker.
+    RustyLab is 4.20x quicker.
     
     ---- SOLVE_IVP (BDF, dense) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 5682.86 µs.
-    RustyLab ms per call: 5.68 ms.
+    RustyLab µs per call: 5969.08 µs.
+    RustyLab ms per call: 5.97 ms.
     
-    SciPy function µs per call: 4848.44 µs.
-    SciPy function ms per call: 4.85 ms.
+    SciPy function µs per call: 4856.77 µs.
+    SciPy function ms per call: 4.86 ms.
     
-    RustyLab is 0.85x slower.
+    RustyLab is 0.81x slower.
     
     ---- SOLVE_IVP (BDF, jac_sparsity) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 823.99 µs.
-    RustyLab ms per call: 0.82 ms.
+    RustyLab µs per call: 813.25 µs.
+    RustyLab ms per call: 0.81 ms.
     
-    SciPy function µs per call: 3596.44 µs.
-    SciPy function ms per call: 3.60 ms.
+    SciPy function µs per call: 3775.38 µs.
+    SciPy function ms per call: 3.78 ms.
     
-    RustyLab is 4.36x quicker.
+    RustyLab is 4.64x quicker.
     
     ---- SOLVE_IVP (LSODA, lband = uband = 1) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 2508.29 µs.
-    RustyLab ms per call: 2.51 ms.
+    RustyLab µs per call: 2691.92 µs.
+    RustyLab ms per call: 2.69 ms.
     
-    SciPy function µs per call: 761.94 µs.
-    SciPy function ms per call: 0.76 ms.
+    SciPy function µs per call: 835.83 µs.
+    SciPy function ms per call: 0.84 ms.
     
-    RustyLab is 0.30x slower.
+    RustyLab is 0.31x slower.
     
 
 
@@ -431,44 +431,44 @@ compare("SOLVE_IVP (Radau, vectorized)",
     ---- SOLVE_IVP (RK45, t_eval of 1,000 points) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 10483.20 µs.
-    RustyLab ms per call: 10.48 ms.
+    RustyLab µs per call: 11449.85 µs.
+    RustyLab ms per call: 11.45 ms.
     
-    SciPy function µs per call: 18193.60 µs.
-    SciPy function ms per call: 18.19 ms.
+    SciPy function µs per call: 18058.87 µs.
+    SciPy function ms per call: 18.06 ms.
     
-    RustyLab is 1.74x quicker.
+    RustyLab is 1.58x quicker.
     
     ---- SOLVE_IVP (DOP853, dense_output, evaluated at 1,000 points) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 7758.92 µs.
-    RustyLab ms per call: 7.76 ms.
+    RustyLab µs per call: 8436.94 µs.
+    RustyLab ms per call: 8.44 ms.
     
-    SciPy function µs per call: 13715.47 µs.
-    SciPy function ms per call: 13.72 ms.
+    SciPy function µs per call: 11996.75 µs.
+    SciPy function ms per call: 12.00 ms.
     
-    RustyLab is 1.77x quicker.
+    RustyLab is 1.42x quicker.
     
     ---- SOLVE_IVP (RK45, events) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 11349.62 µs.
-    RustyLab ms per call: 11.35 ms.
+    RustyLab µs per call: 10901.96 µs.
+    RustyLab ms per call: 10.90 ms.
     
-    SciPy function µs per call: 18484.83 µs.
-    SciPy function ms per call: 18.48 ms.
+    SciPy function µs per call: 17675.07 µs.
+    SciPy function ms per call: 17.68 ms.
     
-    RustyLab is 1.63x quicker.
+    RustyLab is 1.62x quicker.
     
     ---- SOLVE_IVP (Radau, vectorized) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 87336.29 µs.
-    RustyLab ms per call: 87.34 ms.
+    RustyLab µs per call: 87574.22 µs.
+    RustyLab ms per call: 87.57 ms.
     
-    SciPy function µs per call: 244852.55 µs.
-    SciPy function ms per call: 244.85 ms.
+    SciPy function µs per call: 244774.86 µs.
+    SciPy function ms per call: 244.77 ms.
     
     RustyLab is 2.80x quicker.
     
@@ -497,35 +497,35 @@ for name in ("RK45", "DOP853", "BDF"):
     ---- RK45 (step loop) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 11814.74 µs.
-    RustyLab ms per call: 11.81 ms.
+    RustyLab µs per call: 10555.02 µs.
+    RustyLab ms per call: 10.56 ms.
     
-    SciPy function µs per call: 12476.15 µs.
-    SciPy function ms per call: 12.48 ms.
+    SciPy function µs per call: 12520.71 µs.
+    SciPy function ms per call: 12.52 ms.
     
-    RustyLab is 1.06x quicker.
+    RustyLab is 1.19x quicker.
     
     ---- DOP853 (step loop) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 6480.51 µs.
-    RustyLab ms per call: 6.48 ms.
+    RustyLab µs per call: 6556.67 µs.
+    RustyLab ms per call: 6.56 ms.
     
-    SciPy function µs per call: 7114.43 µs.
-    SciPy function ms per call: 7.11 ms.
+    SciPy function µs per call: 7023.22 µs.
+    SciPy function ms per call: 7.02 ms.
     
-    RustyLab is 1.10x quicker.
+    RustyLab is 1.07x quicker.
     
     ---- BDF (step loop) ----
     Number of runs: 10.
     
-    RustyLab µs per call: 17076.81 µs.
-    RustyLab ms per call: 17.08 ms.
+    RustyLab µs per call: 17143.17 µs.
+    RustyLab ms per call: 17.14 ms.
     
-    SciPy function µs per call: 96273.79 µs.
-    SciPy function ms per call: 96.27 ms.
+    SciPy function µs per call: 95920.07 µs.
+    SciPy function ms per call: 95.92 ms.
     
-    RustyLab is 5.64x quicker.
+    RustyLab is 5.60x quicker.
     
 
 
@@ -590,35 +590,35 @@ compare("SOLVE_BVP (boundary layer, tol=1e-6)",
     ---- SOLVE_BVP (Bratu) ----
     Number of runs: 20.
     
-    RustyLab µs per call: 112.82 µs.
+    RustyLab µs per call: 106.95 µs.
     RustyLab ms per call: 0.11 ms.
     
-    SciPy function µs per call: 492.79 µs.
-    SciPy function ms per call: 0.49 ms.
+    SciPy function µs per call: 552.05 µs.
+    SciPy function ms per call: 0.55 ms.
     
-    RustyLab is 4.37x quicker.
+    RustyLab is 5.16x quicker.
     
     ---- SOLVE_BVP (unknown parameter) ----
     Number of runs: 20.
     
-    RustyLab µs per call: 520.67 µs.
+    RustyLab µs per call: 517.58 µs.
     RustyLab ms per call: 0.52 ms.
     
-    SciPy function µs per call: 2272.35 µs.
-    SciPy function ms per call: 2.27 ms.
+    SciPy function µs per call: 1976.21 µs.
+    SciPy function ms per call: 1.98 ms.
     
-    RustyLab is 4.36x quicker.
+    RustyLab is 3.82x quicker.
     
     ---- SOLVE_BVP (boundary layer, tol=1e-6) ----
     Number of runs: 20.
     
-    RustyLab µs per call: 888.88 µs.
-    RustyLab ms per call: 0.89 ms.
+    RustyLab µs per call: 828.73 µs.
+    RustyLab ms per call: 0.83 ms.
     
-    SciPy function µs per call: 3651.79 µs.
-    SciPy function ms per call: 3.65 ms.
+    SciPy function µs per call: 3669.27 µs.
+    SciPy function ms per call: 3.67 ms.
     
-    RustyLab is 4.11x quicker.
+    RustyLab is 4.43x quicker.
     
 
 
@@ -638,6 +638,6 @@ n_slower = sum(r < 1 for r in benchmark_results)
 print(f"RustyLab was slower in {n_slower} out of {n_total} individual tests ({n_slower/n_total:.1%}).")
 ```
 
-    On average, RustyLab is 2.20x quicker than alternative module(s).
-    RustyLab was slower in 3 out of 27 individual tests (11.1%).
+    On average, RustyLab is 2.14x quicker than alternative module(s).
+    RustyLab was slower in 4 out of 27 individual tests (14.8%).
 

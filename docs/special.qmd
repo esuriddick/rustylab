@@ -1,3 +1,17 @@
 # Module special
 
-{{< include ./_generated/special.qmd >}}
+## Raw Statistical Functions
+
+{{< include ./_generated/special/statistical.qmd >}}
+
+## Gamma and Related Functions
+
+{{< include ./_generated/special/gamma.qmd >}}
+
+## Error Function and Fresnel Integrals
+
+{{< include ./_generated/special/error.qmd >}}
+
+## Other Special Functions
+
+{{< include ./_generated/special/other.qmd >}}

@@ -902,8 +902,8 @@ class TestPoissonISF:
 #-----------------------------------------------------------------------------#
 class TestPoissonMedian:
     def test_01(self):
-        mus  = np.array([1.0,  2.0,  10.0, 0.0,  0.0001, 100.0, 1.0,  0.000001, 1e6,  2.0,  0.5,  1.5,  9.9,  1e6])
-        locs = np.array([0,    0,    0,    0,    0,      0,     5,    0,        0,    -3,   0,    0,    0,    -5])
+        mus  = np.array([0.694, 1.0,  2.0,  10.0, 0.0,  0.0001, 100.0, 1.0,  0.000001, 1e6,  2.0,  0.5,  1.5,  9.9,  1e6])
+        locs = np.array([0,       0,    0,    0,    0,    0,      0,     5,    0,        0,    -3,   0,    0,    0,    -5])
         outs = np.array([rl.poisson.median(mu, int(loc)) for (mu, loc) in zip(mus, locs)])
         refs = sc.poisson.median(mus, locs)
         assert np.all(outs == pytest.approx(refs, abs=abs_thresh, rel=rel_thresh))

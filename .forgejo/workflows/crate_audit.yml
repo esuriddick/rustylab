@@ -1,5 +1,7 @@
 name: Crate Audit
 
+enable-email-notifications: true
+
 on:
   push:
     branches:
@@ -7,7 +9,7 @@ on:
     paths:
       - Cargo.lock
       - Cargo.toml
-      - osv-scanner.toml
+      - security/osv-scanner.toml
       - .forgejo/workflows/crate_audit.yml
   schedule:
     - cron: "13 5 * * *"
@@ -21,7 +23,7 @@ env:
 
 jobs:
   audit:
-    runs-on: codeberg-medium-lazy
+    runs-on: codeberg-medium
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -35,7 +37,7 @@ jobs:
 
       # Cargo.lock holds the exact versions the wheels are built from, so this
       # audits what RustyLab actually ships, not the ranges in Cargo.toml.
-      # Advisories accepted on purpose live in osv-scanner.toml, each with an
-      # expiry date, after which the audit fails on them again.
+      # Advisories accepted on purpose live in security/osv-scanner.toml, each with
+      # an expiry date, after which the audit fails on them again.
       - name: Audit the crate versions recorded in Cargo.lock
-        run: ./osv-scanner scan --config osv-scanner.toml --lockfile Cargo.lock
+        run: ./osv-scanner scan --config security/osv-scanner.toml --lockfile Cargo.lock

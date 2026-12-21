@@ -492,7 +492,19 @@ pub fn median(mu: f64, loc: i64) -> PMFResult<i64> {
     let result: i64 = match mu {
         0.0 => loc,
 
-        _ => (mu + 1.0 / 3.0 - 0.02 / mu + loc as f64).floor() as i64
+        _ => {
+            // Approximation (Choi, 1994), corrected against the CDF: the median is the smallest
+            // k with F(k) >= 1/2. The formula alone is one too low for ln 2 < mu < 0.6954.
+            let m: i64 = (mu + 1.0 / 3.0 - 0.02 / mu).floor() as i64;
+            let m: i64 = if cdf(m, mu, 0)? < 0.5 {
+                m + 1
+            } else if m > 0 && cdf(m - 1, mu, 0)? >= 0.5 {
+                m - 1
+            } else {
+                m
+            };
+            m + loc
+        }
     };
 
     // Output(s)
@@ -721,7 +733,8 @@ pub fn rvs_py(py: Python<'_>, mu: f64, loc: i64, size: usize, random_state: Opti
 /// ## Mathematical Definition
 /// For a Poisson(`μ`) distribution with location shift `loc`, the PMF is:
 /// 
-/// ![poisson.pmf(k, μ, loc)](https://latex.codecogs.com/svg.image?f(k%7C%5Cmu,loc)=%5Cleft%5C%7B%5Cbegin%7Bmatrix%7D1,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D=0%5C;%5Ctext%7Band%7D%5C;%5Cmu=0,%5C%5C%5Cdfrac%7B%5Cmu%5E%7B%5C,k-%5Ctext%7Bloc%7D%7De%5E%7B-%5Cmu%7D%7D%7B(k-%5Ctext%7Bloc%7D)!%7D,&%5Ctext%7Bif%7D%5C;k-%5Ctext%7Bloc%7D%5Cge%200,%5C%5C0,&%5Ctext%7Botherwise%7D%5Cend%7Bmatrix%7D%5Cright.)
+// tex: f(k\mid\mu,\mathrm{loc})=\begin{cases}1, & k-\mathrm{loc}=0\text{ and }\mu=0\\\dfrac{\mu^{\,k-\mathrm{loc}}e^{-\mu}}{(k-\mathrm{loc})!}, & k-\mathrm{loc}\ge 0\\0, & \text{otherwise}\end{cases}
+/// ![poisson.pmf(k, μ, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/45307edc4895d2bc.svg)
 /// 
 /// ## Arguments
 /// * `k` — Evaluation point of the PMF.
@@ -769,7 +782,8 @@ pub fn pmf_py(py: Python<'_>, k: Arg<i64>, mu: Arg<f64>, loc: Arg<i64>) -> PyRes
 /// ## Mathematical Definition
 /// For a Poisson(`μ`) distribution with location shift `loc`, the CDF is:
 ///
-/// ![poisson.cdf(k, mu, loc)](https://latex.codecogs.com/svg.image?%20F(k%7C%5Cmu,loc)=%5Csum_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
+// tex: F(k\mid \mu,\mathrm{loc})=\sum_{i=0}^{\lfloor k-\mathrm{loc}\rfloor}\frac{e^{-\mu}\mu^i}{i!}
+/// ![poisson.cdf(k, mu, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/ce3f0e9a0921b94e.svg)
 /// 
 /// ## Arguments
 /// * `k` — Evaluation point of the CDF.
@@ -818,7 +832,8 @@ pub fn cdf_py(py: Python<'_>, k: Arg<i64>, mu: Arg<f64>, loc: Arg<i64>) -> PyRes
 /// ## Mathematical Definition
 /// For a Poisson(`μ`) distribution with location shift `loc`, the SF is:
 ///
-/// ![poisson.sf(k, mu, loc)](https://latex.codecogs.com/svg.image?S(k%7C%5Cmu,loc)=1-%5Csum%5Climits_%7Bi=0%7D%5E%7B%5Clfloor%20k-%5Ctext%7Bloc%7D%5Crfloor%7D%5Cfrac%7Be%5E%7B-%5Cmu%7D%5Cmu%5Ei%7D%7Bi!%7D)
+// tex: S(k\mid \mu,\mathrm{loc})=1-\sum\limits_{i=0}^{\lfloor k-\mathrm{loc}\rfloor}\frac{e^{-\mu}\mu^i}{i!}
+/// ![poisson.sf(k, mu, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/94432fddaeed7ece.svg)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the SF.
@@ -869,7 +884,8 @@ pub fn sf_py(py: Python<'_>, k: Arg<i64>, mu: Arg<f64>, loc: Arg<i64>) -> PyResu
 /// ## Mathematical Definition
 /// For a Poisson(`μ`) distribution with location shift `loc`, the PPF is:
 ///
-/// ![poisson.ppf(q, mu, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7C%5Cmu,loc)=%5Cmin%7Bk%5Cin%5C%7B%5C,loc,%5C;loc&plus;1,%5C;loc&plus;2,%5C;%5Cldots%5C,%5C%7D%7D:P(X%5Cle%20k)%5Cge%20q)
+// tex: F^{-1}(q\mid\mu,\mathrm{loc})=\min\{k\in\{\mathrm{loc},\mathrm{loc}+1,\mathrm{loc}+2,\ldots\}:P(X\le k)\ge q\}
+/// ![poisson.ppf(q, mu, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/247fcfa0d0aa2e2c.svg)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -920,7 +936,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, mu: Arg<f64>, loc: Arg<i64>) -> PyRes
 /// ## Mathematical Definition
 /// For a Poisson(`mu`) distribution with location shift `loc`, the ISF is:
 ///
-/// ![poisson.isf(q, mu, loc)](https://latex.codecogs.com/svg.image?%20S%5E%7B-1%7D(q%7C%5Cmu,loc)=%5Cmin%5C%7Bk%5Cge%20loc:P(X%3Ek)%5Cle%20q%5C%7D)
+// tex: S^{-1}(q\mid \mu,\mathrm{loc})=\min\{k\ge \mathrm{loc}:P(X>k)\le q\}
+/// ![poisson.isf(q, mu, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/650d9a0848a5a7ab.svg)
 ///
 /// ## Arguments
 /// * `q` — Target upper‑tail (survival) probability.
@@ -965,15 +982,17 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, mu: Arg<f64>, loc: Arg<i64>) -> PyRes
 ///
 /// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
 /// the median is the smallest integer `k` such that the cumulative distribution
-/// function (CDF) at `k` is at least 0.5, shifted by `loc`. The formula used
-/// is an approximation for the median of a Poisson distribution, valid for `mu > 0`.
+/// function (CDF) at `k` is at least 0.5, shifted by `loc`. It starts from the
+/// approximation `⌊mu + 1/3 − 0.02/mu⌋` (Choi, 1994) and checks it against the CDF,
+/// moving it by one where the approximation misses, so the result is exact.
 /// For `mu = 0`, the distribution is degenerate, and the median is simply `loc`.
 ///
 /// ## Mathematical Definition
 /// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
 /// the median is:
 ///
-/// ![poisson.median(mu, loc)](https://latex.codecogs.com/svg.image?m=%5Cleft%5Clfloor%5Cmu&plus;%5Cfrac%7B1%7D%7B3%7D-%5Cfrac%7B0.02%7D%7B%5Cmu%7D&plus;loc%5Cright%5Crfloor)
+// tex: m=\min\{k\in\{\mathrm{loc},\mathrm{loc}+1,\mathrm{loc}+2,\ldots\}:P(X\le k)\ge 1/2\}
+/// ![poisson.median(mu, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/b2a5c9cb01da13f2.svg)
 ///
 /// ## Arguments
 /// * `mu` — Mean (rate) parameter of the distribution.
@@ -1018,7 +1037,8 @@ pub fn median_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyA
 /// For a Poisson distribution with rate parameter `mu` and location shift `loc`,
 /// the mean is:
 ///
-/// ![poisson.mean(mu, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=%5Cmu&plus;loc)
+// tex: \mathbb{E}[X]=\mu+\mathrm{loc}
+/// ![poisson.mean(mu, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/39dbe9dc4a851259.svg)
 ///
 /// ## Arguments
 /// * `mu` — Mean (rate) parameter of the distribution.
@@ -1059,7 +1079,8 @@ pub fn mean_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny
 /// ## Mathematical Definition
 /// For a Poisson distribution with rate parameter `mu`, the variance is:
 ///
-/// ![poisson.var(mu)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%20%3D%20%5Cmu)
+// tex: \sigma^2(X) = \mu
+/// ![poisson.var(mu)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/bf92adbd77173cb9.svg)
 ///
 /// ## Arguments
 /// * `mu` — Mean (rate) parameter of the distribution.
@@ -1103,7 +1124,8 @@ pub fn var_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>
 /// ## Mathematical Definition
 /// For a Poisson distribution with rate parameter `mu`, the standard deviation is:
 ///
-/// ![poisson.std(mu)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%20%3D%20%5Csqrt%7B%5Cmu%7D)
+// tex: \sigma(X) = \sqrt{\mu}
+/// ![poisson.std(mu)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/d05f63c23a9e63e4.svg)
 ///
 /// ## Arguments
 /// * `mu` — Mean (rate) parameter of the distribution.
@@ -1149,9 +1171,10 @@ pub fn std_py(py: Python<'_>, mu: Arg<f64>, loc: Arg<i64>) -> PyResult<Py<PyAny>
 /// For a Poisson distribution with rate parameter `mu` and location shift `loc`, the central
 /// confidence interval at confidence level `confidence` is:
 ///
-/// ![poisson.interval(confidence, mu, loc)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5Cleft(%5Cfrac%7B%5Calpha%7D%7B2%7D,%5Cmu,loc%5Cright),Q%5Cleft(1-%5Cfrac%7B%5Calpha%7D%7B2%7D,%5Cmu,loc%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-confidence)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid \mu,\mathrm{loc}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid \mu,\mathrm{loc}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![poisson.interval(confidence, mu, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/4ff93b284280da47.svg)
 /// 
-/// Where `Q(q, mu, loc)` is the Poisson distribution quantile function (PPF).
+/// Where `F⁻¹(q | μ, loc)` is the Poisson distribution quantile function (PPF).
 ///
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

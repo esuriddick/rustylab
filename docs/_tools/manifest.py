@@ -112,19 +112,40 @@ CONTINUOUS_SLUGS = ("stats/beta", "stats/cauchy", "stats/chi2", "stats/expon", "
                     "stats/gamma", "stats/norm", "stats/t", "stats/uniform")
 
 _SPECIAL = "src/special"
-_SPECIAL_ORDER = (
-    ("gamma", "gamma"), ("lgamma", "lgamma"), ("digamma", "digamma"),
-    ("gammainc", "gammainc"), ("gammaincc", "gammaincc"),
-    ("gammaincinv", "gammaincinv"), ("gammainccinv", "gammainccinv"),
-    ("beta", "beta"), ("lbeta", "lbeta"),
-    ("betainc", "betainc"), ("betaincc", "betaincc"),
-    ("betaincinv", "betaincinv"), ("betainccinv", "betainccinv"),
-    ("factorial", "factorial"), ("lfactorial", "lfactorial"),
-    ("erf", "erf"), ("erfc", "erfc"),
-    ("logit", "logit"), ("expit", "expit"), ("log_expit", "log_expit"),
+
+def _special(slug: str, fns: tuple[str | tuple[str, str], ...]) -> Fragment:
+    """One category of `special`. A function lives in `src/special/<fn>.rs`; write
+    `("fn", "module")` instead of `"fn"` for one that shares another's file."""
+    pairs = ((fn, fn) if isinstance(fn, str) else fn for fn in fns)
+    return Fragment(
+        slug=f"special/{slug}",
+        item_level="###",
+        items=tuple(Item(f"rustylab.special.{fn}", f"{_SPECIAL}/{mod}.rs")
+                    for fn, mod in pairs),
+    )
+
+# Categories, and their order, follow SciPy's `scipy.special` reference page, so each
+# new function has an obvious home: add it to the matching tuple, or add a new
+# `(heading, _special(...))` pair when its SciPy category is not here yet.
+SPECIAL = (
+    ("## Raw Statistical Functions", _special("statistical", (
+        "logit", "expit", "log_expit",
+    ))),
+    ("## Gamma and Related Functions", _special("gamma", (
+        "gamma", "lgamma", "digamma",
+        "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
+        "beta", "lbeta",
+        "betainc", "betaincc", "betaincinv", "betainccinv",
+    ))),
+    ("## Error Function and Fresnel Integrals", _special("error", (
+        "erf", "erfc",
+    ))),
+    ("## Other Special Functions", _special("other", (
+        "factorial", "lfactorial",
+    ))),
 )
 
-FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
+FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + tuple(frag for _, frag in SPECIAL) + (
     Fragment(
         slug="stats/descriptive",
         item_level="###",
@@ -160,9 +181,6 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
             Item("rustylab.integrate.tanhsinh", "src/integrate/tanhsinh.rs"),
             Item("rustylab.integrate.TanhSinhResult", "src/integrate/results.rs",
                  signature="()"),
-            Item("rustylab.integrate.nsum", "src/integrate/nsum.rs"),
-            Item("rustylab.integrate.NsumResult", "src/integrate/results.rs",
-                 signature="()"),
             Item("rustylab.integrate.cubature", "src/integrate/cubature.rs"),
             Item("rustylab.integrate.CubatureResult", "src/integrate/results.rs",
                  signature="()"),
@@ -176,6 +194,15 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
         items=tuple(Item(f"rustylab.integrate.{fn}", "src/integrate/sampled.rs")
                     for fn in ("trapezoid", "cumulative_trapezoid", "simpson",
                                "cumulative_simpson", "romb", "newton_cotes")),
+    ),
+    Fragment(
+        slug="integrate/summation",
+        item_level="###",
+        items=(
+            Item("rustylab.integrate.nsum", "src/integrate/nsum.rs"),
+            Item("rustylab.integrate.NsumResult", "src/integrate/results.rs",
+                 signature="()"),
+        ),
     ),
     Fragment(
         slug="integrate/ode",
@@ -252,11 +279,6 @@ FRAGMENTS: tuple[Fragment, ...] = DISTRIBUTIONS + (
                  signature="()"),
         ),
     ),
-    Fragment(
-        slug="special",
-        items=tuple(Item(f"rustylab.special.{fn}", f"{_SPECIAL}/{mod}.rs")
-                    for fn, mod in _SPECIAL_ORDER),
-    ),
 )
 
 # ---------------------------------------------------------------------------#
@@ -270,6 +292,7 @@ PAGES: tuple[Page, ...] = (
             Section(None, ("integrate/common",)),
             Section("## Integrating Functions, Given Function Object", ("integrate/functions",)),
             Section("## Integrating Functions, Given Fixed Samples", ("integrate/samples",)),
+            Section("## Summation", ("integrate/summation",)),
             Section("## Solving Initial Value Problems", ("integrate/ode",)),
             Section("## Solving Boundary Value Problems", ("integrate/bvp",)),
         ),
@@ -292,8 +315,12 @@ PAGES: tuple[Page, ...] = (
         index_title="optimize",
         check_against="optimize.qmd",
     ),
-    Page("special", "# Module special", (Section(None, ("special",)),),
-         index_title="special", check_against="special.qmd"),
+    Page(
+        "special",
+        "# Module special",
+        tuple(Section(heading, (frag.slug,)) for heading, frag in SPECIAL),
+        index_title="special",
+    ),
     Page(
         "stats",
         "# Module stats",
@@ -354,7 +381,11 @@ INDEX_GROUPS = {
         ("Hypothesis Testing", ("stats/ttest_1samp",)),
     ),
 }
-"""Sub-groupings used only by the generated Home index."""
+"""Home-index groupings that differ from the page's own sections.
+
+Any page not listed here is grouped in the index exactly as its `Section`s group the
+page, so `integrate`, `optimize` and `special` need no entry. `stats` does, because its
+entries link to the per-distribution and per-topic pages rather than to `stats.md`."""
 
 def fragment(slug: str) -> Fragment:
     for frag in FRAGMENTS:

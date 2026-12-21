@@ -1,6 +1,0 @@
-RustyLab
-statsmodels
-maturin
-uv
-Codeberg
-Soper

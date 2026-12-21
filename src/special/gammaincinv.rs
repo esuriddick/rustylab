@@ -260,7 +260,8 @@ pub fn gammaincinv(a: f64, y: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `gammaincinv(a, y)` returns the unique `x` in `[0, ∞)` satisfying:
 ///
-/// ![gammaincinv(a, y)](https://latex.codecogs.com/svg.image?%5Ctext%7Bgammaincinv%7D%28a%2Cy%29%3DP%5E%7B-1%7D%28a%2Cy%29%3Dx%5Cquad%5Ctext%7Bsuch%26space%3Bthat%7D%5Cquad%26space%3BP%28a%2Cx%29%3D%5Cfrac%7B1%7D%7B%5CGamma%28a%29%7D%5Cint_%7B0%7D%5E%7Bx%7Dt%5E%7Ba-1%7De%5E%7B-t%7D%5C%2Cdt%3Dy)
+// tex: \text{gammaincinv}(a,y)=P^{-1}(a,y)=x\quad\text{such that}\quad P(a,x)=\frac{1}{\Gamma(a)}\int_{0}^{x}t^{a-1}e^{-t}\,dt=y
+/// ![gammaincinv(a, y)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/8487f70ec16785ee.svg)
 ///
 /// ## Arguments
 /// * `a` — Input value of type `f64`.

@@ -32,6 +32,7 @@ Optional, but what the maintainer uses:
 
 * **Python package manager:** [uv](https://docs.astral.sh/uv/) — a faster drop-in for `pip` and `venv`. Every command in this guide also works with plain `python -m venv` and `pip`.
 * **IDE:** [Positron](https://positron.posit.co/)
+* **Quarto, with its TinyTeX** — only if you add or change an equation, to draw its image. See [Equations](#equations).
 
 [RELEASING.md § Prerequisites](RELEASING.md#prerequisites) carries the full table with exact versions, including the tools only maintainers need.
 
@@ -46,7 +47,8 @@ RustyLab is a hybrid package: a Rust core plus a Python layer, both shipped toge
 
 * **`python/rustylab/**`** — the Python layer. The modules under `expr/**` are thin wrappers: each one calls `register_plugin_function(..., function_name="…")`, and that `function_name` **must** be spelled exactly like the symbol the Rust side exported. If the two drift apart, the function simply is not found at runtime.
 * **`tests/**`** and **`benchmarks/**`** — the numerical accuracy suite and the benchmark notebooks.
-* **`docs/**`** — the Quarto sources for the wiki. `docs/_tools/` holds the generator and its manifest, `docs/_generated/` is the generator's output and is git-ignored, and the `*.qmd` files at the top level are committed stubs that do nothing but `{{< include >}}` the generated fragments. **No function documentation is written here** — all of it is extracted from the doc comments in `src/**`. Rendering the wiki with `quarto` is a maintainer step performed at release time ([RELEASING.md](RELEASING.md) <ins>Step 5</ins>); you do not need `quarto` installed to contribute documentation.
+* **`images/equations/**`** — the equation images the doc comments link to, drawn by `docs/_tools/equations.py`. Never edited by hand, and never deleted. See [Equations](#equations).
+* **`docs/**`** — the Quarto sources for the wiki. `docs/_tools/` holds the generator and its manifest, `docs/_generated/` is the generator's output and is git-ignored, and the `*.qmd` files at the top level are committed stubs that do nothing but `{{< include >}}` the generated fragments. **No function documentation is written here** — all of it is extracted from the doc comments in `src/**`. Rendering the wiki with `quarto` is a maintainer step performed at release time ([RELEASING.md](RELEASING.md) <ins>Step 5</ins>); you need `quarto` to contribute documentation only if you add or change an equation, and then only for its LaTeX distribution (see [Equations](#equations)).
 
 ### Getting set up
 
@@ -193,6 +195,32 @@ Every parameter in the signature needs its own bullet under `## Arguments`:
 /// * `x` — Evaluation point of the PDF.
 ```
 
+#### Equations
+
+Equations go under `## Mathematical Definition`, as an image whose LaTeX sits in a plain `// tex:` comment directly above it. A `//` comment is not part of the doc comment, so the LaTeX never reaches `help()` or the wiki - only the image does:
+
+```rust
+/// ## Mathematical Definition
+/// For a Cauchy distribution with location `loc` and scale `scale`, the PDF is:
+///
+// tex: f(x|x_0,\gamma)=\frac{1}{\pi\gamma\left[1+\left(\frac{x-x_0}{\gamma}\right)^2\right]}
+/// ![cauchy.pdf(x, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/d5d78448d15b8ee3.svg)
+///
+```
+
+For a new equation, write the `// tex:` line and an image line below it with any link, for example `.../images/equations/new.svg`. Then, from the repository root:
+
+```bash
+python docs/_tools/equations.py sync
+```
+
+`sync` replaces the link with the equation's own address - the first 16 hex digits of a SHA-256 of its LaTeX - and draws the image into `images/equations/` unless another function already uses the same equation. Commit the Rust file together with any new files under `images/equations/`. To change an equation, edit its `// tex:` line and run `sync` again: the new LaTeX gets a new image, and the old one stays for released versions.
+
+* Write the LaTeX for math mode, without `$...$`. `amsmath` and `amssymb` are loaded.
+* A long equation may continue on more `// tex:` lines directly below the first; they are joined with spaces.
+* Never delete, rename or edit a file in `images/equations/`, even one nothing links to any more: the docstrings of released versions still point at it.
+* `sync` needs Quarto's TinyTeX on `PATH`, plus `dvisvgm` - set it up as in [RELEASING.md § Prerequisites](RELEASING.md#prerequisites), *Setting up TinyTeX*. Without it, write the `// tex:` line, leave a placeholder link, and say so in your pull request: the maintainer draws it. `tests/test_equations.py` fails until then.
+
 **2. Register it for the wiki** by adding one `Item` to the appropriate `Fragment` in `docs/_tools/manifest.py`:
 
 ```python
@@ -298,11 +326,12 @@ diff -r --exclude=__pycache__ python/rustylab "$(python -c 'import pathlib, rust
 To run the documentation tests, from the repository root:
 
 ```bash
-pytest tests/test_docs_contract.py tests/test_doc_examples.py -q
+pytest tests/test_docs_contract.py tests/test_doc_examples.py tests/test_equations.py -q
 ```
 
 * `test_docs_contract.py` fails if a doc comment is missing a required section, has its sections out of order, leaves a parameter undocumented, or documents an item that is absent from the manifest.
 * `test_doc_examples.py` runs every `## Examples` block as a doctest, so the output you write there has to be exactly what the function returns.
+* `test_equations.py` fails if an equation link does not match the `// tex:` line above it, if its image is missing from `images/equations/`, or if a doc comment still links to an external equation renderer. It needs no TeX installation and no build.
 
 To run the whole suite, from the repository root:
 ```bash

@@ -765,7 +765,8 @@ pub fn rvs_py(py: Python<'_>, a: f64, b: f64, loc: f64, scale: f64, size: usize,
 /// For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale
 /// `scale`, the PDF is:
 ///
-/// ![beta.pdf(x, a, b, loc, scale)](https://latex.codecogs.com/svg.image?f(x%5Cmid%20a,b,loc,scale)=%5Cfrac%7Bz%5E%7Ba-1%7D(1-z)%5E%7Bb-1%7D%7D%7Bscale%5C,B(a,b)%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cin%5B0,1%5D)
+// tex: f(x\mid a,b,\mathrm{loc},\mathrm{scale})=\frac{z^{a-1}(1-z)^{b-1}}{\mathrm{scale}\,B(a,b)},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}\in[0,1]
+/// ![beta.pdf(x, a, b, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/2743cf4292e4ddda.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
@@ -817,7 +818,8 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f6
 /// For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale
 /// `scale`, the CDF is:
 ///
-/// ![beta.cdf(x, a, b, loc, scale)](https://latex.codecogs.com/svg.image?F(x%5Cmid%20a,b,loc,scale)=I_z(a,b)=%5Cfrac%7B%5Cint_0%5E%7Bz%7Dt%5E%7Ba-1%7D(1-t)%5E%7Bb-1%7D%5C,dt%7D%7BB(a,b)%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+// tex: F(x\mid a,b,\mathrm{loc},\mathrm{scale})=I_z(a,b)=\frac{\int_0^{z}t^{a-1}(1-t)^{b-1}\,dt}{B(a,b)},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}
+/// ![beta.cdf(x, a, b, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/3175d175aa533339.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the CDF.
@@ -868,7 +870,8 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f6
 /// For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale
 /// `scale`, the SF is:
 ///
-/// ![beta.sf(x, a, b, loc, scale)](https://latex.codecogs.com/svg.image?S(x%5Cmid%20a,b,loc,scale)=1-I_z(a,b)=%5Cfrac%7B%5Cint_%7Bz%7D%5E%7B1%7Dt%5E%7Ba-1%7D(1-t)%5E%7Bb-1%7D%5C,dt%7D%7BB(a,b)%7D,%5Cquad%20z=%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+// tex: S(x\mid a,b,\mathrm{loc},\mathrm{scale})=1-I_z(a,b)=\frac{\int_{z}^{1}t^{a-1}(1-t)^{b-1}\,dt}{B(a,b)},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}
+/// ![beta.sf(x, a, b, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/90a4eb89b73dc175.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the SF.
@@ -919,7 +922,8 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64
 /// For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale
 /// `scale`, the PPF is:
 ///
-/// ![beta.ppf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?%20F%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc&plus;scale%5C,I%5E%7B-1%7D_q(a,b))
+// tex: F^{-1}(q\mid a,b,\mathrm{loc},\mathrm{scale})=\mathrm{loc}+\mathrm{scale}\,I^{-1}_q(a,b)
+/// ![beta.ppf(q, a, b, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/058a8a82bc54069f.svg)
 ///
 /// Where `I⁻¹` is the inverse of the regularized incomplete beta function.
 ///
@@ -972,7 +976,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f6
 /// For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale
 /// `scale`, the ISF is:
 ///
-/// ![beta.isf(q, a, b, loc, scale)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%5Cmid%20a,b,loc,scale)=loc&plus;scale%5C,%5Cleft(I%5E%7B%5Cmathrm%7Bc%7D%7D%5Cright)%5E%7B-1%7D_q(a,b))
+// tex: S^{-1}(q\mid a,b,\mathrm{loc},\mathrm{scale})=\mathrm{loc}+\mathrm{scale}\,\left(I^{\mathrm{c}}\right)^{-1}_q(a,b)
+/// ![beta.isf(q, a, b, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/6ea0f4781e9c28cb.svg)
 ///
 /// Where `(Iᶜ)⁻¹` is the inverse of the regularized complemented incomplete beta function.
 ///
@@ -1025,7 +1030,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f6
 /// For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale
 /// `scale`, the median is:
 ///
-/// ![beta.median(a, b, loc, scale)](https://latex.codecogs.com/svg.image?m=loc+scale%5C,I%5E%7B-1%7D_%7B1%2F2%7D(a,b))
+// tex: m=\mathrm{loc}+\mathrm{scale}\,I^{-1}_{1/2}(a,b)
+/// ![beta.median(a, b, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/1c8c4b037e62ada5.svg)
 ///
 /// Where `I⁻¹` is the inverse of the regularized incomplete beta function.
 ///
@@ -1075,7 +1081,8 @@ pub fn median_py(py: Python<'_>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64>, scale:
 /// For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale
 /// `scale`, the mean is:
 ///
-/// ![beta.mean(a, b, loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=loc+scale%5C,%5Cfrac%7Ba%7D%7Ba+b%7D)
+// tex: \mathbb{E}[X]=\mathrm{loc}+\mathrm{scale}\,\frac{a}{a+b}
+/// ![beta.mean(a, b, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/596e418edb436ded.svg)
 ///
 /// ## Arguments
 /// * `a` — First shape parameter of the distribution.
@@ -1122,7 +1129,8 @@ pub fn mean_py(py: Python<'_>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64>, scale: A
 /// For a beta distribution with shape parameters `a` and `b` and scale `scale`, the
 /// variance is:
 ///
-/// ![beta.var(a, b, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=scale%5E2%5C,%5Cfrac%7Bab%7D%7B(a+b)%5E2(a+b+1)%7D)
+// tex: \sigma^2(X)=\mathrm{scale}^2\,\frac{ab}{(a+b)^2(a+b+1)}
+/// ![beta.var(a, b, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/fa04beff7be93d28.svg)
 ///
 /// ## Arguments
 /// * `a` — First shape parameter of the distribution.
@@ -1168,7 +1176,8 @@ pub fn var_py(py: Python<'_>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// For a beta distribution with shape parameters `a` and `b` and scale `scale`, the
 /// standard deviation is:
 ///
-/// ![beta.std(a, b, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma(X)=scale%5C,%5Csqrt%7B%5Cfrac%7Bab%7D%7B(a+b)%5E2(a+b+1)%7D%7D)
+// tex: \sigma(X)=\mathrm{scale}\,\sqrt{\frac{ab}{(a+b)^2(a+b+1)}}
+/// ![beta.std(a, b, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/ab0e07c7e6215407.svg)
 ///
 /// ## Arguments
 /// * `a` — First shape parameter of the distribution.
@@ -1216,9 +1225,10 @@ pub fn std_py(py: Python<'_>, a: Arg<f64>, b: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// For a beta distribution with shape parameters `a` and `b`, location `loc`, and scale
 /// `scale`, the central confidence interval at confidence level `confidence` is:
 ///
-/// ![beta.interval(confidence, a, b, loc, scale)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5C!%5Cleft(%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,a,b,loc,scale%5Cright),Q%5C!%5Cleft(1-%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C,%5Cmiddle%7C%5C,a,b,loc,scale%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid a,b,\mathrm{loc},\mathrm{scale}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid a,b,\mathrm{loc},\mathrm{scale}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![beta.interval(confidence, a, b, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/a6121cd62a613e08.svg)
 ///
-/// Where `Q(q | a, b, loc, scale)` is the beta quantile function (PPF).
+/// Where `F⁻¹(q | a, b, loc, scale)` is the beta quantile function (PPF).
 ///
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

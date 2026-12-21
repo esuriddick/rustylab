@@ -239,7 +239,8 @@ pub fn erf(x: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `erf(x)` is defined as:
 /// 
-/// ![erf(x)](https://latex.codecogs.com/svg.image?\text{erf}(x)=\frac{2}{\sqrt{\pi}}\int_{0}^{x}e^{-t^2}\,dt&space;)
+// tex: \text{erf}(x)=\frac{2}{\sqrt{\pi}}\int_{0}^{x}e^{-t^2}\,dt
+/// ![erf(x)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/da703acffe6cb9d8.svg)
 ///
 /// ## Arguments
 /// * `x` — Input value of type `f64`.

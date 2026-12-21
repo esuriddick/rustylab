@@ -62,7 +62,8 @@ pub fn beta(a: f64, b: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `beta(a, b)` is defined as:
 /// 
-/// ![beta(a, b)](https://latex.codecogs.com/svg.image?\text{beta}(a,b)=\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt=\frac{\Gamma(a)\Gamma(b)}{\Gamma(a&plus;b)})
+// tex: \text{beta}(a,b)=\int_{0}^{1}t^{a-1}(1-t)^{b-1}\,dt=\frac{\Gamma(a)\Gamma(b)}{\Gamma(a+b)}
+/// ![beta(a, b)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/00f4f124f4f377e2.svg)
 ///
 /// ## Arguments
 /// * `a` — Input value of type `f64`.

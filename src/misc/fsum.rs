@@ -814,7 +814,8 @@ fn extend_state_objects<'py>(
 /// Given a sequence of floating-point values `x₁, x₂, ..., xₙ`, `fsum` returns
 /// the nearest IEEE 754 double to the exact infinite-precision sum:
 /// 
-/// ![fsum](https://latex.codecogs.com/svg.image?%5Ctext%7Bfsum%7D(x_1,%5Cldots,x_n)=%5Ctext%7Bround%7D%5C!%5Cleft(%5Csum_%7Bi=1%7D%5E%7Bn%7Dx_i%5Cright))
+// tex: \text{fsum}(x_1,\ldots,x_n)=\text{round}\!\left(\sum_{i=1}^{n}x_i\right)
+/// ![fsum](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/e848bad41a58be23.svg)
 ///
 /// ## Arguments
 /// * `iterable` — An iterable of `f64` values. Integers are summed as themselves, not

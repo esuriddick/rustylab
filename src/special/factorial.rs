@@ -109,7 +109,8 @@ pub fn factorial(n: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `factorial(n)` is defined as the product of all integers from 1 until `n`:
 /// 
-/// ![factorial(n)](https://latex.codecogs.com/svg.image?\text{factorial}(n)=n!=1\times&space;2\times\dots\times&space;n)
+// tex: \text{factorial}(n)=n!=1\times 2\times\dots\times n
+/// ![factorial(n)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/92cc26b7ca420909.svg)
 ///
 /// ## Arguments
 /// * `n` — Input value of type `f64`.

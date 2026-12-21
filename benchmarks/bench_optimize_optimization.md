@@ -65,11 +65,11 @@ print(f"Benchmark execution: {datetime_now_formatted} (Timezone: {timezone_name}
     Operating System: Linux
     Python version: 3.12
     SciPy version: 1.18.1
-    NumPy version: 2.5.2
+    NumPy version: 2.5.5
     CPU: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics (16 logical cores available)
     Polars threads: 16
     RustyLab threads: 16
-    Benchmark execution: 15 December 2026 (09:43:35) (Timezone: GMT)
+    Benchmark execution: 21 December 2026 (14:50:33) (Timezone: GMT)
 
 
 
@@ -96,354 +96,169 @@ X0_LARGE = np.full(100, 0.5)
 
 ```python
 #-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - NELDER-MEAD
+# ---- FUNCTION MINIMIZE
 #-----------------------------------------------------------------------------#
+# label: (starting point, keyword arguments)
+MINIMIZE_CASES = {
+    "Nelder-Mead":                         (X0,              dict(method = "Nelder-Mead")),
+    "Nelder-Mead (bounded)":               (X0_BOUNDED,      dict(method = "Nelder-Mead", bounds = BOUNDS)),
+    "Powell":                              (X0,              dict(method = "Powell")),
+    "Powell (bounded)":                    (X0_BOUNDED,      dict(method = "Powell", bounds = BOUNDS)),
+    "BFGS (finite differences)":           (X0,              dict(method = "BFGS")),
+    "BFGS (analytic gradient)":            (X0,              dict(method = "BFGS", jac = sc.rosen_der)),
+    "CG (analytic gradient)":              (X0,              dict(method = "CG", jac = sc.rosen_der)),
+    "Newton-CG (Hessian)":                 (X0,              dict(method = "Newton-CG", jac = sc.rosen_der, hess = sc.rosen_hess)),
+    "Newton-CG (Hessian-vector product)":  (X0,              dict(method = "Newton-CG", jac = sc.rosen_der, hessp = sc.rosen_hess_prod)),
+    "L-BFGS-B (analytic gradient)":        (X0,              dict(method = "L-BFGS-B", jac = sc.rosen_der)),
+    "L-BFGS-B (bounded)":                  ([0.5, 0.5, 0.5], dict(method = "L-BFGS-B", jac = sc.rosen_der, bounds = [(0.0, 0.8)] * 3)),
+    "L-BFGS-B (100 variables)":            (X0_LARGE,        dict(method = "L-BFGS-B", jac = sc.rosen_der)),
+}
+
 RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, X0, method = "Nelder-Mead"), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, X0, method = "Nelder-Mead"), number = RUNS)  / RUNS
-
 print(f"Number of runs: {RUNS}.")
 
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
+for label, (x0, kwargs) in MINIMIZE_CASES.items():
+    # Doubles as a correctness check, and warms both functions before the first run.
+    rl_result, sc_result = rl.minimize(sc.rosen, x0, **kwargs), sc.minimize(sc.rosen, x0, **kwargs)
+    assert np.allclose(rl_result.fun, sc_result.fun, rtol = 1e-6, atol = 1e-8), (label, rl_result.fun, sc_result.fun)
 
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
+    rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, x0, **kwargs), number = RUNS) / RUNS
+    alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, x0, **kwargs), number = RUNS) / RUNS
 
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
+    print(f"---- MINIMIZE - {label.upper()} ----")
 
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - NELDER-MEAD (BOUNDED)
-#-----------------------------------------------------------------------------#
-RUNS = 100
+    print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
+    print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
 
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, X0_BOUNDED, method = "Nelder-Mead", bounds = BOUNDS), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, X0_BOUNDED, method = "Nelder-Mead", bounds = BOUNDS), number = RUNS)  / RUNS
+    print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
+    print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
 
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
-
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - POWELL
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, X0, method = "Powell"), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, X0, method = "Powell"), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
-
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - POWELL (BOUNDED)
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, X0_BOUNDED, method = "Powell", bounds = BOUNDS), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, X0_BOUNDED, method = "Powell", bounds = BOUNDS), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
-
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - BFGS (FINITE DIFFERENCES)
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, X0, method = "BFGS"), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, X0, method = "BFGS"), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
-
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - BFGS (ANALYTIC GRADIENT)
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, X0, method = "BFGS", jac = sc.rosen_der), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, X0, method = "BFGS", jac = sc.rosen_der), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
-
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - CG (ANALYTIC GRADIENT)
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, X0, method = "CG", jac = sc.rosen_der), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, X0, method = "CG", jac = sc.rosen_der), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
-
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - NEWTON-CG (HESSIAN)
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, X0, method = "Newton-CG", jac = sc.rosen_der, hess = sc.rosen_hess), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, X0, method = "Newton-CG", jac = sc.rosen_der, hess = sc.rosen_hess), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
-
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - NEWTON-CG (HESSIAN-VECTOR PRODUCT)
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, X0, method = "Newton-CG", jac = sc.rosen_der, hessp = sc.rosen_hess_prod), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, X0, method = "Newton-CG", jac = sc.rosen_der, hessp = sc.rosen_hess_prod), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
-
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - L-BFGS-B (ANALYTIC GRADIENT)
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, X0, method = "L-BFGS-B", jac = sc.rosen_der), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, X0, method = "L-BFGS-B", jac = sc.rosen_der), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
-
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - L-BFGS-B (BOUNDED)
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, [0.5, 0.5, 0.5], method = "L-BFGS-B", jac = sc.rosen_der, bounds = [(0.0, 0.8)] * 3), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, [0.5, 0.5, 0.5], method = "L-BFGS-B", jac = sc.rosen_der, bounds = [(0.0, 0.8)] * 3), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
-
-#-----------------------------------------------------------------------------#
-# ---- FUNCTION MINIMIZE - L-BFGS-B (100 VARIABLES)
-#-----------------------------------------------------------------------------#
-RUNS = 100
-
-rustylab_time_per_call = timeit(lambda: rl.minimize(sc.rosen, X0_LARGE, method = "L-BFGS-B", jac = sc.rosen_der), number = RUNS)  / RUNS
-alt_func_time_per_call = timeit(lambda: sc.minimize(sc.rosen, X0_LARGE, method = "L-BFGS-B", jac = sc.rosen_der), number = RUNS)  / RUNS
-
-print(f"Number of runs: {RUNS}.")
-
-print(f"\nRustyLab µs per call: {rustylab_time_per_call * 1_000_000:.2f} µs.")
-print(f"RustyLab ms per call: {rustylab_time_per_call * 1_000:.2f} ms.")
-
-print(f"\nSciPy function µs per call: {alt_func_time_per_call * 1_000_000:.2f} µs.")
-print(f"SciPy function ms per call: {alt_func_time_per_call * 1_000:.2f} ms.")
-
-ratio = alt_func_time_per_call / rustylab_time_per_call
-benchmark_results.append(ratio)
-print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
+    ratio = alt_func_time_per_call / rustylab_time_per_call
+    benchmark_results.append(ratio)
+    print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.\n")
 ```
 
     Number of runs: 100.
+    ---- MINIMIZE - NELDER-MEAD ----
     
-    RustyLab µs per call: 1217.29 µs.
-    RustyLab ms per call: 1.22 ms.
+    RustyLab µs per call: 1181.00 µs.
+    RustyLab ms per call: 1.18 ms.
     
-    SciPy function µs per call: 2233.43 µs.
-    SciPy function ms per call: 2.23 ms.
+    SciPy function µs per call: 2195.45 µs.
+    SciPy function ms per call: 2.20 ms.
     
-    RustyLab is 1.83x quicker.
-    Number of runs: 100.
+    RustyLab is 1.86x quicker.
     
-    RustyLab µs per call: 466.91 µs.
-    RustyLab ms per call: 0.47 ms.
+    ---- MINIMIZE - NELDER-MEAD (BOUNDED) ----
     
-    SciPy function µs per call: 1047.74 µs.
-    SciPy function ms per call: 1.05 ms.
+    RustyLab µs per call: 458.60 µs.
+    RustyLab ms per call: 0.46 ms.
     
-    RustyLab is 2.24x quicker.
-    Number of runs: 100.
+    SciPy function µs per call: 997.18 µs.
+    SciPy function ms per call: 1.00 ms.
     
-    RustyLab µs per call: 3030.02 µs.
-    RustyLab ms per call: 3.03 ms.
+    RustyLab is 2.17x quicker.
     
-    SciPy function µs per call: 4668.40 µs.
-    SciPy function ms per call: 4.67 ms.
+    ---- MINIMIZE - POWELL ----
     
-    RustyLab is 1.54x quicker.
-    Number of runs: 100.
+    RustyLab µs per call: 3053.45 µs.
+    RustyLab ms per call: 3.05 ms.
     
-    RustyLab µs per call: 616.40 µs.
-    RustyLab ms per call: 0.62 ms.
+    SciPy function µs per call: 4647.54 µs.
+    SciPy function ms per call: 4.65 ms.
     
-    SciPy function µs per call: 1124.97 µs.
-    SciPy function ms per call: 1.12 ms.
+    RustyLab is 1.52x quicker.
     
-    RustyLab is 1.83x quicker.
-    Number of runs: 100.
+    ---- MINIMIZE - POWELL (BOUNDED) ----
     
-    RustyLab µs per call: 1860.16 µs.
-    RustyLab ms per call: 1.86 ms.
+    RustyLab µs per call: 596.29 µs.
+    RustyLab ms per call: 0.60 ms.
     
-    SciPy function µs per call: 5545.48 µs.
-    SciPy function ms per call: 5.55 ms.
+    SciPy function µs per call: 1106.23 µs.
+    SciPy function ms per call: 1.11 ms.
     
-    RustyLab is 2.98x quicker.
-    Number of runs: 100.
+    RustyLab is 1.86x quicker.
     
-    RustyLab µs per call: 309.31 µs.
+    ---- MINIMIZE - BFGS (FINITE DIFFERENCES) ----
+    
+    RustyLab µs per call: 1851.93 µs.
+    RustyLab ms per call: 1.85 ms.
+    
+    SciPy function µs per call: 5450.20 µs.
+    SciPy function ms per call: 5.45 ms.
+    
+    RustyLab is 2.94x quicker.
+    
+    ---- MINIMIZE - BFGS (ANALYTIC GRADIENT) ----
+    
+    RustyLab µs per call: 310.67 µs.
     RustyLab ms per call: 0.31 ms.
     
-    SciPy function µs per call: 835.21 µs.
+    SciPy function µs per call: 840.34 µs.
     SciPy function ms per call: 0.84 ms.
     
     RustyLab is 2.70x quicker.
-    Number of runs: 100.
     
-    RustyLab µs per call: 628.58 µs.
-    RustyLab ms per call: 0.63 ms.
+    ---- MINIMIZE - CG (ANALYTIC GRADIENT) ----
     
-    SciPy function µs per call: 1385.26 µs.
-    SciPy function ms per call: 1.39 ms.
+    RustyLab µs per call: 641.96 µs.
+    RustyLab ms per call: 0.64 ms.
     
-    RustyLab is 2.20x quicker.
-    Number of runs: 100.
+    SciPy function µs per call: 1426.19 µs.
+    SciPy function ms per call: 1.43 ms.
     
-    RustyLab µs per call: 645.42 µs.
-    RustyLab ms per call: 0.65 ms.
+    RustyLab is 2.22x quicker.
     
-    SciPy function µs per call: 1306.33 µs.
+    ---- MINIMIZE - NEWTON-CG (HESSIAN) ----
+    
+    RustyLab µs per call: 663.03 µs.
+    RustyLab ms per call: 0.66 ms.
+    
+    SciPy function µs per call: 1314.16 µs.
     SciPy function ms per call: 1.31 ms.
     
-    RustyLab is 2.02x quicker.
-    Number of runs: 100.
+    RustyLab is 1.98x quicker.
     
-    RustyLab µs per call: 677.09 µs.
-    RustyLab ms per call: 0.68 ms.
+    ---- MINIMIZE - NEWTON-CG (HESSIAN-VECTOR PRODUCT) ----
     
-    SciPy function µs per call: 1225.98 µs.
+    RustyLab µs per call: 671.16 µs.
+    RustyLab ms per call: 0.67 ms.
+    
+    SciPy function µs per call: 1229.87 µs.
     SciPy function ms per call: 1.23 ms.
     
-    RustyLab is 1.81x quicker.
-    Number of runs: 100.
+    RustyLab is 1.83x quicker.
     
-    RustyLab µs per call: 369.34 µs.
-    RustyLab ms per call: 0.37 ms.
+    ---- MINIMIZE - L-BFGS-B (ANALYTIC GRADIENT) ----
     
-    SciPy function µs per call: 738.25 µs.
-    SciPy function ms per call: 0.74 ms.
+    RustyLab µs per call: 504.32 µs.
+    RustyLab ms per call: 0.50 ms.
     
-    RustyLab is 2.00x quicker.
-    Number of runs: 100.
+    SciPy function µs per call: 771.15 µs.
+    SciPy function ms per call: 0.77 ms.
     
-    RustyLab µs per call: 513.36 µs.
-    RustyLab ms per call: 0.51 ms.
+    RustyLab is 1.53x quicker.
     
-    SciPy function µs per call: 629.27 µs.
-    SciPy function ms per call: 0.63 ms.
+    ---- MINIMIZE - L-BFGS-B (BOUNDED) ----
     
-    RustyLab is 1.23x quicker.
-    Number of runs: 100.
+    RustyLab µs per call: 489.03 µs.
+    RustyLab ms per call: 0.49 ms.
     
-    RustyLab µs per call: 2224.67 µs.
-    RustyLab ms per call: 2.22 ms.
+    SciPy function µs per call: 593.31 µs.
+    SciPy function ms per call: 0.59 ms.
     
-    SciPy function µs per call: 2747.43 µs.
+    RustyLab is 1.21x quicker.
+    
+    ---- MINIMIZE - L-BFGS-B (100 VARIABLES) ----
+    
+    RustyLab µs per call: 2210.81 µs.
+    RustyLab ms per call: 2.21 ms.
+    
+    SciPy function µs per call: 2745.63 µs.
     SciPy function ms per call: 2.75 ms.
     
-    RustyLab is 1.23x quicker.
+    RustyLab is 1.24x quicker.
+    
 
 
 
@@ -471,13 +286,13 @@ print(f"\nRustyLab is {ratio:.2f}x {'slower' if ratio < 1 else 'quicker'}.")
 
     Number of runs: 100.
     
-    RustyLab µs per call: 1.05 µs.
+    RustyLab µs per call: 1.10 µs.
     RustyLab ms per call: 0.00 ms.
     
-    SciPy function µs per call: 8.10 µs.
+    SciPy function µs per call: 8.76 µs.
     SciPy function ms per call: 0.01 ms.
     
-    RustyLab is 7.72x quicker.
+    RustyLab is 8.00x quicker.
 
 
 
@@ -496,6 +311,6 @@ n_slower = sum(r < 1 for r in benchmark_results)
 print(f"RustyLab was slower in {n_slower} out of {n_total} individual tests ({n_slower/n_total:.1%}).")
 ```
 
-    On average, RustyLab is 2.12x quicker than alternative module(s).
+    On average, RustyLab is 2.08x quicker than alternative module(s).
     RustyLab was slower in 0 out of 13 individual tests (0.0%).
 

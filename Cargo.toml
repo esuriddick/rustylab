@@ -1,6 +1,6 @@
 [package]
 name = "rustylab"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2024"
 description = "RustyLab is a high-performance scientific computing and machine learning library for Python, powered by a Rust core exposed through PyO3 and a native Polars expression API."
 license = "MIT"

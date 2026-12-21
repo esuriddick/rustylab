@@ -290,7 +290,8 @@ pub fn len_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
 /// float `NaN`, and `nan_policy` decides what becomes of both.
 ///
 /// ## Mathematical Definition
-/// ![sum](https://latex.codecogs.com/svg.image?S=%5Cmathrm%7Bround%7D%5Cleft%28%5Csum_%7Bi=1%7D%5E%7Bn%7Dx_i%5Cright%29)
+// tex: S=\mathrm{round}\left(\sum_{i=1}^{n}x_i\right)
+/// ![sum](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/5ec7d3201e08e79e.svg)
 ///
 /// ## Arguments
 /// * `a` — The sample. A Python list (where a `None` is a missing observation), any other
@@ -366,7 +367,8 @@ pub fn sum_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResul
 /// depend on how many threads ran, how Polars split the scan, or which morsel landed first.
 ///
 /// ## Mathematical Definition
-/// ![mean](https://latex.codecogs.com/svg.image?%5Cbar%7Bx%7D=%5Cmathrm%7Bround%7D%5Cleft%28%5Cfrac%7B1%7D%7Bn%7D%5Csum_%7Bi=1%7D%5E%7Bn%7Dx_i%5Cright%29)
+// tex: \bar{x}=\mathrm{round}\left(\frac{1}{n}\sum_{i=1}^{n}x_i\right)
+/// ![mean](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/6773b440eee8164b.svg)
 ///
 /// ## Arguments
 /// * `a` — The sample. A Python list (where a `None` is a missing observation), any other
@@ -446,7 +448,8 @@ pub fn mean_py(py: Python<'_>, a: &Bound<'_, PyAny>, nan_policy: &str) -> PyResu
 /// ## Mathematical Definition
 /// With `δ` for `ddof`:
 ///
-/// ![var](https://latex.codecogs.com/svg.image?s%5E2=%5Cfrac%7B1%7D%7Bn-%5Cdelta%7D%5Csum_%7Bi=1%7D%5E%7Bn%7D%5Cleft%28x_i-%5Cbar%7Bx%7D%5Cright%29%5E2=%5Cfrac%7B1%7D%7Bn-%5Cdelta%7D%5Cleft%5B%5Csum_%7Bi=1%7D%5E%7Bn%7Dx_i%5E2-%5Cfrac%7B1%7D%7Bn%7D%5Cleft%28%5Csum_%7Bi=1%7D%5E%7Bn%7Dx_i%5Cright%29%5E2%5Cright%5D)
+// tex: s^2=\frac{1}{n-\delta}\sum_{i=1}^{n}\left(x_i-\bar{x}\right)^2=\frac{1}{n-\delta}\left[\sum_{i=1}^{n}x_i^2-\frac{1}{n}\left(\sum_{i=1}^{n}x_i\right)^2\right]
+/// ![var](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/90054f7663186fcc.svg)
 ///
 /// The right-hand form is the one computed, multiplied through by `n`: `n·Σx² − (Σx)²` is
 /// exact, so the final division is the only rounding.
@@ -543,7 +546,8 @@ pub fn var_py(
 /// ## Mathematical Definition
 /// With `δ` for `ddof`:
 ///
-/// ![std](https://latex.codecogs.com/svg.image?s=%5Csqrt%7B%5Cfrac%7B1%7D%7Bn-%5Cdelta%7D%5Csum_%7Bi=1%7D%5E%7Bn%7D%5Cleft%28x_i-%5Cbar%7Bx%7D%5Cright%29%5E2%7D)
+// tex: s=\sqrt{\frac{1}{n-\delta}\sum_{i=1}^{n}\left(x_i-\bar{x}\right)^2}
+/// ![std](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/2abfc60cb809d873.svg)
 ///
 /// ## Arguments
 /// * `a` — The sample. A Python list (where a `None` is a missing observation), any other
@@ -628,7 +632,8 @@ pub fn std_py(
 /// With the order statistics `x₍₁₎ ≤ … ≤ x₍ₙ₎` and the virtual index `h = q·(n − 1)`, the
 /// default `'linear'` method reads
 ///
-/// ![quantile](https://latex.codecogs.com/svg.image?Q%28q%29=x_%7B%28%5Clfloor%20h%5Crfloor%2B1%29%7D%2B%5Cleft%28h-%5Clfloor%20h%5Crfloor%5Cright%29%5Cleft%28x_%7B%28%5Clceil%20h%5Crceil%2B1%29%7D-x_%7B%28%5Clfloor%20h%5Crfloor%2B1%29%7D%5Cright%29)
+// tex: Q(q)=x_{(\lfloor h\rfloor+1)}+\left(h-\lfloor h\rfloor\right)\left(x_{(\lceil h\rceil+1)}-x_{(\lfloor h\rfloor+1)}\right)
+/// ![quantile](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/6ea075ee7d55e33c.svg)
 ///
 /// ## Arguments
 /// * `a` — The sample. A Python list (where a `None` is a missing observation), any other
@@ -751,7 +756,8 @@ pub fn quantile_py(
 /// answer does not depend on how the scan was split.
 ///
 /// ## Mathematical Definition
-/// ![median](https://latex.codecogs.com/svg.image?%5Ctilde%7Bx%7D=%5Cbegin%7Bcases%7Dx_%7B%28%28n%2B1%29/2%29%7D&n%5Ctext%7B%20odd%7D%5C%5C%5Cfrac%7B1%7D%7B2%7D%5Cleft%28x_%7B%28n/2%29%7D%2Bx_%7B%28n/2%2B1%29%7D%5Cright%29&n%5Ctext%7B%20even%7D%5Cend%7Bcases%7D)
+// tex: \tilde{x}=\begin{cases}x_{((n+1)/2)}&n\text{ odd}\\\frac{1}{2}\left(x_{(n/2)}+x_{(n/2+1)}\right)&n\text{ even}\end{cases}
+/// ![median](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/1706989a12e07ec3.svg)
 ///
 /// ## Arguments
 /// * `a` — The sample. A Python list (where a `None` is a missing observation), any other

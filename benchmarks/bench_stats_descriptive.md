@@ -68,11 +68,11 @@ print(f"Benchmark execution: {datetime_now_formatted} (Timezone: {timezone_name}
     Username: esuriddick
     Operating System: Linux
     Python version: 3.12
-    Polars version: 1.43.2
+    Polars version: 1.44.2
     CPU: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics (16 logical cores available)
     Polars threads: 16
     RustyLab threads: 16
-    Benchmark execution: 15 December 2026 (09:59:41) (Timezone: GMT)
+    Benchmark execution: 21 December 2026 (15:12:59) (Timezone: GMT)
 
 
 
@@ -254,13 +254,13 @@ compare("overhead", "mean", lambda: rl.mean(small), lambda: pl.Series(small).mea
     
     ---- Function 'mean' ----
     
-    RustyLab µs per call: 0.45 µs (spread 29.1%).
+    RustyLab µs per call: 0.43 µs (spread 6.0%).
     RustyLab ms per call: 0.00 ms.
     
-    Polars function µs per call: 2.59 µs (spread 11.7%).
+    Polars function µs per call: 2.64 µs (spread 7.7%).
     Polars function ms per call: 0.00 ms.
     
-    RustyLab is 5.80x quicker (noisy: read with care).
+    RustyLab is 6.08x quicker.
 
 
 
@@ -284,93 +284,93 @@ for function, (rustylab_fn, polars_fn) in SERIES_FUNCTIONS.items():
     
     ---- Function 'len' ----
     
-    RustyLab µs per call: 17161.14 µs (spread 1.5%).
-    RustyLab ms per call: 17.16 ms.
+    RustyLab µs per call: 20501.55 µs (spread 11.4%).
+    RustyLab ms per call: 20.50 ms.
     
-    Polars function µs per call: 13145.69 µs (spread 1.9%).
-    Polars function ms per call: 13.15 ms.
+    Polars function µs per call: 15574.60 µs (spread 6.7%).
+    Polars function ms per call: 15.57 ms.
     
-    RustyLab is 0.77x slower.
+    RustyLab is 0.76x slower (noisy: read with care).
     
     ---- Function 'sum' ----
     
-    RustyLab µs per call: 18256.01 µs (spread 1.1%).
-    RustyLab ms per call: 18.26 ms.
+    RustyLab µs per call: 19173.15 µs (spread 5.1%).
+    RustyLab ms per call: 19.17 ms.
     
-    Polars function µs per call: 13143.47 µs (spread 3.6%).
-    Polars function ms per call: 13.14 ms.
+    Polars function µs per call: 13938.84 µs (spread 1.8%).
+    Polars function ms per call: 13.94 ms.
     
-    RustyLab is 0.72x slower.
+    RustyLab is 0.73x slower.
     
     ---- Function 'mean' ----
     
-    RustyLab µs per call: 18154.64 µs (spread 5.2%).
-    RustyLab ms per call: 18.15 ms.
+    RustyLab µs per call: 19216.30 µs (spread 1.5%).
+    RustyLab ms per call: 19.22 ms.
     
-    Polars function µs per call: 12712.28 µs (spread 5.5%).
-    Polars function ms per call: 12.71 ms.
+    Polars function µs per call: 13811.57 µs (spread 4.2%).
+    Polars function ms per call: 13.81 ms.
     
-    RustyLab is 0.70x slower.
+    RustyLab is 0.72x slower.
     
     ---- Function 'var' ----
     
-    RustyLab µs per call: 18415.29 µs (spread 2.6%).
-    RustyLab ms per call: 18.42 ms.
+    RustyLab µs per call: 19610.79 µs (spread 4.1%).
+    RustyLab ms per call: 19.61 ms.
     
-    Polars function µs per call: 13424.61 µs (spread 2.1%).
-    Polars function ms per call: 13.42 ms.
+    Polars function µs per call: 14420.41 µs (spread 3.2%).
+    Polars function ms per call: 14.42 ms.
     
-    RustyLab is 0.73x slower.
+    RustyLab is 0.74x slower.
     
     ---- Function 'std' ----
     
-    RustyLab µs per call: 18499.91 µs (spread 0.8%).
-    RustyLab ms per call: 18.50 ms.
+    RustyLab µs per call: 19609.39 µs (spread 2.9%).
+    RustyLab ms per call: 19.61 ms.
     
-    Polars function µs per call: 13562.48 µs (spread 1.7%).
-    Polars function ms per call: 13.56 ms.
+    Polars function µs per call: 13817.92 µs (spread 6.8%).
+    Polars function ms per call: 13.82 ms.
     
-    RustyLab is 0.73x slower.
+    RustyLab is 0.70x slower.
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 20107.05 µs (spread 2.7%).
-    RustyLab ms per call: 20.11 ms.
+    RustyLab µs per call: 20984.06 µs (spread 3.4%).
+    RustyLab ms per call: 20.98 ms.
     
-    Polars function µs per call: 15026.46 µs (spread 1.4%).
-    Polars function ms per call: 15.03 ms.
+    Polars function µs per call: 15777.71 µs (spread 3.4%).
+    Polars function ms per call: 15.78 ms.
     
     RustyLab is 0.75x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 19766.66 µs (spread 6.1%).
-    RustyLab ms per call: 19.77 ms.
+    RustyLab µs per call: 20896.59 µs (spread 6.0%).
+    RustyLab ms per call: 20.90 ms.
     
-    Polars function µs per call: 15799.58 µs (spread 2.4%).
-    Polars function ms per call: 15.80 ms.
+    Polars function µs per call: 16618.22 µs (spread 3.0%).
+    Polars function ms per call: 16.62 ms.
     
     RustyLab is 0.80x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 17928.65 µs (spread 2.2%).
-    RustyLab ms per call: 17.93 ms.
+    RustyLab µs per call: 18451.49 µs (spread 0.8%).
+    RustyLab ms per call: 18.45 ms.
     
-    Polars function µs per call: 13521.97 µs (spread 1.9%).
-    Polars function ms per call: 13.52 ms.
+    Polars function µs per call: 13902.37 µs (spread 3.2%).
+    Polars function ms per call: 13.90 ms.
     
     RustyLab is 0.75x slower.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 17888.46 µs (spread 2.1%).
-    RustyLab ms per call: 17.89 ms.
+    RustyLab µs per call: 18439.30 µs (spread 2.1%).
+    RustyLab ms per call: 18.44 ms.
     
-    Polars function µs per call: 13122.90 µs (spread 1.6%).
-    Polars function ms per call: 13.12 ms.
+    Polars function µs per call: 13812.97 µs (spread 2.5%).
+    Polars function ms per call: 13.81 ms.
     
-    RustyLab is 0.73x slower.
+    RustyLab is 0.75x slower.
 
 
 
@@ -392,93 +392,93 @@ for function, (rustylab_fn, polars_fn) in SERIES_FUNCTIONS.items():
     
     ---- Function 'len' ----
     
-    RustyLab µs per call: 0.98 µs (spread 19.8%).
+    RustyLab µs per call: 0.94 µs (spread 21.8%).
     RustyLab ms per call: 0.00 ms.
     
-    Polars function µs per call: 0.08 µs (spread 25.2%).
+    Polars function µs per call: 0.07 µs (spread 27.5%).
     Polars function ms per call: 0.00 ms.
     
     RustyLab is 0.08x slower (noisy: read with care).
     
     ---- Function 'sum' ----
     
-    RustyLab µs per call: 592.13 µs (spread 7.8%).
-    RustyLab ms per call: 0.59 ms.
+    RustyLab µs per call: 564.41 µs (spread 4.5%).
+    RustyLab ms per call: 0.56 ms.
     
-    Polars function µs per call: 104.50 µs (spread 13.7%).
+    Polars function µs per call: 101.90 µs (spread 7.1%).
     Polars function ms per call: 0.10 ms.
     
-    RustyLab is 0.18x slower (noisy: read with care).
+    RustyLab is 0.18x slower.
     
     ---- Function 'mean' ----
     
-    RustyLab µs per call: 574.21 µs (spread 110.4%).
+    RustyLab µs per call: 572.04 µs (spread 21.7%).
     RustyLab ms per call: 0.57 ms.
     
-    Polars function µs per call: 94.69 µs (spread 17.1%).
-    Polars function ms per call: 0.09 ms.
+    Polars function µs per call: 97.86 µs (spread 46.9%).
+    Polars function ms per call: 0.10 ms.
     
-    RustyLab is 0.16x slower (noisy: read with care).
+    RustyLab is 0.17x slower (noisy: read with care).
     
     ---- Function 'var' ----
     
-    RustyLab µs per call: 765.21 µs (spread 6.6%).
-    RustyLab ms per call: 0.77 ms.
+    RustyLab µs per call: 730.87 µs (spread 21.3%).
+    RustyLab ms per call: 0.73 ms.
     
-    Polars function µs per call: 565.46 µs (spread 6.7%).
-    Polars function ms per call: 0.57 ms.
+    Polars function µs per call: 410.58 µs (spread 9.1%).
+    Polars function ms per call: 0.41 ms.
     
-    RustyLab is 0.74x slower.
+    RustyLab is 0.56x slower (noisy: read with care).
     
     ---- Function 'std' ----
     
-    RustyLab µs per call: 885.26 µs (spread 22.4%).
-    RustyLab ms per call: 0.89 ms.
+    RustyLab µs per call: 731.90 µs (spread 10.5%).
+    RustyLab ms per call: 0.73 ms.
     
-    Polars function µs per call: 609.81 µs (spread 13.7%).
-    Polars function ms per call: 0.61 ms.
+    Polars function µs per call: 401.05 µs (spread 2.6%).
+    Polars function ms per call: 0.40 ms.
     
-    RustyLab is 0.69x slower (noisy: read with care).
+    RustyLab is 0.55x slower (noisy: read with care).
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 2308.71 µs (spread 5.0%).
-    RustyLab ms per call: 2.31 ms.
+    RustyLab µs per call: 2356.78 µs (spread 3.3%).
+    RustyLab ms per call: 2.36 ms.
     
-    Polars function µs per call: 1404.69 µs (spread 8.4%).
-    Polars function ms per call: 1.40 ms.
+    Polars function µs per call: 1461.44 µs (spread 3.6%).
+    Polars function ms per call: 1.46 ms.
     
-    RustyLab is 0.61x slower.
+    RustyLab is 0.62x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 2178.56 µs (spread 2.4%).
-    RustyLab ms per call: 2.18 ms.
+    RustyLab µs per call: 2144.90 µs (spread 2.8%).
+    RustyLab ms per call: 2.14 ms.
     
-    Polars function µs per call: 1979.56 µs (spread 5.3%).
-    Polars function ms per call: 1.98 ms.
+    Polars function µs per call: 2093.66 µs (spread 5.3%).
+    Polars function ms per call: 2.09 ms.
     
-    RustyLab is 0.91x slower.
+    RustyLab is 0.98x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 57.19 µs (spread 13.0%).
+    RustyLab µs per call: 58.95 µs (spread 36.5%).
     RustyLab ms per call: 0.06 ms.
     
-    Polars function µs per call: 134.36 µs (spread 0.6%).
-    Polars function ms per call: 0.13 ms.
+    Polars function µs per call: 89.08 µs (spread 4.1%).
+    Polars function ms per call: 0.09 ms.
     
-    RustyLab is 2.35x quicker (noisy: read with care).
+    RustyLab is 1.51x quicker (noisy: read with care).
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 61.75 µs (spread 21.7%).
-    RustyLab ms per call: 0.06 ms.
+    RustyLab µs per call: 53.59 µs (spread 16.7%).
+    RustyLab ms per call: 0.05 ms.
     
-    Polars function µs per call: 135.63 µs (spread 1.5%).
-    Polars function ms per call: 0.14 ms.
+    Polars function µs per call: 88.10 µs (spread 3.6%).
+    Polars function ms per call: 0.09 ms.
     
-    RustyLab is 2.20x quicker (noisy: read with care).
+    RustyLab is 1.64x quicker (noisy: read with care).
 
 
 
@@ -500,93 +500,93 @@ for function, (rustylab_fn, polars_fn) in FRAME_FUNCTIONS.items():
     
     ---- Function 'len' ----
     
-    RustyLab µs per call: 14.60 µs (spread 7.5%).
-    RustyLab ms per call: 0.01 ms.
+    RustyLab µs per call: 18.33 µs (spread 33.2%).
+    RustyLab ms per call: 0.02 ms.
     
-    Polars function µs per call: 69.53 µs (spread 19.0%).
-    Polars function ms per call: 0.07 ms.
+    Polars function µs per call: 60.85 µs (spread 8.5%).
+    Polars function ms per call: 0.06 ms.
     
-    RustyLab is 4.76x quicker (noisy: read with care).
+    RustyLab is 3.32x quicker (noisy: read with care).
     
     ---- Function 'sum' ----
     
-    RustyLab µs per call: 1170.15 µs (spread 8.8%).
-    RustyLab ms per call: 1.17 ms.
+    RustyLab µs per call: 1175.90 µs (spread 4.8%).
+    RustyLab ms per call: 1.18 ms.
     
-    Polars function µs per call: 472.22 µs (spread 21.6%).
-    Polars function ms per call: 0.47 ms.
+    Polars function µs per call: 530.91 µs (spread 17.1%).
+    Polars function ms per call: 0.53 ms.
     
-    RustyLab is 0.40x slower (noisy: read with care).
+    RustyLab is 0.45x slower (noisy: read with care).
     
     ---- Function 'mean' ----
     
-    RustyLab µs per call: 995.62 µs (spread 3.5%).
-    RustyLab ms per call: 1.00 ms.
+    RustyLab µs per call: 977.97 µs (spread 15.2%).
+    RustyLab ms per call: 0.98 ms.
     
-    Polars function µs per call: 383.12 µs (spread 2.1%).
-    Polars function ms per call: 0.38 ms.
+    Polars function µs per call: 424.87 µs (spread 9.1%).
+    Polars function ms per call: 0.42 ms.
     
-    RustyLab is 0.38x slower.
+    RustyLab is 0.43x slower (noisy: read with care).
     
     ---- Function 'var' ----
     
-    RustyLab µs per call: 2237.67 µs (spread 24.8%).
-    RustyLab ms per call: 2.24 ms.
+    RustyLab µs per call: 2506.22 µs (spread 19.9%).
+    RustyLab ms per call: 2.51 ms.
     
-    Polars function µs per call: 977.75 µs (spread 29.3%).
-    Polars function ms per call: 0.98 ms.
+    Polars function µs per call: 722.05 µs (spread 15.0%).
+    Polars function ms per call: 0.72 ms.
     
-    RustyLab is 0.44x slower (noisy: read with care).
+    RustyLab is 0.29x slower (noisy: read with care).
     
     ---- Function 'std' ----
     
-    RustyLab µs per call: 2248.06 µs (spread 4.8%).
-    RustyLab ms per call: 2.25 ms.
+    RustyLab µs per call: 2177.57 µs (spread 5.5%).
+    RustyLab ms per call: 2.18 ms.
     
-    Polars function µs per call: 839.26 µs (spread 14.2%).
-    Polars function ms per call: 0.84 ms.
+    Polars function µs per call: 691.95 µs (spread 6.5%).
+    Polars function ms per call: 0.69 ms.
     
-    RustyLab is 0.37x slower (noisy: read with care).
+    RustyLab is 0.32x slower.
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 3444.44 µs (spread 6.9%).
-    RustyLab ms per call: 3.44 ms.
+    RustyLab µs per call: 3805.17 µs (spread 7.3%).
+    RustyLab ms per call: 3.81 ms.
     
-    Polars function µs per call: 3655.96 µs (spread 11.8%).
-    Polars function ms per call: 3.66 ms.
+    Polars function µs per call: 3781.40 µs (spread 8.0%).
+    Polars function ms per call: 3.78 ms.
     
-    RustyLab is 1.06x quicker (noisy: read with care).
+    RustyLab is 0.99x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 3319.87 µs (spread 12.2%).
-    RustyLab ms per call: 3.32 ms.
+    RustyLab µs per call: 3439.11 µs (spread 6.7%).
+    RustyLab ms per call: 3.44 ms.
     
-    Polars function µs per call: 3464.34 µs (spread 9.8%).
-    Polars function ms per call: 3.46 ms.
+    Polars function µs per call: 4062.20 µs (spread 9.9%).
+    Polars function ms per call: 4.06 ms.
     
-    RustyLab is 1.04x quicker (noisy: read with care).
+    RustyLab is 1.18x quicker.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 465.86 µs (spread 3.5%).
-    RustyLab ms per call: 0.47 ms.
+    RustyLab µs per call: 446.28 µs (spread 13.5%).
+    RustyLab ms per call: 0.45 ms.
     
-    Polars function µs per call: 398.00 µs (spread 4.8%).
-    Polars function ms per call: 0.40 ms.
+    Polars function µs per call: 426.34 µs (spread 18.6%).
+    Polars function ms per call: 0.43 ms.
     
-    RustyLab is 0.85x slower.
+    RustyLab is 0.96x slower (noisy: read with care).
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 478.13 µs (spread 4.8%).
-    RustyLab ms per call: 0.48 ms.
+    RustyLab µs per call: 486.73 µs (spread 25.9%).
+    RustyLab ms per call: 0.49 ms.
     
-    Polars function µs per call: 397.33 µs (spread 17.0%).
-    Polars function ms per call: 0.40 ms.
+    Polars function µs per call: 423.16 µs (spread 12.2%).
+    Polars function ms per call: 0.42 ms.
     
-    RustyLab is 0.83x slower (noisy: read with care).
+    RustyLab is 0.87x slower (noisy: read with care).
 
 
 
@@ -622,185 +622,185 @@ for function, (rustylab_fn, polars_fn) in FRAME_FUNCTIONS.items():
     
     ---- Function 'len' ----
     
-    RustyLab µs per call: 201.02 µs (spread 12.8%).
+    RustyLab µs per call: 197.23 µs (spread 9.0%).
     RustyLab ms per call: 0.20 ms.
     
-    Polars function µs per call: 60.96 µs (spread 12.5%).
-    Polars function ms per call: 0.06 ms.
+    Polars function µs per call: 66.89 µs (spread 17.9%).
+    Polars function ms per call: 0.07 ms.
     
-    RustyLab is 0.30x slower (noisy: read with care).
+    RustyLab is 0.34x slower (noisy: read with care).
     
     ---- Function 'sum' ----
     
-    RustyLab µs per call: 1423.63 µs (spread 14.7%).
-    RustyLab ms per call: 1.42 ms.
+    RustyLab µs per call: 1739.95 µs (spread 8.7%).
+    RustyLab ms per call: 1.74 ms.
     
-    Polars function µs per call: 464.54 µs (spread 23.1%).
-    Polars function ms per call: 0.46 ms.
+    Polars function µs per call: 503.63 µs (spread 17.5%).
+    Polars function ms per call: 0.50 ms.
     
-    RustyLab is 0.33x slower (noisy: read with care).
+    RustyLab is 0.29x slower (noisy: read with care).
     
     ---- Function 'mean' ----
     
-    RustyLab µs per call: 1663.99 µs (spread 11.2%).
-    RustyLab ms per call: 1.66 ms.
+    RustyLab µs per call: 1544.38 µs (spread 10.0%).
+    RustyLab ms per call: 1.54 ms.
     
-    Polars function µs per call: 463.79 µs (spread 11.2%).
-    Polars function ms per call: 0.46 ms.
+    Polars function µs per call: 476.19 µs (spread 20.4%).
+    Polars function ms per call: 0.48 ms.
     
-    RustyLab is 0.28x slower (noisy: read with care).
+    RustyLab is 0.31x slower (noisy: read with care).
     
     ---- Function 'var' ----
     
-    RustyLab µs per call: 2748.19 µs (spread 3.3%).
-    RustyLab ms per call: 2.75 ms.
+    RustyLab µs per call: 2671.61 µs (spread 7.7%).
+    RustyLab ms per call: 2.67 ms.
     
-    Polars function µs per call: 836.28 µs (spread 10.1%).
-    Polars function ms per call: 0.84 ms.
+    Polars function µs per call: 683.29 µs (spread 15.0%).
+    Polars function ms per call: 0.68 ms.
     
-    RustyLab is 0.30x slower (noisy: read with care).
+    RustyLab is 0.26x slower (noisy: read with care).
     
     ---- Function 'std' ----
     
-    RustyLab µs per call: 2781.26 µs (spread 3.7%).
-    RustyLab ms per call: 2.78 ms.
+    RustyLab µs per call: 2626.95 µs (spread 2.5%).
+    RustyLab ms per call: 2.63 ms.
     
-    Polars function µs per call: 934.73 µs (spread 9.3%).
-    Polars function ms per call: 0.93 ms.
+    Polars function µs per call: 747.96 µs (spread 28.7%).
+    Polars function ms per call: 0.75 ms.
     
-    RustyLab is 0.34x slower.
+    RustyLab is 0.28x slower (noisy: read with care).
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 5244.56 µs (spread 4.0%).
-    RustyLab ms per call: 5.24 ms.
+    RustyLab µs per call: 5123.97 µs (spread 8.1%).
+    RustyLab ms per call: 5.12 ms.
     
-    Polars function µs per call: 3592.56 µs (spread 10.0%).
-    Polars function ms per call: 3.59 ms.
+    Polars function µs per call: 3748.14 µs (spread 6.4%).
+    Polars function ms per call: 3.75 ms.
     
-    RustyLab is 0.69x slower.
+    RustyLab is 0.73x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 4894.13 µs (spread 2.8%).
-    RustyLab ms per call: 4.89 ms.
+    RustyLab µs per call: 5184.05 µs (spread 1.8%).
+    RustyLab ms per call: 5.18 ms.
     
-    Polars function µs per call: 3624.68 µs (spread 4.4%).
-    Polars function ms per call: 3.62 ms.
+    Polars function µs per call: 4225.47 µs (spread 7.4%).
+    Polars function ms per call: 4.23 ms.
     
-    RustyLab is 0.74x slower.
+    RustyLab is 0.82x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 824.90 µs (spread 12.0%).
-    RustyLab ms per call: 0.82 ms.
+    RustyLab µs per call: 1083.34 µs (spread 5.9%).
+    RustyLab ms per call: 1.08 ms.
     
-    Polars function µs per call: 409.52 µs (spread 5.6%).
-    Polars function ms per call: 0.41 ms.
+    Polars function µs per call: 583.77 µs (spread 6.4%).
+    Polars function ms per call: 0.58 ms.
     
-    RustyLab is 0.50x slower (noisy: read with care).
+    RustyLab is 0.54x slower.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 841.65 µs (spread 8.6%).
-    RustyLab ms per call: 0.84 ms.
+    RustyLab µs per call: 921.19 µs (spread 15.7%).
+    RustyLab ms per call: 0.92 ms.
     
-    Polars function µs per call: 386.60 µs (spread 3.5%).
-    Polars function ms per call: 0.39 ms.
+    Polars function µs per call: 504.02 µs (spread 13.7%).
+    Polars function ms per call: 0.50 ms.
     
-    RustyLab is 0.46x slower.
+    RustyLab is 0.55x slower (noisy: read with care).
     
     ======== Polars streaming engine ========
     
     ---- Function 'len' ----
     
-    RustyLab µs per call: 212.08 µs (spread 4.5%).
-    RustyLab ms per call: 0.21 ms.
+    RustyLab µs per call: 188.59 µs (spread 10.6%).
+    RustyLab ms per call: 0.19 ms.
     
-    Polars function µs per call: 127.84 µs (spread 13.7%).
-    Polars function ms per call: 0.13 ms.
+    Polars function µs per call: 135.23 µs (spread 5.4%).
+    Polars function ms per call: 0.14 ms.
     
-    RustyLab is 0.60x slower (noisy: read with care).
+    RustyLab is 0.72x slower (noisy: read with care).
     
     ---- Function 'sum' ----
     
-    RustyLab µs per call: 1477.25 µs (spread 10.3%).
+    RustyLab µs per call: 1481.45 µs (spread 7.4%).
     RustyLab ms per call: 1.48 ms.
     
-    Polars function µs per call: 477.23 µs (spread 7.4%).
-    Polars function ms per call: 0.48 ms.
+    Polars function µs per call: 550.83 µs (spread 12.6%).
+    Polars function ms per call: 0.55 ms.
     
-    RustyLab is 0.32x slower (noisy: read with care).
+    RustyLab is 0.37x slower (noisy: read with care).
     
     ---- Function 'mean' ----
     
-    RustyLab µs per call: 1425.28 µs (spread 3.6%).
-    RustyLab ms per call: 1.43 ms.
+    RustyLab µs per call: 1352.24 µs (spread 5.1%).
+    RustyLab ms per call: 1.35 ms.
     
-    Polars function µs per call: 477.15 µs (spread 2.4%).
-    Polars function ms per call: 0.48 ms.
+    Polars function µs per call: 416.15 µs (spread 7.0%).
+    Polars function ms per call: 0.42 ms.
     
-    RustyLab is 0.33x slower.
+    RustyLab is 0.31x slower.
     
     ---- Function 'var' ----
     
-    RustyLab µs per call: 2821.30 µs (spread 2.8%).
-    RustyLab ms per call: 2.82 ms.
+    RustyLab µs per call: 2699.62 µs (spread 4.2%).
+    RustyLab ms per call: 2.70 ms.
     
-    Polars function µs per call: 624.04 µs (spread 6.8%).
-    Polars function ms per call: 0.62 ms.
+    Polars function µs per call: 603.92 µs (spread 18.8%).
+    Polars function ms per call: 0.60 ms.
     
-    RustyLab is 0.22x slower.
+    RustyLab is 0.22x slower (noisy: read with care).
     
     ---- Function 'std' ----
     
-    RustyLab µs per call: 2790.65 µs (spread 3.3%).
-    RustyLab ms per call: 2.79 ms.
+    RustyLab µs per call: 2885.63 µs (spread 2.8%).
+    RustyLab ms per call: 2.89 ms.
     
-    Polars function µs per call: 630.94 µs (spread 5.1%).
-    Polars function ms per call: 0.63 ms.
+    Polars function µs per call: 753.50 µs (spread 4.4%).
+    Polars function ms per call: 0.75 ms.
     
-    RustyLab is 0.23x slower.
+    RustyLab is 0.26x slower.
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 5476.77 µs (spread 8.1%).
-    RustyLab ms per call: 5.48 ms.
+    RustyLab µs per call: 5738.78 µs (spread 7.0%).
+    RustyLab ms per call: 5.74 ms.
     
-    Polars function µs per call: 12772.05 µs (spread 10.0%).
-    Polars function ms per call: 12.77 ms.
+    Polars function µs per call: 13282.61 µs (spread 8.4%).
+    Polars function ms per call: 13.28 ms.
     
-    RustyLab is 2.33x quicker (noisy: read with care).
+    RustyLab is 2.31x quicker.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 5125.15 µs (spread 4.9%).
-    RustyLab ms per call: 5.13 ms.
+    RustyLab µs per call: 5191.10 µs (spread 6.2%).
+    RustyLab ms per call: 5.19 ms.
     
-    Polars function µs per call: 12038.19 µs (spread 0.8%).
-    Polars function ms per call: 12.04 ms.
+    Polars function µs per call: 12425.61 µs (spread 2.8%).
+    Polars function ms per call: 12.43 ms.
     
-    RustyLab is 2.35x quicker.
+    RustyLab is 2.39x quicker.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 836.22 µs (spread 5.4%).
-    RustyLab ms per call: 0.84 ms.
+    RustyLab µs per call: 903.42 µs (spread 14.1%).
+    RustyLab ms per call: 0.90 ms.
     
-    Polars function µs per call: 488.32 µs (spread 2.5%).
+    Polars function µs per call: 491.09 µs (spread 15.6%).
     Polars function ms per call: 0.49 ms.
     
-    RustyLab is 0.58x slower.
+    RustyLab is 0.54x slower (noisy: read with care).
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 908.44 µs (spread 6.1%).
-    RustyLab ms per call: 0.91 ms.
+    RustyLab µs per call: 886.88 µs (spread 8.6%).
+    RustyLab ms per call: 0.89 ms.
     
-    Polars function µs per call: 489.27 µs (spread 3.6%).
-    Polars function ms per call: 0.49 ms.
+    Polars function µs per call: 519.38 µs (spread 8.6%).
+    Polars function ms per call: 0.52 ms.
     
-    RustyLab is 0.54x slower.
+    RustyLab is 0.59x slower.
 
 
 
@@ -838,183 +838,183 @@ for function, (rustylab_fn, polars_fn) in FRAME_FUNCTIONS.items():
     
     ---- Function 'len' ----
     
-    RustyLab µs per call: 3227.80 µs (spread 5.8%).
-    RustyLab ms per call: 3.23 ms.
+    RustyLab µs per call: 3090.51 µs (spread 12.3%).
+    RustyLab ms per call: 3.09 ms.
     
-    Polars function µs per call: 2599.26 µs (spread 9.7%).
-    Polars function ms per call: 2.60 ms.
+    Polars function µs per call: 2535.69 µs (spread 4.7%).
+    Polars function ms per call: 2.54 ms.
     
-    RustyLab is 0.81x slower.
+    RustyLab is 0.82x slower (noisy: read with care).
     
     ---- Function 'sum' ----
     
-    RustyLab µs per call: 11219.57 µs (spread 1.7%).
-    RustyLab ms per call: 11.22 ms.
+    RustyLab µs per call: 10767.33 µs (spread 4.2%).
+    RustyLab ms per call: 10.77 ms.
     
-    Polars function µs per call: 5531.32 µs (spread 3.6%).
-    Polars function ms per call: 5.53 ms.
+    Polars function µs per call: 6004.96 µs (spread 3.8%).
+    Polars function ms per call: 6.00 ms.
     
-    RustyLab is 0.49x slower.
+    RustyLab is 0.56x slower.
     
     ---- Function 'mean' ----
     
-    RustyLab µs per call: 11259.67 µs (spread 2.9%).
-    RustyLab ms per call: 11.26 ms.
+    RustyLab µs per call: 11122.04 µs (spread 3.8%).
+    RustyLab ms per call: 11.12 ms.
     
-    Polars function µs per call: 5586.79 µs (spread 2.0%).
-    Polars function ms per call: 5.59 ms.
+    Polars function µs per call: 5684.56 µs (spread 12.6%).
+    Polars function ms per call: 5.68 ms.
     
-    RustyLab is 0.50x slower.
+    RustyLab is 0.51x slower (noisy: read with care).
     
     ---- Function 'var' ----
     
-    RustyLab µs per call: 16058.98 µs (spread 1.9%).
-    RustyLab ms per call: 16.06 ms.
+    RustyLab µs per call: 15102.79 µs (spread 2.9%).
+    RustyLab ms per call: 15.10 ms.
     
-    Polars function µs per call: 5473.06 µs (spread 1.3%).
-    Polars function ms per call: 5.47 ms.
+    Polars function µs per call: 5985.29 µs (spread 6.2%).
+    Polars function ms per call: 5.99 ms.
     
-    RustyLab is 0.34x slower.
+    RustyLab is 0.40x slower.
     
     ---- Function 'std' ----
     
-    RustyLab µs per call: 16042.46 µs (spread 4.0%).
-    RustyLab ms per call: 16.04 ms.
+    RustyLab µs per call: 14998.39 µs (spread 0.9%).
+    RustyLab ms per call: 15.00 ms.
     
-    Polars function µs per call: 5490.32 µs (spread 1.7%).
-    Polars function ms per call: 5.49 ms.
+    Polars function µs per call: 5577.77 µs (spread 4.6%).
+    Polars function ms per call: 5.58 ms.
     
-    RustyLab is 0.34x slower.
+    RustyLab is 0.37x slower.
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 9245.27 µs (spread 1.3%).
-    RustyLab ms per call: 9.25 ms.
+    RustyLab µs per call: 9016.37 µs (spread 8.8%).
+    RustyLab ms per call: 9.02 ms.
     
-    Polars function µs per call: 9238.69 µs (spread 0.4%).
-    Polars function ms per call: 9.24 ms.
+    Polars function µs per call: 9285.07 µs (spread 1.9%).
+    Polars function ms per call: 9.29 ms.
     
-    RustyLab is 1.00x slower.
+    RustyLab is 1.03x quicker.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 9170.52 µs (spread 2.3%).
-    RustyLab ms per call: 9.17 ms.
+    RustyLab µs per call: 9217.38 µs (spread 2.6%).
+    RustyLab ms per call: 9.22 ms.
     
-    Polars function µs per call: 6857.48 µs (spread 1.8%).
+    Polars function µs per call: 6860.53 µs (spread 1.1%).
     Polars function ms per call: 6.86 ms.
     
-    RustyLab is 0.75x slower.
+    RustyLab is 0.74x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 7219.83 µs (spread 3.5%).
-    RustyLab ms per call: 7.22 ms.
+    RustyLab µs per call: 7271.82 µs (spread 1.7%).
+    RustyLab ms per call: 7.27 ms.
     
-    Polars function µs per call: 5532.98 µs (spread 2.6%).
-    Polars function ms per call: 5.53 ms.
+    Polars function µs per call: 5480.94 µs (spread 2.1%).
+    Polars function ms per call: 5.48 ms.
     
-    RustyLab is 0.77x slower.
+    RustyLab is 0.75x slower.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 7216.35 µs (spread 5.7%).
-    RustyLab ms per call: 7.22 ms.
+    RustyLab µs per call: 7243.73 µs (spread 2.6%).
+    RustyLab ms per call: 7.24 ms.
     
-    Polars function µs per call: 5840.17 µs (spread 2.7%).
-    Polars function ms per call: 5.84 ms.
+    Polars function µs per call: 5525.88 µs (spread 1.8%).
+    Polars function ms per call: 5.53 ms.
     
-    RustyLab is 0.81x slower.
+    RustyLab is 0.76x slower.
     
     ---- Function 'len' ----
     
-    RustyLab µs per call: 15630.71 µs (spread 1.8%).
-    RustyLab ms per call: 15.63 ms.
+    RustyLab µs per call: 15645.05 µs (spread 1.7%).
+    RustyLab ms per call: 15.65 ms.
     
-    Polars function µs per call: 9819.02 µs (spread 3.7%).
-    Polars function ms per call: 9.82 ms.
+    Polars function µs per call: 9587.11 µs (spread 1.2%).
+    Polars function ms per call: 9.59 ms.
     
-    RustyLab is 0.63x slower.
+    RustyLab is 0.61x slower.
     
     ---- Function 'sum' ----
     
-    RustyLab µs per call: 30298.52 µs (spread 2.7%).
-    RustyLab ms per call: 30.30 ms.
+    RustyLab µs per call: 29309.49 µs (spread 1.2%).
+    RustyLab ms per call: 29.31 ms.
     
-    Polars function µs per call: 13607.68 µs (spread 1.6%).
-    Polars function ms per call: 13.61 ms.
-    
-    RustyLab is 0.45x slower.
-    
-    ---- Function 'mean' ----
-    
-    RustyLab µs per call: 30349.55 µs (spread 1.2%).
-    RustyLab ms per call: 30.35 ms.
-    
-    Polars function µs per call: 13832.24 µs (spread 1.9%).
-    Polars function ms per call: 13.83 ms.
+    Polars function µs per call: 13450.18 µs (spread 3.2%).
+    Polars function ms per call: 13.45 ms.
     
     RustyLab is 0.46x slower.
     
+    ---- Function 'mean' ----
+    
+    RustyLab µs per call: 29329.82 µs (spread 1.0%).
+    RustyLab ms per call: 29.33 ms.
+    
+    Polars function µs per call: 13306.17 µs (spread 0.8%).
+    Polars function ms per call: 13.31 ms.
+    
+    RustyLab is 0.45x slower.
+    
     ---- Function 'var' ----
     
-    RustyLab µs per call: 39817.94 µs (spread 2.2%).
-    RustyLab ms per call: 39.82 ms.
+    RustyLab µs per call: 38176.23 µs (spread 1.8%).
+    RustyLab ms per call: 38.18 ms.
     
-    Polars function µs per call: 14849.72 µs (spread 2.4%).
-    Polars function ms per call: 14.85 ms.
+    Polars function µs per call: 14232.34 µs (spread 2.9%).
+    Polars function ms per call: 14.23 ms.
     
     RustyLab is 0.37x slower.
     
     ---- Function 'std' ----
     
-    RustyLab µs per call: 39224.91 µs (spread 1.5%).
-    RustyLab ms per call: 39.22 ms.
+    RustyLab µs per call: 38715.61 µs (spread 1.1%).
+    RustyLab ms per call: 38.72 ms.
     
-    Polars function µs per call: 14990.15 µs (spread 2.8%).
-    Polars function ms per call: 14.99 ms.
+    Polars function µs per call: 14427.13 µs (spread 3.0%).
+    Polars function ms per call: 14.43 ms.
     
-    RustyLab is 0.38x slower.
+    RustyLab is 0.37x slower.
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 82719.46 µs (spread 4.9%).
-    RustyLab ms per call: 82.72 ms.
+    RustyLab µs per call: 80454.76 µs (spread 2.5%).
+    RustyLab ms per call: 80.45 ms.
     
-    Polars function µs per call: 18010026.48 µs (spread 0.0%).
-    Polars function ms per call: 18010.03 ms.
+    Polars function µs per call: 17817169.11 µs (spread 0.0%).
+    Polars function ms per call: 17817.17 ms.
     
-    RustyLab is 217.72x quicker.
+    RustyLab is 221.46x quicker.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 90355.76 µs (spread 1.2%).
-    RustyLab ms per call: 90.36 ms.
+    RustyLab µs per call: 89579.90 µs (spread 3.5%).
+    RustyLab ms per call: 89.58 ms.
     
-    Polars function µs per call: 210485.02 µs (spread 2.3%).
-    Polars function ms per call: 210.49 ms.
+    Polars function µs per call: 210909.79 µs (spread 1.1%).
+    Polars function ms per call: 210.91 ms.
     
-    RustyLab is 2.33x quicker.
+    RustyLab is 2.35x quicker.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 25883.31 µs (spread 1.7%).
-    RustyLab ms per call: 25.88 ms.
+    RustyLab µs per call: 24239.13 µs (spread 0.6%).
+    RustyLab ms per call: 24.24 ms.
     
-    Polars function µs per call: 14819.20 µs (spread 2.8%).
-    Polars function ms per call: 14.82 ms.
+    Polars function µs per call: 14346.80 µs (spread 1.3%).
+    Polars function ms per call: 14.35 ms.
     
-    RustyLab is 0.57x slower.
+    RustyLab is 0.59x slower.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 25916.57 µs (spread 1.9%).
-    RustyLab ms per call: 25.92 ms.
+    RustyLab µs per call: 24100.90 µs (spread 1.7%).
+    RustyLab ms per call: 24.10 ms.
     
-    Polars function µs per call: 14581.94 µs (spread 2.5%).
-    Polars function ms per call: 14.58 ms.
+    Polars function µs per call: 14125.08 µs (spread 1.9%).
+    Polars function ms per call: 14.13 ms.
     
-    RustyLab is 0.56x slower.
+    RustyLab is 0.59x slower.
 
 
 
@@ -1036,93 +1036,93 @@ for function, (rustylab_expr, polars_expr) in EXPR_FUNCTIONS.items():
     
     ---- Function 'len' ----
     
-    RustyLab µs per call: 102.55 µs (spread 20.8%).
-    RustyLab ms per call: 0.10 ms.
+    RustyLab µs per call: 83.46 µs (spread 18.6%).
+    RustyLab ms per call: 0.08 ms.
     
-    Polars function µs per call: 56.51 µs (spread 12.1%).
-    Polars function ms per call: 0.06 ms.
+    Polars function µs per call: 48.91 µs (spread 22.1%).
+    Polars function ms per call: 0.05 ms.
     
-    RustyLab is 0.55x slower (noisy: read with care).
+    RustyLab is 0.59x slower (noisy: read with care).
     
     ---- Function 'sum' ----
     
-    RustyLab µs per call: 1594.57 µs (spread 32.0%).
-    RustyLab ms per call: 1.59 ms.
+    RustyLab µs per call: 1133.01 µs (spread 12.4%).
+    RustyLab ms per call: 1.13 ms.
     
-    Polars function µs per call: 584.08 µs (spread 11.7%).
-    Polars function ms per call: 0.58 ms.
+    Polars function µs per call: 349.13 µs (spread 4.8%).
+    Polars function ms per call: 0.35 ms.
     
-    RustyLab is 0.37x slower (noisy: read with care).
+    RustyLab is 0.31x slower (noisy: read with care).
     
     ---- Function 'mean' ----
     
-    RustyLab µs per call: 1217.36 µs (spread 16.9%).
-    RustyLab ms per call: 1.22 ms.
+    RustyLab µs per call: 1108.00 µs (spread 4.2%).
+    RustyLab ms per call: 1.11 ms.
     
-    Polars function µs per call: 461.38 µs (spread 19.5%).
-    Polars function ms per call: 0.46 ms.
+    Polars function µs per call: 355.75 µs (spread 8.1%).
+    Polars function ms per call: 0.36 ms.
     
-    RustyLab is 0.38x slower (noisy: read with care).
+    RustyLab is 0.32x slower.
     
     ---- Function 'var' ----
     
-    RustyLab µs per call: 2368.98 µs (spread 6.7%).
-    RustyLab ms per call: 2.37 ms.
+    RustyLab µs per call: 2295.81 µs (spread 2.6%).
+    RustyLab ms per call: 2.30 ms.
     
-    Polars function µs per call: 848.80 µs (spread 10.0%).
-    Polars function ms per call: 0.85 ms.
+    Polars function µs per call: 663.47 µs (spread 18.0%).
+    Polars function ms per call: 0.66 ms.
     
-    RustyLab is 0.36x slower (noisy: read with care).
+    RustyLab is 0.29x slower (noisy: read with care).
     
     ---- Function 'std' ----
     
-    RustyLab µs per call: 2368.16 µs (spread 4.4%).
-    RustyLab ms per call: 2.37 ms.
+    RustyLab µs per call: 2193.95 µs (spread 8.1%).
+    RustyLab ms per call: 2.19 ms.
     
-    Polars function µs per call: 852.01 µs (spread 8.0%).
-    Polars function ms per call: 0.85 ms.
+    Polars function µs per call: 673.65 µs (spread 17.9%).
+    Polars function ms per call: 0.67 ms.
     
-    RustyLab is 0.36x slower.
+    RustyLab is 0.31x slower (noisy: read with care).
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 4059.10 µs (spread 9.7%).
-    RustyLab ms per call: 4.06 ms.
+    RustyLab µs per call: 3480.91 µs (spread 12.3%).
+    RustyLab ms per call: 3.48 ms.
     
-    Polars function µs per call: 3519.47 µs (spread 4.7%).
-    Polars function ms per call: 3.52 ms.
+    Polars function µs per call: 2958.45 µs (spread 11.5%).
+    Polars function ms per call: 2.96 ms.
     
-    RustyLab is 0.87x slower.
+    RustyLab is 0.85x slower (noisy: read with care).
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 3806.53 µs (spread 1.6%).
-    RustyLab ms per call: 3.81 ms.
+    RustyLab µs per call: 3292.31 µs (spread 11.8%).
+    RustyLab ms per call: 3.29 ms.
     
-    Polars function µs per call: 3591.12 µs (spread 8.3%).
-    Polars function ms per call: 3.59 ms.
+    Polars function µs per call: 3207.44 µs (spread 4.7%).
+    Polars function ms per call: 3.21 ms.
     
-    RustyLab is 0.94x slower.
+    RustyLab is 0.97x slower (noisy: read with care).
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 573.33 µs (spread 8.4%).
-    RustyLab ms per call: 0.57 ms.
+    RustyLab µs per call: 421.81 µs (spread 3.9%).
+    RustyLab ms per call: 0.42 ms.
     
-    Polars function µs per call: 409.24 µs (spread 3.1%).
-    Polars function ms per call: 0.41 ms.
+    Polars function µs per call: 276.87 µs (spread 8.2%).
+    Polars function ms per call: 0.28 ms.
     
-    RustyLab is 0.71x slower.
+    RustyLab is 0.66x slower.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 585.00 µs (spread 3.7%).
-    RustyLab ms per call: 0.59 ms.
+    RustyLab µs per call: 421.00 µs (spread 8.9%).
+    RustyLab ms per call: 0.42 ms.
     
-    Polars function µs per call: 441.19 µs (spread 3.8%).
-    Polars function ms per call: 0.44 ms.
+    Polars function µs per call: 278.82 µs (spread 9.4%).
+    Polars function ms per call: 0.28 ms.
     
-    RustyLab is 0.75x slower.
+    RustyLab is 0.66x slower.
 
 
 
@@ -1153,93 +1153,93 @@ for function, (rustylab_expr, polars_expr) in EXPR_FUNCTIONS.items():
     
     ---- Function 'len' ----
     
-    RustyLab µs per call: 8901.42 µs (spread 10.9%).
-    RustyLab ms per call: 8.90 ms.
+    RustyLab µs per call: 7460.33 µs (spread 12.5%).
+    RustyLab ms per call: 7.46 ms.
     
-    Polars function µs per call: 2492.95 µs (spread 5.9%).
-    Polars function ms per call: 2.49 ms.
+    Polars function µs per call: 2100.80 µs (spread 18.1%).
+    Polars function ms per call: 2.10 ms.
     
     RustyLab is 0.28x slower (noisy: read with care).
     
     ---- Function 'sum' ----
     
-    RustyLab µs per call: 9155.35 µs (spread 10.1%).
-    RustyLab ms per call: 9.16 ms.
+    RustyLab µs per call: 8789.83 µs (spread 8.2%).
+    RustyLab ms per call: 8.79 ms.
     
-    Polars function µs per call: 3345.33 µs (spread 5.5%).
-    Polars function ms per call: 3.35 ms.
+    Polars function µs per call: 2629.59 µs (spread 4.6%).
+    Polars function ms per call: 2.63 ms.
     
-    RustyLab is 0.37x slower (noisy: read with care).
+    RustyLab is 0.30x slower.
     
     ---- Function 'mean' ----
     
-    RustyLab µs per call: 9180.89 µs (spread 6.3%).
-    RustyLab ms per call: 9.18 ms.
+    RustyLab µs per call: 9025.84 µs (spread 8.1%).
+    RustyLab ms per call: 9.03 ms.
     
-    Polars function µs per call: 3343.86 µs (spread 4.7%).
-    Polars function ms per call: 3.34 ms.
+    Polars function µs per call: 2602.98 µs (spread 18.8%).
+    Polars function ms per call: 2.60 ms.
     
-    RustyLab is 0.36x slower.
+    RustyLab is 0.29x slower (noisy: read with care).
     
     ---- Function 'var' ----
     
-    RustyLab µs per call: 9678.46 µs (spread 3.8%).
-    RustyLab ms per call: 9.68 ms.
+    RustyLab µs per call: 7827.89 µs (spread 5.9%).
+    RustyLab ms per call: 7.83 ms.
     
-    Polars function µs per call: 3354.26 µs (spread 6.5%).
-    Polars function ms per call: 3.35 ms.
+    Polars function µs per call: 2283.57 µs (spread 3.9%).
+    Polars function ms per call: 2.28 ms.
     
-    RustyLab is 0.35x slower.
+    RustyLab is 0.29x slower.
     
     ---- Function 'std' ----
     
-    RustyLab µs per call: 9349.81 µs (spread 4.5%).
-    RustyLab ms per call: 9.35 ms.
+    RustyLab µs per call: 7842.75 µs (spread 6.2%).
+    RustyLab ms per call: 7.84 ms.
     
-    Polars function µs per call: 3252.47 µs (spread 3.2%).
-    Polars function ms per call: 3.25 ms.
+    Polars function µs per call: 2451.71 µs (spread 8.1%).
+    Polars function ms per call: 2.45 ms.
     
-    RustyLab is 0.35x slower.
+    RustyLab is 0.31x slower.
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 9106.49 µs (spread 3.8%).
-    RustyLab ms per call: 9.11 ms.
+    RustyLab µs per call: 8122.25 µs (spread 4.3%).
+    RustyLab ms per call: 8.12 ms.
     
-    Polars function µs per call: 3491.68 µs (spread 5.1%).
-    Polars function ms per call: 3.49 ms.
+    Polars function µs per call: 2846.81 µs (spread 9.1%).
+    Polars function ms per call: 2.85 ms.
     
-    RustyLab is 0.38x slower.
+    RustyLab is 0.35x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 8895.58 µs (spread 2.8%).
-    RustyLab ms per call: 8.90 ms.
+    RustyLab µs per call: 8239.14 µs (spread 6.8%).
+    RustyLab ms per call: 8.24 ms.
     
-    Polars function µs per call: 3490.67 µs (spread 3.0%).
-    Polars function ms per call: 3.49 ms.
+    Polars function µs per call: 2960.47 µs (spread 11.7%).
+    Polars function ms per call: 2.96 ms.
     
-    RustyLab is 0.39x slower.
+    RustyLab is 0.36x slower (noisy: read with care).
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 8409.51 µs (spread 8.8%).
-    RustyLab ms per call: 8.41 ms.
+    RustyLab µs per call: 8606.82 µs (spread 11.6%).
+    RustyLab ms per call: 8.61 ms.
     
-    Polars function µs per call: 3348.42 µs (spread 3.4%).
-    Polars function ms per call: 3.35 ms.
+    Polars function µs per call: 3275.11 µs (spread 6.7%).
+    Polars function ms per call: 3.28 ms.
     
-    RustyLab is 0.40x slower.
+    RustyLab is 0.38x slower (noisy: read with care).
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 8667.90 µs (spread 4.8%).
-    RustyLab ms per call: 8.67 ms.
+    RustyLab µs per call: 7879.04 µs (spread 12.4%).
+    RustyLab ms per call: 7.88 ms.
     
-    Polars function µs per call: 3222.90 µs (spread 3.8%).
-    Polars function ms per call: 3.22 ms.
+    Polars function µs per call: 2897.76 µs (spread 23.2%).
+    Polars function ms per call: 2.90 ms.
     
-    RustyLab is 0.37x slower.
+    RustyLab is 0.37x slower (noisy: read with care).
 
 
 
@@ -1288,10 +1288,10 @@ with pl.Config(tbl_rows = -1, tbl_cols = -1, float_precision = 2):
     │ ---      ┆ i64    ┆ f64   ┆ f64   ┆ f64   ┆ f64   ┆ f64   ┆ f64      ┆ f64    ┆ f64   ┆ f64   │
     │ i64      ┆        ┆       ┆       ┆       ┆       ┆       ┆          ┆        ┆       ┆       │
     ╞══════════╪════════╪═══════╪═══════╪═══════╪═══════╪═══════╪══════════╪════════╪═══════╪═══════╡
-    │ 10       ┆ 100000 ┆ 0.81  ┆ 0.80  ┆ 0.81  ┆ 0.85  ┆ 0.85  ┆ 0.84     ┆ 0.82   ┆ 0.80  ┆ 0.81  │
-    │ 100      ┆ 10000  ┆ 1.57  ┆ 1.57  ┆ 1.62  ┆ 1.62  ┆ 1.76  ┆ 1.63     ┆ 1.56   ┆ 1.34  ┆ 1.58  │
-    │ 1000     ┆ 1000   ┆ 6.58  ┆ 7.55  ┆ 6.35  ┆ 8.51  ┆ 7.38  ┆ 6.43     ┆ 6.72   ┆ 5.83  ┆ 8.42  │
-    │ 10000    ┆ 100    ┆ 62.33 ┆ 67.88 ┆ 61.13 ┆ 57.76 ┆ 50.97 ┆ 61.08    ┆ 55.22  ┆ 51.03 ┆ 58.29 │
+    │ 10       ┆ 100000 ┆ 0.78  ┆ 0.78  ┆ 0.79  ┆ 0.82  ┆ 0.81  ┆ 0.80     ┆ 0.78   ┆ 0.77  ┆ 0.78  │
+    │ 100      ┆ 10000  ┆ 1.44  ┆ 1.24  ┆ 1.49  ┆ 1.32  ┆ 1.70  ┆ 1.62     ┆ 1.50   ┆ 1.44  ┆ 1.40  │
+    │ 1000     ┆ 1000   ┆ 5.76  ┆ 6.25  ┆ 6.63  ┆ 7.00  ┆ 7.64  ┆ 7.20     ┆ 5.63   ┆ 6.70  ┆ 6.03  │
+    │ 10000    ┆ 100    ┆ 45.23 ┆ 58.85 ┆ 53.52 ┆ 66.96 ┆ 48.25 ┆ 45.75    ┆ 49.61  ┆ 45.28 ┆ 50.08 │
     └──────────┴────────┴───────┴───────┴───────┴───────┴───────┴──────────┴────────┴───────┴───────┘
     Polars time over RustyLab's (above 1: RustyLab is quicker):
     shape: (4, 11)
@@ -1300,10 +1300,10 @@ with pl.Config(tbl_rows = -1, tbl_cols = -1, float_precision = 2):
     │ ---            ┆ ---    ┆ ---  ┆ ---  ┆ ---  ┆ ---  ┆ ---  ┆ ---      ┆ ---    ┆ ---  ┆ ---  │
     │ i64            ┆ i64    ┆ f64  ┆ f64  ┆ f64  ┆ f64  ┆ f64  ┆ f64      ┆ f64    ┆ f64  ┆ f64  │
     ╞════════════════╪════════╪══════╪══════╪══════╪══════╪══════╪══════════╪════════╪══════╪══════╡
-    │ 10             ┆ 100000 ┆ 0.05 ┆ 0.07 ┆ 0.08 ┆ 0.08 ┆ 0.08 ┆ 0.10     ┆ 0.10   ┆ 0.08 ┆ 0.08 │
-    │ 100            ┆ 10000  ┆ 0.18 ┆ 0.24 ┆ 0.24 ┆ 0.23 ┆ 0.22 ┆ 0.27     ┆ 0.27   ┆ 0.28 ┆ 0.23 │
-    │ 1000           ┆ 1000   ┆ 0.39 ┆ 0.42 ┆ 0.47 ┆ 0.36 ┆ 0.40 ┆ 0.47     ┆ 0.44   ┆ 0.51 ┆ 0.42 │
-    │ 10000          ┆ 100    ┆ 0.23 ┆ 0.25 ┆ 0.30 ┆ 0.47 ┆ 0.56 ┆ 0.47     ┆ 0.53   ┆ 0.36 ┆ 0.31 │
+    │ 10             ┆ 100000 ┆ 0.05 ┆ 0.07 ┆ 0.07 ┆ 0.07 ┆ 0.07 ┆ 0.10     ┆ 0.09   ┆ 0.07 ┆ 0.07 │
+    │ 100            ┆ 10000  ┆ 0.16 ┆ 0.24 ┆ 0.20 ┆ 0.24 ┆ 0.20 ┆ 0.26     ┆ 0.23   ┆ 0.21 ┆ 0.21 │
+    │ 1000           ┆ 1000   ┆ 0.33 ┆ 0.37 ┆ 0.37 ┆ 0.35 ┆ 0.32 ┆ 0.32     ┆ 0.39   ┆ 0.33 ┆ 0.37 │
+    │ 10000          ┆ 100    ┆ 0.28 ┆ 0.32 ┆ 0.29 ┆ 0.32 ┆ 0.49 ┆ 0.54     ┆ 0.49   ┆ 0.37 ┆ 0.34 │
     └────────────────┴────────┴──────┴──────┴──────┴──────┴──────┴──────────┴────────┴──────┴──────┘
 
 
@@ -1361,295 +1361,295 @@ for function in ORDER_FUNCTIONS:
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 2593.63 µs (spread 2.4%).
-    RustyLab ms per call: 2.59 ms.
+    RustyLab µs per call: 2616.06 µs (spread 4.0%).
+    RustyLab ms per call: 2.62 ms.
     
-    Polars function µs per call: 4512.91 µs (spread 13.6%).
-    Polars function ms per call: 4.51 ms.
-    
-    RustyLab is 1.74x quicker (noisy: read with care).
-    
-    ---- Function 'median' ----
-    
-    RustyLab µs per call: 2422.51 µs (spread 6.4%).
-    RustyLab ms per call: 2.42 ms.
-    
-    Polars function µs per call: 4453.50 µs (spread 2.9%).
-    Polars function ms per call: 4.45 ms.
+    Polars function µs per call: 4822.74 µs (spread 5.2%).
+    Polars function ms per call: 4.82 ms.
     
     RustyLab is 1.84x quicker.
     
+    ---- Function 'median' ----
+    
+    RustyLab µs per call: 2451.40 µs (spread 4.0%).
+    RustyLab ms per call: 2.45 ms.
+    
+    Polars function µs per call: 4678.34 µs (spread 5.3%).
+    Polars function ms per call: 4.68 ms.
+    
+    RustyLab is 1.91x quicker.
+    
     ---- Function 'min' ----
     
-    RustyLab µs per call: 117.00 µs (spread 12.7%).
-    RustyLab ms per call: 0.12 ms.
+    RustyLab µs per call: 97.18 µs (spread 4.6%).
+    RustyLab ms per call: 0.10 ms.
     
-    Polars function µs per call: 194.89 µs (spread 2.6%).
-    Polars function ms per call: 0.19 ms.
+    Polars function µs per call: 175.43 µs (spread 2.6%).
+    Polars function ms per call: 0.18 ms.
     
-    RustyLab is 1.67x quicker (noisy: read with care).
+    RustyLab is 1.81x quicker.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 112.79 µs (spread 10.7%).
+    RustyLab µs per call: 110.48 µs (spread 6.9%).
     RustyLab ms per call: 0.11 ms.
     
-    Polars function µs per call: 196.36 µs (spread 2.6%).
-    Polars function ms per call: 0.20 ms.
+    Polars function µs per call: 180.02 µs (spread 7.2%).
+    Polars function ms per call: 0.18 ms.
     
-    RustyLab is 1.74x quicker (noisy: read with care).
+    RustyLab is 1.63x quicker.
     
     ======== 100 chunks ========
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 2341.24 µs (spread 4.7%).
-    RustyLab ms per call: 2.34 ms.
+    RustyLab µs per call: 2281.51 µs (spread 3.1%).
+    RustyLab ms per call: 2.28 ms.
     
-    Polars function µs per call: 4218.87 µs (spread 4.3%).
-    Polars function ms per call: 4.22 ms.
+    Polars function µs per call: 4034.55 µs (spread 6.0%).
+    Polars function ms per call: 4.03 ms.
     
-    RustyLab is 1.80x quicker.
+    RustyLab is 1.77x quicker.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 2291.54 µs (spread 4.3%).
-    RustyLab ms per call: 2.29 ms.
+    RustyLab µs per call: 2240.83 µs (spread 4.5%).
+    RustyLab ms per call: 2.24 ms.
     
-    Polars function µs per call: 4142.20 µs (spread 3.6%).
-    Polars function ms per call: 4.14 ms.
+    Polars function µs per call: 4023.54 µs (spread 3.4%).
+    Polars function ms per call: 4.02 ms.
     
-    RustyLab is 1.81x quicker.
+    RustyLab is 1.80x quicker.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 132.63 µs (spread 6.1%).
-    RustyLab ms per call: 0.13 ms.
+    RustyLab µs per call: 110.56 µs (spread 7.3%).
+    RustyLab ms per call: 0.11 ms.
     
-    Polars function µs per call: 136.07 µs (spread 0.6%).
-    Polars function ms per call: 0.14 ms.
+    Polars function µs per call: 85.98 µs (spread 5.2%).
+    Polars function ms per call: 0.09 ms.
     
-    RustyLab is 1.03x quicker.
+    RustyLab is 0.78x slower.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 138.27 µs (spread 6.6%).
-    RustyLab ms per call: 0.14 ms.
+    RustyLab µs per call: 117.45 µs (spread 1.7%).
+    RustyLab ms per call: 0.12 ms.
     
-    Polars function µs per call: 135.95 µs (spread 1.1%).
-    Polars function ms per call: 0.14 ms.
+    Polars function µs per call: 87.66 µs (spread 4.9%).
+    Polars function ms per call: 0.09 ms.
     
-    RustyLab is 0.98x slower.
+    RustyLab is 0.75x slower.
     
     ======== Float32 ========
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 2260.69 µs (spread 3.4%).
-    RustyLab ms per call: 2.26 ms.
+    RustyLab µs per call: 2247.29 µs (spread 2.5%).
+    RustyLab ms per call: 2.25 ms.
     
-    Polars function µs per call: 1364.72 µs (spread 6.5%).
-    Polars function ms per call: 1.36 ms.
+    Polars function µs per call: 1336.17 µs (spread 3.6%).
+    Polars function ms per call: 1.34 ms.
     
-    RustyLab is 0.60x slower.
+    RustyLab is 0.59x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 2087.62 µs (spread 6.3%).
-    RustyLab ms per call: 2.09 ms.
+    RustyLab µs per call: 2084.14 µs (spread 1.1%).
+    RustyLab ms per call: 2.08 ms.
     
-    Polars function µs per call: 1870.19 µs (spread 0.6%).
-    Polars function ms per call: 1.87 ms.
+    Polars function µs per call: 1878.12 µs (spread 0.6%).
+    Polars function ms per call: 1.88 ms.
     
     RustyLab is 0.90x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 69.56 µs (spread 6.4%).
-    RustyLab ms per call: 0.07 ms.
+    RustyLab µs per call: 63.75 µs (spread 10.2%).
+    RustyLab ms per call: 0.06 ms.
     
-    Polars function µs per call: 67.49 µs (spread 3.7%).
-    Polars function ms per call: 0.07 ms.
+    Polars function µs per call: 40.66 µs (spread 0.6%).
+    Polars function ms per call: 0.04 ms.
     
-    RustyLab is 0.97x slower.
+    RustyLab is 0.64x slower (noisy: read with care).
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 60.95 µs (spread 9.0%).
+    RustyLab µs per call: 58.90 µs (spread 14.2%).
     RustyLab ms per call: 0.06 ms.
     
-    Polars function µs per call: 68.14 µs (spread 4.3%).
-    Polars function ms per call: 0.07 ms.
+    Polars function µs per call: 41.20 µs (spread 2.8%).
+    Polars function ms per call: 0.04 ms.
     
-    RustyLab is 1.12x quicker.
+    RustyLab is 0.70x slower (noisy: read with care).
     
     ======== Int32 ========
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 1986.62 µs (spread 3.7%).
-    RustyLab ms per call: 1.99 ms.
+    RustyLab µs per call: 2005.25 µs (spread 4.3%).
+    RustyLab ms per call: 2.01 ms.
     
-    Polars function µs per call: 1145.16 µs (spread 3.0%).
-    Polars function ms per call: 1.15 ms.
+    Polars function µs per call: 1176.76 µs (spread 6.2%).
+    Polars function ms per call: 1.18 ms.
     
-    RustyLab is 0.58x slower.
+    RustyLab is 0.59x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 1639.56 µs (spread 1.0%).
-    RustyLab ms per call: 1.64 ms.
+    RustyLab µs per call: 1672.90 µs (spread 7.3%).
+    RustyLab ms per call: 1.67 ms.
     
-    Polars function µs per call: 1008.61 µs (spread 5.6%).
-    Polars function ms per call: 1.01 ms.
+    Polars function µs per call: 1026.66 µs (spread 2.2%).
+    Polars function ms per call: 1.03 ms.
     
-    RustyLab is 0.62x slower.
+    RustyLab is 0.61x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 43.65 µs (spread 18.5%).
-    RustyLab ms per call: 0.04 ms.
+    RustyLab µs per call: 34.15 µs (spread 7.6%).
+    RustyLab ms per call: 0.03 ms.
     
-    Polars function µs per call: 31.52 µs (spread 1.6%).
+    Polars function µs per call: 32.15 µs (spread 12.5%).
     Polars function ms per call: 0.03 ms.
     
-    RustyLab is 0.72x slower (noisy: read with care).
+    RustyLab is 0.94x slower (noisy: read with care).
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 37.47 µs (spread 24.3%).
-    RustyLab ms per call: 0.04 ms.
+    RustyLab µs per call: 30.77 µs (spread 7.9%).
+    RustyLab ms per call: 0.03 ms.
     
-    Polars function µs per call: 32.16 µs (spread 4.1%).
+    Polars function µs per call: 31.98 µs (spread 2.8%).
     Polars function ms per call: 0.03 ms.
     
-    RustyLab is 0.86x slower (noisy: read with care).
+    RustyLab is 1.04x quicker.
     
     ======== Int64 ========
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 1993.81 µs (spread 8.5%).
+    RustyLab µs per call: 1988.99 µs (spread 1.5%).
     RustyLab ms per call: 1.99 ms.
     
-    Polars function µs per call: 1356.73 µs (spread 6.2%).
-    Polars function ms per call: 1.36 ms.
+    Polars function µs per call: 1354.74 µs (spread 0.7%).
+    Polars function ms per call: 1.35 ms.
     
     RustyLab is 0.68x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 1683.16 µs (spread 0.7%).
-    RustyLab ms per call: 1.68 ms.
+    RustyLab µs per call: 1674.18 µs (spread 3.5%).
+    RustyLab ms per call: 1.67 ms.
     
-    Polars function µs per call: 1252.23 µs (spread 2.6%).
-    Polars function ms per call: 1.25 ms.
+    Polars function µs per call: 1265.62 µs (spread 1.5%).
+    Polars function ms per call: 1.27 ms.
     
-    RustyLab is 0.74x slower.
+    RustyLab is 0.76x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 43.97 µs (spread 20.5%).
+    RustyLab µs per call: 40.98 µs (spread 18.5%).
     RustyLab ms per call: 0.04 ms.
     
-    Polars function µs per call: 86.47 µs (spread 6.3%).
-    Polars function ms per call: 0.09 ms.
+    Polars function µs per call: 81.15 µs (spread 2.3%).
+    Polars function ms per call: 0.08 ms.
     
-    RustyLab is 1.97x quicker (noisy: read with care).
+    RustyLab is 1.98x quicker (noisy: read with care).
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 45.64 µs (spread 15.9%).
-    RustyLab ms per call: 0.05 ms.
+    RustyLab µs per call: 32.48 µs (spread 5.7%).
+    RustyLab ms per call: 0.03 ms.
     
-    Polars function µs per call: 90.38 µs (spread 5.4%).
-    Polars function ms per call: 0.09 ms.
+    Polars function µs per call: 82.90 µs (spread 1.4%).
+    Polars function ms per call: 0.08 ms.
     
-    RustyLab is 1.98x quicker (noisy: read with care).
+    RustyLab is 2.55x quicker.
     
     ======== Int128 ========
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 3356.29 µs (spread 1.1%).
-    RustyLab ms per call: 3.36 ms.
+    RustyLab µs per call: 3230.59 µs (spread 4.4%).
+    RustyLab ms per call: 3.23 ms.
     
-    Polars function µs per call: 2943.83 µs (spread 7.1%).
-    Polars function ms per call: 2.94 ms.
+    Polars function µs per call: 2861.84 µs (spread 6.4%).
+    Polars function ms per call: 2.86 ms.
     
-    RustyLab is 0.88x slower.
+    RustyLab is 0.89x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 2781.83 µs (spread 5.6%).
-    RustyLab ms per call: 2.78 ms.
+    RustyLab µs per call: 2754.92 µs (spread 1.4%).
+    RustyLab ms per call: 2.75 ms.
     
-    Polars function µs per call: 2829.28 µs (spread 6.1%).
-    Polars function ms per call: 2.83 ms.
+    Polars function µs per call: 2667.72 µs (spread 5.9%).
+    Polars function ms per call: 2.67 ms.
     
-    RustyLab is 1.02x quicker.
+    RustyLab is 0.97x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 154.85 µs (spread 21.1%).
-    RustyLab ms per call: 0.15 ms.
+    RustyLab µs per call: 141.89 µs (spread 6.8%).
+    RustyLab ms per call: 0.14 ms.
     
-    Polars function µs per call: 345.05 µs (spread 5.7%).
-    Polars function ms per call: 0.35 ms.
+    Polars function µs per call: 337.04 µs (spread 7.2%).
+    Polars function ms per call: 0.34 ms.
     
-    RustyLab is 2.23x quicker (noisy: read with care).
+    RustyLab is 2.38x quicker.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 161.49 µs (spread 6.4%).
-    RustyLab ms per call: 0.16 ms.
+    RustyLab µs per call: 133.49 µs (spread 7.6%).
+    RustyLab ms per call: 0.13 ms.
     
-    Polars function µs per call: 379.34 µs (spread 3.7%).
+    Polars function µs per call: 376.20 µs (spread 4.3%).
     Polars function ms per call: 0.38 ms.
     
-    RustyLab is 2.35x quicker.
+    RustyLab is 2.82x quicker.
     
     ======== List of integers past 2**53 ========
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 18946.84 µs (spread 8.5%).
-    RustyLab ms per call: 18.95 ms.
+    RustyLab µs per call: 17624.16 µs (spread 4.7%).
+    RustyLab ms per call: 17.62 ms.
     
-    Polars function µs per call: 10601.03 µs (spread 1.4%).
-    Polars function ms per call: 10.60 ms.
+    Polars function µs per call: 10800.09 µs (spread 3.5%).
+    Polars function ms per call: 10.80 ms.
     
-    RustyLab is 0.56x slower.
+    RustyLab is 0.61x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 18237.14 µs (spread 19.1%).
-    RustyLab ms per call: 18.24 ms.
+    RustyLab µs per call: 17953.51 µs (spread 9.3%).
+    RustyLab ms per call: 17.95 ms.
     
-    Polars function µs per call: 10543.67 µs (spread 2.7%).
-    Polars function ms per call: 10.54 ms.
+    Polars function µs per call: 11440.41 µs (spread 11.0%).
+    Polars function ms per call: 11.44 ms.
     
-    RustyLab is 0.58x slower (noisy: read with care).
+    RustyLab is 0.64x slower (noisy: read with care).
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 15499.34 µs (spread 12.5%).
-    RustyLab ms per call: 15.50 ms.
+    RustyLab µs per call: 15830.82 µs (spread 6.2%).
+    RustyLab ms per call: 15.83 ms.
     
-    Polars function µs per call: 9192.95 µs (spread 1.4%).
-    Polars function ms per call: 9.19 ms.
+    Polars function µs per call: 9658.36 µs (spread 0.8%).
+    Polars function ms per call: 9.66 ms.
     
-    RustyLab is 0.59x slower (noisy: read with care).
+    RustyLab is 0.61x slower.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 15677.67 µs (spread 3.8%).
-    RustyLab ms per call: 15.68 ms.
+    RustyLab µs per call: 16364.94 µs (spread 16.6%).
+    RustyLab ms per call: 16.36 ms.
     
-    Polars function µs per call: 9201.85 µs (spread 2.0%).
-    Polars function ms per call: 9.20 ms.
+    Polars function µs per call: 9418.50 µs (spread 5.3%).
+    Polars function ms per call: 9.42 ms.
     
-    RustyLab is 0.59x slower.
+    RustyLab is 0.58x slower (noisy: read with care).
 
 
 
@@ -1693,124 +1693,124 @@ for shape, column in shapes.items():
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 2291.59 µs (spread 6.1%).
-    RustyLab ms per call: 2.29 ms.
+    RustyLab µs per call: 2295.48 µs (spread 5.0%).
+    RustyLab ms per call: 2.30 ms.
     
-    Polars function µs per call: 1482.21 µs (spread 6.5%).
-    Polars function ms per call: 1.48 ms.
+    Polars function µs per call: 1342.79 µs (spread 9.6%).
+    Polars function ms per call: 1.34 ms.
     
-    RustyLab is 0.65x slower.
+    RustyLab is 0.58x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 2289.76 µs (spread 8.6%).
-    RustyLab ms per call: 2.29 ms.
+    RustyLab µs per call: 2330.80 µs (spread 1.2%).
+    RustyLab ms per call: 2.33 ms.
     
-    Polars function µs per call: 2005.26 µs (spread 3.3%).
-    Polars function ms per call: 2.01 ms.
+    Polars function µs per call: 1946.58 µs (spread 1.8%).
+    Polars function ms per call: 1.95 ms.
     
-    RustyLab is 0.88x slower.
+    RustyLab is 0.84x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 75.16 µs (spread 23.0%).
-    RustyLab ms per call: 0.08 ms.
+    RustyLab µs per call: 50.22 µs (spread 6.5%).
+    RustyLab ms per call: 0.05 ms.
     
-    Polars function µs per call: 146.72 µs (spread 6.4%).
-    Polars function ms per call: 0.15 ms.
+    Polars function µs per call: 89.34 µs (spread 6.1%).
+    Polars function ms per call: 0.09 ms.
     
-    RustyLab is 1.95x quicker (noisy: read with care).
+    RustyLab is 1.78x quicker.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 95.57 µs (spread 100.2%).
-    RustyLab ms per call: 0.10 ms.
+    RustyLab µs per call: 57.18 µs (spread 6.6%).
+    RustyLab ms per call: 0.06 ms.
     
-    Polars function µs per call: 161.65 µs (spread 12.0%).
-    Polars function ms per call: 0.16 ms.
+    Polars function µs per call: 81.37 µs (spread 1.7%).
+    Polars function ms per call: 0.08 ms.
     
-    RustyLab is 1.69x quicker (noisy: read with care).
+    RustyLab is 1.42x quicker.
     
     ======== sorted ========
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 2089.28 µs (spread 0.8%).
-    RustyLab ms per call: 2.09 ms.
+    RustyLab µs per call: 2076.13 µs (spread 10.9%).
+    RustyLab ms per call: 2.08 ms.
     
-    Polars function µs per call: 1277.52 µs (spread 3.7%).
-    Polars function ms per call: 1.28 ms.
+    Polars function µs per call: 1219.26 µs (spread 1.7%).
+    Polars function ms per call: 1.22 ms.
     
-    RustyLab is 0.61x slower.
+    RustyLab is 0.59x slower (noisy: read with care).
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 2007.89 µs (spread 2.0%).
-    RustyLab ms per call: 2.01 ms.
+    RustyLab µs per call: 1956.69 µs (spread 1.1%).
+    RustyLab ms per call: 1.96 ms.
     
-    Polars function µs per call: 1892.40 µs (spread 1.3%).
-    Polars function ms per call: 1.89 ms.
+    Polars function µs per call: 1839.98 µs (spread 1.2%).
+    Polars function ms per call: 1.84 ms.
     
     RustyLab is 0.94x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 57.66 µs (spread 28.9%).
-    RustyLab ms per call: 0.06 ms.
+    RustyLab µs per call: 50.48 µs (spread 9.6%).
+    RustyLab ms per call: 0.05 ms.
     
-    Polars function µs per call: 141.32 µs (spread 6.9%).
-    Polars function ms per call: 0.14 ms.
+    Polars function µs per call: 84.69 µs (spread 5.8%).
+    Polars function ms per call: 0.08 ms.
     
-    RustyLab is 2.45x quicker (noisy: read with care).
+    RustyLab is 1.68x quicker.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 63.46 µs (spread 26.9%).
-    RustyLab ms per call: 0.06 ms.
+    RustyLab µs per call: 52.06 µs (spread 9.7%).
+    RustyLab ms per call: 0.05 ms.
     
-    Polars function µs per call: 138.42 µs (spread 6.1%).
-    Polars function ms per call: 0.14 ms.
+    Polars function µs per call: 89.76 µs (spread 9.9%).
+    Polars function ms per call: 0.09 ms.
     
-    RustyLab is 2.18x quicker (noisy: read with care).
+    RustyLab is 1.72x quicker.
     
     ======== sorted (flag set) ========
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 1.99 µs (spread 0.6%).
+    RustyLab µs per call: 1.99 µs (spread 1.5%).
     RustyLab ms per call: 0.00 ms.
     
-    Polars function µs per call: 0.27 µs (spread 1.0%).
+    Polars function µs per call: 0.26 µs (spread 35.1%).
     Polars function ms per call: 0.00 ms.
     
-    RustyLab is 0.14x slower.
+    RustyLab is 0.13x slower (noisy: read with care).
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 1.90 µs (spread 7.6%).
+    RustyLab µs per call: 1.92 µs (spread 1.1%).
     RustyLab ms per call: 0.00 ms.
     
-    Polars function µs per call: 0.18 µs (spread 8.7%).
+    Polars function µs per call: 0.17 µs (spread 0.6%).
     Polars function ms per call: 0.00 ms.
     
     RustyLab is 0.09x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 1.76 µs (spread 2.1%).
+    RustyLab µs per call: 1.77 µs (spread 1.0%).
     RustyLab ms per call: 0.00 ms.
     
-    Polars function µs per call: 0.13 µs (spread 2.9%).
+    Polars function µs per call: 0.13 µs (spread 2.2%).
     Polars function ms per call: 0.00 ms.
     
     RustyLab is 0.07x slower.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 1.75 µs (spread 0.7%).
+    RustyLab µs per call: 1.76 µs (spread 1.6%).
     RustyLab ms per call: 0.00 ms.
     
-    Polars function µs per call: 0.13 µs (spread 0.6%).
+    Polars function µs per call: 0.13 µs (spread 2.0%).
     Polars function ms per call: 0.00 ms.
     
     RustyLab is 0.08x slower.
@@ -1819,211 +1819,211 @@ for shape, column in shapes.items():
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 2808.63 µs (spread 4.1%).
-    RustyLab ms per call: 2.81 ms.
+    RustyLab µs per call: 2801.35 µs (spread 3.6%).
+    RustyLab ms per call: 2.80 ms.
     
-    Polars function µs per call: 1945.73 µs (spread 4.0%).
-    Polars function ms per call: 1.95 ms.
+    Polars function µs per call: 1939.73 µs (spread 9.8%).
+    Polars function ms per call: 1.94 ms.
     
     RustyLab is 0.69x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 2160.73 µs (spread 5.7%).
-    RustyLab ms per call: 2.16 ms.
+    RustyLab µs per call: 2194.11 µs (spread 6.2%).
+    RustyLab ms per call: 2.19 ms.
     
-    Polars function µs per call: 2078.29 µs (spread 4.0%).
-    Polars function ms per call: 2.08 ms.
+    Polars function µs per call: 2120.81 µs (spread 3.8%).
+    Polars function ms per call: 2.12 ms.
     
-    RustyLab is 0.96x slower.
+    RustyLab is 0.97x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 69.53 µs (spread 25.1%).
-    RustyLab ms per call: 0.07 ms.
+    RustyLab µs per call: 56.39 µs (spread 13.2%).
+    RustyLab ms per call: 0.06 ms.
     
-    Polars function µs per call: 141.78 µs (spread 1.6%).
-    Polars function ms per call: 0.14 ms.
+    Polars function µs per call: 82.64 µs (spread 6.6%).
+    Polars function ms per call: 0.08 ms.
     
-    RustyLab is 2.04x quicker (noisy: read with care).
+    RustyLab is 1.47x quicker (noisy: read with care).
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 64.13 µs (spread 41.0%).
-    RustyLab ms per call: 0.06 ms.
+    RustyLab µs per call: 53.17 µs (spread 12.2%).
+    RustyLab ms per call: 0.05 ms.
     
-    Polars function µs per call: 144.27 µs (spread 6.8%).
-    Polars function ms per call: 0.14 ms.
+    Polars function µs per call: 83.01 µs (spread 2.4%).
+    Polars function ms per call: 0.08 ms.
     
-    RustyLab is 2.25x quicker (noisy: read with care).
+    RustyLab is 1.56x quicker (noisy: read with care).
     
     ======== organ pipe ========
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 2884.87 µs (spread 6.5%).
-    RustyLab ms per call: 2.88 ms.
+    RustyLab µs per call: 2846.62 µs (spread 3.8%).
+    RustyLab ms per call: 2.85 ms.
     
-    Polars function µs per call: 1889.44 µs (spread 2.5%).
-    Polars function ms per call: 1.89 ms.
+    Polars function µs per call: 1794.92 µs (spread 4.6%).
+    Polars function ms per call: 1.79 ms.
     
-    RustyLab is 0.65x slower.
+    RustyLab is 0.63x slower.
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 3273.66 µs (spread 8.7%).
-    RustyLab ms per call: 3.27 ms.
+    RustyLab µs per call: 3400.16 µs (spread 5.2%).
+    RustyLab ms per call: 3.40 ms.
     
-    Polars function µs per call: 3273.79 µs (spread 14.1%).
-    Polars function ms per call: 3.27 ms.
+    Polars function µs per call: 2956.77 µs (spread 0.5%).
+    Polars function ms per call: 2.96 ms.
     
-    RustyLab is 1.00x quicker (noisy: read with care).
+    RustyLab is 0.87x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 56.15 µs (spread 19.0%).
-    RustyLab ms per call: 0.06 ms.
+    RustyLab µs per call: 48.94 µs (spread 9.9%).
+    RustyLab ms per call: 0.05 ms.
     
-    Polars function µs per call: 142.97 µs (spread 9.0%).
-    Polars function ms per call: 0.14 ms.
+    Polars function µs per call: 83.95 µs (spread 5.0%).
+    Polars function ms per call: 0.08 ms.
     
-    RustyLab is 2.55x quicker (noisy: read with care).
+    RustyLab is 1.72x quicker.
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 55.23 µs (spread 8.2%).
+    RustyLab µs per call: 57.88 µs (spread 33.2%).
     RustyLab ms per call: 0.06 ms.
     
-    Polars function µs per call: 136.17 µs (spread 4.7%).
-    Polars function ms per call: 0.14 ms.
+    Polars function µs per call: 91.33 µs (spread 6.0%).
+    Polars function ms per call: 0.09 ms.
     
-    RustyLab is 2.47x quicker.
+    RustyLab is 1.58x quicker (noisy: read with care).
     
     ======== few distinct ========
     
     ---- Function 'quantile' ----
     
-    RustyLab µs per call: 2376.91 µs (spread 9.0%).
-    RustyLab ms per call: 2.38 ms.
+    RustyLab µs per call: 2371.51 µs (spread 13.1%).
+    RustyLab ms per call: 2.37 ms.
     
-    Polars function µs per call: 1437.61 µs (spread 5.8%).
+    Polars function µs per call: 1441.27 µs (spread 2.4%).
     Polars function ms per call: 1.44 ms.
-    
-    RustyLab is 0.60x slower.
-    
-    ---- Function 'median' ----
-    
-    RustyLab µs per call: 2458.65 µs (spread 3.8%).
-    RustyLab ms per call: 2.46 ms.
-    
-    Polars function µs per call: 2216.50 µs (spread 4.6%).
-    Polars function ms per call: 2.22 ms.
-    
-    RustyLab is 0.90x slower.
-    
-    ---- Function 'min' ----
-    
-    RustyLab µs per call: 60.50 µs (spread 24.7%).
-    RustyLab ms per call: 0.06 ms.
-    
-    Polars function µs per call: 135.25 µs (spread 2.1%).
-    Polars function ms per call: 0.14 ms.
-    
-    RustyLab is 2.24x quicker (noisy: read with care).
-    
-    ---- Function 'max' ----
-    
-    RustyLab µs per call: 57.20 µs (spread 8.8%).
-    RustyLab ms per call: 0.06 ms.
-    
-    Polars function µs per call: 135.94 µs (spread 0.9%).
-    Polars function ms per call: 0.14 ms.
-    
-    RustyLab is 2.38x quicker.
-    
-    ======== constant ========
-    
-    ---- Function 'quantile' ----
-    
-    RustyLab µs per call: 2277.62 µs (spread 6.5%).
-    RustyLab ms per call: 2.28 ms.
-    
-    Polars function µs per call: 2007.77 µs (spread 2.6%).
-    Polars function ms per call: 2.01 ms.
-    
-    RustyLab is 0.88x slower.
-    
-    ---- Function 'median' ----
-    
-    RustyLab µs per call: 2151.37 µs (spread 9.9%).
-    RustyLab ms per call: 2.15 ms.
-    
-    Polars function µs per call: 2475.44 µs (spread 4.0%).
-    Polars function ms per call: 2.48 ms.
-    
-    RustyLab is 1.15x quicker.
-    
-    ---- Function 'min' ----
-    
-    RustyLab µs per call: 62.56 µs (spread 15.8%).
-    RustyLab ms per call: 0.06 ms.
-    
-    Polars function µs per call: 136.17 µs (spread 4.9%).
-    Polars function ms per call: 0.14 ms.
-    
-    RustyLab is 2.18x quicker (noisy: read with care).
-    
-    ---- Function 'max' ----
-    
-    RustyLab µs per call: 53.44 µs (spread 8.0%).
-    RustyLab ms per call: 0.05 ms.
-    
-    Polars function µs per call: 136.22 µs (spread 6.7%).
-    Polars function ms per call: 0.14 ms.
-    
-    RustyLab is 2.55x quicker.
-    
-    ======== heavy tailed ========
-    
-    ---- Function 'quantile' ----
-    
-    RustyLab µs per call: 2605.77 µs (spread 11.6%).
-    RustyLab ms per call: 2.61 ms.
-    
-    Polars function µs per call: 1590.16 µs (spread 8.3%).
-    Polars function ms per call: 1.59 ms.
     
     RustyLab is 0.61x slower (noisy: read with care).
     
     ---- Function 'median' ----
     
-    RustyLab µs per call: 2360.55 µs (spread 7.8%).
-    RustyLab ms per call: 2.36 ms.
+    RustyLab µs per call: 2338.94 µs (spread 6.2%).
+    RustyLab ms per call: 2.34 ms.
     
-    Polars function µs per call: 2209.78 µs (spread 8.2%).
-    Polars function ms per call: 2.21 ms.
+    Polars function µs per call: 2264.97 µs (spread 4.4%).
+    Polars function ms per call: 2.26 ms.
     
-    RustyLab is 0.94x slower.
+    RustyLab is 0.97x slower.
     
     ---- Function 'min' ----
     
-    RustyLab µs per call: 63.15 µs (spread 22.2%).
-    RustyLab ms per call: 0.06 ms.
+    RustyLab µs per call: 52.03 µs (spread 16.4%).
+    RustyLab ms per call: 0.05 ms.
     
-    Polars function µs per call: 134.92 µs (spread 3.2%).
-    Polars function ms per call: 0.13 ms.
+    Polars function µs per call: 80.95 µs (spread 10.4%).
+    Polars function ms per call: 0.08 ms.
     
-    RustyLab is 2.14x quicker (noisy: read with care).
+    RustyLab is 1.56x quicker (noisy: read with care).
     
     ---- Function 'max' ----
     
-    RustyLab µs per call: 53.70 µs (spread 15.0%).
+    RustyLab µs per call: 50.02 µs (spread 10.5%).
     RustyLab ms per call: 0.05 ms.
     
-    Polars function µs per call: 136.13 µs (spread 6.5%).
-    Polars function ms per call: 0.14 ms.
+    Polars function µs per call: 82.12 µs (spread 4.0%).
+    Polars function ms per call: 0.08 ms.
     
-    RustyLab is 2.53x quicker (noisy: read with care).
+    RustyLab is 1.64x quicker (noisy: read with care).
+    
+    ======== constant ========
+    
+    ---- Function 'quantile' ----
+    
+    RustyLab µs per call: 2657.05 µs (spread 15.1%).
+    RustyLab ms per call: 2.66 ms.
+    
+    Polars function µs per call: 1920.72 µs (spread 6.6%).
+    Polars function ms per call: 1.92 ms.
+    
+    RustyLab is 0.72x slower (noisy: read with care).
+    
+    ---- Function 'median' ----
+    
+    RustyLab µs per call: 2324.89 µs (spread 3.4%).
+    RustyLab ms per call: 2.32 ms.
+    
+    Polars function µs per call: 2410.24 µs (spread 3.1%).
+    Polars function ms per call: 2.41 ms.
+    
+    RustyLab is 1.04x quicker.
+    
+    ---- Function 'min' ----
+    
+    RustyLab µs per call: 47.73 µs (spread 10.3%).
+    RustyLab ms per call: 0.05 ms.
+    
+    Polars function µs per call: 82.89 µs (spread 7.3%).
+    Polars function ms per call: 0.08 ms.
+    
+    RustyLab is 1.74x quicker (noisy: read with care).
+    
+    ---- Function 'max' ----
+    
+    RustyLab µs per call: 50.43 µs (spread 8.9%).
+    RustyLab ms per call: 0.05 ms.
+    
+    Polars function µs per call: 84.34 µs (spread 8.0%).
+    Polars function ms per call: 0.08 ms.
+    
+    RustyLab is 1.67x quicker.
+    
+    ======== heavy tailed ========
+    
+    ---- Function 'quantile' ----
+    
+    RustyLab µs per call: 2621.83 µs (spread 7.8%).
+    RustyLab ms per call: 2.62 ms.
+    
+    Polars function µs per call: 1511.47 µs (spread 2.6%).
+    Polars function ms per call: 1.51 ms.
+    
+    RustyLab is 0.58x slower.
+    
+    ---- Function 'median' ----
+    
+    RustyLab µs per call: 2384.47 µs (spread 5.1%).
+    RustyLab ms per call: 2.38 ms.
+    
+    Polars function µs per call: 2267.83 µs (spread 3.9%).
+    Polars function ms per call: 2.27 ms.
+    
+    RustyLab is 0.95x slower.
+    
+    ---- Function 'min' ----
+    
+    RustyLab µs per call: 52.30 µs (spread 12.2%).
+    RustyLab ms per call: 0.05 ms.
+    
+    Polars function µs per call: 80.85 µs (spread 5.6%).
+    Polars function ms per call: 0.08 ms.
+    
+    RustyLab is 1.55x quicker (noisy: read with care).
+    
+    ---- Function 'max' ----
+    
+    RustyLab µs per call: 58.74 µs (spread 14.5%).
+    RustyLab ms per call: 0.06 ms.
+    
+    Polars function µs per call: 82.85 µs (spread 0.9%).
+    Polars function ms per call: 0.08 ms.
+    
+    RustyLab is 1.41x quicker (noisy: read with care).
 
 
 
@@ -2077,11 +2077,11 @@ with pl.Config(tbl_rows = -1, float_precision = 2):
     │ ---    ┆ ---                ┆ ---              ┆ ---            ┆ ---      ┆ ---        │
     │ i64    ┆ f64                ┆ f64              ┆ f64            ┆ f64      ┆ f64        │
     ╞════════╪════════════════════╪══════════════════╪════════════════╪══════════╪════════════╡
-    │ 1      ┆ 2.20               ┆ 3.56             ┆ 4.57           ┆ 9.56     ┆ 0.11       │
-    │ 10     ┆ 3.99               ┆ 4.97             ┆ 4.56           ┆ 19.38    ┆ 0.13       │
-    │ 100    ┆ 5.71               ┆ 5.37             ┆ 4.18           ┆ 31.07    ┆ 0.24       │
-    │ 1000   ┆ 5.05               ┆ 5.79             ┆ 4.84           ┆ 43.46    ┆ 0.09       │
-    │ 10000  ┆ 7.02               ┆ 8.21             ┆ 7.87           ┆ 58.75    ┆ 0.15       │
+    │ 1      ┆ 2.31               ┆ 3.69             ┆ 4.39           ┆ 9.24     ┆ 0.32       │
+    │ 10     ┆ 4.55               ┆ 4.64             ┆ 4.27           ┆ 19.74    ┆ 0.23       │
+    │ 100    ┆ 4.27               ┆ 5.66             ┆ 4.15           ┆ 30.97    ┆ 0.28       │
+    │ 1000   ┆ 5.19               ┆ 6.35             ┆ 4.53           ┆ 42.85    ┆ 0.17       │
+    │ 10000  ┆ 7.11               ┆ 8.37             ┆ 8.16           ┆ 57.84    ┆ 0.22       │
     └────────┴────────────────────┴──────────────────┴────────────────┴──────────┴────────────┘
 
 
@@ -2138,21 +2138,21 @@ with pl.Config(tbl_rows = -1, float_precision = 3, tbl_width_chars = 80, fmt_str
     │ ---                   ┆ ---    ┆ ---    ┆ ---     │
     │ str                   ┆ i64    ┆ i64    ┆ f64     │
     ╞═══════════════════════╪════════╪════════╪═════════╡
-    │ normal f64            ┆ 1      ┆ 2      ┆ 0.182   │
-    │ normal f64            ┆ 99     ┆ 3      ┆ 1.082   │
-    │ normal f64            ┆ 1000   ┆ 3      ┆ 1.325   │
-    │ prices in [100; 200)  ┆ 1      ┆ 2      ┆ 0.197   │
-    │ prices in [100; 200)  ┆ 99     ┆ 3      ┆ 0.544   │
-    │ prices in [100; 200)  ┆ 1000   ┆ 3      ┆ 0.661   │
-    │ ns timestamps, 1 year ┆ 1      ┆ 2      ┆ 0.148   │
-    │ ns timestamps, 1 year ┆ 99     ┆ 3      ┆ 1.153   │
-    │ ns timestamps, 1 year ┆ 1000   ┆ 3      ┆ 1.327   │
-    │ row numbers           ┆ 1      ┆ 3      ┆ 0.124   │
-    │ row numbers           ┆ 99     ┆ 3      ┆ 0.264   │
-    │ row numbers           ┆ 1000   ┆ 3      ┆ 0.427   │
-    │ small integers        ┆ 1      ┆ 2      ┆ 0.099   │
-    │ small integers        ┆ 99     ┆ 2      ┆ 0.108   │
-    │ small integers        ┆ 1000   ┆ 2      ┆ 0.097   │
+    │ normal f64            ┆ 1      ┆ 2      ┆ 0.185   │
+    │ normal f64            ┆ 99     ┆ 3      ┆ 1.024   │
+    │ normal f64            ┆ 1000   ┆ 3      ┆ 1.285   │
+    │ prices in [100; 200)  ┆ 1      ┆ 2      ┆ 0.187   │
+    │ prices in [100; 200)  ┆ 99     ┆ 3      ┆ 0.541   │
+    │ prices in [100; 200)  ┆ 1000   ┆ 3      ┆ 0.643   │
+    │ ns timestamps, 1 year ┆ 1      ┆ 2      ┆ 0.156   │
+    │ ns timestamps, 1 year ┆ 99     ┆ 3      ┆ 1.108   │
+    │ ns timestamps, 1 year ┆ 1000   ┆ 3      ┆ 1.284   │
+    │ row numbers           ┆ 1      ┆ 3      ┆ 0.125   │
+    │ row numbers           ┆ 99     ┆ 3      ┆ 0.262   │
+    │ row numbers           ┆ 1000   ┆ 3      ┆ 0.431   │
+    │ small integers        ┆ 1      ┆ 2      ┆ 0.107   │
+    │ small integers        ┆ 99     ┆ 2      ┆ 0.095   │
+    │ small integers        ┆ 1000   ┆ 2      ┆ 0.095   │
     └───────────────────────┴────────┴────────┴─────────┘
 
 
@@ -2211,11 +2211,11 @@ with pl.Config(tbl_rows = -1, float_precision = 1, tbl_width_chars = 80, fmt_str
     │ ---                        ┆ ---           │
     │ str                        ┆ f64           │
     ╞════════════════════════════╪═══════════════╡
-    │ rustylab median, LazyFrame ┆ 47.4          │
-    │ rustylab median, Series    ┆ 164.7         │
-    │ polars median, streaming   ┆ 172.2         │
-    │ polars median, in-memory   ┆ 163.0         │
-    │ numpy median               ┆ 321.2         │
+    │ rustylab median, LazyFrame ┆ 48.8          │
+    │ rustylab median, Series    ┆ 166.1         │
+    │ polars median, streaming   ┆ 172.8         │
+    │ polars median, in-memory   ┆ 163.5         │
+    │ numpy median               ┆ 322.2         │
     └────────────────────────────┴───────────────┘
 
 
@@ -2421,32 +2421,32 @@ with pl.Config(tbl_rows = -1, float_precision = 2):
     │ ---                       ┆ ---                 ┆ ---               ┆ ---          ┆ ---         │
     │ str                       ┆ f64                 ┆ f64               ┆ f64          ┆ u32         │
     ╞═══════════════════════════╪═════════════════════╪═══════════════════╪══════════════╪═════════════╡
-    │ overhead                  ┆ 0.00                ┆ 0.00              ┆ 5.80         ┆ 1           │
-    │ list                      ┆ 166.18              ┆ 123.46            ┆ 0.73         ┆ 0           │
-    │ series                    ┆ 7.42                ┆ 5.03              ┆ 0.69         ┆ 6           │
-    │ dataframe                 ┆ 14.37               ┆ 10.66             ┆ 0.83         ┆ 7           │
-    │ lazyframe                 ┆ 20.62               ┆ 10.77             ┆ 0.34         ┆ 5           │
-    │ lazyframe (streaming)     ┆ 21.07               ┆ 28.13             ┆ 0.54         ┆ 3           │
-    │ wide dataframe            ┆ 90.66               ┆ 52.15             ┆ 0.75         ┆ 0           │
-    │ wide lazyframe            ┆ 380.20              ┆ 18317.01          ┆ 0.56         ┆ 0           │
+    │ overhead                  ┆ 0.00                ┆ 0.00              ┆ 6.08         ┆ 0           │
+    │ list                      ┆ 176.88              ┆ 131.67            ┆ 0.75         ┆ 1           │
+    │ series                    ┆ 7.21                ┆ 4.74              ┆ 0.56         ┆ 6           │
+    │ dataframe                 ┆ 15.03               ┆ 11.12             ┆ 0.87         ┆ 6           │
+    │ lazyframe                 ┆ 21.09               ┆ 11.54             ┆ 0.34         ┆ 6           │
+    │ lazyframe (streaming)     ┆ 21.33               ┆ 29.18             ┆ 0.54         ┆ 4           │
+    │ wide dataframe            ┆ 87.83               ┆ 52.94             ┆ 0.74         ┆ 2           │
+    │ wide lazyframe            ┆ 369.55              ┆ 18121.55          ┆ 0.59         ┆ 0           │
     │ (streaming)               ┆                     ┆                   ┆              ┆             │
-    │ expression (select)       ┆ 16.68               ┆ 10.76             ┆ 0.55         ┆ 4           │
-    │ expression (group_by)     ┆ 81.35               ┆ 29.34             ┆ 0.37         ┆ 2           │
-    │ kind: 10% nulls           ┆ 5.25                ┆ 9.36              ┆ 1.74         ┆ 3           │
-    │ kind: 100 chunks          ┆ 4.90                ┆ 8.63              ┆ 1.41         ┆ 0           │
-    │ kind: Float32             ┆ 4.48                ┆ 3.37              ┆ 0.93         ┆ 0           │
-    │ kind: Int32               ┆ 3.71                ┆ 2.22              ┆ 0.67         ┆ 2           │
-    │ kind: Int64               ┆ 3.77                ┆ 2.79              ┆ 1.36         ┆ 2           │
-    │ kind: Int128              ┆ 6.45                ┆ 6.50              ┆ 1.62         ┆ 1           │
-    │ kind: list past 2**53     ┆ 68.36               ┆ 39.54             ┆ 0.58         ┆ 2           │
-    │ shape: random             ┆ 4.75                ┆ 3.80              ┆ 1.28         ┆ 2           │
-    │ shape: sorted             ┆ 4.22                ┆ 3.45              ┆ 1.56         ┆ 2           │
-    │ shape: sorted (flag set)  ┆ 0.01                ┆ 0.00              ┆ 0.08         ┆ 0           │
-    │ shape: reversed           ┆ 5.10                ┆ 4.31              ┆ 1.50         ┆ 2           │
-    │ shape: organ pipe         ┆ 6.27                ┆ 5.44              ┆ 1.73         ┆ 2           │
-    │ shape: few distinct       ┆ 4.95                ┆ 3.93              ┆ 1.57         ┆ 1           │
-    │ shape: constant           ┆ 4.54                ┆ 4.76              ┆ 1.66         ┆ 1           │
-    │ shape: heavy tailed       ┆ 5.08                ┆ 4.07              ┆ 1.54         ┆ 3           │
+    │ expression (select)       ┆ 14.43               ┆ 8.81              ┆ 0.59         ┆ 6           │
+    │ expression (group_by)     ┆ 73.79               ┆ 24.05             ┆ 0.31         ┆ 5           │
+    │ kind: 10% nulls           ┆ 5.28                ┆ 9.86              ┆ 1.82         ┆ 0           │
+    │ kind: 100 chunks          ┆ 4.75                ┆ 8.23              ┆ 1.27         ┆ 0           │
+    │ kind: Float32             ┆ 4.45                ┆ 3.30              ┆ 0.67         ┆ 2           │
+    │ kind: Int32               ┆ 3.74                ┆ 2.27              ┆ 0.78         ┆ 1           │
+    │ kind: Int64               ┆ 3.74                ┆ 2.78              ┆ 1.37         ┆ 1           │
+    │ kind: Int128              ┆ 6.26                ┆ 6.24              ┆ 1.67         ┆ 0           │
+    │ kind: list past 2**53     ┆ 67.77               ┆ 41.32             ┆ 0.61         ┆ 2           │
+    │ shape: random             ┆ 4.73                ┆ 3.46              ┆ 1.13         ┆ 0           │
+    │ shape: sorted             ┆ 4.14                ┆ 3.23              ┆ 1.31         ┆ 1           │
+    │ shape: sorted (flag set)  ┆ 0.01                ┆ 0.00              ┆ 0.08         ┆ 1           │
+    │ shape: reversed           ┆ 5.11                ┆ 4.23              ┆ 1.22         ┆ 2           │
+    │ shape: organ pipe         ┆ 6.35                ┆ 4.93              ┆ 1.22         ┆ 1           │
+    │ shape: few distinct       ┆ 4.81                ┆ 3.87              ┆ 1.26         ┆ 3           │
+    │ shape: constant           ┆ 5.08                ┆ 4.50              ┆ 1.35         ┆ 2           │
+    │ shape: heavy tailed       ┆ 5.12                ┆ 3.94              ┆ 1.18         ┆ 2           │
     └───────────────────────────┴─────────────────────┴───────────────────┴──────────────┴─────────────┘
 
 
@@ -2473,15 +2473,15 @@ with pl.Config(tbl_rows = -1, float_precision = 2):
     │ ---      ┆ ---   ┆ ---                 ┆ ---               ┆ ---          ┆ ---         │
     │ str      ┆ u32   ┆ f64                 ┆ f64               ┆ f64          ┆ u32         │
     ╞══════════╪═══════╪═════════════════════╪═══════════════════╪══════════════╪═════════════╡
-    │ mean     ┆ 10    ┆ 74.82               ┆ 37.36             ┆ 0.38         ┆ 4           │
-    │ len      ┆ 9     ┆ 45.45               ┆ 28.37             ┆ 0.60         ┆ 6           │
-    │ sum      ┆ 9     ┆ 75.19               ┆ 37.73             ┆ 0.37         ┆ 6           │
-    │ var      ┆ 9     ┆ 94.91               ┆ 40.95             ┆ 0.36         ┆ 3           │
-    │ std      ┆ 9     ┆ 94.19               ┆ 41.16             ┆ 0.36         ┆ 2           │
-    │ quantile ┆ 24    ┆ 192.53              ┆ 18100.50          ┆ 0.68         ┆ 4           │
-    │ median   ┆ 24    ┆ 195.36              ┆ 303.58            ┆ 0.92         ┆ 3           │
-    │ min      ┆ 24    ┆ 78.71               ┆ 50.10             ┆ 1.00         ┆ 14          │
-    │ max      ┆ 24    ┆ 79.24               ┆ 49.71             ┆ 1.05         ┆ 9           │
+    │ mean     ┆ 10    ┆ 74.25               ┆ 37.18             ┆ 0.38         ┆ 5           │
+    │ len      ┆ 9     ┆ 47.19               ┆ 30.11             ┆ 0.61         ┆ 8           │
+    │ sum      ┆ 9     ┆ 74.13               ┆ 38.06             ┆ 0.37         ┆ 4           │
+    │ var      ┆ 9     ┆ 91.62               ┆ 40.00             ┆ 0.29         ┆ 5           │
+    │ std      ┆ 9     ┆ 91.78               ┆ 39.54             ┆ 0.32         ┆ 3           │
+    │ quantile ┆ 24    ┆ 188.75              ┆ 17907.87          ┆ 0.69         ┆ 5           │
+    │ median   ┆ 24    ┆ 194.95              ┆ 306.15            ┆ 0.95         ┆ 3           │
+    │ min      ┆ 24    ┆ 78.16               ┆ 49.87             ┆ 0.95         ┆ 11          │
+    │ max      ┆ 24    ┆ 77.66               ┆ 48.99             ┆ 0.95         ┆ 10          │
     └──────────┴───────┴─────────────────────┴───────────────────┴──────────────┴─────────────┘
 
 
@@ -2505,7 +2505,7 @@ print(f"{n_noisy} of {n_total} tests had a spread above {NOISY:.0%} on one side 
       f"their ratios are the least reliable.")
 ```
 
-    On average, RustyLab is 0.75x slower than alternative module(s).
-    RustyLab was slower in 103 out of 142 individual tests (72.5%).
-    51 of 142 tests had a spread above 10% on one side or both; their ratios are the least reliable.
+    On average, RustyLab is 0.71x slower than alternative module(s).
+    RustyLab was slower in 106 out of 142 individual tests (74.6%).
+    54 of 142 tests had a spread above 10% on one side or both; their ratios are the least reliable.
 

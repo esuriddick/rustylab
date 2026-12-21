@@ -562,7 +562,8 @@ pub fn rvs_py(py: Python<'_>, a: f64, loc: f64, scale: f64, size: usize, random_
 /// ## Mathematical Definition
 /// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the PDF is:
 ///
-/// ![gamma.pdf(x, a, loc, scale)](https://latex.codecogs.com/svg.image?f%28x%5Cmid%20a%2Cloc%2Cscale%29%3D%5Cfrac%7B1%7D%7Bscale%5C%2C%5CGamma%28a%29%7D%5C%2Cz%5E%7Ba-1%7De%5E%7B-z%7D%2C%5Cquad%20z%3D%5Cfrac%7Bx-loc%7D%7Bscale%7D%5Cge%200)
+// tex: f(x\mid a,\mathrm{loc},\mathrm{scale})=\frac{1}{\mathrm{scale}\,\Gamma(a)}\,z^{a-1}e^{-z},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}\ge 0
+/// ![gamma.pdf(x, a, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/561cdbcc684182ff.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the PDF.
@@ -611,7 +612,8 @@ pub fn pdf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// ## Mathematical Definition
 /// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the CDF is:
 ///
-/// ![gamma.cdf(x, a, loc, scale)](https://latex.codecogs.com/svg.image?F%28x%5Cmid%20a%2Cloc%2Cscale%29%3D%5Cfrac%7B%5Cint_0%5E%7Bz%7Dt%5E%7Ba-1%7De%5E%7B-t%7D%5C%2Cdt%7D%7B%5CGamma%28a%29%7D%2C%5Cquad%20z%3D%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+// tex: F(x\mid a,\mathrm{loc},\mathrm{scale})=\frac{\int_0^{z}t^{a-1}e^{-t}\,dt}{\Gamma(a)},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}
+/// ![gamma.cdf(x, a, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/9e037cb3f9c47f00.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the CDF.
@@ -659,7 +661,8 @@ pub fn cdf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// ## Mathematical Definition
 /// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the SF is:
 ///
-/// ![gamma.sf(x, a, loc, scale)](https://latex.codecogs.com/svg.image?S%28x%5Cmid%20a%2Cloc%2Cscale%29%3D1-F%28x%5Cmid%20a%2Cloc%2Cscale%29%3D%5Cfrac%7B%5Cint_%7Bz%7D%5E%7B%5Cinfty%7Dt%5E%7Ba-1%7De%5E%7B-t%7D%5C%2Cdt%7D%7B%5CGamma%28a%29%7D%2C%5Cquad%20z%3D%5Cfrac%7Bx-loc%7D%7Bscale%7D)
+// tex: S(x\mid a,\mathrm{loc},\mathrm{scale})=1-F(x\mid a,\mathrm{loc},\mathrm{scale})=\frac{\int_{z}^{\infty}t^{a-1}e^{-t}\,dt}{\Gamma(a)},\quad z=\frac{x-\mathrm{loc}}{\mathrm{scale}}
+/// ![gamma.sf(x, a, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/03575b85bd77f7ec.svg)
 ///
 /// ## Arguments
 /// * `x` — Evaluation point of the SF.
@@ -708,7 +711,8 @@ pub fn sf_py(py: Python<'_>, x: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Arg
 /// ## Mathematical Definition
 /// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the PPF is:
 ///
-/// ![gamma.ppf(q, a, loc, scale)](https://latex.codecogs.com/svg.image?x%3DF%5E%7B-1%7D%28q%5Cmid%20a%2Cloc%2Cscale%29%3Dloc%2Bscale%5C%2CP%5E%7B-1%7D%28a%2Cq%29)
+// tex: x=F^{-1}(q\mid a,\mathrm{loc},\mathrm{scale})=\mathrm{loc}+\mathrm{scale}\,P^{-1}(a,q)
+/// ![gamma.ppf(q, a, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/2cbc5dc7f0b63f19.svg)
 ///
 /// Where `P⁻¹` is the inverse of the regularized lower incomplete gamma function.
 ///
@@ -760,7 +764,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// ## Mathematical Definition
 /// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the ISF is:
 ///
-/// ![gamma.isf(q, a, loc, scale)](https://latex.codecogs.com/svg.image?x%3DS%5E%7B-1%7D%28q%5Cmid%20a%2Cloc%2Cscale%29%3Dloc%2Bscale%5C%2CQ%5E%7B-1%7D%28a%2Cq%29)
+// tex: x=S^{-1}(q\mid a,\mathrm{loc},\mathrm{scale})=\mathrm{loc}+\mathrm{scale}\,Q^{-1}(a,q)
+/// ![gamma.isf(q, a, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/5c4a13ef62ea180b.svg)
 ///
 /// Where `Q⁻¹` is the inverse of the regularized upper incomplete gamma function.
 ///
@@ -811,7 +816,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, a: Arg<f64>, loc: Arg<f64>, scale: Ar
 /// ## Mathematical Definition
 /// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the median is:
 ///
-/// ![gamma.median(a, loc, scale)](https://latex.codecogs.com/svg.image?m%3Dloc%2Bscale%5C%2CP%5E%7B-1%7D%5C%21%5Cleft%28a%2C%5Ctfrac%7B1%7D%7B2%7D%5Cright%29)
+// tex: m=\mathrm{loc}+\mathrm{scale}\,P^{-1}\!\left(a,\tfrac{1}{2}\right)
+/// ![gamma.median(a, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/c4dc65d5c4ea569f.svg)
 ///
 /// Where `P⁻¹` is the inverse of the regularized lower incomplete gamma function.
 ///
@@ -857,7 +863,8 @@ pub fn median_py(py: Python<'_>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) ->
 /// ## Mathematical Definition
 /// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the mean is:
 ///
-/// ![gamma.mean(a, loc, scale)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D%3Dloc%2Bscale%5C%2Ca)
+// tex: \mathbb{E}[X]=\mathrm{loc}+\mathrm{scale}\,a
+/// ![gamma.mean(a, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/446679b0fd10b383.svg)
 ///
 /// ## Arguments
 /// * `a` — Shape parameter of the distribution.
@@ -901,7 +908,8 @@ pub fn mean_py(py: Python<'_>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> P
 /// ## Mathematical Definition
 /// For a gamma distribution with shape `a` and scale `scale`, the variance is:
 ///
-/// ![gamma.var(a, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%5E2%28X%29%3Dscale%5E2%5C%2Ca)
+// tex: \sigma^2(X)=\mathrm{scale}^2\,a
+/// ![gamma.var(a, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/528c4d865d3bfbb3.svg)
 ///
 /// ## Arguments
 /// * `a` — Shape parameter of the distribution.
@@ -945,7 +953,8 @@ pub fn var_py(py: Python<'_>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// ## Mathematical Definition
 /// For a gamma distribution with shape `a` and scale `scale`, the standard deviation is:
 ///
-/// ![gamma.std(a, loc, scale)](https://latex.codecogs.com/svg.image?%5Csigma%28X%29%3Dscale%5C%2C%5Csqrt%7Ba%7D)
+// tex: \sigma(X)=\mathrm{scale}\,\sqrt{a}
+/// ![gamma.std(a, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/ac70c646197c6ee8.svg)
 ///
 /// ## Arguments
 /// * `a` — Shape parameter of the distribution.
@@ -991,9 +1000,10 @@ pub fn std_py(py: Python<'_>, a: Arg<f64>, loc: Arg<f64>, scale: Arg<f64>) -> Py
 /// For a gamma distribution with shape `a`, location `loc`, and scale `scale`, the central
 /// confidence interval at confidence level `confidence` is:
 ///
-/// ![gamma.interval(confidence, a, loc, scale)](https://latex.codecogs.com/svg.image?%5BL%2CU%5D%3D%5Cleft%5BQ%5C%21%5Cleft%28%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C%2C%5Cmiddle%7C%5C%2Ca%2Cloc%2Cscale%5Cright%29%2CQ%5C%21%5Cleft%281-%5Ctfrac%7B%5Calpha%7D%7B2%7D%5C%2C%5Cmiddle%7C%5C%2Ca%2Cloc%2Cscale%5Cright%29%5Cright%5D%2C%5Cquad%5Calpha%3D1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid a,\mathrm{loc},\mathrm{scale}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid a,\mathrm{loc},\mathrm{scale}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![gamma.interval(confidence, a, loc, scale)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/209286e7ca53c2da.svg)
 ///
-/// Where `Q(q | a, loc, scale)` is the gamma quantile function (PPF).
+/// Where `F⁻¹(q | a, loc, scale)` is the gamma quantile function (PPF).
 ///
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

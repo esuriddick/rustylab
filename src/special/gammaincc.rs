@@ -50,9 +50,11 @@ pub fn gammaincc(s: f64, x: f64, regularized: bool) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `gammaincc(s, x)` is defined as:
 /// 
-/// ![gammaincc(s, x, False)](https://latex.codecogs.com/svg.image?%5Ctext%7Bgammaincc%7D(s,x,%5Ctext%7BFalse%7D)=%5Cint_x%5E%7B%5Cinfty%7Dt%5E%7Bs-1%7De%5E%7B-t%7D%5C,dt)
+// tex: \text{gammaincc}(s,x,\text{False})=\int_x^{\infty}t^{s-1}e^{-t}\,dt
+/// ![gammaincc(s, x, False)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/80baa5aff5512270.svg)
 /// 
-/// ![gammaincc(s, x, True)](https://latex.codecogs.com/svg.image?%5Ctext%7Bgammaincc%7D(s,x,%5Ctext%7BTrue%7D)=%5Cfrac%7B1%7D%7B%5CGamma(s)%7D%5Cint_x%5E%7B%5Cinfty%7Dt%5E%7Bs-1%7De%5E%7B-t%7D%5C,dt)
+// tex: \text{gammaincc}(s,x,\text{True})=\frac{1}{\Gamma(s)}\int_x^{\infty}t^{s-1}e^{-t}\,dt
+/// ![gammaincc(s, x, True)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/c397ad01e5e45cbd.svg)
 ///
 /// ## Arguments
 /// * `s` — Input value of type `f64`.

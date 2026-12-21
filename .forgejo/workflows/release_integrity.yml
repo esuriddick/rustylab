@@ -1,5 +1,7 @@
 name: Release Integrity
 
+enable-email-notifications: true
+
 on:
   push:
     branches:
@@ -10,7 +12,7 @@ on:
 
 jobs:
   compare:
-    runs-on: codeberg-medium-lazy
+    runs-on: codeberg-medium
     steps:
       - name: Checkout repository, tags included
         uses: actions/checkout@v4

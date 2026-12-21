@@ -46,7 +46,8 @@ pub fn expit(x: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `expit(x)` is defined as:
 ///
-/// ![expit(x)](https://latex.codecogs.com/svg.image?%5Ctext%7Bexpit%7D(x)=%5Cfrac%7B1%7D%7B1&plus;e%5E%7B-x%7D%7D,%5Cquad%20x%5Cin%5Cmathbb%7BR%7D)
+// tex: \text{expit}(x)=\frac{1}{1+e^{-x}},\quad x\in\mathbb{R}
+/// ![expit(x)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/ad333dabde373c41.svg)
 ///
 /// ## Arguments
 /// * `x` — Input value of type `f64`.

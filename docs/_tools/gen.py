@@ -185,11 +185,24 @@ def signature_of(obj: object, override: str | None) -> str:
     return re.sub(r"([\w\]'\"])=", r"\1 = ", sig)
 
 def gfm_anchor(heading: str) -> str:
-    """GitHub-flavoured anchor for a heading, as Codeberg's wiki computes it."""
-    slug = heading.strip().lower()
-    slug = re.sub(r"[^a-z0-9 _-]", "", slug)
-    slug = re.sub(r"\s+", "-", slug.strip())
-    return re.sub(r"-{2,}", "-", slug)
+    """Anchor for a heading, as Codeberg's (Forgejo's) wiki computes it.
+
+    Mirrors Forgejo's `markup/common.CleanValue`: Unicode letters, digits and `_` are
+    kept (lowercased); every run of any other character, `-` and punctuation included,
+    collapses to a single `-`, and only between two kept characters, so
+    `nsum(f, a` gives `nsum-f-a` rather than `nsumf-a`.
+    """
+    out: list[str] = []
+    pending_dash = False
+    for ch in heading.strip():
+        if ch.isalnum() or ch == "_":
+            if pending_dash and out:
+                out.append("-")
+            pending_dash = False
+            out.append(ch.lower())
+        else:
+            pending_dash = True
+    return "".join(out)
 
 # ---------------------------------------------------------------------------#
 # ---- RENDERING
@@ -289,7 +302,12 @@ def render_index() -> str:
         lines += ["<details>", f"  <summary><strong>{page.index_title}</strong></summary>", ""]
         groups = mf.INDEX_GROUPS.get(page.slug)
         if groups is None:
+            # Mirror the page's own sections: a `##` heading becomes a bold label, a
+            # `###` an italic one under it. Items before the first heading stay unlabelled.
             for section in page.sections:
+                if section.heading:
+                    level, _, label = section.heading.partition(" ")
+                    lines += ["", f"**{label}**" if level == "##" else f"*{label}*", ""]
                 for slug in section.fragments:
                     for item in mf.fragment(slug).items:
                         lines.append(entry(item, page.slug))

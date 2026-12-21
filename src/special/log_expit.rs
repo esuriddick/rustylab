@@ -47,7 +47,8 @@ pub fn log_expit(x: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `log_expit(x)` is defined as:
 ///
-/// ![log_expit(x)](https://latex.codecogs.com/svg.image?%5Ctext%7Blog%5C_expit%7D(x)=%5Cln%5Cleft(%5Cfrac%7B1%7D%7B1&plus;e%5E%7B-x%7D%7D%5Cright)=-%5Cln%5Cleft(1&plus;e%5E%7B-x%7D%5Cright),%5Cquad%20x%5Cin%5Cmathbb%7BR%7D)
+// tex: \text{log\_expit}(x)=\ln\left(\frac{1}{1+e^{-x}}\right)=-\ln\left(1+e^{-x}\right),\quad x\in\mathbb{R}
+/// ![log_expit(x)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/1c91e026f186c4a5.svg)
 ///
 /// ## Arguments
 /// * `x` — Input value of type `f64`.

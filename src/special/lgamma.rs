@@ -164,7 +164,8 @@ pub fn lgamma(x: f64) -> PMFResult<f64> {
 /// ## Mathematical Definition
 /// The function `lgamma(x)` is defined as the natural logarithm of the Gamma function:
 /// 
-/// ![lgamma(x)](https://latex.codecogs.com/svg.image?\text{lgamma}(x)=\ln\left(\Gamma(x)\right))
+// tex: \text{lgamma}(x)=\ln\left(\Gamma(x)\right)
+/// ![lgamma(x)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/be72ca5a33cc40f4.svg)
 ///
 /// ## Arguments
 /// * `x` — Input value of type `f64`.

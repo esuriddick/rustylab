@@ -13,8 +13,15 @@ dependencies = [
 authors = [
     { name = "esuriddick", email = "77727062+esuriddick@users.noreply.github.com" }
 ]
-keywords = ["rustylab", "rust", "statistic", "modeling", "scientific", "distribution", "data", "performance"]
+keywords = ["rustylab", "rust", "statistics", "machine-learning", "modeling", "scientific", "distribution", "data", "performance"]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    "Topic :: Software Development :: Libraries :: Python Modules",
     "Programming Language :: Rust",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",

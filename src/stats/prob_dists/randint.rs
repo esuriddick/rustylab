@@ -470,7 +470,8 @@ pub fn rvs_py(py: Python<'_>, low: i64, high: i64, loc: i64, size: usize, random
 /// For a discrete uniform distribution on the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the PMF is:
 /// 
-/// ![randint.pmf(k, low, high, loc)](https://latex.codecogs.com/svg.image?f(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D%5Cfrac%7B1%7D%7B%5Ctext%7Bhigh%7D-%5Ctext%7Blow%7D&plus;1%7D&%5Ctext%7Bif%7D%5C;low%5Cleq(k-loc)%5Cleq%20high%5C%5C0&%5Ctext%7Botherwise%7D%5Cend%7Bcases%7D)
+// tex: f(k\mid\mathrm{low},\mathrm{high},\mathrm{loc})=\begin{cases}\dfrac{1}{\mathrm{high}-\mathrm{low}+1}, & \mathrm{low}\leq k-\mathrm{loc}\leq\mathrm{high}\\0, & \text{otherwise}\end{cases}
+/// ![randint.pmf(k, low, high, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/ea38d5135852561c.svg)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the PMF.
@@ -524,7 +525,8 @@ pub fn pmf_py(py: Python<'_>, k: Arg<i64>, low: Arg<i64>, high: Arg<i64>, loc: A
 /// For a discrete uniform distribution on the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the CDF is:
 /// 
-/// ![randint.cdf(k, low, high, loc)](https://latex.codecogs.com/svg.image?F(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D0,&k-loc%3Clow%5C%5C%5Cfrac%7Bk-(low&plus;loc)&plus;1%7D%7Bhigh-low&plus;1%7D,&low%5Cleq%20k-loc%3Chigh%5C%5C1,&k-loc%5Cgeq%20high%5Cend%7Bcases%7D)
+// tex: F(k\mid \mathrm{low},\mathrm{high},\mathrm{loc})=\begin{cases}0,&k-\mathrm{loc}<\mathrm{low}\\\dfrac{k-(\mathrm{low}+\mathrm{loc})+1}{\mathrm{high}-\mathrm{low}+1},&\mathrm{low}\leq k-\mathrm{loc}<\mathrm{high}\\1,&k-\mathrm{loc}\geq \mathrm{high}\end{cases}
+/// ![randint.cdf(k, low, high, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/dc80eb752d1fdf92.svg)
 ///
 /// ## Arguments
 /// * `k` — Evaluation point of the CDF.
@@ -575,7 +577,8 @@ pub fn cdf_py(py: Python<'_>, k: Arg<i64>, low: Arg<i64>, high: Arg<i64>, loc: A
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the survival function is:
 /// 
-/// ![randint.sf(k, low, high, loc)](https://latex.codecogs.com/svg.image?S(k%7Clow,high,loc)=%5Cbegin%7Bcases%7D1,&k-loc%3Clow%5C%5C%5Cdfrac%7Bhigh&plus;loc-k%7D%7Bhigh-low&plus;1%7D,&low%5Cleq%20k-loc%3Chigh%5C%5C0,&k-loc%5Cgeq%20high%5Cend%7Bcases%7D)
+// tex: S(k\mid \mathrm{low},\mathrm{high},\mathrm{loc})=\begin{cases}1,&k-\mathrm{loc}<\mathrm{low}\\\dfrac{\mathrm{high}+\mathrm{loc}-k}{\mathrm{high}-\mathrm{low}+1},&\mathrm{low}\leq k-\mathrm{loc}<\mathrm{high}\\0,&k-\mathrm{loc}\geq \mathrm{high}\end{cases}
+/// ![randint.sf(k, low, high, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/ded54589719e6d30.svg)
 /// 
 /// ## Arguments
 /// * `k` — Threshold value at which the survival probability is evaluated.
@@ -629,7 +632,8 @@ pub fn sf_py(py: Python<'_>, k: Arg<i64>, low: Arg<i64>, high: Arg<i64>, loc: Ar
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the PPF is:
 /// 
-/// ![randint.ppf(q, low, high, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7Clow,high,loc)=%5Cmin%7Bk%5Cin%5C%7Blow&plus;loc,low&plus;1&plus;loc,%5Cldots,high&plus;loc%5C%7D%7D:P(X%5Cleq%20k)%5Cgeq%20q)
+// tex: F^{-1}(q\mid\mathrm{low},\mathrm{high},\mathrm{loc})=\min\{k\in\{\mathrm{low}+\mathrm{loc},\mathrm{low}+\mathrm{loc}+1,\ldots,\mathrm{high}+\mathrm{loc}\}:P(X\leq k)\geq q\}
+/// ![randint.ppf(q, low, high, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/e1d657914dbb89d8.svg)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -679,7 +683,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, low: Arg<i64>, high: Arg<i64>, loc: A
 /// For a discrete uniform distribution on `{low, ..., high}` with location shift `loc`,
 /// the ISF is:
 ///
-/// ![randint.isf(q, low, high, loc)](https://latex.codecogs.com/svg.image?%20S%5E%7B-1%7D(q%7Clow,high,loc)=%5Cmin%7Bk%5Cin%5C%7Blow&plus;loc,low&plus;1&plus;loc,%5Cldots,high&plus;loc%5C%7D%7D:P(X%3Ek)%5Cleq%20q)
+// tex: S^{-1}(q\mid\mathrm{low},\mathrm{high},\mathrm{loc})=\min\{k\in\{\mathrm{low}+\mathrm{loc},\mathrm{low}+\mathrm{loc}+1,\ldots,\mathrm{high}+\mathrm{loc}\}:P(X>k)\leq q\}
+/// ![randint.isf(q, low, high, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/1bc81cd0fd1b3146.svg)
 ///
 /// ## Arguments
 /// * `q` — Target upper‑tail (survival) probability.
@@ -731,7 +736,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, low: Arg<i64>, high: Arg<i64>, loc: A
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the median is:
 /// 
-/// ![randint.median(low, high, loc)](https://latex.codecogs.com/svg.image?m=\min\{k\in\mathbb{R}:P(X\le&space;k)\ge&space;1/2\})
+// tex: m=\min\{k\in\{\mathrm{low}+\mathrm{loc},\ldots,\mathrm{high}+\mathrm{loc}\}:P(X\le k)\ge 1/2\}
+/// ![randint.median(low, high, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/de378067e141e552.svg)
 ///
 /// ## Arguments
 /// * `low` — Lower bound of the discrete uniform support (inclusive).
@@ -780,7 +786,8 @@ pub fn median_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the mean is:
 ///
-/// ![randint.mean(low, high, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=%5Cfrac%7Blow&plus;high%7D%7B2%7D&plus;loc)
+// tex: \mathbb{E}[X]=\frac{\mathrm{low}+\mathrm{high}}{2}+\mathrm{loc}
+/// ![randint.mean(low, high, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/2b1d7f3bc8c8ea38.svg)
 ///
 /// ## Arguments
 /// * `low` — Lower bound of the discrete uniform support (inclusive).
@@ -828,7 +835,8 @@ pub fn mean_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> 
 /// ## Mathematical Definition
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}` with location shift `loc`, the variance is:
 ///
-/// ![randint.var(low, high, loc)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D)
+// tex: \sigma^2(X)=\frac{(\mathrm{high}-\mathrm{low}+1)^{2}-1}{12}
+/// ![randint.var(low, high, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/13ce83d6fb9d0d63.svg)
 ///
 /// ## Arguments
 /// * `low` — Lower bound of the discrete uniform support (inclusive).
@@ -877,7 +885,8 @@ pub fn var_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> P
 /// ## Mathematical Definition
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}` with location shift `loc`, the standard deviation is:
 ///
-/// ![randint.std(low, high, loc)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Csqrt%7B%5Cfrac%7B(high-low&plus;1)%5E%7B2%7D-1%7D%7B12%7D%7D)
+// tex: \sigma(X)=\sqrt{\frac{(\mathrm{high}-\mathrm{low}+1)^{2}-1}{12}}
+/// ![randint.std(low, high, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/cbbeac1f7f463f2a.svg)
 ///
 /// ## Arguments
 /// * `low` — Lower bound of the discrete uniform support (inclusive).
@@ -920,16 +929,18 @@ pub fn std_py(py: Python<'_>, low: Arg<i64>, high: Arg<i64>, loc: Arg<i64>) -> P
 /// optionally shifted by `loc`, this function returns the central quantile
 /// interval `[L, U]` corresponding to the desired confidence level, such that:
 ///
-/// ![Confidence interval](https://latex.codecogs.com/svg.image?P(L\leq&space;X\leq&space;U)\geq\text{confidence})
+// tex: P(L\leq X\leq U)\geq\mathrm{confidence}
+/// ![Confidence interval](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/24eb196517a53257.svg)
 /// 
 /// ## Mathematical Definition
 /// 
 /// For a discrete uniform distribution over the integers `{low, low+1, …, high}`
 /// with location shift `loc`, the central confidence interval is:
 ///
-/// ![randint.interval(confidence, low, high, loc)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5Cleft(%5Cfrac%7B%5Calpha%7D%7B2%7D,low,high,loc%5Cright),Q%5Cleft(1-%5Cfrac%7B%5Calpha%7D%7B2%7D,low,high,loc%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid \mathrm{low},\mathrm{high},\mathrm{loc}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid \mathrm{low},\mathrm{high},\mathrm{loc}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![randint.interval(confidence, low, high, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/eb7cccb34e2c7393.svg)
 ///
-/// Where `Q(q, low, high, loc)` is the discrete uniform distribution quantile function (PPF).
+/// Where `F⁻¹(q | low, high, loc)` is the discrete uniform distribution quantile function (PPF).
 /// 
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.

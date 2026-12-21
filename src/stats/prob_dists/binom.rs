@@ -863,7 +863,8 @@ pub fn rvs_py(py: Python<'_>, n: u64, p: f64, loc: i64, size: usize, random_stat
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the PMF is:
 /// 
-/// ![binom.pmf(k, n, p, loc)](https://latex.codecogs.com/svg.image?f%28x%7Cn%2Cp%2Cloc%29%3D%5Cbinom%7Bn%7D%7Bk-%5Ctext%7Bloc%7D%7Dp%5E%7B%5C%2Ck-%5Ctext%7Bloc%7D%7D%281-p%29%5E%7B%5C%2Cn-%28k-%5Ctext%7Bloc%7D%29%7D%2C%5Cquad%20k%3D%5Ctext%7Bloc%7D%2C%5C%2C%5Ctext%7Bloc%7D%2B1%2C%5C%2C%5Cldots%2C%5C%2C%5Ctext%7Bloc%7D%2Bn)
+// tex: f(k\mid n,p,\mathrm{loc})=\binom{n}{k-\mathrm{loc}}p^{\,k-\mathrm{loc}}(1-p)^{\,n-(k-\mathrm{loc})},\quad k=\mathrm{loc},\,\mathrm{loc}+1,\,\ldots,\,\mathrm{loc}+n
+/// ![binom.pmf(k, n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/14fa59a969890865.svg)
 ///
 /// ## Arguments
 /// * `k` — Number of successes.
@@ -914,11 +915,13 @@ pub fn pmf_py(py: Python<'_>, k: Arg<i64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i6
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the CDF is:
 /// 
-/// ![binom.cdf(k, n, p, loc)](https://latex.codecogs.com/svg.image?F%28k%257Cn%2Cp%2Cloc%29%3D%255Csum_%257Bi%3D0%257D%255E%257Bk-loc%257D%255Cbinom%257Bn%257D%257Bi%257Dp%255E%257Bi%257D%281-p%29%255E%257Bn-i%257D%2C%255Cquad%2520k%3Dloc%2Cloc%26plus%3B1%2C%255Cldots%2Cloc%26plus%3Bn)
+// tex: F(k\mid n,p,\mathrm{loc})=\sum_{i=0}^{k-\mathrm{loc}}\binom{n}{i}p^{i}(1-p)^{n-i},\quad k=\mathrm{loc},\mathrm{loc}+1,\ldots,\mathrm{loc}+n
+/// ![binom.cdf(k, n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/18c1701879bf5e57.svg)
 ///
 /// Equivalently, using the regularized incomplete beta function:
 /// 
-/// ![binom.cdf(k, n, p, loc)](https://latex.codecogs.com/svg.image?F(k%7Cn,p,loc)=I_%7B1-p%7D(n-(k-loc),%5C,k-loc&plus;1))
+// tex: F(k\mid n,p,\mathrm{loc})=I_{1-p}(n-(k-\mathrm{loc}),\,k-\mathrm{loc}+1)
+/// ![binom.cdf(k, n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/6d0ef19fb968f1a6.svg)
 /// 
 /// ## Arguments
 /// * `k` — Upper bound on the number of observed successes.
@@ -960,7 +963,7 @@ pub fn cdf_py(py: Python<'_>, k: Arg<i64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i6
 /// Computes the Survival Function (SF) of the Binomial distribution,
 /// optionally shifted by a location parameter `loc`.
 ///
-/// The Binomial SF gives the probability of observing **at least**
+/// The Binomial SF gives the probability of observing **more than**
 /// `k` successes in `n` independent Bernoulli trials, each with success probability `p`.
 /// The optional `loc` parameter shifts the support of the distribution so that the
 /// random variable takes values in `{loc, loc+1, ..., loc+n}`.
@@ -969,21 +972,23 @@ pub fn cdf_py(py: Python<'_>, k: Arg<i64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i6
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the survival
 /// function is:
 /// 
-/// ![binom.sf(k, n, p, loc)](https://latex.codecogs.com/svg.image?S(k%7Cn,p,loc)=%5Csum_%7Bi=k-loc%7D%5E%7Bn%7D%5Cbinom%7Bn%7D%7Bi%7Dp%5E%7Bi%7D(1-p)%5E%7Bn-i%7D,%5Cquad%20k=loc,loc&plus;1,%5Cldots,loc&plus;n)
+// tex: S(k\mid n,p,\mathrm{loc})=\sum_{i=k-\mathrm{loc}+1}^{n}\binom{n}{i}p^{i}(1-p)^{n-i},\quad k=\mathrm{loc},\mathrm{loc}+1,\ldots,\mathrm{loc}+n
+/// ![binom.sf(k, n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/c3eef4af52d7e35a.svg)
 ///
-/// Equivalently, using the regularized complemented incomplete beta function:
+/// Equivalently, using the regularized incomplete beta function:
 /// 
-/// ![binom.sf(k, n, p, loc)](https://latex.codecogs.com/svg.image?S(k%7Cn,p,loc)=I_%7Bp%7D(k-loc,%5C;n-(k-loc)&plus;1))
+// tex: S(k\mid n,p,\mathrm{loc})=I_{p}(k-\mathrm{loc}+1,\;n-(k-\mathrm{loc}))
+/// ![binom.sf(k, n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/18107d59069fca67.svg)
 /// 
 /// ## Arguments
-/// * `k` — Upper bound on the number of observed successes.
+/// * `k` — Number of successes that the outcome must exceed.
 /// * `n` — Total number of independent trials.
 /// * `p` — Probability of success in a single trial.
 /// * `loc` — Location shift applied to the support of the distribution (default: 0).
 /// When non‑zero, the SF is evaluated at `k - loc`.
 ///
 /// ## Returns
-/// The probability of observing **at least** `k` (shifted) successes in `n` trials,
+/// The probability of observing **more than** `k` (shifted) successes in `n` trials,
 /// given the probability of success in a single trial `p`.
 /// 
 /// ## Examples
@@ -1024,7 +1029,8 @@ pub fn sf_py(py: Python<'_>, k: Arg<i64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the PPF is:
 /// 
-/// ![binom.ppf(q, n, p, loc)](https://latex.codecogs.com/svg.image?F%5E%7B-1%7D(q%7Cn,p,loc)=%5Cmin%20k%5Cin%5C%7Bloc,loc&plus;1,%5Cldots,loc&plus;n%5C%7D:P(X%5Cle%20k)%5Cge%20q)
+// tex: F^{-1}(q\mid n,p,\mathrm{loc})=\min\{k\in\{\mathrm{loc},\mathrm{loc}+1,\ldots,\mathrm{loc}+n\}:P(X\le k)\ge q\}
+/// ![binom.ppf(q, n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/6945e20e1629f21a.svg)
 ///
 /// ## Arguments
 /// * `q` — Target cumulative probability.
@@ -1074,7 +1080,8 @@ pub fn ppf_py(py: Python<'_>, q: Arg<f64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i6
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the ISF is:
 ///
-/// ![binom.isf(q, n, p, loc)](https://latex.codecogs.com/svg.image?S%5E%7B-1%7D(q%7Cn,p,loc)%3D%5Cmin%20k%5Cin%5C%7Bloc,loc%2B1,%5Cldots,loc%2Bn%5C%7D:P(X%3Ek)%5Cle%20q)
+// tex: S^{-1}(q\mid n,p,\mathrm{loc})=\min\{k\in\{\mathrm{loc},\mathrm{loc}+1,\ldots,\mathrm{loc}+n\}:P(X>k)\le q\}
+/// ![binom.isf(q, n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/e669f6b3a9d1b7b6.svg)
 ///
 /// ## Arguments
 /// * `q` — Target upper‑tail (survival) probability.
@@ -1125,7 +1132,8 @@ pub fn isf_py(py: Python<'_>, q: Arg<f64>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i6
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the median is:
 ///
-/// ![binom.median(n, p, loc)](https://latex.codecogs.com/svg.image?m=%5Cmin%5Cleft%5C%7Bk%5Cin%5C%7Bloc,%5Cldots,loc&plus;n%5C%7D:P(X%5Cle%20k)%5Cge%201/2%5Cright%5C%7D)
+// tex: m=\min\left\{k\in\{\mathrm{loc},\ldots,\mathrm{loc}+n\}:P(X\le k)\ge 1/2\right\}
+/// ![binom.median(n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/1c364ea3d8250c70.svg)
 ///
 /// Special cases handled explicitly:
 /// * If `p = 0.5`, the median is `floor(n/2) + loc`.
@@ -1177,7 +1185,8 @@ pub fn median_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyR
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the mean is:
 ///
-/// ![binom.mean(n, p, loc)](https://latex.codecogs.com/svg.image?%5Cmathbb%7BE%7D%5BX%5D=n%5Ctimes%20p&plus;loc)
+// tex: \mathbb{E}[X]=np+\mathrm{loc}
+/// ![binom.mean(n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/51363e7fb684b116.svg)
 ///
 /// ## Arguments
 /// * `n` — Total number of independent trials.
@@ -1222,7 +1231,8 @@ pub fn mean_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyRes
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the variance is:
 ///
-/// ![binom.var(n, p, loc)](https://latex.codecogs.com/svg.image?%5Csigma%5E2(X)=n%5Ctimes%20p%5Ctimes(1-p))
+// tex: \sigma^2(X)=np(1-p)
+/// ![binom.var(n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/dd32d5e6128d390a.svg)
 ///
 /// ## Arguments
 /// * `n` — Total number of independent trials.
@@ -1269,7 +1279,8 @@ pub fn var_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
 /// ## Mathematical Definition
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the standard deviation is:
 ///
-/// ![binom.std(n, p, loc)](https://latex.codecogs.com/svg.image?%5Csigma(X)=%5Csqrt%7Bn%5Ctimes%20p%5Ctimes(1-p)%7D)
+// tex: \sigma(X)=\sqrt{np(1-p)}
+/// ![binom.std(n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/c76c7f205e706abc.svg)
 ///
 /// ## Arguments
 /// * `n` — Total number of independent trials.
@@ -1312,15 +1323,17 @@ pub fn std_py(py: Python<'_>, n: Arg<u64>, p: Arg<f64>, loc: Arg<i64>) -> PyResu
 /// probability of success `p`, and an optional location shift `loc`,
 /// this function returns the smallest integer interval `[L, U]` such that:
 /// 
-/// ![Confidence interval](https://latex.codecogs.com/svg.image?P(L\leq&space;X\leq&space;U)\geq\text{confidence})
+// tex: P(L\leq X\leq U)\geq\mathrm{confidence}
+/// ![Confidence interval](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/24eb196517a53257.svg)
 /// 
 /// ## Mathematical Definition
 /// 
 /// For a Binomial(`n`, `p`) distribution with location shift `loc`, the central confidence interval is:
 /// 
-/// ![binom.interval(confidence, n, p, loc)](https://latex.codecogs.com/svg.image?%5BL,U%5D=%5Cleft%5BQ%5Cleft(%5Cfrac%7B%5Calpha%7D%7B2%7D,n,p,loc%5Cright),Q%5Cleft(1-%5Cfrac%7B%5Calpha%7D%7B2%7D,n,p,loc%5Cright)%5Cright%5D,%5Cquad%5Calpha=1-%5Ctext%7Bconfidence%7D)
+// tex: [L,U]=\left[F^{-1}\!\left(\tfrac{\alpha}{2}\mid n,p,\mathrm{loc}\right),F^{-1}\!\left(1-\tfrac{\alpha}{2}\mid n,p,\mathrm{loc}\right)\right],\quad\alpha=1-\mathrm{confidence}
+/// ![binom.interval(confidence, n, p, loc)](https://codeberg.org/esuriddick/rustylab/raw/branch/main/images/equations/c08f323264e3d03d.svg)
 /// 
-/// Where `Q(q, n, p, loc)` is the binomial quantile function (PPF).
+/// Where `F⁻¹(q | n, p, loc)` is the binomial quantile function (PPF).
 /// 
 /// ## Arguments
 /// * `confidence` — Desired confidence level in `[0, 1]`.
